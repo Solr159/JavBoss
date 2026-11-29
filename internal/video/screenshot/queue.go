@@ -499,24 +499,18 @@ func captureFile(ctx context.Context, videoPath string, second float64, outputPa
 	defer func() { _ = os.RemoveAll(tempDir) }()
 	shotPath := filepath.Join(tempDir, "00000001.jpg")
 	requireFFmpeg := runtime.GOOS == "darwin" || common.ContainerMode()
-	var usedFFmpeg bool
-	if requireFFmpeg || preview {
-		ffmpegPath, pathErr := util.ResolveFFmpegPath()
-		if pathErr != nil && requireFFmpeg {
+	// Prefer FFmpeg for all screenshots; Windows and non-container Linux
+	// installations can fall back to MPV when FFmpeg is unavailable.
+	ffmpegPath, pathErr := util.ResolveFFmpegPath()
+	if pathErr == nil {
+		args := buildFFmpegScreenshotArgs(second, shotPath, videoPath, preview)
+		if err := runFFmpegScreenshotArgs(ctx, ffmpegPath, args, shotPath); err != nil {
+			return err
+		}
+	} else {
+		if requireFFmpeg {
 			return fmt.Errorf("resolve ffmpeg path: %w", pathErr)
 		}
-		// Prefer FFmpeg for previews; desktop installations with only bundled MPV
-		// use the same fallback as manual screenshots.
-		if pathErr == nil {
-			usedFFmpeg = true
-			args := buildFFmpegScreenshotArgs(second, shotPath, videoPath, preview)
-			err = runFFmpegScreenshotArgs(ctx, ffmpegPath, args, shotPath)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	if !usedFFmpeg {
 		mpvPath, pathErr := util.ResolveMPVPath()
 		if pathErr != nil {
 			return fmt.Errorf("resolve mpv path: %w", pathErr)
