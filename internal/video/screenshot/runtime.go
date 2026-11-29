@@ -28,6 +28,12 @@ func GetThumbnail(ctx context.Context, video *models.Video) (string, error) {
 // EnqueueThumbnail schedules generation, or does nothing when the queue is disabled.
 func EnqueueThumbnail(video *models.Video) { active.Load().EnqueueThumbnail(video) }
 
+// EnqueueThumbnailContext allows a scan to stop waiting for queue space without
+// canceling screenshots that have already been queued.
+func EnqueueThumbnailContext(ctx context.Context, video *models.Video) {
+	active.Load().EnqueueThumbnailContext(ctx, video)
+}
+
 // EnqueueCloudThumbnail submits the scanned file to the independent cloud queue.
 func EnqueueCloudThumbnail(video *models.Video, loc *models.VideoLocation) {
 	active.Load().EnqueueCloudThumbnail(video, loc)

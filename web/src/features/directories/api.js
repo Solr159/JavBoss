@@ -95,6 +95,12 @@ export async function scanDirectory(id) {
   return res.json()
 }
 
+export async function stopDirectoryScan(id) {
+  const res = await apiFetch(`/directories/${id}/scan/stop`, { method: 'POST' })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function previewDirectoryCleanup(id, options) {
   const res = await apiFetch(`/directories/${id}/cleanup/preview`, {
     method: 'POST',

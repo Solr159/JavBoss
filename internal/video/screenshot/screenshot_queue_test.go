@@ -16,6 +16,53 @@ func screenshotTestVideo() *models.Video {
 	return &models.Video{ID: 1, DurationSec: 300, ModifiedAt: time.Unix(1710000000, 0), Size: 100}
 }
 
+func TestScreenshotQueueAdmissionCancellation(t *testing.T) {
+	m := newQueue(t.TempDir(), func(context.Context, int64) (*models.Video, error) { return nil, nil })
+	m.tasks = make(chan *screenshotJob, 1)
+	task, _ := screenshotTaskForVideo(screenshotTestVideo())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	queued, err := m.scheduleContext(ctx, task, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := task
+	other.VideoID++
+	result := make(chan error, 1)
+	go func() { _, err := m.scheduleContext(ctx, other, true); result <- err }()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		m.mu.Lock()
+		waiting := m.pending[screenshotKey{other.VideoID, other.Second}]
+		m.mu.Unlock()
+		if waiting != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("second job did not wait for queue space")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := receiveScreenshot(t, result); !errors.Is(err, context.Canceled) {
+		t.Fatalf("blocked admission returned %v", err)
+	}
+	select {
+	case <-queued.done:
+		t.Fatal("canceling admission canceled an already queued screenshot")
+	default:
+	}
+	if got := <-m.tasks; got != queued {
+		t.Fatal("queued screenshot changed")
+	}
+	if duplicate, err := m.schedule(task, false); err != nil || duplicate != queued {
+		t.Fatal("queued screenshot lost deduplication")
+	}
+	if retry, err := m.schedule(other, false); err != nil || retry == nil || len(m.tasks) != 1 {
+		t.Fatalf("canceled admission prevented retry: %v", err)
+	}
+}
+
 func receiveScreenshot[T any](t *testing.T, ch <-chan T) T {
 	t.Helper()
 	select {

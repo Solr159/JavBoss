@@ -140,6 +140,15 @@ func (m *queue) Start(ctx context.Context) {
 // schedule deduplicates queued and running tasks across both queues. Cloud scans
 // never wait for queue space; missing images can be retried on a later scan.
 func (m *queue) schedule(task screenshotTask, block bool) (*screenshotJob, error) {
+	return m.scheduleContext(context.Background(), task, block)
+}
+
+// The caller's context only controls admission; queued jobs retain the worker
+// context so canceling a scan cannot cancel shared thumbnail generation.
+func (m *queue) scheduleContext(ctx context.Context, task screenshotTask, block bool) (*screenshotJob, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if m == nil {
 		return nil, ErrUnavailable
 	}
@@ -165,6 +174,9 @@ func (m *queue) schedule(task screenshotTask, block bool) (*screenshotJob, error
 		select {
 		case tasks <- job:
 			return job, nil
+		case <-ctx.Done():
+			m.finish(job, ctx.Err())
+			return nil, ctx.Err()
 		case <-m.stoppedCh:
 			return nil, ErrUnavailable
 		}
@@ -239,6 +251,10 @@ func (m *queue) GetThumbnail(ctx context.Context, video *models.Video) (string, 
 
 // EnqueueThumbnail schedules default thumbnail generation for a video.
 func (m *queue) EnqueueThumbnail(video *models.Video) {
+	m.EnqueueThumbnailContext(context.Background(), video)
+}
+
+func (m *queue) EnqueueThumbnailContext(ctx context.Context, video *models.Video) {
 	if m == nil {
 		return
 	}
@@ -255,7 +271,10 @@ func (m *queue) EnqueueThumbnail(video *models.Video) {
 			return
 		}
 	}
-	if _, err := m.schedule(task, true); err != nil {
+	if _, err := m.scheduleContext(ctx, task, true); err != nil {
+		if ctx.Err() != nil {
+			return
+		}
 		if task.CloudScanMode && errors.Is(err, ErrQueueFull) {
 			return // Deferred to a later scan; avoid flooding logs for large libraries.
 		}

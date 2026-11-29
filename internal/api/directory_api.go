@@ -41,7 +41,7 @@ func listDirectories(c *gin.Context) {
 		}
 		response[i] = directoryResponse{
 			Directory:  dirs[i],
-			IsScanning: workStatus == directory.DirectoryWorkScanning,
+			IsScanning: workStatus == directory.DirectoryWorkScanning || workStatus == directory.DirectoryWorkStopping,
 			WorkStatus: workStatus,
 		}
 		if progress != nil {
@@ -82,7 +82,7 @@ func createDirectory(c *gin.Context) {
 	ctx := directory.Context()
 	go func(created models.Directory) {
 		if _, err := directory.ScanDirectory(ctx, created); err != nil {
-			if errors.Is(err, directory.ErrDirectoryScanInProgress) {
+			if errors.Is(err, directory.ErrDirectoryScanInProgress) || errors.Is(err, context.Canceled) {
 				return
 			}
 			logging.Error("scan after create failed id=%d path=%s err=%v", created.ID, created.Path, err)
@@ -182,13 +182,39 @@ func updateDirectory(c *gin.Context) {
 		}
 		ctx := directory.Context()
 		if _, err := directory.ScanDirectory(ctx, updated); err != nil {
-			if errors.Is(err, directory.ErrDirectoryScanInProgress) {
+			if errors.Is(err, directory.ErrDirectoryScanInProgress) || errors.Is(err, context.Canceled) {
 				return
 			}
 			logging.Error("scan after update failed id=%d path=%s err=%v", updated.ID, updated.Path, err)
 		}
 	}(*dir, shouldScan)
 	c.JSON(http.StatusOK, dir)
+}
+
+// POST /directories/:id/scan/stop requests cancellation of the current scan.
+// It preserves queued screenshots and periodic scan settings. Poll GET /directories
+// until work_status leaves "stopping"; repeating the request is safe.
+func stopDirectoryScan(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		respondLocalizedError(c, http.StatusBadRequest, "目录 ID 无效", "Invalid directory ID")
+		return
+	}
+	dir, err := dbpkg.Default().GetDirectory(c.Request.Context(), id)
+	if err != nil {
+		logging.Error("get directory for stop scan failed id=%d err=%v", id, err)
+		respondLocalizedError(c, http.StatusInternalServerError, "读取目录失败", "Failed to load directory")
+		return
+	}
+	if dir == nil || dir.IsDelete {
+		respondLocalizedError(c, http.StatusNotFound, "目录不存在", "Directory does not exist")
+		return
+	}
+	status := http.StatusOK
+	if directory.StopDirectoryScan(*dir) {
+		status = http.StatusAccepted
+	}
+	c.JSON(status, gin.H{"work_status": directory.DirectoryWorkStatus(id)})
 }
 
 func scanDirectory(c *gin.Context) {

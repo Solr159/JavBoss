@@ -7,6 +7,7 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
+import StopRoundedIcon from '@mui/icons-material/StopRounded'
 import { CircularProgress, IconButton, Switch } from '@mui/material'
 
 import DirectoryPickerModal from '@/features/directories/components/DirectoryPickerModal'
@@ -143,6 +144,12 @@ const directoryWorkStatusDisplay = (status) => {
         badge: 'bg-blue-50 dark:bg-ui-blue-surface text-ui-primary-hover dark:text-blue-300',
         dot: 'animate-pulse bg-blue-500',
       }
+    case 'stopping':
+      return {
+        label: zh('当前状态：正在停止…', 'Status: Stopping...'),
+        badge: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300',
+        dot: 'bg-amber-500',
+      }
     case 'organizing':
       return {
         label: zh('当前状态：整理中', 'Status: Organizing'),
@@ -249,6 +256,7 @@ export default function DirectoryManager({
   onDelete,
   onProcess,
   onScan,
+  onStopScan,
   onRefresh,
   serverOS = '',
 }) {
@@ -271,6 +279,7 @@ export default function DirectoryManager({
   const [deletingId, setDeletingId] = useState(null)
   const [processingId, setProcessingId] = useState(null)
   const [scanningId, setScanningId] = useState(null)
+  const [stoppingId, setStoppingId] = useState(null)
   const [scanSettingsDirectory, setScanSettingsDirectory] = useState(null)
   const [scanSettingsEnabled, setScanSettingsEnabled] = useState(false)
   const [scanSettingsCloudMode, setScanSettingsCloudMode] = useState(false)
@@ -513,6 +522,21 @@ export default function DirectoryManager({
     }
   }
 
+  const handleStopScan = async (dir) => {
+    if (!dir?.id || directoryWorkStatus(dir) !== 'scanning' || stoppingId === dir.id) return
+    setStoppingId(dir.id)
+    setRowErrorId(null)
+    setRowErrorMsg('')
+    try {
+      await onStopScan?.(dir.id)
+    } catch (err) {
+      setRowErrorId(dir.id)
+      setRowErrorMsg(getErrorMessage(err))
+    } finally {
+      setStoppingId(null)
+    }
+  }
+
   const openScanSettings = (dir) => {
     if (!dir || dir.is_delete) return
     setScanSettingsDirectory(dir)
@@ -580,7 +604,8 @@ export default function DirectoryManager({
         <div className="divide-y rounded border">
           {directories.map((d) => {
             const isEditing = editId === d.id
-            const status = directoryWorkStatus(d)
+            const status = stoppingId === d.id ? 'stopping' : directoryWorkStatus(d)
+            const scanActive = status === 'scanning' || status === 'stopping'
             const statusDisplay = directoryWorkStatusDisplay(status)
             const lastScanFinishedAt = formatScanFinishedAt(d.last_scan_summary)
             const autoScanIntervalMinutes = Math.max(1, Number(d.auto_scan_interval_minutes) || 1)
@@ -647,7 +672,7 @@ export default function DirectoryManager({
                   <div className="flex flex-wrap items-center gap-2">
                     {!isEditing && (
                       <div className="flex items-center divide-x divide-zinc-200 text-xs text-zinc-500 dark:divide-ui-border dark:text-ui-faint">
-                        {status === 'scanning' && (
+                        {scanActive && (
                           <span
                             className="pr-3"
                             title={zh(
@@ -661,7 +686,7 @@ export default function DirectoryManager({
                             </strong>
                           </span>
                         )}
-                        <span className={status === 'scanning' ? 'px-3' : 'pr-3'}>
+                        <span className={scanActive ? 'px-3' : 'pr-3'}>
                           {zh('已扫描视频', 'Scanned videos')}{' '}
                           <strong className="font-semibold tabular-nums text-zinc-800 dark:text-ui-text">
                             {Number(d.scanned_video_count) || 0}
@@ -680,8 +705,8 @@ export default function DirectoryManager({
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusDisplay.badge}`}
                       >
                         <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${statusDisplay.dot}`} />
-                        {statusDisplay.label}
-                        {status === 'scanning' && (
+                        <span role="status">{statusDisplay.label}</span>
+                        {scanActive && (
                           <span className="ml-1.5 tabular-nums">
                             {formatScanElapsedTime(d.scan_elapsed_ms)}
                           </span>
@@ -785,17 +810,31 @@ export default function DirectoryManager({
                   <div className="mt-2 flex w-full flex-nowrap items-center justify-end gap-2 overflow-x-auto whitespace-nowrap pb-1 md:w-auto md:overflow-visible [&>button]:shrink-0 [&>span]:shrink-0">
                     {!isEditing ? (
                       <>
-                        {scanningId !== d.id && status !== 'scanning' && (
+                        {scanActive ? (
                           <DirectoryRowIconButton
-                            label={zh(
-                              '手动扫描（点击立刻进行一次目录扫描和 JAV 刮削）',
-                              'Manual scan (click to immediately scan the directory and scrape JAV metadata)'
-                            )}
-                            onClick={() => handleScan(d)}
-                            disabled={d.is_delete || working || checkingFFmpeg}
+                            label={
+                              status === 'stopping'
+                                ? zh('正在停止…', 'Stopping...')
+                                : zh('停止扫描', 'Stop scan')
+                            }
+                            onClick={() => handleStopScan(d)}
+                            disabled={d.is_delete || status === 'stopping' || !onStopScan}
                           >
-                            <PlayArrowRoundedIcon fontSize="small" />
+                            <StopRoundedIcon fontSize="small" />
                           </DirectoryRowIconButton>
+                        ) : (
+                          scanningId !== d.id && (
+                            <DirectoryRowIconButton
+                              label={zh(
+                                '手动扫描（点击立刻进行一次目录扫描和 JAV 刮削）',
+                                'Manual scan (click to immediately scan the directory and scrape JAV metadata)'
+                              )}
+                              onClick={() => handleScan(d)}
+                              disabled={d.is_delete || working || checkingFFmpeg}
+                            >
+                              <PlayArrowRoundedIcon fontSize="small" />
+                            </DirectoryRowIconButton>
+                          )
                         )}
                         <DirectoryRowIconButton
                           label={zh('工具', 'Tools')}
@@ -1332,8 +1371,8 @@ export default function DirectoryManager({
               <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-blue-500" />
               <span>
                 {zh(
-                  '当前进行中的扫描会持续到结束，不受此次修改影响。',
-                  'The scan currently in progress will continue until completion and will not be affected by this change.'
+                  '修改设置不会中断当前目录扫描，后续扫描将使用新的设置。',
+                  'Changing settings will not interrupt the current directory scan. Subsequent scans will use the new settings.'
                 )}
               </span>
             </div>

@@ -174,7 +174,7 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		}
 		m.setDirectoryProcessingStatus(directory.ID, DirectoryWorkScanning)
 		if _, err := m.ScanDirectory(m.ctx, directory); err != nil &&
-			!errors.Is(err, ErrDirectoryScanInProgress) {
+			!errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) {
 			logging.Error("rescan after directory processing failed id=%d err=%v", directory.ID, err)
 		}
 	}()
