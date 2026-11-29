@@ -53,9 +53,12 @@ func TestDirectoryAPICloudScanMode(t *testing.T) {
 		}
 		return dir
 	}
-	created := request(http.MethodPost, "/directories", map[string]any{"path": t.TempDir(), "cloud_scan_mode": true}, http.StatusCreated)
-	if !created.CloudScanMode {
-		t.Fatal("creation discarded cloud scan mode")
+	created := request(http.MethodPost, "/directories", map[string]any{
+		"path": t.TempDir(), "cloud_scan_mode": true,
+		"auto_scan_enabled": false, "auto_scan_interval_minutes": 30,
+	}, http.StatusCreated)
+	if !created.CloudScanMode || created.AutoScanEnabled || created.AutoScanIntervalMinutes != 30 {
+		t.Fatalf("creation discarded initial scan settings: %+v", created)
 	}
 	// First created ID is 1 in this isolated database.
 	updated := request(http.MethodPatch, "/directories/1", map[string]any{"auto_scan_enabled": false}, http.StatusOK)
@@ -67,11 +70,20 @@ func TestDirectoryAPICloudScanMode(t *testing.T) {
 		t.Fatalf("updated settings = %+v", updated)
 	}
 	stored, err := db.Default().GetDirectory(t.Context(), created.ID)
-	if err != nil || stored.CloudScanMode {
+	if err != nil || stored.CloudScanMode || stored.AutoScanEnabled || stored.AutoScanIntervalMinutes != 30 {
 		t.Fatalf("persisted mode = %+v, %v", stored, err)
 	}
 	ordinary := request(http.MethodPost, "/directories", map[string]any{"path": t.TempDir()}, http.StatusCreated)
-	if ordinary.CloudScanMode {
-		t.Fatal("legacy creation must default to normal scans")
+	if ordinary.CloudScanMode || !ordinary.AutoScanEnabled || ordinary.AutoScanIntervalMinutes != 1 {
+		t.Fatalf("unexpected default scan settings: %+v", ordinary)
+	}
+	for _, interval := range []int{0, -1, maxDirectoryAutoScanIntervalMinutes + 1} {
+		request(http.MethodPost, "/directories", map[string]any{
+			"path": t.TempDir(), "auto_scan_interval_minutes": interval,
+		}, http.StatusBadRequest)
+	}
+	dirs, err := db.Default().ListDirectories(t.Context())
+	if err != nil || len(dirs) != 2 {
+		t.Fatalf("invalid settings created directories: %+v, %v", dirs, err)
 	}
 }

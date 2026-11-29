@@ -3,7 +3,7 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
 
 test(
-  'cloud scan mode is sent on creation and can be enabled and disabled in scan settings',
+  'directory creation confirms scan settings, preserves canceled input, and supports retry and editing',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -11,15 +11,17 @@ test(
     const settings = `document.querySelector('aside button[aria-label="Settings"]')`
     await waitFor(`${settings} && window.testStore.getState().config.video_page_size`)
     await evaluate(`{
-      window.cloudDirectories = [{ id: 1, path: '/videos', enabled: true, cloud_scan_mode: false }];
+      window.cloudDirectories = [{ id: 1, path: '/videos', enabled: true, cloud_scan_mode: false, auto_scan_enabled: true }];
       window.cloudRequests = [];
       const originalFetch = window.fetch;
       window.fetch = async (input, init = {}) => {
         const path = new URL(input, location.origin).pathname;
         const payload = init.body ? JSON.parse(init.body) : null;
         if (path === '/tools') return Response.json({ ffmpeg: { installed: true } });
+        if (path === '/directories/browse') return Response.json({ path: '/cloud', parent: '/', directories: [], roots: [] });
         if (path === '/directories' && init.method === 'POST') {
           window.cloudRequests.push(payload);
+          if (window.failCloudCreate) return Response.json({ error: 'Create failed' }, { status: 400 });
           const dir = { ...payload, id: 2, enabled: true };
           window.cloudDirectories.push(dir);
           return Response.json(dir);
@@ -40,29 +42,76 @@ test(
       `[...${modal}.querySelectorAll('button')].find(b => b.textContent === '${label}')`
     await waitFor(button('Add Directory'))
     await evaluate(`${button('Add Directory')}.click()`)
-    const addSwitch = `document.querySelector('#directory-add-cloud-scan')`
-    await waitFor(addSwitch)
-    assert.equal(await evaluate(`${addSwitch}.checked`), false)
-    await evaluate(`{
-      const input = document.querySelector('#dir-path-input');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '/cloud');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('label[for="directory-add-cloud-scan"]').click();
-    }`)
-    await waitFor(`${addSwitch}.checked`)
-    await evaluate(`${button('Save')}.click()`)
-    await waitFor('window.cloudRequests.length === 1')
-    assert.deepEqual(await evaluate('window.cloudRequests[0]'), {
-      path: '/cloud',
-      cloud_scan_mode: true,
-    })
-    const edit = `document.querySelector('button[aria-label="Edit scan settings"]')`
+    const pathInput = `document.querySelector('#dir-path-input')`
     const scanModal = `document.querySelector('[aria-labelledby="directory-scan-settings-title"]')`
     const scanSwitch = `document.querySelector('#directory-cloud-scan')`
+    await waitFor(pathInput)
+    assert.equal(
+      await evaluate(`Boolean(document.querySelector('#directory-add-cloud-scan'))`),
+      false
+    )
+    await evaluate(`${button('Choose directory')}.click()`)
+    const selectDirectory = `[...document.querySelectorAll('button')].find(b => b.textContent === 'Select this directory')`
+    await waitFor(`${selectDirectory} && !${selectDirectory}.disabled`)
+    await evaluate(`${selectDirectory}.click()`)
+    await waitFor(scanModal)
+    assert.equal(await evaluate(`Boolean(${selectDirectory})`), false)
+    assert.equal(await evaluate(`document.querySelector('#directory-auto-scan').checked`), false)
+    assert.equal(await evaluate(`${scanModal}.contains(document.activeElement)`), true)
+    assert.equal(await evaluate('window.cloudRequests.length'), 0)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await waitFor(`!${scanModal}`)
+    assert.equal(await evaluate(`${pathInput}.value`), '/cloud')
+    assert.equal(await evaluate('window.cloudRequests.length'), 0)
+    await evaluate(`${button('Save')}.click()`)
+    await waitFor(scanSwitch)
+    assert.equal(await evaluate(`document.querySelector('#directory-auto-scan').checked`), false)
+    await evaluate(`document.querySelector('#directory-auto-scan').click()`)
+    await waitFor(`${scanModal}.querySelector('input[type="number"]')`)
+    await evaluate(`{
+      const interval = ${scanModal}.querySelector('input[type="number"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(interval, '30');
+      interval.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#directory-auto-scan').click();
+      document.querySelector('label[for="directory-cloud-scan"]').click();
+      window.failCloudCreate = true;
+    }`)
+    await waitFor(
+      `${scanSwitch}.checked && !document.querySelector('#directory-auto-scan').checked`
+    )
+    assert.equal(await evaluate('window.cloudRequests.length'), 0)
+    await evaluate(`${scanModal}.querySelector('button[type="submit"]').click()`)
+    await waitFor(`${scanModal}.querySelector('[role="alert"]')`)
+    assert.equal(await evaluate(`${pathInput}.value`), '/cloud')
+    assert.equal(await evaluate(`${scanSwitch}.checked`), true)
+    await evaluate(
+      `window.failCloudCreate = false; ${scanModal}.querySelector('button[type="submit"]').click()`
+    )
+    await waitFor(`!${scanModal} && !${pathInput}`)
+    assert.equal(await evaluate('window.cloudRequests.length'), 2)
+    assert.deepEqual(await evaluate('window.cloudRequests.at(-1)'), {
+      path: '/cloud',
+      cloud_scan_mode: true,
+      auto_scan_enabled: false,
+      auto_scan_interval_minutes: 30,
+    })
+    const edit = `document.querySelector('button[aria-label="Edit scan settings"]')`
     for (const expected of [true, false]) {
       await evaluate(`${edit}.click()`)
       await waitFor(scanSwitch)
       assert.equal(await evaluate(`${scanSwitch}.checked`), !expected)
+      assert.equal(await evaluate(`document.querySelector('#directory-auto-scan').checked`), true)
       await evaluate(`${scanSwitch}.focus()`)
       await command('Input.dispatchKeyEvent', {
         type: 'keyDown',

@@ -123,6 +123,26 @@ func (store *Store) CreateDirectory(ctx context.Context, path string, cloudScanM
 	return &dir, nil
 }
 
+// CreateDirectoryWithScanSettings commits the directory and its initial scan settings together,
+// so background scanners cannot observe the directory with temporary default settings.
+func (store *Store) CreateDirectoryWithScanSettings(ctx context.Context, path string, cloudScanMode bool, autoScanEnabled *bool, autoScanIntervalMinutes *int) (*models.Directory, error) {
+	var dir *models.Directory
+	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txStore := NewStore(tx)
+		var err error
+		dir, err = txStore.CreateDirectory(ctx, path, cloudScanMode)
+		if err != nil {
+			return err
+		}
+		dir, err = txStore.UpdateDirectoryScanSettings(ctx, dir.ID, autoScanEnabled, autoScanIntervalMinutes, nil)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return dir, nil
+}
+
 // UpdateDirectory updates a directory's attributes. Pass nil to leave a field untouched.
 func (store *Store) UpdateDirectory(ctx context.Context, id int64, path *string, isDelete *bool, enabled *bool) (*models.Directory, error) {
 	var normalizedPath *string
