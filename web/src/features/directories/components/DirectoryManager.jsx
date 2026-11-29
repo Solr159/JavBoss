@@ -208,6 +208,38 @@ function DirectoryRowIconButton({ label, disabled = false, children, ...props })
   )
 }
 
+function CloudScanModeSwitch({ id, checked, onChange, disabled }) {
+  return (
+    <div className="px-4 py-3">
+      <label htmlFor={id} className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="text-sm font-medium text-zinc-900 dark:text-ui-text">
+          {zh('网盘扫描模式', 'Cloud drive scan mode')}
+        </span>
+        <Switch
+          size="small"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          disabled={disabled}
+          slotProps={{
+            input: {
+              id,
+              name: 'cloud_scan_mode',
+              role: 'switch',
+              'aria-describedby': `${id}-help`,
+            },
+          }}
+        />
+      </label>
+      <p id={`${id}-help`} className="mt-0.5 text-xs text-zinc-500 dark:text-ui-faint">
+        {zh(
+          '所有网盘目录在后台逐个生成缩略图，扫描无需等待；队列满时由后续扫描补齐缺图。',
+          'Cloud directories share serial background thumbnail generation without making scans wait. If the queue is full, missing thumbnails are retried on later scans.'
+        )}
+      </p>
+    </div>
+  )
+}
+
 export default function DirectoryManager({
   open,
   directories,
@@ -222,6 +254,7 @@ export default function DirectoryManager({
 }) {
   const useHostPaths = useStore((state) => hostPathsEnabled(state.config))
   const [path, setPath] = useState('')
+  const [cloudScanMode, setCloudScanMode] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [pickerTarget, setPickerTarget] = useState(null)
   const picking = pickerTarget !== null
@@ -241,6 +274,7 @@ export default function DirectoryManager({
   const [scanningId, setScanningId] = useState(null)
   const [scanSettingsDirectory, setScanSettingsDirectory] = useState(null)
   const [scanSettingsEnabled, setScanSettingsEnabled] = useState(true)
+  const [scanSettingsCloudMode, setScanSettingsCloudMode] = useState(false)
   const [scanSettingsIntervalMinutes, setScanSettingsIntervalMinutes] = useState('1')
   const [savingScanSettingsId, setSavingScanSettingsId] = useState(null)
   const [scanSettingsError, setScanSettingsError] = useState('')
@@ -278,6 +312,7 @@ export default function DirectoryManager({
     if (open) {
       setPickerTarget(null)
       setPath('')
+      setCloudScanMode(false)
       setError('')
       setAdding(false)
       setEditId(null)
@@ -346,6 +381,7 @@ export default function DirectoryManager({
 
   const handleAddDirectory = async () => {
     setError('')
+    setCloudScanMode(false)
     try {
       if (await checkFFmpeg()) setAdding(true)
     } catch (err) {
@@ -362,7 +398,7 @@ export default function DirectoryManager({
     }
     setSubmitting(true)
     try {
-      await onCreate?.({ path: apiPath(path) })
+      await onCreate?.({ path: apiPath(path), cloud_scan_mode: cloudScanMode })
       setPath('')
       setAdding(false)
     } catch (err) {
@@ -504,6 +540,7 @@ export default function DirectoryManager({
     if (!dir?.id || dir.is_delete) return
     setScanSettingsDirectory(dir)
     setScanSettingsEnabled(dir.auto_scan_enabled !== false)
+    setScanSettingsCloudMode(Boolean(dir.cloud_scan_mode))
     setScanSettingsIntervalMinutes(String(Number(dir.auto_scan_interval_minutes) || 1))
     setScanSettingsError('')
     setRowErrorId(null)
@@ -531,6 +568,7 @@ export default function DirectoryManager({
       await onUpdate?.(id, {
         auto_scan_enabled: scanSettingsEnabled,
         auto_scan_interval_minutes: intervalMinutes,
+        cloud_scan_mode: scanSettingsCloudMode,
       })
       setScanSettingsDirectory(null)
     } catch (err) {
@@ -867,6 +905,12 @@ export default function DirectoryManager({
             </button>
           </div>
           <div className="text-xs text-ui-primary-hover dark:text-blue-300">{pathHelperText}</div>
+          <CloudScanModeSwitch
+            id="directory-add-cloud-scan"
+            checked={cloudScanMode}
+            onChange={setCloudScanMode}
+            disabled={submitting}
+          />
           {error && <div className="text-sm text-red-600 dark:text-red-300">{error}</div>}
           <div className="flex justify-end gap-2">
             <button
@@ -1280,6 +1324,12 @@ export default function DirectoryManager({
               </label>
             )}
           </div>
+          <CloudScanModeSwitch
+            id="directory-cloud-scan"
+            checked={scanSettingsCloudMode}
+            onChange={setScanSettingsCloudMode}
+            disabled={savingScanSettingsId != null}
+          />
           {scanSettingsRunning && (
             <div className="mt-3 flex items-center gap-2 text-xs text-ui-primary-hover dark:text-blue-300">
               <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-blue-500" />

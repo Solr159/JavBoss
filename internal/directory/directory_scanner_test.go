@@ -537,7 +537,7 @@ func TestLoadDirectoryIfAutomaticScanDueRechecksLatestState(t *testing.T) {
 	}
 	now := time.Now()
 	enabled := false
-	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, nil); err != nil {
+	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, nil, nil); err != nil {
 		t.Fatalf("disable automatic scan: %v", err)
 	}
 	current, err := loadDirectoryIfAutomaticScanDue(t.Context(), dir.ID, now)
@@ -550,7 +550,7 @@ func TestLoadDirectoryIfAutomaticScanDueRechecksLatestState(t *testing.T) {
 
 	enabled = true
 	intervalMinutes := 60
-	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, &intervalMinutes); err != nil {
+	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, &intervalMinutes, nil); err != nil {
 		t.Fatalf("enable automatic scan: %v", err)
 	}
 	if err := db.Default().UpdateDirectoryLastScanSummary(t.Context(), dir.ID, models.DirectoryScanSummary{

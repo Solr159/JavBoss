@@ -19,8 +19,8 @@ export function createDirectorySlice({ set, get, invalidateDirectoryScopedReques
         console.error(zh('加载目录失败', 'Failed to load directories'), e)
       }
     },
-    createDirectory: async ({ path }) => {
-      const dir = await createDirectory({ path })
+    createDirectory: async (payload) => {
+      const dir = await createDirectory(payload)
       const next = dir && !dir.is_delete ? [...get().directories, dir] : get().directories
       invalidateDirectoryScopedRequests()
       set({ directories: next, ...directoryScopeResetState() })

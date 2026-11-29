@@ -15,11 +15,11 @@ export async function fetchDirectories() {
   return res.json()
 }
 
-export async function createDirectory({ path }) {
+export async function createDirectory({ path, cloud_scan_mode = false }) {
   const res = await apiFetch('/directories', {
     method: 'POST',
     headers: jsonHeaders,
-    body: JSON.stringify({ path }),
+    body: JSON.stringify({ path, cloud_scan_mode }),
   })
   if (!res.ok) {
     throw await apiError(res)

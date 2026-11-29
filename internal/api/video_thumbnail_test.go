@@ -33,7 +33,7 @@ func TestThumbnailUsesBusinessPackageFunctions(t *testing.T) {
 	deps.database = database
 	deps.config = &common.Config{DatabasePath: filepath.Join(dataDir, "test.db")}
 	deps.bindDatabase(t)
-	dir, err := db.Default().CreateDirectory(t.Context(), dataDir)
+	dir, err := db.Default().CreateDirectory(t.Context(), dataDir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +121,7 @@ func TestGeneratedThumbnailRetryResponses(t *testing.T) {
 		{screenshot.ErrUnavailable, http.StatusServiceUnavailable, "3"},
 		{errors.New("capture failed"), http.StatusServiceUnavailable, "3"},
 		{screenshot.ErrNoThumbnail, http.StatusNotFound, ""},
+		{screenshot.ErrThumbnailPending, http.StatusNotFound, ""},
 	} {
 		t.Run(tc.failure.Error(), func(t *testing.T) {
 			router := gin.New()

@@ -54,7 +54,8 @@ func listDirectories(c *gin.Context) {
 
 func createDirectory(c *gin.Context) {
 	var req struct {
-		Path string `json:"path"`
+		Path          string `json:"path"`
+		CloudScanMode bool   `json:"cloud_scan_mode"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "添加目录请求无效", "Invalid add-directory request")
@@ -65,14 +66,14 @@ func createDirectory(c *gin.Context) {
 		return
 	}
 
-	dir, err := dbpkg.Default().CreateDirectory(c.Request.Context(), req.Path)
+	dir, err := dbpkg.Default().CreateDirectory(c.Request.Context(), req.Path, req.CloudScanMode)
 	if err != nil {
 		logging.Error("create directory error: %v", err)
 		respondLocalizedError(c, http.StatusBadRequest, "添加目录失败，请检查路径是否有效或已存在", "Failed to add directory; check whether the path is valid or already exists")
 		return
 	}
+	ctx := directory.Context()
 	go func(created models.Directory) {
-		ctx := directory.Context()
 		if _, err := directory.ScanDirectory(ctx, created); err != nil {
 			if errors.Is(err, directory.ErrDirectoryScanInProgress) {
 				return
@@ -96,6 +97,7 @@ func updateDirectory(c *gin.Context) {
 		Enabled                 *bool   `json:"enabled"`
 		AutoScanEnabled         *bool   `json:"auto_scan_enabled"`
 		AutoScanIntervalMinutes *int    `json:"auto_scan_interval_minutes"`
+		CloudScanMode           *bool   `json:"cloud_scan_mode"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "修改目录请求无效", "Invalid directory update request")
@@ -144,12 +146,13 @@ func updateDirectory(c *gin.Context) {
 		respondLocalizedError(c, http.StatusNotFound, "目录不存在", "Directory does not exist")
 		return
 	}
-	if req.AutoScanEnabled != nil || req.AutoScanIntervalMinutes != nil {
+	if req.AutoScanEnabled != nil || req.AutoScanIntervalMinutes != nil || req.CloudScanMode != nil {
 		dir, err = dbpkg.Default().UpdateDirectoryScanSettings(
 			c.Request.Context(),
 			id,
 			req.AutoScanEnabled,
 			req.AutoScanIntervalMinutes,
+			req.CloudScanMode,
 		)
 		if err != nil {
 			logging.Error("update directory scan settings error: %v", err)

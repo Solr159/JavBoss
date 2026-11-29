@@ -22,20 +22,26 @@ import (
 
 // screenshotTask represents a request to capture a screenshot for a specific video.
 type screenshotTask struct {
-	VideoID    int64
-	Second     int
-	ModifiedAt time.Time
-	Size       int64
+	VideoID       int64
+	LocationID    int64
+	CloudScanMode bool
+	Second        int
+	ModifiedAt    time.Time
+	Size          int64
 }
 
 // videoFetcher loads a video record by ID.
 type videoFetcher func(ctx context.Context, id int64) (*models.Video, error)
 
-const maxScreenshotWorkers = 8
+const (
+	maxScreenshotWorkers          = 8
+	defaultCloudScreenshotWorkers = 1
+)
 
 var ErrUnavailable = errors.New("screenshot queue is unavailable")
 var ErrQueueFull = errors.New("screenshot queue is full")
 var ErrNoThumbnail = errors.New("video has no thumbnail timestamp")
+var ErrThumbnailPending = errors.New("thumbnail is pending background generation")
 var errScreenshotStale = errors.New("screenshot task metadata is stale")
 
 type screenshotKey struct {
@@ -51,15 +57,17 @@ type screenshotJob struct {
 
 // queue coordinates asynchronous screenshot generation using the worker.
 type queue struct {
-	tasks      chan *screenshotJob
-	workers    int
-	dataDir    string
-	fetchVideo videoFetcher
-	mu         sync.Mutex
-	pending    map[screenshotKey]*screenshotJob
-	startOnce  sync.Once
-	stopped    bool
-	stoppedCh  chan struct{}
+	tasks        chan *screenshotJob
+	cloudTasks   chan *screenshotJob
+	workers      int
+	cloudWorkers int
+	dataDir      string
+	fetchVideo   videoFetcher
+	mu           sync.Mutex
+	pending      map[screenshotKey]*screenshotJob
+	startOnce    sync.Once
+	stopped      bool
+	stoppedCh    chan struct{}
 }
 
 // newQueue creates a queue when dataDir and fetchVideo are provided.
@@ -76,14 +84,15 @@ func newQueue(dataDir string, fetchVideo videoFetcher) *queue {
 	if workers > maxScreenshotWorkers {
 		workers = maxScreenshotWorkers
 	}
-	logging.Info("screenshot queue initialized with %d workers", workers)
 	return &queue{
-		tasks:      make(chan *screenshotJob, 5000),
-		workers:    workers,
-		dataDir:    dataDir,
-		fetchVideo: fetchVideo,
-		pending:    make(map[screenshotKey]*screenshotJob),
-		stoppedCh:  make(chan struct{}),
+		tasks:        make(chan *screenshotJob, 5000),
+		cloudTasks:   make(chan *screenshotJob, 5000),
+		workers:      workers,
+		cloudWorkers: defaultCloudScreenshotWorkers,
+		dataDir:      dataDir,
+		fetchVideo:   fetchVideo,
+		pending:      make(map[screenshotKey]*screenshotJob),
+		stoppedCh:    make(chan struct{}),
 	}
 }
 
@@ -101,9 +110,17 @@ func (m *queue) Start(ctx context.Context) {
 			m.workers = maxScreenshotWorkers
 		}
 	}
+	if m.cloudWorkers <= 0 {
+		m.cloudWorkers = defaultCloudScreenshotWorkers
+	}
 	m.startOnce.Do(func() {
+		logging.Info("screenshot queues started: normal_workers=%d cloud_workers=%d", m.workers, m.cloudWorkers)
 		for i := 0; i < m.workers; i++ {
-			go m.startWorker(ctx)
+			go m.startWorker(ctx, m.tasks)
+		}
+		// Cloud concurrency is independent of the normal worker pool.
+		for i := 0; i < m.cloudWorkers; i++ {
+			go m.startWorker(ctx, m.cloudTasks)
 		}
 		go func() {
 			<-ctx.Done()
@@ -120,8 +137,8 @@ func (m *queue) Start(ctx context.Context) {
 	})
 }
 
-// schedule deduplicates queued and running tasks. Scans retain their blocking
-// queue admission; HTTP requests get a retryable error when the queue is full.
+// schedule deduplicates queued and running tasks across both queues. Cloud scans
+// never wait for queue space; missing images can be retried on a later scan.
 func (m *queue) schedule(task screenshotTask, block bool) (*screenshotJob, error) {
 	if m == nil {
 		return nil, ErrUnavailable
@@ -139,16 +156,21 @@ func (m *queue) schedule(task screenshotTask, block bool) (*screenshotJob, error
 	job := &screenshotJob{task: task, done: make(chan struct{})}
 	m.pending[key] = job
 	m.mu.Unlock()
+	tasks := m.tasks
+	if task.CloudScanMode {
+		tasks = m.cloudTasks
+		block = false
+	}
 	if block {
 		select {
-		case m.tasks <- job:
+		case tasks <- job:
 			return job, nil
 		case <-m.stoppedCh:
 			return nil, ErrUnavailable
 		}
 	}
 	select {
-	case m.tasks <- job:
+	case tasks <- job:
 		return job, nil
 	default:
 		m.finish(job, ErrQueueFull)
@@ -190,6 +212,9 @@ func (m *queue) GetThumbnail(ctx context.Context, video *models.Video) (string, 
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("stat screenshot: %w", err)
 	}
+	if usesCloudScanMode(video) {
+		return "", ErrThumbnailPending
+	}
 	task, ok := screenshotTaskForVideo(video)
 	if !ok {
 		return "", errors.New("video has no valid screenshot task")
@@ -221,9 +246,44 @@ func (m *queue) EnqueueThumbnail(video *models.Video) {
 	if !ok {
 		return
 	}
+	if task.CloudScanMode {
+		// Repeated scans should not fill the cloud queue with already cached images.
+		if _, err := os.Stat(screenshotPath(m.dataDir, task.VideoID, task.Second)); err == nil {
+			return
+		} else if !errors.Is(err, os.ErrNotExist) {
+			logging.Error("stat screenshot (video_id=%d): %v", task.VideoID, err)
+			return
+		}
+	}
 	if _, err := m.schedule(task, true); err != nil {
+		if task.CloudScanMode && errors.Is(err, ErrQueueFull) {
+			return // Deferred to a later scan; avoid flooding logs for large libraries.
+		}
 		logging.Error("enqueue screenshot (video_id=%d): %v", task.VideoID, err)
 	}
+}
+
+// EnqueueCloudThumbnail pins the scanned location and selects the dedicated cloud
+// queue. It also handles unchanged files whose thumbnails need to be retried.
+func (m *queue) EnqueueCloudThumbnail(video *models.Video, loc *models.VideoLocation) {
+	if m == nil || video == nil || loc == nil {
+		return
+	}
+	selected := *video
+	location := *loc
+	location.DirectoryRef.CloudScanMode = true
+	selected.Locations = []models.VideoLocation{location}
+	m.EnqueueThumbnail(&selected)
+}
+
+func usesCloudScanMode(video *models.Video) bool {
+	if video == nil {
+		return false
+	}
+	if len(video.Locations) > 0 {
+		return video.Locations[0].DirectoryRef.CloudScanMode
+	}
+	return video.DirectoryRef.CloudScanMode
 }
 
 // screenshotPath builds the on-disk screenshot path for a video ID and second.
@@ -263,12 +323,17 @@ func screenshotTaskForVideo(video *models.Video) (screenshotTask, bool) {
 	if !ok {
 		return screenshotTask{}, false
 	}
-	return screenshotTask{
-		VideoID:    video.ID,
-		Second:     second,
-		ModifiedAt: modifiedAt,
-		Size:       size,
-	}, true
+	task := screenshotTask{
+		VideoID:       video.ID,
+		CloudScanMode: usesCloudScanMode(video),
+		Second:        second,
+		ModifiedAt:    modifiedAt,
+		Size:          size,
+	}
+	if len(video.Locations) > 0 {
+		task.LocationID = video.Locations[0].ID
+	}
+	return task, true
 }
 
 func videoTaskMeta(video *models.Video) (time.Time, int64, bool) {
@@ -284,7 +349,7 @@ func videoTaskMeta(video *models.Video) (time.Time, int64, bool) {
 
 // startWorker launches a background loop that consumes screenshot generation
 // tasks. The worker stops when the context is done or the channel is closed.
-func (m *queue) startWorker(ctx context.Context) {
+func (m *queue) startWorker(ctx context.Context, tasks <-chan *screenshotJob) {
 	if m == nil || m.dataDir == "" || m.fetchVideo == nil {
 		logging.Info("screenshot worker disabled: data directory or fetcher missing")
 		return
@@ -295,7 +360,7 @@ func (m *queue) startWorker(ctx context.Context) {
 		case <-ctx.Done():
 			logging.Info("screenshot worker exiting: context cancelled")
 			return
-		case job, ok := <-m.tasks:
+		case job, ok := <-tasks:
 			if !ok {
 				logging.Info("screenshot worker exiting: task channel closed")
 				return
@@ -313,6 +378,40 @@ func processTask(parent context.Context, dataDir string, fetchVideo videoFetcher
 	if err := parent.Err(); err != nil {
 		return err
 	}
+	video, err := fetchVideo(parent, task.VideoID)
+	if err != nil {
+		return err
+	}
+	if video == nil {
+		return os.ErrNotExist
+	}
+	if task.LocationID != 0 {
+		// Keep the scanned source pinned while reloading its current directory and
+		// file metadata. Never silently switch to another copy of the same video.
+		selected := *video
+		selected.Locations = nil
+		for _, loc := range video.Locations {
+			if loc.ID == task.LocationID {
+				selected.Locations = []models.VideoLocation{loc}
+				break
+			}
+		}
+		if len(selected.Locations) == 0 {
+			return errScreenshotStale
+		}
+		video = &selected
+	}
+	// Recheck queued jobs too: the directory setting may have changed since admission.
+	if usesCloudScanMode(video) && !task.CloudScanMode {
+		return ErrThumbnailPending
+	}
+	return processVideoTask(parent, dataDir, video, task)
+}
+
+func processVideoTask(parent context.Context, dataDir string, video *models.Video, task screenshotTask) error {
+	if err := parent.Err(); err != nil {
+		return err
+	}
 	if task.VideoID <= 0 || task.Second <= 0 || task.ModifiedAt.IsZero() {
 		return errors.New("invalid screenshot task: missing video id, second, or modified_at")
 	}
@@ -326,13 +425,6 @@ func processTask(parent context.Context, dataDir string, fetchVideo videoFetcher
 		return fmt.Errorf("stat screenshot: %w", err)
 	}
 
-	video, err := fetchVideo(parent, task.VideoID)
-	if err != nil {
-		return err
-	}
-	if video == nil {
-		return os.ErrNotExist
-	}
 	modifiedAt, size, ok := videoTaskMeta(video)
 	if !ok || !sameVideoMeta(modifiedAt, size, task) {
 		return errScreenshotStale
@@ -351,7 +443,7 @@ func processTask(parent context.Context, dataDir string, fetchVideo videoFetcher
 		return errScreenshotStale
 	}
 
-	// Bound mpv execution time to avoid stuck processes.
+	// Bound screenshot execution time and propagate application shutdown.
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
 

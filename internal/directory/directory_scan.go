@@ -31,6 +31,7 @@ type FileEntry struct {
 	PathKey       string
 	DurationSec   int64
 	MediaInfo     models.MediaInfo
+	CloudScanMode bool
 }
 
 // Summary 汇总一次目录扫描产生的文件与目录变更数量。
@@ -286,6 +287,9 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 			if existingVideo != nil && existingVideo.Size == info.Size() && existingLoc.ModifiedAt.Equal(modTime) {
 				state.processedLocationIDs[existingLoc.ID] = struct{}{}
 				state.javLinks.Enqueue(existingLoc.ID)
+				if directory.CloudScanMode {
+					screenshot.EnqueueCloudThumbnail(existingVideo, existingLoc)
+				}
 				return nil
 			}
 		}
@@ -314,6 +318,7 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 			Fingerprint:   fingerprint,
 			DurationSec:   durationSec,
 			MediaInfo:     *meta,
+			CloudScanMode: directory.CloudScanMode,
 		}
 
 		return upsertVideo(ctx, fileEntry, state, summary)
@@ -377,8 +382,10 @@ func upsertVideo(ctx context.Context, entry *FileEntry, state *syncState, summar
 		logging.Error("save video location failed, skip: path=%s err=%v", entry.AbsolutePath, err)
 		return nil
 	}
-	video.ModifiedAt = entry.ModifiedAt
-	screenshot.EnqueueThumbnail(video)
+	if !entry.CloudScanMode {
+		video.ModifiedAt = entry.ModifiedAt
+		screenshot.EnqueueThumbnail(video)
+	}
 	return nil
 }
 
@@ -398,6 +405,9 @@ func upsertLocationForEntry(ctx context.Context, video *models.Video, entry *Fil
 		state.processedLocationIDs[loc.ID] = struct{}{}
 		state.existingLocationByPath[makePathKey(loc.DirectoryID, loc.RelativePath)] = loc
 		state.javLinks.Enqueue(loc.ID)
+		if entry.CloudScanMode {
+			screenshot.EnqueueCloudThumbnail(video, loc)
+		}
 	}
 	state.existingByID[video.ID] = video
 	return nil
