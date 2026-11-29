@@ -3,7 +3,6 @@ package util
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,8 +14,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/h2non/filetype"
-
 	"javboss/internal/common"
 	"javboss/internal/common/logging"
 	"javboss/internal/models"
@@ -25,91 +22,10 @@ import (
 // VideoMetadata remains the probe API type; its persistent representation belongs to models.
 type VideoMetadata = models.MediaInfo
 
-// IsVideoCandidate reports whether a file should be passed to ffprobe for final
-// video-stream validation. Known video extensions are accepted as candidates so
-// uncommon or newer container signatures are not filtered out prematurely.
+// IsVideoCandidate checks only the filename extension, without accessing the file.
+// Candidates are validated for an actual video stream later by ffprobe.
 func IsVideoCandidate(path string) bool {
-	if hasVideoExtension(filepath.Ext(path)) {
-		return true
-	}
-	return IsVideo(path)
-}
-
-// IsVideo detects video content by inspecting the initial bytes and matching
-// known container signatures.
-func IsVideo(path string) bool {
-	ext := strings.ToLower(filepath.Ext(path))
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-
-	// filetype recommends at least 261 bytes. Read enough MPEG-TS packets to
-	// recognize transport streams by content even when the extension is incorrect
-	// (for example, a .mp4 file containing MPEG-TS data).
-	header := make([]byte, 4*204)
-	n, err := f.Read(header)
-	if n == 0 && err != nil {
-		return false
-	}
-	buf := header[:n]
-	if isMPEGTransportStreamHeader(buf) {
-		return true
-	}
-	if hasVideoExtension(ext) && isISOBMFFHeader(buf) {
-		return true
-	}
-	if isRealMediaExtension(ext) && isRealMediaHeader(buf) {
-		return true
-	}
-	kind, err := filetype.Match(buf)
-	if err != nil {
-		return false
-	}
-	if kind == filetype.Unknown {
-		return false
-	}
-	// Accept any MIME with top-level type "video"
-	return strings.HasPrefix(kind.MIME.Value, "video/") || kind.MIME.Type == "video"
-}
-
-func isMPEGTransportStreamHeader(buf []byte) bool {
-	const packetsToCheck = 4
-	layouts := []struct {
-		packetSize int
-		syncOffset int
-	}{
-		{packetSize: 188, syncOffset: 0},
-		{packetSize: 192, syncOffset: 4},
-		{packetSize: 192, syncOffset: 0},
-		{packetSize: 204, syncOffset: 0},
-	}
-	for _, layout := range layouts {
-		required := layout.syncOffset + (packetsToCheck-1)*layout.packetSize + 1
-		if len(buf) < required {
-			continue
-		}
-		matched := true
-		for packet := 0; packet < packetsToCheck; packet++ {
-			if buf[layout.syncOffset+packet*layout.packetSize] != 0x47 {
-				matched = false
-				break
-			}
-		}
-		if matched {
-			return true
-		}
-	}
-	return false
-}
-
-func isISOBMFFHeader(buf []byte) bool {
-	if len(buf) < 12 || !bytes.Equal(buf[4:8], []byte("ftyp")) {
-		return false
-	}
-	boxSize := binary.BigEndian.Uint32(buf[:4])
-	return boxSize == 1 || boxSize >= 16
+	return hasVideoExtension(filepath.Ext(path))
 }
 
 func hasVideoExtension(ext string) bool {
@@ -136,19 +52,6 @@ func hasVideoExtension(ext string) bool {
 	default:
 		return false
 	}
-}
-
-func isRealMediaExtension(ext string) bool {
-	switch ext {
-	case ".rmvb", ".rm":
-		return true
-	default:
-		return false
-	}
-}
-
-func isRealMediaHeader(buf []byte) bool {
-	return bytes.HasPrefix(buf, []byte(".RMF"))
 }
 
 var (

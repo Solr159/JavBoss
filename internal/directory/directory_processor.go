@@ -18,7 +18,6 @@ import (
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape/cover"
 	"javboss/internal/models"
-	"javboss/internal/util"
 )
 
 const (
@@ -783,7 +782,7 @@ func moveMediaGroup(source, target string) (bool, error) {
 		}
 		candidate := filepath.Join(sourceDir, name)
 		candidateInfo, err := os.Lstat(candidate)
-		if err != nil || !candidateInfo.Mode().IsRegular() || util.IsVideo(candidate) {
+		if err != nil || !candidateInfo.Mode().IsRegular() {
 			continue
 		}
 		files = append(files, candidate)
