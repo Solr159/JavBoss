@@ -5,7 +5,7 @@ import { useAuth } from '@/features/auth/hooks/useAuth'
 import { normalizeInitialViewMode, configFlag } from '@/utils/config'
 import GlobalSettingsModal from '@/features/settings/components/GlobalSettingsModal'
 import { zh } from '@/utils/i18n'
-import { processDirectory, scanDirectory } from '@/features/directories/api'
+import { processDirectory, scanDirectory, stopDirectoryScan } from '@/features/directories/api'
 import { updateConfig } from '@/features/settings/api'
 import { normalizeDefaultPlayer } from '@/features/playback/model'
 
@@ -92,6 +92,11 @@ export default function GlobalSettings({ onToast, open, onClose }) {
         return result
       }}
       onRefreshDirectories={loadDirectories}
+      onStopScanDirectory={async (id) => {
+        const result = await stopDirectoryScan(id)
+        await loadDirectories()
+        return result
+      }}
       proxyMode={config?.proxy_mode}
       proxyHost={config?.proxy_host || ''}
       proxyPort={Number.parseInt(config?.proxy_port, 10) || 0}

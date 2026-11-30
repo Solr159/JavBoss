@@ -260,7 +260,7 @@ func TestCleanupProtectsIndexedVideosInEveryCategory(t *testing.T) {
 			if tc.cleanupAlias {
 				cleanupRoot = alias(realRoot)
 			}
-			registered, err := db.Default().CreateDirectory(t.Context(), cleanupRoot)
+			registered, err := db.Default().CreateDirectory(t.Context(), cleanupRoot, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -279,7 +279,7 @@ func TestCleanupProtectsIndexedVideosInEveryCategory(t *testing.T) {
 				indexedRoot = alias(indexedRoot)
 			}
 			if indexedRoot != dir.Path {
-				registered, err := db.Default().CreateDirectory(t.Context(), indexedRoot)
+				registered, err := db.Default().CreateDirectory(t.Context(), indexedRoot, false)
 				if err != nil {
 					t.Fatal(err)
 				}

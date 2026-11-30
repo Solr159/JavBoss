@@ -38,6 +38,10 @@ func StartManualDirectoryScan(dir models.Directory) error {
 	return applicationTasks.Load().StartManualDirectoryScan(dir)
 }
 
+func StopDirectoryScan(dir models.Directory) bool {
+	return applicationTasks.Load().StopDirectoryScan(dir)
+}
+
 func CancelAndReserveDirectoryScan(ctx context.Context, id int64) (func(), error) {
 	return applicationTasks.Load().CancelAndReserveDirectoryScan(ctx, id)
 }

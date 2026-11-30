@@ -53,7 +53,7 @@ func TestVideoPreviewHTTP(t *testing.T) {
 	deps := newTestDependencies()
 	deps.database = database
 	deps.bindDatabase(t)
-	directory, err := db.Default().CreateDirectory(t.Context(), dir)
+	directory, err := db.Default().CreateDirectory(t.Context(), dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}

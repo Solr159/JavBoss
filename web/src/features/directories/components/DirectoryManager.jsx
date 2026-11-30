@@ -7,6 +7,7 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
+import StopRoundedIcon from '@mui/icons-material/StopRounded'
 import { CircularProgress, IconButton, Switch } from '@mui/material'
 
 import DirectoryPickerModal from '@/features/directories/components/DirectoryPickerModal'
@@ -143,6 +144,12 @@ const directoryWorkStatusDisplay = (status) => {
         badge: 'bg-blue-50 dark:bg-ui-blue-surface text-ui-primary-hover dark:text-blue-300',
         dot: 'animate-pulse bg-blue-500',
       }
+    case 'stopping':
+      return {
+        label: zh('当前状态：正在停止…', 'Status: Stopping...'),
+        badge: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300',
+        dot: 'bg-amber-500',
+      }
     case 'organizing':
       return {
         label: zh('当前状态：整理中', 'Status: Organizing'),
@@ -208,6 +215,38 @@ function DirectoryRowIconButton({ label, disabled = false, children, ...props })
   )
 }
 
+function CloudScanModeSwitch({ id, checked, onChange, disabled }) {
+  return (
+    <div className="px-4 py-3">
+      <label htmlFor={id} className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="text-sm font-medium text-zinc-900 dark:text-ui-text">
+          {zh('网盘模式', 'Cloud drive mode')}
+        </span>
+        <Switch
+          size="small"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          disabled={disabled}
+          slotProps={{
+            input: {
+              id,
+              name: 'cloud_scan_mode',
+              role: 'switch',
+              'aria-describedby': `${id}-help`,
+            },
+          }}
+        />
+      </label>
+      <p id={`${id}-help`} className="mt-0.5 text-xs text-zinc-500 dark:text-ui-faint">
+        {zh(
+          '网盘挂载目录建议勾选，扫描过程中会降低文件探测频率，避免触发网盘风控。',
+          'Recommended for mounted cloud drive directories. Reduces file probing frequency during scans to avoid triggering cloud drive restrictions.'
+        )}
+      </p>
+    </div>
+  )
+}
+
 export default function DirectoryManager({
   open,
   directories,
@@ -217,6 +256,7 @@ export default function DirectoryManager({
   onDelete,
   onProcess,
   onScan,
+  onStopScan,
   onRefresh,
   serverOS = '',
 }) {
@@ -239,11 +279,14 @@ export default function DirectoryManager({
   const [deletingId, setDeletingId] = useState(null)
   const [processingId, setProcessingId] = useState(null)
   const [scanningId, setScanningId] = useState(null)
+  const [stoppingId, setStoppingId] = useState(null)
   const [scanSettingsDirectory, setScanSettingsDirectory] = useState(null)
-  const [scanSettingsEnabled, setScanSettingsEnabled] = useState(true)
+  const [scanSettingsEnabled, setScanSettingsEnabled] = useState(false)
+  const [scanSettingsCloudMode, setScanSettingsCloudMode] = useState(false)
   const [scanSettingsIntervalMinutes, setScanSettingsIntervalMinutes] = useState('1')
   const [savingScanSettingsId, setSavingScanSettingsId] = useState(null)
   const [scanSettingsError, setScanSettingsError] = useState('')
+  const scanSettingsSaving = submitting || savingScanSettingsId != null
   const [toolDirectory, setToolDirectory] = useState(null)
   const [cleanupDirectory, setCleanupDirectory] = useState(null)
   const [cleanupBusy, setCleanupBusy] = useState('')
@@ -299,18 +342,6 @@ export default function DirectoryManager({
   }, [open])
 
   useEffect(() => {
-    if (!scanSettingsDirectory) return undefined
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && savingScanSettingsId == null) {
-        setScanSettingsDirectory(null)
-        setScanSettingsError('')
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [savingScanSettingsId, scanSettingsDirectory])
-
-  useEffect(() => {
     if (!open || !onRefresh) return undefined
 
     let refreshing = false
@@ -353,23 +384,14 @@ export default function DirectoryManager({
     }
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
     setError('')
     if (!path.trim()) {
       setError(zh('路径不能为空', 'Path cannot be empty'))
       return
     }
-    setSubmitting(true)
-    try {
-      await onCreate?.({ path: apiPath(path) })
-      setPath('')
-      setAdding(false)
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setSubmitting(false)
-    }
+    openScanSettings({ path: apiPath(path) })
   }
 
   const startEdit = (dir) => {
@@ -500,10 +522,26 @@ export default function DirectoryManager({
     }
   }
 
+  const handleStopScan = async (dir) => {
+    if (!dir?.id || directoryWorkStatus(dir) !== 'scanning' || stoppingId === dir.id) return
+    setStoppingId(dir.id)
+    setRowErrorId(null)
+    setRowErrorMsg('')
+    try {
+      await onStopScan?.(dir.id)
+    } catch (err) {
+      setRowErrorId(dir.id)
+      setRowErrorMsg(getErrorMessage(err))
+    } finally {
+      setStoppingId(null)
+    }
+  }
+
   const openScanSettings = (dir) => {
-    if (!dir?.id || dir.is_delete) return
+    if (!dir || dir.is_delete) return
     setScanSettingsDirectory(dir)
-    setScanSettingsEnabled(dir.auto_scan_enabled !== false)
+    setScanSettingsEnabled(Boolean(dir.auto_scan_enabled))
+    setScanSettingsCloudMode(Boolean(dir.cloud_scan_mode))
     setScanSettingsIntervalMinutes(String(Number(dir.auto_scan_interval_minutes) || 1))
     setScanSettingsError('')
     setRowErrorId(null)
@@ -512,8 +550,8 @@ export default function DirectoryManager({
 
   const handleScanSettingsSubmit = async (event) => {
     event?.preventDefault?.()
+    if (!scanSettingsDirectory || scanSettingsSaving) return
     const id = scanSettingsDirectory?.id
-    if (!id) return
     const intervalMinutes = Number(scanSettingsIntervalMinutes)
     if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 525600) {
       setScanSettingsError(
@@ -525,18 +563,28 @@ export default function DirectoryManager({
       return
     }
 
-    setSavingScanSettingsId(id)
+    if (id) setSavingScanSettingsId(id)
+    else setSubmitting(true)
     setScanSettingsError('')
     try {
-      await onUpdate?.(id, {
+      const settings = {
         auto_scan_enabled: scanSettingsEnabled,
         auto_scan_interval_minutes: intervalMinutes,
-      })
+        cloud_scan_mode: scanSettingsCloudMode,
+      }
+      if (id) {
+        await onUpdate?.(id, settings)
+      } else {
+        await onCreate?.({ path: scanSettingsDirectory.path, ...settings })
+        setPath('')
+        setAdding(false)
+      }
       setScanSettingsDirectory(null)
     } catch (err) {
       setScanSettingsError(getErrorMessage(err))
     } finally {
       setSavingScanSettingsId(null)
+      setSubmitting(false)
     }
   }
 
@@ -556,17 +604,21 @@ export default function DirectoryManager({
         <div className="divide-y rounded border">
           {directories.map((d) => {
             const isEditing = editId === d.id
-            const status = directoryWorkStatus(d)
+            const status = stoppingId === d.id ? 'stopping' : directoryWorkStatus(d)
+            const scanActive = status === 'scanning' || status === 'stopping'
             const statusDisplay = directoryWorkStatusDisplay(status)
             const lastScanFinishedAt = formatScanFinishedAt(d.last_scan_summary)
             const autoScanIntervalMinutes = Math.max(1, Number(d.auto_scan_interval_minutes) || 1)
-            const autoScanDisplay =
-              d.auto_scan_enabled !== false
-                ? zh(
-                    `自动扫描间隔：${autoScanIntervalMinutes} 分钟`,
-                    `Automatic scan interval: ${autoScanIntervalMinutes} min`
-                  )
-                : zh('自动扫描：已关闭', 'Automatic scan: Off')
+            const scanScheduleDisplay = d.auto_scan_enabled
+              ? zh(
+                  `每 ${autoScanIntervalMinutes} 分钟自动扫描`,
+                  `Automatic scan every ${autoScanIntervalMinutes} min`
+                )
+              : zh('手动扫描', 'Manual scanning')
+            const scanModeDisplay = d.cloud_scan_mode
+              ? zh('网盘模式', 'Cloud drive mode')
+              : zh('普通模式', 'Normal mode')
+            const scanSettingsDisplay = `${zh('扫描设置：', 'Scan settings: ')}${scanScheduleDisplay} · ${scanModeDisplay}`
             const working =
               savingId === d.id ||
               savingEnabledId === d.id ||
@@ -620,7 +672,7 @@ export default function DirectoryManager({
                   <div className="flex flex-wrap items-center gap-2">
                     {!isEditing && (
                       <div className="flex items-center divide-x divide-zinc-200 text-xs text-zinc-500 dark:divide-ui-border dark:text-ui-faint">
-                        {status === 'scanning' && (
+                        {scanActive && (
                           <span
                             className="pr-3"
                             title={zh(
@@ -634,7 +686,7 @@ export default function DirectoryManager({
                             </strong>
                           </span>
                         )}
-                        <span className={status === 'scanning' ? 'px-3' : 'pr-3'}>
+                        <span className={scanActive ? 'px-3' : 'pr-3'}>
                           {zh('已扫描视频', 'Scanned videos')}{' '}
                           <strong className="font-semibold tabular-nums text-zinc-800 dark:text-ui-text">
                             {Number(d.scanned_video_count) || 0}
@@ -653,8 +705,8 @@ export default function DirectoryManager({
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusDisplay.badge}`}
                       >
                         <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${statusDisplay.dot}`} />
-                        {statusDisplay.label}
-                        {status === 'scanning' && (
+                        <span role="status">{statusDisplay.label}</span>
+                        {scanActive && (
                           <span className="ml-1.5 tabular-nums">
                             {formatScanElapsedTime(d.scan_elapsed_ms)}
                           </span>
@@ -707,7 +759,7 @@ export default function DirectoryManager({
                         </Tooltip>
                       </div>
                       <div className="flex shrink-0 items-center gap-1 text-xs font-normal text-zinc-500 dark:text-ui-faint">
-                        <span>{autoScanDisplay}</span>
+                        <span>{scanSettingsDisplay}</span>
                         <Tooltip title={zh('编辑扫描设置', 'Edit scan settings')} arrow>
                           <span className="inline-flex">
                             <IconButton
@@ -758,17 +810,31 @@ export default function DirectoryManager({
                   <div className="mt-2 flex w-full flex-nowrap items-center justify-end gap-2 overflow-x-auto whitespace-nowrap pb-1 md:w-auto md:overflow-visible [&>button]:shrink-0 [&>span]:shrink-0">
                     {!isEditing ? (
                       <>
-                        {scanningId !== d.id && status !== 'scanning' && (
+                        {scanActive ? (
                           <DirectoryRowIconButton
-                            label={zh(
-                              '手动扫描（点击立刻进行一次目录扫描和 JAV 刮削）',
-                              'Manual scan (click to immediately scan the directory and scrape JAV metadata)'
-                            )}
-                            onClick={() => handleScan(d)}
-                            disabled={d.is_delete || working || checkingFFmpeg}
+                            label={
+                              status === 'stopping'
+                                ? zh('正在停止…', 'Stopping...')
+                                : zh('停止扫描', 'Stop scan')
+                            }
+                            onClick={() => handleStopScan(d)}
+                            disabled={d.is_delete || status === 'stopping' || !onStopScan}
                           >
-                            <PlayArrowRoundedIcon fontSize="small" />
+                            <StopRoundedIcon fontSize="small" />
                           </DirectoryRowIconButton>
+                        ) : (
+                          scanningId !== d.id && (
+                            <DirectoryRowIconButton
+                              label={zh(
+                                '手动扫描（点击立刻进行一次目录扫描和 JAV 刮削）',
+                                'Manual scan (click to immediately scan the directory and scrape JAV metadata)'
+                              )}
+                              onClick={() => handleScan(d)}
+                              disabled={d.is_delete || working || checkingFFmpeg}
+                            >
+                              <PlayArrowRoundedIcon fontSize="small" />
+                            </DirectoryRowIconButton>
+                          )
                         )}
                         <DirectoryRowIconButton
                           label={zh('工具', 'Tools')}
@@ -1212,7 +1278,7 @@ export default function DirectoryManager({
         <AppModal
           ariaLabelledby="directory-scan-settings-title"
           className="p-4"
-          closeDisabled={savingScanSettingsId != null}
+          closeDisabled={scanSettingsSaving}
           contentClassName="w-full max-w-sm rounded-2xl bg-white dark:bg-ui-surface p-5 shadow-xl"
           contentComponent="form"
           contentProps={{ onSubmit: handleScanSettingsSubmit }}
@@ -1234,33 +1300,45 @@ export default function DirectoryManager({
           >
             {displayPath(currentScanSettingsDirectory.path)}
           </div>
+          {!scanSettingsDirectory.id && (
+            <p className="mt-2 text-xs text-zinc-500 dark:text-ui-faint">
+              {zh(
+                '确认设置后添加目录并开始首次扫描。',
+                'Confirm these settings to add the directory and start its first scan.'
+              )}
+            </p>
+          )}
           <div className="mt-4 overflow-hidden rounded-xl border border-zinc-200 dark:border-ui-border">
             <label
               htmlFor="directory-auto-scan"
-              aria-label={zh('自动扫描', 'Automatic scan')}
+              aria-label={zh('定期自动扫描', 'Scheduled automatic scanning')}
               className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3"
             >
               <span>
                 <span className="block text-sm font-medium text-zinc-900 dark:text-ui-text">
-                  {zh('自动扫描', 'Automatic scan')}
+                  {zh('定期自动扫描', 'Scheduled automatic scanning')}
                 </span>
-                <span className="mt-0.5 block text-xs text-zinc-500 dark:text-ui-faint">
-                  {scanSettingsEnabled
-                    ? zh(
-                        '按固定间隔时间定期进行目录扫描和 JAV 刮削',
-                        'Scan the directory and scrape JAV metadata at fixed intervals'
-                      )
-                    : zh('已关闭，可使用手动扫描', 'Off; manual scans remain available')}
-                </span>
+                {scanSettingsEnabled && (
+                  <span className="mt-0.5 block text-xs text-zinc-500 dark:text-ui-faint">
+                    {zh(
+                      '按固定间隔时间定期进行目录扫描和 JAV 刮削',
+                      'Scan the directory and scrape JAV metadata at fixed intervals'
+                    )}
+                  </span>
+                )}
               </span>
               <Switch
                 size="small"
                 checked={scanSettingsEnabled}
+                disabled={scanSettingsSaving}
                 onChange={(event) => setScanSettingsEnabled(event.target.checked)}
-                inputProps={{
-                  role: 'switch',
-                  id: 'directory-auto-scan',
-                  'aria-label': zh('自动扫描', 'Automatic scan'),
+                slotProps={{
+                  input: {
+                    role: 'switch',
+                    id: 'directory-auto-scan',
+                    name: 'auto_scan_enabled',
+                    'aria-label': zh('定期自动扫描', 'Scheduled automatic scanning'),
+                  },
                 }}
               />
             </label>
@@ -1269,6 +1347,8 @@ export default function DirectoryManager({
                 <span>{zh('扫描间隔：', 'Scan interval:')}</span>
                 <input
                   type="number"
+                  name="auto_scan_interval_minutes"
+                  disabled={scanSettingsSaving}
                   min="1"
                   max="525600"
                   step="1"
@@ -1280,19 +1360,27 @@ export default function DirectoryManager({
               </label>
             )}
           </div>
+          <CloudScanModeSwitch
+            id="directory-cloud-scan"
+            checked={scanSettingsCloudMode}
+            onChange={setScanSettingsCloudMode}
+            disabled={scanSettingsSaving}
+          />
           {scanSettingsRunning && (
             <div className="mt-3 flex items-center gap-2 text-xs text-ui-primary-hover dark:text-blue-300">
               <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-blue-500" />
               <span>
                 {zh(
-                  '当前进行中的扫描会持续到结束，不受此次修改影响。',
-                  'The scan currently in progress will continue until completion and will not be affected by this change.'
+                  '修改设置不会中断当前目录扫描，后续扫描将使用新的设置。',
+                  'Changing settings will not interrupt the current directory scan. Subsequent scans will use the new settings.'
                 )}
               </span>
             </div>
           )}
           {scanSettingsError && (
-            <div className="mt-3 text-sm text-red-600 dark:text-red-300">{scanSettingsError}</div>
+            <div role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">
+              {scanSettingsError}
+            </div>
           )}
           <div className="mt-5 flex justify-end gap-2">
             <button
@@ -1301,17 +1389,21 @@ export default function DirectoryManager({
                 setScanSettingsDirectory(null)
                 setScanSettingsError('')
               }}
-              disabled={savingScanSettingsId != null}
+              disabled={scanSettingsSaving}
               className="rounded border px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 disabled:opacity-60 dark:text-ui-secondary dark:hover:bg-ui-hover"
             >
               {zh('取消', 'Cancel')}
             </button>
             <button
               type="submit"
-              disabled={savingScanSettingsId != null}
+              disabled={scanSettingsSaving}
               className="rounded bg-ui-primary px-3 py-1.5 text-sm text-white hover:bg-ui-primary-hover disabled:opacity-60"
             >
-              {savingScanSettingsId != null ? zh('保存中…', 'Saving...') : zh('保存', 'Save')}
+              {scanSettingsSaving
+                ? zh('保存中…', 'Saving...')
+                : scanSettingsDirectory.id
+                  ? zh('保存', 'Save')
+                  : zh('保存并扫描', 'Save and scan')}
             </button>
           </div>
         </AppModal>
@@ -1322,7 +1414,10 @@ export default function DirectoryManager({
           onClose={() => setPickerTarget(null)}
           onSelect={(selectedPath) => {
             if (pickerTarget === 'edit') setEditPath(displayPath(selectedPath))
-            else setPath(displayPath(selectedPath))
+            else {
+              setPath(displayPath(selectedPath))
+              openScanSettings({ path: selectedPath })
+            }
             setPickerTarget(null)
           }}
         />

@@ -29,7 +29,7 @@ func TestStoresKeepIndependentConnections(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := t.TempDir()
-			directory, err := store.CreateDirectory(ctx, path)
+			directory, err := store.CreateDirectory(ctx, path, false)
 			if err != nil {
 				t.Fatal(err)
 			}

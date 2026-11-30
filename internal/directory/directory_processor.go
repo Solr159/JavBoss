@@ -18,7 +18,6 @@ import (
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape/cover"
 	"javboss/internal/models"
-	"javboss/internal/util"
 )
 
 const (
@@ -175,7 +174,7 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		}
 		m.setDirectoryProcessingStatus(directory.ID, DirectoryWorkScanning)
 		if _, err := m.ScanDirectory(m.ctx, directory); err != nil &&
-			!errors.Is(err, ErrDirectoryScanInProgress) {
+			!errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) {
 			logging.Error("rescan after directory processing failed id=%d err=%v", directory.ID, err)
 		}
 	}()
@@ -783,7 +782,7 @@ func moveMediaGroup(source, target string) (bool, error) {
 		}
 		candidate := filepath.Join(sourceDir, name)
 		candidateInfo, err := os.Lstat(candidate)
-		if err != nil || !candidateInfo.Mode().IsRegular() || util.IsVideo(candidate) {
+		if err != nil || !candidateInfo.Mode().IsRegular() {
 			continue
 		}
 		files = append(files, candidate)

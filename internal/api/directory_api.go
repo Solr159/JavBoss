@@ -41,7 +41,7 @@ func listDirectories(c *gin.Context) {
 		}
 		response[i] = directoryResponse{
 			Directory:  dirs[i],
-			IsScanning: workStatus == directory.DirectoryWorkScanning,
+			IsScanning: workStatus == directory.DirectoryWorkScanning || workStatus == directory.DirectoryWorkStopping,
 			WorkStatus: workStatus,
 		}
 		if progress != nil {
@@ -54,7 +54,10 @@ func listDirectories(c *gin.Context) {
 
 func createDirectory(c *gin.Context) {
 	var req struct {
-		Path string `json:"path"`
+		Path                    string `json:"path"`
+		CloudScanMode           bool   `json:"cloud_scan_mode"`
+		AutoScanEnabled         *bool  `json:"auto_scan_enabled"`
+		AutoScanIntervalMinutes *int   `json:"auto_scan_interval_minutes"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "添加目录请求无效", "Invalid add-directory request")
@@ -65,16 +68,21 @@ func createDirectory(c *gin.Context) {
 		return
 	}
 
-	dir, err := dbpkg.Default().CreateDirectory(c.Request.Context(), req.Path)
+	if req.AutoScanIntervalMinutes != nil && (*req.AutoScanIntervalMinutes < 1 || *req.AutoScanIntervalMinutes > maxDirectoryAutoScanIntervalMinutes) {
+		respondLocalizedError(c, http.StatusBadRequest, "自动扫描周期必须是 1 到 525600 之间的整数分钟", "The automatic scan interval must be a whole number between 1 and 525600 minutes")
+		return
+	}
+
+	dir, err := dbpkg.Default().CreateDirectoryWithScanSettings(c.Request.Context(), req.Path, req.CloudScanMode, req.AutoScanEnabled, req.AutoScanIntervalMinutes)
 	if err != nil {
 		logging.Error("create directory error: %v", err)
 		respondLocalizedError(c, http.StatusBadRequest, "添加目录失败，请检查路径是否有效或已存在", "Failed to add directory; check whether the path is valid or already exists")
 		return
 	}
+	ctx := directory.Context()
 	go func(created models.Directory) {
-		ctx := directory.Context()
 		if _, err := directory.ScanDirectory(ctx, created); err != nil {
-			if errors.Is(err, directory.ErrDirectoryScanInProgress) {
+			if errors.Is(err, directory.ErrDirectoryScanInProgress) || errors.Is(err, context.Canceled) {
 				return
 			}
 			logging.Error("scan after create failed id=%d path=%s err=%v", created.ID, created.Path, err)
@@ -96,6 +104,7 @@ func updateDirectory(c *gin.Context) {
 		Enabled                 *bool   `json:"enabled"`
 		AutoScanEnabled         *bool   `json:"auto_scan_enabled"`
 		AutoScanIntervalMinutes *int    `json:"auto_scan_interval_minutes"`
+		CloudScanMode           *bool   `json:"cloud_scan_mode"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "修改目录请求无效", "Invalid directory update request")
@@ -144,12 +153,13 @@ func updateDirectory(c *gin.Context) {
 		respondLocalizedError(c, http.StatusNotFound, "目录不存在", "Directory does not exist")
 		return
 	}
-	if req.AutoScanEnabled != nil || req.AutoScanIntervalMinutes != nil {
+	if req.AutoScanEnabled != nil || req.AutoScanIntervalMinutes != nil || req.CloudScanMode != nil {
 		dir, err = dbpkg.Default().UpdateDirectoryScanSettings(
 			c.Request.Context(),
 			id,
 			req.AutoScanEnabled,
 			req.AutoScanIntervalMinutes,
+			req.CloudScanMode,
 		)
 		if err != nil {
 			logging.Error("update directory scan settings error: %v", err)
@@ -172,13 +182,39 @@ func updateDirectory(c *gin.Context) {
 		}
 		ctx := directory.Context()
 		if _, err := directory.ScanDirectory(ctx, updated); err != nil {
-			if errors.Is(err, directory.ErrDirectoryScanInProgress) {
+			if errors.Is(err, directory.ErrDirectoryScanInProgress) || errors.Is(err, context.Canceled) {
 				return
 			}
 			logging.Error("scan after update failed id=%d path=%s err=%v", updated.ID, updated.Path, err)
 		}
 	}(*dir, shouldScan)
 	c.JSON(http.StatusOK, dir)
+}
+
+// POST /directories/:id/scan/stop requests cancellation of the current scan.
+// It preserves queued screenshots and periodic scan settings. Poll GET /directories
+// until work_status leaves "stopping"; repeating the request is safe.
+func stopDirectoryScan(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		respondLocalizedError(c, http.StatusBadRequest, "目录 ID 无效", "Invalid directory ID")
+		return
+	}
+	dir, err := dbpkg.Default().GetDirectory(c.Request.Context(), id)
+	if err != nil {
+		logging.Error("get directory for stop scan failed id=%d err=%v", id, err)
+		respondLocalizedError(c, http.StatusInternalServerError, "读取目录失败", "Failed to load directory")
+		return
+	}
+	if dir == nil || dir.IsDelete {
+		respondLocalizedError(c, http.StatusNotFound, "目录不存在", "Directory does not exist")
+		return
+	}
+	status := http.StatusOK
+	if directory.StopDirectoryScan(*dir) {
+		status = http.StatusAccepted
+	}
+	c.JSON(status, gin.H{"work_status": directory.DirectoryWorkStatus(id)})
 }
 
 func scanDirectory(c *gin.Context) {

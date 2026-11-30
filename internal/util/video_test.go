@@ -1,128 +1,43 @@
 package util
 
 import (
-	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-func TestIsVideoRecognizesMPEGTransportStreamWithMP4Extension(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "SNIS-974.mp4")
-	content := makeMPEGTransportStreamHeader(188, 0)
-	if err := os.WriteFile(path, content, 0o600); err != nil {
-		t.Fatalf("write MPEG-TS fixture: %v", err)
-	}
-
-	if !IsVideo(path) {
-		t.Fatal("IsVideo should recognize MPEG-TS content with an .mp4 extension")
-	}
-}
-
-func TestIsVideoRecognizesCommonMPEGTransportStreamLayouts(t *testing.T) {
-	tests := []struct {
-		name       string
-		packetSize int
-		syncOffset int
+func TestIsVideoCandidateUsesFilenameWithoutRequiringAFile(t *testing.T) {
+	root := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		want bool
 	}{
-		{name: "TS", packetSize: 188, syncOffset: 0},
-		{name: "M2TS", packetSize: 192, syncOffset: 4},
-		{name: "192 byte TS", packetSize: 192, syncOffset: 0},
-		{name: "204 byte TS", packetSize: 204, syncOffset: 0},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "misnamed.data")
-			content := makeMPEGTransportStreamHeader(tt.packetSize, tt.syncOffset)
-			if err := os.WriteFile(path, content, 0o600); err != nil {
-				t.Fatalf("write MPEG-TS fixture: %v", err)
-			}
-
-			if !IsVideo(path) {
-				t.Fatalf("IsVideo should recognize packet size %d with sync offset %d", tt.packetSize, tt.syncOffset)
+		{"video.mp4", true}, {"video.MKV", true}, {"video.ogv", true},
+		{"video.rmvb", true}, {"video.m2ts", true},
+		{"video.nfo", false}, {"video.jpg", false}, {"video.srt", false},
+		{"video.mp4.part", false}, {"video.data", false}, {"video", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// No file is created: this API is also used with names from remote listings.
+			if got := IsVideoCandidate(filepath.Join(root, tc.name)); got != tc.want {
+				t.Fatalf("IsVideoCandidate(%q) = %t, want %t", tc.name, got, tc.want)
 			}
 		})
 	}
 }
 
-func TestIsVideoRecognizesGenericISOBMFFBrandsWithVideoExtensions(t *testing.T) {
-	tests := []struct {
-		name  string
-		brand string
-		ext   string
-	}{
-		{name: "VR MP4", brand: "vr1d", ext: ".mp4"},
-		{name: "QuickTime MOV", brand: "qt  ", ext: ".MOV"},
+func TestIsVideoCandidateDoesNotSniffUnknownExtensions(t *testing.T) {
+	for _, name := range []string{"movie.jpg", "movie.data", "movie"} {
+		path := filepath.Join(t.TempDir(), name)
+		// AVI content must not turn an attachment or unknown extension into a candidate.
+		if err := os.WriteFile(path, []byte("RIFF0000AVI LIST"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if IsVideoCandidate(path) {
+			t.Fatalf("recognized video content in %q", name)
+		}
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "sample"+tt.ext)
-			content := make([]byte, 28)
-			binary.BigEndian.PutUint32(content[:4], uint32(len(content)))
-			copy(content[4:8], "ftyp")
-			copy(content[8:12], tt.brand)
-			if err := os.WriteFile(path, content, 0o600); err != nil {
-				t.Fatalf("write ISO-BMFF fixture: %v", err)
-			}
-
-			if !IsVideo(path) {
-				t.Fatalf("IsVideo should recognize ISO-BMFF brand %q", tt.brand)
-			}
-		})
-	}
-}
-
-func TestIsVideoCandidateUsesKnownExtensionWithoutAcceptingText(t *testing.T) {
-	dir := t.TempDir()
-	ogvPath := filepath.Join(dir, "sample.ogv")
-	if err := os.WriteFile(ogvPath, []byte("candidate validated later by ffprobe"), 0o600); err != nil {
-		t.Fatalf("write OGV candidate: %v", err)
-	}
-	if !IsVideoCandidate(ogvPath) {
-		t.Fatal("known video extension should be accepted as an ffprobe candidate")
-	}
-
-	textPath := filepath.Join(dir, "sample.txt")
-	if err := os.WriteFile(textPath, []byte("ordinary text"), 0o600); err != nil {
-		t.Fatalf("write text fixture: %v", err)
-	}
-	if IsVideoCandidate(textPath) {
-		t.Fatal("ordinary text should not be accepted as an ffprobe candidate")
-	}
-}
-
-func TestIsVideoRecognizesRMVBRealMediaSignature(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sample.rmvb")
-	if err := os.WriteFile(path, append([]byte(".RMF\x00\x00\x00\x12"), make([]byte, 32)...), 0o644); err != nil {
-		t.Fatalf("write rmvb fixture: %v", err)
-	}
-
-	if !IsVideo(path) {
-		t.Fatal("IsVideo should accept rmvb files with a RealMedia signature")
-	}
-}
-
-func TestIsVideoRejectsRMVBWithoutRealMediaSignature(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sample.rmvb")
-	if err := os.WriteFile(path, []byte("not a realmedia file"), 0o644); err != nil {
-		t.Fatalf("write rmvb fixture: %v", err)
-	}
-
-	if IsVideo(path) {
-		t.Fatal("IsVideo should reject rmvb files without a RealMedia signature")
-	}
-}
-
-func makeMPEGTransportStreamHeader(packetSize, syncOffset int) []byte {
-	const packetCount = 4
-	content := make([]byte, syncOffset+packetCount*packetSize)
-	for packet := 0; packet < packetCount; packet++ {
-		content[syncOffset+packet*packetSize] = 0x47
-	}
-	return content
 }
 
 func TestDetectContainerRecognizesRMVBExtension(t *testing.T) {

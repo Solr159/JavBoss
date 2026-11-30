@@ -14,15 +14,18 @@ import (
 
 var (
 	ErrDirectoryScanInProgress = errors.New("directory scan in progress")
+	errAutomaticScanDeferred   = errors.New("automatic directory scan deferred after stop")
 )
 
 // directoryScanSession 表示一个正在运行或被目录更新操作暂时占用的扫描会话。
 type directoryScanSession struct {
-	cancel    context.CancelFunc
-	done      chan struct{}
-	reserve   bool
-	startedAt time.Time
-	progress  *directoryScanProgress
+	cancel       context.CancelFunc
+	done         chan struct{}
+	reserve      bool
+	startedAt    time.Time
+	progress     *directoryScanProgress
+	stopping     bool
+	restartDelay time.Duration
 }
 
 // DirectoryScanProgress reports elapsed time and file/video counts for one scan.
@@ -65,6 +68,7 @@ func (p *directoryScanProgress) record(scraped bool) {
 const (
 	DirectoryWorkIdle                  = "idle"
 	DirectoryWorkScanning              = "scanning"
+	DirectoryWorkStopping              = "stopping"
 	DirectoryWorkOrganizing            = "organizing"
 	DirectoryWorkGeneratingSidecar     = "generating_sidecar"
 	DirectoryWorkOrganizingWithSidecar = "organizing_with_sidecar"
@@ -101,6 +105,9 @@ func (m *Manager) DirectoryWorkSnapshot(id int64) (string, *DirectoryScanProgres
 		progress := session.progress.DirectoryScanProgress
 		session.progress.mu.Unlock()
 		progress.ElapsedMS = time.Since(session.startedAt).Milliseconds()
+		if session.stopping {
+			return DirectoryWorkStopping, &progress
+		}
 		return DirectoryWorkScanning, &progress
 	}
 	// Keep the directory busy while the processing job hands off to/from its scan.
@@ -112,6 +119,12 @@ func (m *Manager) DirectoryWorkSnapshot(id int64) (string, *DirectoryScanProgres
 
 // acquireDirectoryScanSession 获取单目录扫描会话，保证同一目录同一时间只运行一个扫描任务。
 func (m *Manager) acquireDirectoryScanSession(ctx context.Context, id int64) (context.Context, func(), error) {
+	return m.acquireScanSession(ctx, id, false)
+}
+
+// acquireScanSession checks automatic restart delays under the same lock as session
+// admission, including automatic jobs that were queued before the stop request.
+func (m *Manager) acquireScanSession(ctx context.Context, id int64, automatic bool) (context.Context, func(), error) {
 	if id <= 0 {
 		return nil, nil, errors.New("directory id cannot be zero")
 	}
@@ -125,6 +138,12 @@ func (m *Manager) acquireDirectoryScanSession(ctx context.Context, id int64) (co
 	defer m.dirScanMu.Unlock()
 	if _, ok := m.dirScanActive[id]; ok {
 		return nil, nil, ErrDirectoryScanInProgress
+	}
+	if automatic {
+		if time.Now().Before(m.automaticScanNotBefore[id]) {
+			return nil, nil, errAutomaticScanDeferred
+		}
+		delete(m.automaticScanNotBefore, id)
 	}
 
 	scanCtx, cancel := context.WithCancel(ctx)
@@ -144,12 +163,33 @@ func (m *Manager) acquireDirectoryScanSession(ctx context.Context, id int64) (co
 			m.dirScanMu.Lock()
 			if m.dirScanActive[id] == session {
 				delete(m.dirScanActive, id)
+				if session.stopping {
+					m.automaticScanNotBefore[id] = time.Now().Add(session.restartDelay)
+				}
 			}
 			close(session.done)
 			m.dirScanMu.Unlock()
 		})
 	}
 	return scanCtx, finish, nil
+}
+
+// StopDirectoryScan requests cancellation without waiting for filesystem I/O to
+// return. The session remains occupied until all scan workers have exited.
+// Repeated requests are harmless and do not extend the automatic restart delay.
+func (m *Manager) StopDirectoryScan(dir models.Directory) bool {
+	m.dirScanMu.Lock()
+	defer m.dirScanMu.Unlock()
+	session := m.dirScanActive[dir.ID]
+	if session == nil || session.reserve {
+		return false
+	}
+	if !session.stopping {
+		session.stopping = true
+		session.restartDelay = time.Duration(max(1, dir.AutoScanIntervalMinutes)) * time.Minute
+		session.cancel()
+	}
+	return true
 }
 
 // CancelAndReserveDirectoryScan 取消并等待指定目录的活动扫描结束，然后占用扫描会话；
@@ -246,8 +286,8 @@ func (m *Manager) dispatchDueAutomaticDirectoryScans(
 			if current == nil {
 				return
 			}
-			if _, err := m.ScanDirectory(ctx, *current); err != nil {
-				if !errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) {
+			if _, err := m.scanDirectory(ctx, *current, true); err != nil {
+				if !errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) && !errors.Is(err, errAutomaticScanDeferred) {
 					logging.Error("automatic directory scan failed id=%d path=%s err=%v", current.ID, current.Path, err)
 				}
 				return

@@ -13,6 +13,117 @@ import (
 	"javboss/internal/models"
 )
 
+func TestStopDirectoryScanRetainsSessionAndDelaysAutomaticRestart(t *testing.T) {
+	m := New(Options{})
+	dir := models.Directory{ID: 42, AutoScanEnabled: true, AutoScanIntervalMinutes: 30}
+	ctx, finish, err := m.acquireDirectoryScanSession(t.Context(), dir.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	otherCtx, otherFinish, err := m.acquireDirectoryScanSession(t.Context(), 43)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otherFinish()
+	for range 2 {
+		if !m.StopDirectoryScan(dir) {
+			t.Fatal("active scan was not found")
+		}
+		if !errors.Is(ctx.Err(), context.Canceled) || otherCtx.Err() != nil {
+			t.Fatal("stop must cancel only the selected directory")
+		}
+		status, progress := m.DirectoryWorkSnapshot(dir.ID)
+		if status != DirectoryWorkStopping || progress == nil {
+			t.Fatalf("status=%q progress=%+v", status, progress)
+		}
+		if _, _, err := m.acquireDirectoryScanSession(t.Context(), dir.ID); !errors.Is(err, ErrDirectoryScanInProgress) {
+			t.Fatalf("stopping scan allowed another scan: %v", err)
+		}
+	}
+	beforeFinish := time.Now()
+	finish()
+	if m.StopDirectoryScan(dir) || m.DirectoryWorkStatus(dir.ID) != DirectoryWorkIdle {
+		t.Fatal("finished scan should be idle")
+	}
+	if m.automaticScanNotBefore[dir.ID].Before(beforeFinish.Add(30 * time.Minute)) {
+		t.Fatal("restart delay must begin when the scan actually exits")
+	}
+	if _, _, err := m.acquireScanSession(t.Context(), dir.ID, true); !errors.Is(err, errAutomaticScanDeferred) {
+		t.Fatalf("automatic scan restarted during cooldown: %v", err)
+	}
+	// Explicit manual scans bypass the automatic restart delay.
+	_, manualFinish, err := m.acquireDirectoryScanSession(t.Context(), dir.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manualFinish()
+	m.automaticScanNotBefore[dir.ID] = time.Now().Add(-time.Second)
+	_, automaticFinish, err := m.acquireScanSession(t.Context(), dir.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	automaticFinish()
+}
+
+func TestStopDirectoryScanDoesNotCancelReservation(t *testing.T) {
+	m := New(Options{})
+	release, err := m.CancelAndReserveDirectoryScan(t.Context(), 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if m.StopDirectoryScan(models.Directory{ID: 42}) {
+		t.Fatal("directory maintenance reservation was treated as a scan")
+	}
+	if _, _, err := m.acquireDirectoryScanSession(t.Context(), 42); !errors.Is(err, ErrDirectoryScanInProgress) {
+		t.Fatalf("stop released a maintenance reservation: %v", err)
+	}
+}
+
+func TestAutomaticSchedulerWaitsAfterStoppedScan(t *testing.T) {
+	deps := newTestDependencies()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "scan-restart.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := conn.DB()
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	deps.database = conn
+	deps.bindDatabase(t)
+	dir, err := db.Default().CreateDirectory(t.Context(), t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, finish, err := deps.acquireDirectoryScanSession(t.Context(), dir.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.StopDirectoryScan(*dir)
+	finish()
+	var active sync.Map
+	var running sync.WaitGroup
+	dispatch := func() *models.Directory {
+		t.Helper()
+		if err := deps.dispatchDueAutomaticDirectoryScans(t.Context(), time.Now(), &active, &running); err != nil {
+			t.Fatal(err)
+		}
+		running.Wait()
+		current, err := db.Default().GetDirectory(t.Context(), dir.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return current
+	}
+	if current := dispatch(); current.LastScanSummary.FinishedAtUnixMS != 0 || !current.AutoScanEnabled {
+		t.Fatalf("scheduler restarted a stopped scan or disabled automatic scans: %+v", current)
+	}
+	deps.automaticScanNotBefore[dir.ID] = time.Now().Add(-time.Second)
+	if current := dispatch(); current.LastScanSummary.FinishedAtUnixMS == 0 {
+		t.Fatal("scheduler failed to resume after restart delay")
+	}
+}
+
 func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T) {
 	deps := newTestDependencies()
 	resetDirectoryScanSessions(deps, t)
@@ -537,7 +648,7 @@ func TestLoadDirectoryIfAutomaticScanDueRechecksLatestState(t *testing.T) {
 	}
 	now := time.Now()
 	enabled := false
-	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, nil); err != nil {
+	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, nil, nil); err != nil {
 		t.Fatalf("disable automatic scan: %v", err)
 	}
 	current, err := loadDirectoryIfAutomaticScanDue(t.Context(), dir.ID, now)
@@ -550,7 +661,7 @@ func TestLoadDirectoryIfAutomaticScanDueRechecksLatestState(t *testing.T) {
 
 	enabled = true
 	intervalMinutes := 60
-	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, &intervalMinutes); err != nil {
+	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, &intervalMinutes, nil); err != nil {
 		t.Fatalf("enable automatic scan: %v", err)
 	}
 	if err := db.Default().UpdateDirectoryLastScanSummary(t.Context(), dir.ID, models.DirectoryScanSummary{

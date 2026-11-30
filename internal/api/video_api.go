@@ -1457,6 +1457,10 @@ func serveThumbnail(c *gin.Context, video *models.Video, wait func(context.Conte
 		return
 	}
 	c.Header("Cache-Control", "no-store")
+	if errors.Is(err, screenshot.ErrThumbnailPending) {
+		respondLocalizedError(c, http.StatusNotFound, "缩略图待后台生成", "Thumbnail is pending background generation")
+		return
+	}
 	if errors.Is(err, screenshot.ErrNoThumbnail) {
 		respondLocalizedError(c, http.StatusNotFound, "视频没有可用的缩略图时间点", "No thumbnail timestamp is available for this video")
 		return

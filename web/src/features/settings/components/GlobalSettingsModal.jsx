@@ -112,6 +112,7 @@ export default function GlobalSettingsModal({
   onDeleteDirectory,
   onProcessDirectory,
   onScanDirectory,
+  onStopScanDirectory,
   onRefreshDirectories,
   proxyMode,
   proxyHost,
@@ -1215,6 +1216,7 @@ export default function GlobalSettingsModal({
           onDelete={onDeleteDirectory}
           onProcess={onProcessDirectory}
           onScan={onScanDirectory}
+          onStopScan={onStopScanDirectory}
           onRefresh={onRefreshDirectories}
           serverOS={serverOS}
         />

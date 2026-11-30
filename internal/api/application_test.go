@@ -36,7 +36,7 @@ func TestRoutersUseSharedBusinessStateWithoutServerInstance(t *testing.T) {
 	deps.database = database
 	deps.config = &common.Config{DatabasePath: filepath.Join(root, "library.db"), JavCoverDir: root}
 	deps.bindDatabase(t)
-	dir, err := db.Default().CreateDirectory(t.Context(), root)
+	dir, err := db.Default().CreateDirectory(t.Context(), root, false)
 	if err != nil {
 		t.Fatal(err)
 	}

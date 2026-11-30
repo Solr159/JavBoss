@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 type Options struct {
@@ -16,6 +17,7 @@ type Manager struct {
 
 	dirScanMu                 sync.Mutex
 	dirScanActive             map[int64]*directoryScanSession
+	automaticScanNotBefore    map[int64]time.Time
 	directoryProcessingMu     sync.Mutex
 	directoryProcessingStatus map[int64]string
 }
@@ -25,6 +27,7 @@ func New(options Options) *Manager {
 		ctx:                       context.Background(),
 		coverDir:                  options.CoverDir,
 		dirScanActive:             make(map[int64]*directoryScanSession),
+		automaticScanNotBefore:    make(map[int64]time.Time),
 		directoryProcessingStatus: make(map[int64]string),
 	}
 }

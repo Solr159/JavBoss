@@ -111,7 +111,7 @@ func TestDirectorySchemaIncludesLastScanSummary(t *testing.T) {
 	gdb := openTestDB(deps, t)
 	assertTableColumns(t, gdb, "directory", []string{
 		"id", "path", "missing", "is_delete", "created_at", "updated_at", "last_scan_summary",
-		"auto_scan_enabled", "auto_scan_interval_minutes", "enabled",
+		"auto_scan_enabled", "auto_scan_interval_minutes", "enabled", "cloud_scan_mode",
 	})
 }
 
@@ -272,7 +272,7 @@ func TestDirectoryAutoScanSettingsDefaultAndUpdate(t *testing.T) {
 	if err := deps.store.UpdateDirectoryLastScanSummary(ctx, dir.ID, wantSummary); err != nil {
 		t.Fatalf("set directory scan summary: %v", err)
 	}
-	updated, err := deps.store.UpdateDirectoryScanSettings(ctx, dir.ID, &enabled, &intervalMinutes)
+	updated, err := deps.store.UpdateDirectoryScanSettings(ctx, dir.ID, &enabled, &intervalMinutes, nil)
 	if err != nil {
 		t.Fatalf("update directory auto scan settings: %v", err)
 	}

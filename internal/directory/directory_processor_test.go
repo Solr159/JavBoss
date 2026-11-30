@@ -571,6 +571,31 @@ func TestWriteJavSidecarsUpdatesManagedNFOWithoutOptIn(t *testing.T) {
 	}
 }
 
+func TestMoveMediaGroupSelectsAttachmentsByNameAndExtension(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "movie.mp4")
+	target := filepath.Join(root, "organized", "movie.mp4")
+	writeTestFile(t, source, []byte("video"))
+	// Even video-like contents in an attachment do not require content inspection.
+	attachment := []byte("RIFF0000AVI LIST")
+	writeTestFile(t, filepath.Join(root, "movie-poster.jpg"), attachment)
+	for _, name := range []string{"movie-extra.mkv", "movie.txt", "other.jpg"} {
+		writeTestFile(t, filepath.Join(root, name), []byte("keep"))
+	}
+	if moved, err := moveMediaGroup(source, target); err != nil || !moved {
+		t.Fatalf("move media group = %t, %v", moved, err)
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(target), "movie-poster.jpg"))
+	if err != nil || string(data) != string(attachment) {
+		t.Fatalf("moved attachment = %q, %v", data, err)
+	}
+	for _, name := range []string{"movie-extra.mkv", "movie.txt", "other.jpg"} {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			t.Fatalf("unrelated file %q was moved: %v", name, err)
+		}
+	}
+}
+
 func TestMoveMediaGroupSkipsExistingTargetWithoutChangingSource(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "incoming", "same.mp4")
