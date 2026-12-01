@@ -287,10 +287,10 @@ export default function DirectoryPickerModal({
         ) : (
           <>
             {selectSubdirectories && (
-              <div className="mb-1 flex items-center justify-between gap-2 border-b border-gray-100 px-2 text-xs">
-                <span className="text-gray-500">
+              <div className="mb-1 flex items-center justify-between gap-2 border-b border-gray-100 px-2 text-xs dark:text-ui-faint dark:border-ui-border">
+                <span className="text-gray-500 dark:text-ui-faint">
                   {zh('已选：', 'Selected: ')}
-                  <strong className="text-blue-600">{selectedVisibleCount}</strong>
+                  <strong className="text-blue-600 dark:text-blue-400">{selectedVisibleCount}</strong>
                   {zh(' / ', ' / ')}
                   {visiblePaths.length}
                 </span>
@@ -299,14 +299,14 @@ export default function DirectoryPickerModal({
                     type="button"
                     onClick={selectAllVisible}
                     disabled={allVisibleSelected}
-                    className="rounded border px-2 py-1 text-xs text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded border px-2 py-1 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-ui-blue-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {zh('全选', 'Select all')}
                   </button>
                   <button
                     type="button"
                     onClick={invertVisible}
-                    className="rounded border px-2 py-1 text-xs text-blue-600 hover:bg-blue-50"
+                    className="rounded border px-2 py-1 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-ui-blue-hover"
                   >
                     {zh('反选', 'Invert selection')}
                   </button>
@@ -314,7 +314,7 @@ export default function DirectoryPickerModal({
                     type="button"
                     onClick={clearVisible}
                     disabled={selectedVisibleCount === 0}
-                    className="rounded border px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded border px-2 py-1 text-xs text-gray-600 dark:text-ui-faint hover:bg-gray-50 dark:hover:bg-ui-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {zh('清空', 'Clear')}
                   </button>
@@ -335,10 +335,10 @@ export default function DirectoryPickerModal({
                       onChange={() => (allVisibleSelected ? clearVisible() : selectAllVisible())}
                     />
                   </label>
-                  <span className="min-w-0 flex-1 break-all text-xs text-gray-500">
+                  <span className="min-w-0 flex-1 break-all text-xs text-gray-500 dark:text-ui-faint">
                     {zh('全部子文件夹', 'All subfolders')}
                   </span>
-                  <ChevronRightRoundedIcon fontSize="small" className="shrink-0 text-gray-400" />
+                  <ChevronRightRoundedIcon fontSize="small" className="shrink-0 text-gray-400 dark:text-ui-faint" />
                 </li>
               )}
               {directories.map((entry) => (
@@ -362,12 +362,12 @@ export default function DirectoryPickerModal({
                   <button
                     type="button"
                     onClick={() => navigate(entry.path)}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-gray-700 hover:bg-blue-50"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-gray-700 dark:text-ui-secondary hover:bg-blue-50 dark:hover:bg-ui-blue-hover"
                     title={displayHostPath(entry.path, useHostPaths)}
                   >
                     <FolderOpenOutlinedIcon className="shrink-0 text-blue-500" fontSize="small" />
                     <span className="min-w-0 flex-1 break-all">{entry.name}</span>
-                    <ChevronRightRoundedIcon fontSize="small" className="shrink-0 text-gray-400" />
+                    <ChevronRightRoundedIcon fontSize="small" className="shrink-0 text-gray-400 dark:text-ui-faint" />
                   </button>
                 </li>
               ))}
@@ -411,7 +411,7 @@ export default function DirectoryPickerModal({
                   : listing.path
               )
             }
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-lg bg-ui-primary px-4 py-2 text-sm text-white hover:bg-ui-primary-hover disabled:opacity-50"
           >
             {confirmLabel}
           </button>
