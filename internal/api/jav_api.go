@@ -337,7 +337,7 @@ func lookupJavSampleImagesByProvider(
 	var lookupErrors []error
 	providers := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavBus}
 	if isFC2Code(code) {
-		providers = []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox}
+		providers = []scrape.Provider{scrape.ProviderAvsox}
 	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)

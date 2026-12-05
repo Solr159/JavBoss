@@ -254,7 +254,6 @@ func run() int {
 			download.Start(ctx)
 			enrichment.StartCensoredStudioEnrichment(ctx, time.Minute)
 			enrichment.StartCensoredSeriesEnrichment(ctx, time.Minute)
-			enrichment.StartCensoredIdolEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredStudioEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredSeriesEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredIdolEnrichment(ctx, time.Minute)

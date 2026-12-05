@@ -16,7 +16,7 @@ func StartUncensoredIdolEnrichment(ctx context.Context, interval time.Duration) 
 	startPeriodicJob(ctx, interval, "uncensored jav idols", EnrichUncensoredIdols)
 }
 
-// EnrichUncensoredIdols fills missing idols through JavDB API, then AVSOX.
+// EnrichUncensoredIdols fills missing idols through AVSOX.
 // Only JAVs explicitly marked uncensored are eligible.
 func EnrichUncensoredIdols(ctx context.Context) error {
 	items, err := db.Default().ListJavsMissingIdols(ctx)
@@ -35,7 +35,7 @@ func EnrichUncensoredIdols(ctx context.Context) error {
 		if code == "" {
 			continue
 		}
-		for _, provider := range []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox} {
+		for _, provider := range []scrape.Provider{scrape.ProviderAvsox} {
 			info, err := scrape.LookupJavByCode(ctx, code, provider)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr

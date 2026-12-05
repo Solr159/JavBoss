@@ -270,17 +270,17 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 	defer server.Close()
 
 	for _, tc := range []struct {
-		name     string
-		apiPath  string
-		apiErr   error
-		fallback bool
+		name        string
+		primaryPath string
+		primaryErr  error
+		fallback    bool
 	}{
-		{name: "api cover", apiPath: "/cover.jpg"},
-		{name: "api not found", apiErr: scrape.ErrNotFound, fallback: true},
-		{name: "api failure", apiErr: errors.New("request failed"), fallback: true},
-		{name: "no api cover", fallback: true},
-		{name: "cover download missing", apiPath: "/missing.jpg", fallback: true},
-		{name: "cover too small", apiPath: "/small.jpg", fallback: true},
+		{name: "primary cover", primaryPath: "/cover.jpg"},
+		{name: "primary not found", primaryErr: scrape.ErrNotFound, fallback: true},
+		{name: "primary failure", primaryErr: errors.New("request failed"), fallback: true},
+		{name: "no primary cover", fallback: true},
+		{name: "cover download missing", primaryPath: "/missing.jpg", fallback: true},
+		{name: "cover too small", primaryPath: "/small.jpg", fallback: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			originalLookup := lookupJavByCode
@@ -292,15 +292,15 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 					t.Fatalf("lookup code = %q", code)
 				}
 				switch provider {
-				case scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB:
+				case scrape.ProviderJavBus, scrape.ProviderJavDatabase:
 					return nil, scrape.ErrNotFound
-				case scrape.ProviderJavDBAPI:
-					if tc.apiErr != nil {
-						return nil, tc.apiErr
+				case scrape.ProviderThePornDB:
+					if tc.primaryErr != nil {
+						return nil, tc.primaryErr
 					}
 					info := &scrape.JavInfo{}
-					if tc.apiPath != "" {
-						info.CoverURL = server.URL + tc.apiPath
+					if tc.primaryPath != "" {
+						info.CoverURL = server.URL + tc.primaryPath
 					}
 					return info, nil
 				case scrape.ProviderAvsox:
@@ -315,7 +315,7 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantCalls := []scrape.Provider{
-				scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB, scrape.ProviderJavDBAPI,
+				scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB,
 			}
 			if tc.fallback {
 				wantCalls = append(wantCalls, scrape.ProviderAvsox)
@@ -367,7 +367,7 @@ func TestCoverProviderTimeoutContinuesWithFreshBudget(t *testing.T) {
 				return &scrape.JavInfo{CoverURL: server.URL + "/cover.jpg"}, nil
 			}
 			manager := newQueue(t.TempDir())
-			manager.providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavDBAPI}
+			manager.providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}
 			started := time.Now()
 			if err := handleTask(t.Context(), manager.coverDir, manager.providers, "FC2-PPV-1234567"); err != nil {
 				t.Fatal(err)

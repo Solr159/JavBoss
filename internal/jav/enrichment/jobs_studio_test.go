@@ -28,19 +28,19 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 	}{
 		{
 			name: "censored prefers javdatabase", state: &censored,
-			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: " First Studio ", scrape.ProviderJavDBAPI: "Second Studio"},
+			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: " First Studio "},
 			want:    "First Studio",
 		},
 		{
-			name: "censored falls back on whitespace", state: &censored,
-			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "  ", scrape.ProviderJavDBAPI: "S1 NO.1 STYLE"},
-			want:    "S1 NO.1 STYLE",
+			name: "censored whitespace remains missing", state: &censored,
+			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "  "},
+			want:    "",
 		},
 		{
-			name: "censored falls back on not found", state: &censored,
+			name: "censored not found remains missing", state: &censored,
 			errors:  map[scrape.Provider]error{scrape.ProviderJavDatabase: scrape.ErrNotFound},
-			studios: map[scrape.Provider]string{scrape.ProviderJavDBAPI: "日本語の片商"},
-			want:    "日本語の片商", retry: true,
+			studios: map[scrape.Provider]string{},
+			want:    "", retry: true,
 		},
 		{
 			name: "censored never falls back to javbus", state: &censored,
@@ -53,14 +53,14 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 		},
 		{
 			name: "uncensored prefers avsox", state: &uncensored,
-			studios: map[scrape.Provider]string{scrape.ProviderAvsox: "AVSOX Studio", scrape.ProviderJavDBAPI: "Second Studio", scrape.ProviderJavBus: "Third Studio"},
+			studios: map[scrape.Provider]string{scrape.ProviderAvsox: "AVSOX Studio", scrape.ProviderJavBus: "Third Studio"},
 			want:    "AVSOX Studio",
 		},
 		{
 			name: "uncensored falls back on provider failure", state: &uncensored,
 			errors:  map[scrape.Provider]error{scrape.ProviderAvsox: errors.New("provider unavailable")},
-			studios: map[scrape.Provider]string{scrape.ProviderJavDBAPI: "API Studio"},
-			want:    "API Studio",
+			studios: map[scrape.Provider]string{scrape.ProviderJavBus: "JavBus Studio"},
+			want:    "JavBus Studio",
 		},
 		{
 			name: "uncensored javbus last resort", state: &uncensored,
@@ -72,9 +72,9 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wantCalls := []scrape.Provider{scrape.ProviderJavDatabase, scrape.ProviderJavDBAPI}
+			wantCalls := []scrape.Provider{scrape.ProviderJavDatabase}
 			if tc.state != nil && *tc.state {
-				wantCalls = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavDBAPI, scrape.ProviderJavBus}
+				wantCalls = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}
 			}
 			run := enrichCensoredStudios
 
@@ -189,7 +189,7 @@ func TestEnrichStudiosStopsOnCancellation(t *testing.T) {
 		cancel()
 		return &scrape.JavInfo{Studio: "Canceled Studio"}, nil
 	})
-	if !errors.Is(err, context.Canceled) || calls.Load() != 2 {
+	if !errors.Is(err, context.Canceled) || calls.Load() != 1 {
 		t.Fatalf("cancellation: err=%v calls=%d", err, calls.Load())
 	}
 	if err := gdb.First(&row, row.ID).Error; err != nil {
@@ -217,12 +217,11 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyAndMergesNames(t *testing.T) {
 	var started atomic.Int32
 	ready := make(chan struct{})
 	names := map[scrape.Provider]string{
-		scrape.ProviderAvsox:    "元の片商",
-		scrape.ProviderJavDBAPI: "English Studio",
-		scrape.ProviderJavBus:   "Another English Name",
+		scrape.ProviderAvsox:  "元の片商",
+		scrape.ProviderJavBus: "English Studio",
 	}
 	err := enrichUncensoredStudios(ctx, func(ctx context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
-		if started.Add(1) == 3 {
+		if started.Add(1) == 2 {
 			close(ready)
 		}
 		select {
@@ -246,7 +245,7 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyAndMergesNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(aliases)
-	if !reflect.DeepEqual(aliases, []string{"Another English Name", "元の片商"}) {
+	if !reflect.DeepEqual(aliases, []string{"元の片商"}) {
 		t.Fatalf("aliases=%v", aliases)
 	}
 }

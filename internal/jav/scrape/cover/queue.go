@@ -57,7 +57,6 @@ func newQueue(coverDir string) *queue {
 			scrape.ProviderJavBus,
 			scrape.ProviderJavDatabase,
 			scrape.ProviderThePornDB,
-			scrape.ProviderJavDBAPI,
 			scrape.ProviderAvsox,
 		},
 		scheduled: make(map[string]struct{}),

@@ -16,7 +16,7 @@ func StartUncensoredSeriesEnrichment(ctx context.Context, interval time.Duration
 	startPeriodicJob(ctx, interval, "uncensored jav series", EnrichUncensoredSeries)
 }
 
-// EnrichUncensoredSeries fills missing series through JavDB API, then AVSOX.
+// EnrichUncensoredSeries fills missing series through AVSOX.
 // Only JAVs explicitly marked uncensored are eligible.
 func EnrichUncensoredSeries(ctx context.Context) error {
 	items, err := db.Default().ListJavsMissingSeries(ctx)
@@ -35,7 +35,7 @@ func EnrichUncensoredSeries(ctx context.Context) error {
 		if code == "" {
 			continue
 		}
-		for _, provider := range []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox} {
+		for _, provider := range []scrape.Provider{scrape.ProviderAvsox} {
 			info, err := scrape.LookupJavByCode(ctx, code, provider)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr

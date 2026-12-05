@@ -17,8 +17,8 @@ func StartCensoredSeriesEnrichment(ctx context.Context, interval time.Duration) 
 	startPeriodicJob(ctx, interval, "censored jav series", EnrichCensoredSeries)
 }
 
-// EnrichCensoredSeries fills missing series through JavDB API, then JavMenu.
-// The third source probes JavDatabase for a series before extracting it from Avmoo.
+// EnrichCensoredSeries fills missing series through JavMenu.
+// The fallback probes JavDatabase for a series before extracting it from Avmoo.
 // Unknown censor states are treated as censored.
 func EnrichCensoredSeries(ctx context.Context) error {
 	return enrichCensoredSeries(ctx, scrape.LookupJavByCode)
@@ -34,9 +34,6 @@ func enrichCensoredSeries(ctx context.Context, lookup func(context.Context, stri
 		name   string
 		lookup func(context.Context, string) (*scrape.JavInfo, error)
 	}{
-		{"javdb-api", func(ctx context.Context, code string) (*scrape.JavInfo, error) {
-			return lookup(ctx, code, scrape.ProviderJavDBAPI)
-		}},
 		{"javmenu", func(ctx context.Context, code string) (*scrape.JavInfo, error) {
 			return lookup(ctx, code, scrape.ProviderJavMenu)
 		}},

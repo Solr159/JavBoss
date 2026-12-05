@@ -164,42 +164,17 @@ func TestLookupJavSampleImagesByProviderStopsAfterJavMenuSuccess(t *testing.T) {
 	}
 }
 
-func TestLookupFC2SampleImagesProviderOrder(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		apiErr         error
-		empty, invalid bool
-		want           []scrape.Provider
-	}{
-		{name: "api success", want: []scrape.Provider{scrape.ProviderJavDBAPI}},
-		{name: "api not found", apiErr: scrape.ErrNotFound, want: []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox}},
-		{name: "api failed", apiErr: errors.New("timeout"), want: []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox}},
-		{name: "api empty", empty: true, want: []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox}},
-		{name: "api image invalid", invalid: true, want: []scrape.Provider{scrape.ProviderJavDBAPI, scrape.ProviderAvsox}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var calls []scrape.Provider
-			images, err := lookupJavSampleImagesByProvider(context.Background(), " fc2-ppv-1234567 ", func(_ context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
-				calls = append(calls, provider)
-				if provider == scrape.ProviderJavDBAPI {
-					if tc.apiErr != nil {
-						return nil, tc.apiErr
-					}
-					if tc.empty {
-						return &scrape.JavInfo{}, nil
-					}
-				}
-				return &scrape.JavInfo{SampleImages: []scrape.SampleImage{{DetailURL: provider.String()}}}, nil
-			}, func(_ context.Context, url string) (bool, error) {
-				return !tc.invalid || url != scrape.ProviderJavDBAPI.String(), nil
-			})
-			if err != nil || len(images) != 1 || images[0].DetailURL != tc.want[len(tc.want)-1].String() {
-				t.Fatalf("images = %v, err = %v", images, err)
-			}
-			if !reflect.DeepEqual(calls, tc.want) {
-				t.Fatalf("providers = %v, want %v", calls, tc.want)
-			}
-		})
+func TestLookupFC2SampleImagesUsesAvsox(t *testing.T) {
+	var calls []scrape.Provider
+	images, err := lookupJavSampleImagesByProvider(context.Background(), " fc2-ppv-1234567 ", func(_ context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
+		calls = append(calls, provider)
+		return &scrape.JavInfo{SampleImages: []scrape.SampleImage{{DetailURL: "https://images.test/sample.jpg"}}}, nil
+	}, acceptJavSampleImageURL)
+	if err != nil || len(images) != 1 {
+		t.Fatalf("images=%v err=%v", images, err)
+	}
+	if !reflect.DeepEqual(calls, []scrape.Provider{scrape.ProviderAvsox}) {
+		t.Fatalf("unexpected providers: %v", calls)
 	}
 }
 
