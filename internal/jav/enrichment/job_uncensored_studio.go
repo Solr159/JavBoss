@@ -32,7 +32,7 @@ func enrichUncensoredStudios(ctx context.Context, lookup func(context.Context, s
 		if (item.IsUncensored != nil && *item.IsUncensored) != true {
 			continue
 		}
-		if err := enrichJavStudio(ctx, item, []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavDBAPI, scrape.ProviderJavBus}, lookup); err != nil {
+		if err := enrichJavStudio(ctx, item, []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}, lookup); err != nil {
 			return err
 		}
 	}

@@ -132,11 +132,10 @@ type baseURLProvider interface {
 }
 
 // ConfigurableBaseURLProviders lists the providers whose site origin can be
-// overridden. Public API services keep their fixed endpoints.
+// overridden. All other providers keep their fixed endpoints.
 func ConfigurableBaseURLProviders() []Provider {
 	return []Provider{
-		ProviderJavBus, ProviderJavDatabase, ProviderJavDB, ProviderAvmoo, ProviderAvsox,
-		ProviderJavMenu, ProviderJavModel, ProviderMinnanoAV, ProviderAVWiki,
+		ProviderJavBus, ProviderJavDB, ProviderJavMenu,
 	}
 }
 
@@ -146,22 +145,10 @@ func DefaultProviderBaseURL(provider Provider) string {
 	switch ParseProvider(int(provider)) {
 	case ProviderJavBus:
 		return javbus.DefaultBaseURL
-	case ProviderJavDatabase:
-		return javdatabase.DefaultBaseURL
 	case ProviderJavDB:
 		return javdb.DefaultBaseURL
-	case ProviderAvmoo:
-		return avmoo.DefaultBaseURL
-	case ProviderAvsox:
-		return avsox.DefaultBaseURL
 	case ProviderJavMenu:
 		return javmenu.DefaultBaseURL
-	case ProviderJavModel:
-		return javmodel.DefaultBaseURL
-	case ProviderMinnanoAV:
-		return minnanoav.DefaultBaseURL
-	case ProviderAVWiki:
-		return avwiki.DefaultBaseURL
 	default:
 		return ""
 	}

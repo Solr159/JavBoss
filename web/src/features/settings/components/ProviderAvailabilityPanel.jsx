@@ -320,14 +320,8 @@ export default function ProviderAvailabilityPanel({ disabled = false }) {
           </h4>
           <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
             {zh(
-              '使用当前代理设置执行真实查询，成功获取并解析数据后视为可用',
-              'Run a real lookup using the current proxy settings; success requires parsed data'
-            )}
-          </p>
-          <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
-            {zh(
-              '可自定义数据源的站点地址，修改后需重新检测。',
-              'Provider site URLs can be customized. Re-check after saving a change.'
+              'JavBus、JavMenu 和 JavDB 支持自定义站点地址，修改后下次扫描生效。',
+              'JavBus, JavMenu and JavDB support custom site URLs. Changes take effect on the next scan.'
             )}
           </p>
           {disabled && (

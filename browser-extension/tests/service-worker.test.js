@@ -256,7 +256,7 @@ test("all scrape providers open immediately after the sender tab", async () => {
     "https://www.javbus.com/search/OFJE-282",
     "https://www.javlibrary.com/tw/vl_searchbyid.php?keyword=OFJE-282",
     "https://javdb.com/search?q=OFJE-282&f=all",
-    "https://avsox.click/tw/search/030919_047",
+    "https://avsox.shop/tw/search/030919_047",
   ];
 
   for (const url of urls) {
@@ -472,7 +472,7 @@ test("the bridge can open an allowed AVSOX search URL", async () => {
     {
       type: "JAVBOSS_SCRAPE_OPEN_RELAY",
       sessionId: SESSION_ID,
-      url: "https://avsox.click/tw/search/030919_047",
+      url: "https://avsox.shop/tw/search/030919_047",
     },
     {
       id: 1,
@@ -719,7 +719,7 @@ test("ownership rejects other sites and malformed batches before fetching", asyn
     "https://javdb.com.evil.example/",
     "https://www.javbus.com.evil.example/",
     "https://www.javlibrary.com.evil.example/",
-    "https://avsox.click/",
+    "https://avsox.shop/",
     "http://javdb.com/",
     "",
   ]) {

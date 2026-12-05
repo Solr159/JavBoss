@@ -60,7 +60,7 @@ test("parse supports the current AVSOX detail layout", () => {
   };
 
   assert.deepEqual(
-    parser.parse(document, "https://avsox.click/tw/movies/example"),
+    parser.parse(document, "https://avsox.shop/tw/movies/example"),
     {
       code: "CW3D2DBD-10",
       title: "3D キャットウォーク ポイズン 10 - 3Dソープランドへようこそ -",
@@ -74,7 +74,7 @@ test("parse supports the current AVSOX detail layout", () => {
         "https://file.netcdn.space/storage/ave/archive/bigcover/dvd1cw3d2dbd-10.jpg",
       is_uncensored: true,
       source_name: "AVSOX",
-      source_url: "https://avsox.click/tw/movies/example",
+      source_url: "https://avsox.shop/tw/movies/example",
     },
   );
 });

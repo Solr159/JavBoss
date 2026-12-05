@@ -17,7 +17,6 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 		uncensored bool
 		run        func(context.Context) error
 	}{
-		{"censored", false, EnrichCensoredIdols},
 		{"uncensored", true, EnrichUncensoredIdols},
 	} {
 		t.Run(task.name, func(t *testing.T) {
@@ -84,7 +83,7 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := "v5:jav:javdb-api:lookup_jav:" + tc.code
+				key := "v4:jav:avsox:lookup_jav:" + tc.code
 				if eligible && tc.lookup && !tc.hasIdols {
 					wantKeys = append(wantKeys, key)
 				}
@@ -135,9 +134,6 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 			}
 			sort.Strings(cache.keys)
 			var want []string
-			if !task.uncensored {
-				want = []string{"v5:jav:javdb-api:lookup_jav:EMPTY-001", "v5:jav:javdb-api:lookup_jav:NOTFOUND-001"}
-			}
 			if !reflect.DeepEqual(cache.keys, want) {
 				t.Fatalf("second scan lookups=%v, want %v", cache.keys, want)
 			}

@@ -22,17 +22,17 @@ func TestFindAvsoxSearchResultURLMatchesExactCode(t *testing.T) {
     <div class="row">
       <div id="waterfall">
         <div class="item">
-          <a class="movie-box" href="//avsox.click/cn/movie/498391511e8b8877">
+          <a class="movie-box" href="//avsox.shop/cn/movie/498391511e8b8877">
             <div class="photo-info"><span>Movie A<br><date>030919_046</date> / <date>2019-03-09</date></span></div>
           </a>
         </div>
         <div class="item">
-          <a class="movie-box" href="//avsox.click/cn/movie/23cf2dcfe67622ce">
+          <a class="movie-box" href="//avsox.shop/cn/movie/23cf2dcfe67622ce">
             <div class="photo-info"><span>Movie B<br><date>030919_047</date> / <date>2019-03-09</date></span></div>
           </a>
         </div>
         <div class="item">
-          <a class="movie-box" href="//avsox.click/cn/movie/304fbcb19650ebce">
+          <a class="movie-box" href="//avsox.shop/cn/movie/304fbcb19650ebce">
             <div class="photo-info"><span>Movie C<br><date>030919-874</date> / <date>2019-03-09</date></span></div>
           </a>
         </div>
@@ -45,8 +45,8 @@ func TestFindAvsoxSearchResultURLMatchesExactCode(t *testing.T) {
 		t.Fatalf("parse html: %v", err)
 	}
 
-	got := findAvsoxSearchResultURL(doc, "030919_047", "https://avsox.click/cn/search/030919")
-	if got != "https://avsox.click/cn/movie/23cf2dcfe67622ce" {
+	got := findAvsoxSearchResultURL(doc, "030919_047", "https://avsox.shop/cn/search/030919")
+	if got != "https://avsox.shop/cn/movie/23cf2dcfe67622ce" {
 		t.Fatalf("unexpected detail url: %q", got)
 	}
 }
@@ -57,8 +57,8 @@ func TestFindAvsoxSearchResultURLRequiresExactCode(t *testing.T) {
 <html>
 <body>
   <div id="waterfall">
-    <div class="item"><a href="//avsox.click/cn/movie/one"><date>030919_047</date> / <date>2019-03-09</date></a></div>
-    <div class="item"><a href="//avsox.click/cn/movie/two"><date>030919-874</date> / <date>2019-03-09</date></a></div>
+    <div class="item"><a href="//avsox.shop/cn/movie/one"><date>030919_047</date> / <date>2019-03-09</date></a></div>
+    <div class="item"><a href="//avsox.shop/cn/movie/two"><date>030919-874</date> / <date>2019-03-09</date></a></div>
   </div>
 </body>
 </html>`))
@@ -66,7 +66,7 @@ func TestFindAvsoxSearchResultURLRequiresExactCode(t *testing.T) {
 		t.Fatalf("parse html: %v", err)
 	}
 
-	got := findAvsoxSearchResultURL(doc, "030919", "https://avsox.click/cn/search/030919")
+	got := findAvsoxSearchResultURL(doc, "030919", "https://avsox.shop/cn/search/030919")
 	if got != "" {
 		t.Fatalf("unexpected fuzzy detail url: %q", got)
 	}
@@ -132,9 +132,32 @@ func TestParseAvsoxCoverURLFromFixture(t *testing.T) {
 		t.Fatalf("parse html: %v", err)
 	}
 
-	got := parseAvsoxCoverURL(doc, "https://avsox.click/cn/movie/23cf2dcfe67622ce")
+	got := parseAvsoxCoverURL(doc, "https://avsox.shop/cn/movie/23cf2dcfe67622ce")
 	if got != "https://file.netcdn.space/storage/pacopacomama/moviepages/030919_047/images/l_hd.jpg" {
 		t.Fatalf("unexpected cover url: %q", got)
+	}
+}
+
+func TestAvsoxMovieInfoFromAPIResolvesPosterURL(t *testing.T) {
+	for _, tc := range []struct {
+		name, large, small, want string
+	}{
+		{"absolute", "https://images.test/large.jpg", "/small.jpg", "https://images.test/large.jpg"},
+		{"relative", "/large.jpg", "", avsoxBaseURL + "/large.jpg"},
+		{"protocol relative", "//images.test/large.jpg", "", "https://images.test/large.jpg"},
+		{"small fallback", "", "/small.jpg", avsoxBaseURL + "/small.jpg"},
+		{"empty", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := avsoxMovieInfoFromAPI(&avsoxAPIMovie{
+				MovieFanHao: "TEST-001",
+				PosterLarge: tc.large,
+				PosterSmall: tc.small,
+			})
+			if info == nil || info.CoverURL != tc.want {
+				t.Fatalf("info=%+v, want cover URL %q", info, tc.want)
+			}
+		})
 	}
 }
 
@@ -144,7 +167,7 @@ func TestAvsoxMovieInfoFromAPI(t *testing.T) {
 		t.Fatalf("unmarshal avsox api fixture: %v", err)
 	}
 
-	info := avsoxMovieInfoFromAPI(&movie, DefaultBaseURL)
+	info := avsoxMovieInfoFromAPI(&movie)
 	if info == nil {
 		t.Fatal("expected info, got nil")
 	}
@@ -204,14 +227,14 @@ func TestAvsoxMovieDetailURL(t *testing.T) {
 		{
 			name:  "movie ID",
 			movie: &avsoxAPIMovie{MovieID: " 23cf2dcfe67622ce "},
-			want:  "https://avsox.click/cn/movie/23cf2dcfe67622ce",
+			want:  "https://avsox.shop/cn/movie/23cf2dcfe67622ce",
 		},
 		{name: "missing movie ID", movie: &avsoxAPIMovie{}},
 		{name: "nil movie"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := avsoxMovieDetailURL(test.movie, DefaultBaseURL); got != test.want {
+			if got := avsoxMovieDetailURL(test.movie); got != test.want {
 				t.Fatalf("detail URL = %q, want %q", got, test.want)
 			}
 		})
@@ -246,7 +269,7 @@ func TestAvsoxSessionAuthErrorDetection(t *testing.T) {
 
 func TestAvsoxSessionCacheReuseAndInvalidate(t *testing.T) {
 	p := New(NewHTTPClient())
-	session := avsoxSession{origin: p.BaseURL(), csrfToken: "token", cookie: "cookie=value", referer: "https://avsox.click/cn/search/030919_047"}
+	session := avsoxSession{csrfToken: "token", cookie: "cookie=value", referer: "https://avsox.shop/cn/search/030919_047"}
 	p.sessionCache.Lock()
 	p.sessionCache.session = session
 	p.sessionCache.expiresAt = time.Now().Add(time.Minute)
@@ -258,7 +281,7 @@ func TestAvsoxSessionCacheReuseAndInvalidate(t *testing.T) {
 		p.sessionCache.Unlock()
 	})
 
-	got, err := p.cachedAvsoxSession(context.Background(), p.BaseURL(), "030919_048")
+	got, err := p.cachedAvsoxSession(context.Background(), "030919_048")
 	if err != nil {
 		t.Fatalf("cachedAvsoxSession: %v", err)
 	}
@@ -303,18 +326,18 @@ const avsoxDetailFixture = `
         <p><span class="header">发行时间:</span> 2019-03-09</p>
         <p><span class="header">长度:</span> 63分钟</p>
         <p class="header">制作商: </p>
-        <p><a href="//avsox.click/cn/studio/c14e64bf5a834c44">パコパコママ<br>( pacopacomama )</a></p>
+        <p><a href="//avsox.shop/cn/studio/c14e64bf5a834c44">パコパコママ<br>( pacopacomama )</a></p>
         <p class="header">类别:</p>
         <p>
-          <span class="genre"><a href="//avsox.click/cn/genre/1">素人</a></span>
-          <span class="genre"><a href="//avsox.click/cn/genre/2">口交</a></span>
-          <span class="genre"><a href="//avsox.click/cn/genre/3">萝莉</a></span>
+          <span class="genre"><a href="//avsox.shop/cn/genre/1">素人</a></span>
+          <span class="genre"><a href="//avsox.shop/cn/genre/2">口交</a></span>
+          <span class="genre"><a href="//avsox.shop/cn/genre/3">萝莉</a></span>
         </p>
       </div>
     </div>
     <h4>演员</h4>
     <div id="avatar-waterfall">
-      <a class="avatar-box" href="//avsox.click/cn/star/c111eb0b8bf5eb47"><span>小橋りえこ</span></a>
+      <a class="avatar-box" href="//avsox.shop/cn/star/c111eb0b8bf5eb47"><span>小橋りえこ</span></a>
     </div>
   </div>
 </body>

@@ -59,7 +59,6 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 	}{
 		{"studio", EnrichCensoredStudios, EnrichUncensoredStudios, func(row models.Jav) bool { return row.StudioID != nil }},
 		{"series", EnrichCensoredSeries, EnrichUncensoredSeries, func(row models.Jav) bool { return row.SeriesID != nil }},
-		{"idol", EnrichCensoredIdols, EnrichUncensoredIdols, func(row models.Jav) bool { return len(row.Idols) != 0 }},
 	} {
 		t.Run(task.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
@@ -76,9 +75,9 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			var startedOnce sync.Once
 			cache := &metadataLookupCache{
 				values: map[string]scrape.JavInfo{
-					"v4:jav:avsox:lookup_jav:UNC-001":         {Studio: "Uncensored Studio", Series: "Uncensored Series", Actors: []string{"Uncensored Idol"}},
-					"v5:jav:javdb-api:lookup_jav:CEN-001":     {Studio: "Censored Studio", Series: "Censored Series", Actors: []string{"Censored Idol"}},
-					"v5:jav:javdb-api:lookup_jav:UNKNOWN-001": {Studio: "Unknown Studio", Series: "Unknown Series", Actors: []string{"Unknown Idol"}},
+					"v4:jav:avsox:lookup_jav:UNC-001":           {Studio: "Uncensored Studio", Series: "Uncensored Series", Actors: []string{"Uncensored Idol"}},
+					"v4:jav:javdatabase:lookup_jav:CEN-001":     {Studio: "Censored Studio", Series: "Censored Series", Actors: []string{"Censored Idol"}},
+					"v4:jav:javdatabase:lookup_jav:UNKNOWN-001": {Studio: "Unknown Studio", Series: "Unknown Series", Actors: []string{"Unknown Idol"}},
 				},
 				beforeGet: func(key string) {
 					if key == "v4:jav:avsox:lookup_jav:UNC-001" {
@@ -86,6 +85,9 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 						<-release
 					}
 				},
+			}
+			for _, code := range []string{"CEN-001", "UNKNOWN-001"} {
+				cache.values["v2:jav:javmenu:lookup_jav:"+code] = cache.values["v4:jav:javdatabase:lookup_jav:"+code]
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })

@@ -9,11 +9,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"javboss/internal/common/logging"
-	"javboss/internal/jav/scrape/internal/baseurl"
 	"javboss/internal/jav/scrape/internal/htmlutil"
 	"javboss/internal/jav/scrape/internal/parseutil"
 	"javboss/internal/jav/scrape/internal/ratelimit"
@@ -27,42 +25,12 @@ import (
 type MinnanoAVClient struct {
 	httpClient *http.Client
 	limiter    *ratelimit.Limiter
-	baseURLMu  sync.RWMutex
-	baseURL    string
 }
 
 const (
+	minnanoAVBaseURL         = "https://www.minnano-av.com"
 	minnanoAVRequestInterval = 500 * time.Millisecond
 )
-
-// DefaultBaseURL is the official みんなのAV.com origin used when no override is configured.
-const DefaultBaseURL = "https://www.minnano-av.com"
-
-// BaseURL returns the origin currently used by this client.
-func (p *MinnanoAVClient) BaseURL() string {
-	if p == nil {
-		return DefaultBaseURL
-	}
-	p.baseURLMu.RLock()
-	value := p.baseURL
-	p.baseURLMu.RUnlock()
-	if strings.TrimSpace(value) == "" {
-		return DefaultBaseURL
-	}
-	return value
-}
-
-// SetBaseURL replaces the origin used for requests. Invalid values fall back to
-// the default origin so a bad persisted setting cannot break scraping.
-func (p *MinnanoAVClient) SetBaseURL(raw string) {
-	if p == nil {
-		return
-	}
-	normalized := baseurl.NormalizeOrDefault(raw)
-	p.baseURLMu.Lock()
-	p.baseURL = normalized
-	p.baseURLMu.Unlock()
-}
 
 var (
 	minnanoAVActressPathPattern = regexp.MustCompile(`^/actress\d+\.html$`)
@@ -83,7 +51,7 @@ func (p *MinnanoAVClient) LookupActressByName(ctx context.Context, name string) 
 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return p.lookupMinnanoAVActressByName(ctx, p.BaseURL(), name)
+	return p.lookupMinnanoAVActressByName(ctx, minnanoAVBaseURL, name)
 }
 
 func (p *MinnanoAVClient) lookupMinnanoAVActressByName(ctx context.Context, baseURL, name string) (*metadata.ActressInfo, error) {
@@ -92,7 +60,7 @@ func (p *MinnanoAVClient) lookupMinnanoAVActressByName(ctx context.Context, base
 		return nil, err
 	}
 
-	doc, status, finalSearchURL, err := p.fetchMinnanoAVHTML(ctx, searchURL, baseURL)
+	doc, status, finalURL, err := p.fetchMinnanoAVHTML(ctx, searchURL, baseURL)
 	if err != nil {
 		return nil, err
 	}
@@ -100,25 +68,25 @@ func (p *MinnanoAVClient) lookupMinnanoAVActressByName(ctx context.Context, base
 		return nil, metadata.ErrNotFound
 	}
 
-	if profileURL := canonicalMinnanoAVActressURL(finalSearchURL, finalSearchURL); profileURL != "" {
+	if profileURL := canonicalMinnanoAVActressURL(finalURL, baseURL); profileURL != "" {
 		if info := parseMinnanoAVActressInfo(doc); info != nil {
 			return finalizeMinnanoAVActressInfo(name, profileURL, info, parseMinnanoAVActressAliases(doc)...)
 		}
 	}
 
-	profileURL := findMinnanoAVActressSearchResultURL(doc, name, finalSearchURL)
+	profileURL := findMinnanoAVActressSearchResultURL(doc, name, searchURL, baseURL)
 	if profileURL == "" {
 		return nil, metadata.ErrNotFound
 	}
 
-	doc, status, finalProfileURL, err := p.fetchMinnanoAVHTML(ctx, profileURL, finalSearchURL)
+	doc, status, finalURL, err = p.fetchMinnanoAVHTML(ctx, profileURL, searchURL)
 	if err != nil {
 		return nil, err
 	}
 	if status == http.StatusNotFound || doc == nil {
 		return nil, metadata.ErrNotFound
 	}
-	if canonical := canonicalMinnanoAVActressURL(finalProfileURL, finalSearchURL); canonical != "" {
+	if canonical := canonicalMinnanoAVActressURL(finalURL, baseURL); canonical != "" {
 		profileURL = canonical
 	}
 	return finalizeMinnanoAVActressInfo(
@@ -199,7 +167,7 @@ func responseURL(resp *http.Response, fallback string) string {
 	return fallback
 }
 
-func findMinnanoAVActressSearchResultURL(root *html.Node, name, pageURL string) string {
+func findMinnanoAVActressSearchResultURL(root *html.Node, name, pageURL, baseURL string) string {
 	name = normalizeMinnanoAVName(name)
 	if root == nil || name == "" {
 		return ""
@@ -211,7 +179,7 @@ func findMinnanoAVActressSearchResultURL(root *html.Node, name, pageURL string) 
 			return
 		}
 		resolved := parseutil.ResolveURL(pageURL, htmlutil.SelectionAttr(link, "href"))
-		if canonical := canonicalMinnanoAVActressURL(resolved, pageURL); canonical != "" {
+		if canonical := canonicalMinnanoAVActressURL(resolved, baseURL); canonical != "" {
 			matches[canonical] = struct{}{}
 		}
 	})
@@ -401,4 +369,4 @@ func New(httpClient *http.Client) *MinnanoAVClient {
 }
 
 // OriginURL identifies the origin used for availability checks.
-func (p *MinnanoAVClient) OriginURL() string { return p.BaseURL() }
+func (p *MinnanoAVClient) OriginURL() string { return minnanoAVBaseURL }

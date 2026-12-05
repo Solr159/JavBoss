@@ -16,7 +16,7 @@
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
     "https://javdb.com/*",
-    "https://avsox.click/*"
+    "https://avsox.shop/*"
   ],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "action": {
@@ -50,7 +50,7 @@
       "js": ["content/javdb-parser.js", "content/scrape-content.js"]
     },
     {
-      "matches": ["https://avsox.click/*"],
+      "matches": ["https://avsox.shop/*"],
       "all_frames": true,
       "run_at": "document_idle",
       "js": ["content/avsox-parser.js", "content/scrape-content.js"]

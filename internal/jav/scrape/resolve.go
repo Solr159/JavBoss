@@ -59,7 +59,7 @@ func providersForCode(code string) []Provider {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	switch {
 	case strings.HasPrefix(code, "FC2-PPV-"):
-		return []Provider{ProviderJavDBAPI}
+		return nil // Try FC2 through the uncensored AVSOX fallback.
 	case strings.HasPrefix(code, "GANA-"):
 		return []Provider{ProviderJavMenu, ProviderJavBus}
 	case strings.HasPrefix(code, "STARS-"):

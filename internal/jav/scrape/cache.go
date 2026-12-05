@@ -28,8 +28,8 @@ var lookupJavCacheKeyVersionByProvider = map[Provider]string{
 }
 
 var lookupActressNameCacheKeyVersionByProvider = map[Provider]string{
-	ProviderMinnanoAV: "v4", // Discard false misses after a search redirect.
-	ProviderAVWiki:    "v5", // Discard false misses for equivalent default ports.
+	ProviderMinnanoAV: "v4", // Keep previously invalidated false misses unreadable.
+	ProviderAVWiki:    "v5", // Keep previously invalidated false misses unreadable.
 }
 
 // LookupCache is a persistent key-value store for provider lookup results.
