@@ -24,6 +24,7 @@ export default function DirectoryDuplicatesPanel({
   const [sort, setSort] = useState('default')
   const listRef = useRef(null)
   const [selected, setSelected] = useState(new Set())
+  const [retainedLocations, setRetainedLocations] = useState(new Map())
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
@@ -37,6 +38,7 @@ export default function DirectoryDuplicatesPanel({
     setGroups([])
     setPage(1)
     setSelected(new Set())
+    setRetainedLocations(new Map())
     setError('')
     setResult(null)
     fetchDirectoryDuplicates(directory.id, { signal: controller.signal })
@@ -103,6 +105,7 @@ export default function DirectoryDuplicatesPanel({
     })
   const selectExtras = () => {
     const next = new Set()
+    const retained = new Map()
     for (const group of groups) {
       const available = group.locations.filter((loc) => !loc.missing)
       // Compare file names, excluding parent paths; ties keep the first location.
@@ -116,9 +119,11 @@ export default function DirectoryDuplicatesPanel({
           shortestLength = length
         }
       }
+      if (keep) retained.set(group.video_id, keep.id)
       for (const loc of available) if (loc.id !== keep?.id) next.add(loc.id)
     }
     setSelected(next)
+    setRetainedLocations(retained)
   }
   const remove = async () => {
     if (busy || !chosen.length) return
@@ -144,12 +149,18 @@ export default function DirectoryDuplicatesPanel({
     setResult(null)
     const deleted = new Set()
     const failed = []
+    const blockedGroups = new Map()
     try {
       for (const loc of chosen) {
+        const retainedId = retainedLocations.get(loc.videoId)
+        // Explicitly selecting the keeper switches that group to manual deletion.
+        const retainLocationId = retainedId && !selected.has(retainedId) ? retainedId : undefined
         try {
-          await deleteVideoLocation(loc.videoId, loc.id)
+          if (blockedGroups.has(loc.videoId)) throw blockedGroups.get(loc.videoId)
+          await deleteVideoLocation(loc.videoId, loc.id, { retainLocationId })
           deleted.add(loc.id)
         } catch (err) {
+          if (retainLocationId) blockedGroups.set(loc.videoId, err)
           failed.push({ path: loc.path, message: getErrorMessage(err) })
         }
         setCompleted((count) => count + 1)
@@ -163,6 +174,7 @@ export default function DirectoryDuplicatesPanel({
           .filter((group) => group.locations.length > 1)
       )
       setSelected(new Set())
+      setRetainedLocations(new Map())
       setResult({ deleted: deleted.size, failed })
       if (deleted.size) {
         // Reconcile video/JAV lists using the same location keys as normal deletion.
@@ -242,6 +254,7 @@ export default function DirectoryDuplicatesPanel({
               onChange={(event) => {
                 setCurrentDirectoryOnly(event.target.checked)
                 setSelected(new Set())
+                setRetainedLocations(new Map())
                 setPage(1)
                 setResult(null)
               }}

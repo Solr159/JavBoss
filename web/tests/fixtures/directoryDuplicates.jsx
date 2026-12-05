@@ -9,12 +9,14 @@ window.confirm = (message) => {
   return window.confirmDelete
 }
 window.deletedLocations = []
+window.deleteRequests = []
 window.reconciledLocations = []
 useStore.setState({
   removeVideoLocations: async (keys) => window.reconciledLocations.push(...keys),
 })
 window.fetch = async (input, init = {}) => {
-  const path = new URL(input, location.origin).pathname
+  const url = new URL(input, location.origin)
+  const path = url.pathname
   if (path.endsWith('/duplicates')) {
     if (window.failLookup) return Response.json({ error_en: 'Lookup failed' }, { status: 500 })
     return Response.json({
@@ -53,7 +55,15 @@ window.fetch = async (input, init = {}) => {
     })
   }
   if (init.method === 'DELETE') {
+    const retainId = url.searchParams.get('retain_location_id')
+    window.deleteRequests.push({ path, retainId })
     window.deletedLocations.push(path)
+    if (retainId && retainId === window.failRetainedId) {
+      return Response.json(
+        { error_en: 'Retained video is missing; refresh the results' },
+        { status: 409 }
+      )
+    }
     if (window.holdDelete)
       await new Promise((resolve) => {
         window.finishDelete = resolve

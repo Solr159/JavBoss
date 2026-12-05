@@ -180,8 +180,11 @@ export async function renameVideoLocation(videoId, locationId, filename) {
   return res.json()
 }
 
-export async function deleteVideoLocation(videoId, locationId) {
-  const res = await apiFetch(`/videos/${videoId}/locations/${locationId}`, {
+export async function deleteVideoLocation(videoId, locationId, { retainLocationId } = {}) {
+  const query = retainLocationId
+    ? `?${new URLSearchParams({ retain_location_id: retainLocationId })}`
+    : ''
+  const res = await apiFetch(`/videos/${videoId}/locations/${locationId}${query}`, {
     method: 'DELETE',
   })
   if (!res.ok) {

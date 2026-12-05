@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"sort"
 
 	"github.com/gin-gonic/gin"
 	"javboss/internal/common/logging"
@@ -42,7 +43,7 @@ func findDirectoryDuplicates(c *gin.Context) {
 	for start := 0; start < len(locations); {
 		first := locations[start]
 		group := duplicateVideoGroup{VideoID: first.VideoID, Size: first.Video.Size, DurationSec: first.Video.DurationSec}
-		seen := make(map[string]bool)
+		seen := make(map[string]int)
 		inSelectedDirectory := false
 		for start < len(locations) && locations[start].VideoID == first.VideoID {
 			loc := locations[start]
@@ -52,18 +53,32 @@ func findDirectoryDuplicates(c *gin.Context) {
 				continue
 			}
 			inSelectedDirectory = inSelectedDirectory || loc.DirectoryID == dir.ID
-			// Overlapping directory roots can index the same path more than once.
-			if seen[path] {
-				continue
-			}
-			seen[path] = true
-			group.Locations = append(group.Locations, duplicateVideoLocation{
+			candidate := duplicateVideoLocation{
 				ID: loc.ID, DirectoryID: loc.DirectoryID, Path: path, Filename: loc.Filename,
 				DirectoryPath: loc.DirectoryRef.Path,
 				Enabled:       loc.DirectoryRef.Enabled, Missing: loc.DirectoryRef.Missing,
-			})
+			}
+			// Prefer the requested root when overlapping roots index the same path.
+			if index, exists := seen[path]; exists {
+				if loc.DirectoryID == dir.ID {
+					group.Locations[index] = candidate
+				}
+				continue
+			}
+			seen[path] = len(group.Locations)
+			group.Locations = append(group.Locations, candidate)
 		}
 		if inSelectedDirectory && len(group.Locations) > 1 {
+			sort.Slice(group.Locations, func(i, j int) bool {
+				a, b := group.Locations[i], group.Locations[j]
+				if a.DirectoryID != b.DirectoryID {
+					return a.DirectoryID < b.DirectoryID
+				}
+				if a.Path != b.Path {
+					return a.Path < b.Path
+				}
+				return a.ID < b.ID
+			})
 			groups = append(groups, group)
 		}
 	}

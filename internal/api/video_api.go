@@ -1205,10 +1205,22 @@ func normalizeForcedJavScrapeCode(raw string) (string, bool) {
 	return code, true
 }
 
+// DELETE /videos/:id/locations/:location_id optionally accepts retain_location_id.
+// With that guard, a different copy of the same video must still exist before deleting the file.
 func deleteVideoLocation(c *gin.Context) {
 	videoID, locationID, ok := parseVideoLocationParams(c)
 	if !ok {
 		return
+	}
+
+	var retainID int64
+	if raw, supplied := c.GetQuery("retain_location_id"); supplied {
+		var err error
+		retainID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || retainID <= 0 || retainID == locationID {
+			respondLocalizedError(c, http.StatusBadRequest, "保留位置 ID 无效", "Invalid retained location ID")
+			return
+		}
 	}
 
 	loc, err := dbpkg.Default().GetVideoLocationForDeletion(c.Request.Context(), videoID, locationID)
@@ -1238,14 +1250,29 @@ func deleteVideoLocation(c *gin.Context) {
 			respondLocalizedError(c, http.StatusInternalServerError, "读取视频文件失败", "Failed to inspect video file")
 			return
 		}
-		// The file is already gone; discard its stale location record below.
+		// ENOENT can also mean a disconnected root, rather than a deleted file.
+		if !verifyVideoDeletionRoot(c, loc.DirectoryRef.Path) {
+			return
+		}
 	} else if info.IsDir() {
 		respondLocalizedError(c, http.StatusBadRequest, "目标路径不是文件", "Path is not a file")
 		return
-	} else if err := util.MoveFileToTrash(fullPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		logging.Error("delete video file error: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "删除视频文件失败", "Failed to delete video file")
-		return
+	} else {
+		// Recheck immediately before every physical deletion, not just at preview time.
+		if retainID > 0 && !verifyRetainedVideoLocation(c, videoID, retainID, info) {
+			return
+		}
+		if err := util.MoveFileToTrash(fullPath); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				if !verifyVideoDeletionRoot(c, loc.DirectoryRef.Path) {
+					return
+				}
+			} else {
+				logging.Error("delete video file error: %v", err)
+				respondLocalizedError(c, http.StatusInternalServerError, "删除视频文件失败", "Failed to delete video file")
+				return
+			}
+		}
 	}
 
 	if err := dbpkg.Default().DeleteVideoLocationsByIDs(c.Request.Context(), []int64{locationID}); err != nil {

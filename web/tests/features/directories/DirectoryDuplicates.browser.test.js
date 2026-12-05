@@ -122,6 +122,12 @@ test(
       '/videos/2/locations/23',
     ])
     assert.deepEqual(await evaluate('window.reconciledLocations'), ['loc:11', 'loc:23'])
+    assert.deepEqual(await evaluate('window.deleteRequests.map(request => request.retainId)'), [
+      '12',
+      '12',
+      '21',
+    ])
+
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-11') === null`), true)
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-12') !== null`), true)
     assert.ok(
@@ -621,5 +627,64 @@ test(
     ])
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-33').checked`), false)
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-34').checked`), false)
+  }
+)
+
+test(
+  'keep-one deletion stops a group when its retained file is unavailable while manual selection still works',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/directoryDuplicates.html` })
+    await waitFor(`document.querySelector('button[aria-label="Tools"]')`)
+    await evaluate(`window.extraDuplicateGroups = [{video_id:3, size:1024, duration_sec:60, locations:[
+    {id:31, directory_id:1, path:'/videos/a.mp4'},
+    {id:32, directory_id:1, path:'/videos/long-b.mp4'},
+    {id:33, directory_id:1, path:'/videos/long-c.mp4'},
+  ]}, {video_id:4, size:1024, duration_sec:60, locations:[
+    {id:41, directory_id:1, path:'/videos/d.mp4'},
+    {id:42, directory_id:1, path:'/videos/long-e.mp4'},
+  ]}]; document.querySelector('button[aria-label="Tools"]').click()`)
+    await evaluate(
+      `document.querySelector('#directory-process-duplicates').click(); [...document.querySelectorAll('button')].find(b => b.textContent === 'Next').click()`
+    )
+    await waitFor(`document.querySelector('#duplicate-location-31')`)
+    await evaluate(
+      `[...document.querySelectorAll('button')].find(b => b.textContent === 'Keep one per group').click()`
+    )
+    await evaluate(
+      `window.confirmDelete = true; window.failRetainedId = '31'; [...document.querySelectorAll('button')].find(b => b.textContent === 'Delete selected (3)').click()`
+    )
+    await waitFor(`document.body.textContent.includes('Deleted 1 files; 2 failed.')`)
+    assert.deepEqual(await evaluate('window.deleteRequests'), [
+      { path: '/videos/3/locations/32', retainId: '31' },
+      { path: '/videos/4/locations/42', retainId: '41' },
+    ])
+    assert.ok(
+      await evaluate(
+        `[31, 32, 33].every(id => document.querySelector('#duplicate-location-' + id) !== null)`
+      )
+    )
+    assert.ok(await evaluate(`document.body.textContent.includes('Retained video is missing')`))
+    assert.deepEqual(await evaluate('window.reconciledLocations'), ['loc:42'])
+    // Explicitly selecting every copy overrides keep-one and retains the all-copies confirmation.
+    await evaluate(
+      `[...document.querySelectorAll('button')].find(b => b.textContent === 'Keep one per group').click()`
+    )
+    await evaluate(`document.querySelector('#duplicate-group-select-3').click()`)
+    await evaluate(
+      `[...document.querySelectorAll('button')].find(b => b.textContent === 'Delete selected (3)').click()`
+    )
+    await waitFor(`document.querySelector('#duplicate-location-31') === null`)
+    assert.deepEqual(await evaluate('window.deleteRequests.slice(2)'), [
+      { path: '/videos/3/locations/31', retainId: null },
+      { path: '/videos/3/locations/32', retainId: null },
+      { path: '/videos/3/locations/33', retainId: null },
+    ])
+    assert.ok(
+      await evaluate(
+        `window.confirmMessage.includes('All locations in the current scope of 1 groups')`
+      )
+    )
   }
 )

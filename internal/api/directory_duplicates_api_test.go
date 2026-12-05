@@ -116,6 +116,37 @@ func TestDirectoryDuplicates(t *testing.T) {
 			t.Fatalf("id=%s status=%d body=%s", tc.id, r.Code, r.Body)
 		}
 	}
+	// Two physical copies indexed through both parent and child must retain the
+	// requested root's IDs, even when the parent's directory ID sorts first.
+	add(3, 0, "nested/another.mp4")
+	add(3, 5, "another.mp4")
+	for _, requested := range []models.Directory{dirs[0], dirs[5]} {
+		r := request(http.MethodGet, fmt.Sprintf("/directories/%d/duplicates", requested.ID))
+		var payload struct {
+			Groups []duplicateVideoGroup `json:"groups"`
+		}
+		if err := json.Unmarshal(r.Body.Bytes(), &payload); err != nil || r.Code != http.StatusOK {
+			t.Fatalf("overlap: %d %s err=%v", r.Code, r.Body, err)
+		}
+		found := false
+		for _, group := range payload.Groups {
+			if group.VideoID != videos[3].ID {
+				continue
+			}
+			found = true
+			if len(group.Locations) != 2 {
+				t.Fatalf("overlap not collapsed: %+v", group)
+			}
+			for _, loc := range group.Locations {
+				if loc.DirectoryID != requested.ID || loc.DirectoryPath != requested.Path {
+					t.Fatalf("wrong root selected: requested=%d location=%+v", requested.ID, loc)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("missing overlapping duplicate group for root %d", requested.ID)
+		}
+	}
 	// Disabled roots stay hidden from normal active lookups, but allow explicit deletion.
 	if loc, err := dbpkg.Default().GetActiveVideoLocation(t.Context(), disabledCopy.VideoID, disabledCopy.ID); err != nil || loc != nil {
 		t.Fatalf("disabled copy unexpectedly active: %+v err=%v", loc, err)
