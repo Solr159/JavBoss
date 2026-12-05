@@ -44,6 +44,10 @@ func TestResolveJavByCodes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []attempt
 			providers := make(map[Provider]any)
+			providers[ProviderJPHoo] = movieLookupFunc(func(context.Context, string) (*JavInfo, error) {
+				t.Fatal("jphoo must remain opt-in, outside automatic resolution")
+				return nil, ErrNotFound
+			})
 			want := &JavInfo{Code: tc.hit.code, Provider: tc.hit.provider, Title: "matched"}
 			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAvsox} {
 				providers[provider] = movieLookupFunc(func(ctx context.Context, code string) (*JavInfo, error) {

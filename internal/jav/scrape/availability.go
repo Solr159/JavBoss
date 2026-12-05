@@ -239,6 +239,8 @@ func availabilitySample(provider Provider) string {
 		return "波多野結衣"
 	case ProviderMinnanoAV, ProviderAVWiki:
 		return "三上悠亜"
+	case ProviderJPHoo:
+		return "MUM-047"
 	case ProviderAvsox:
 		return "030919_047"
 	default:

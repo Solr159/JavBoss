@@ -29,9 +29,13 @@ func TestProviderCapabilities(t *testing.T) {
 		{ProviderJavModel, false, false, true, false, false, false},
 		{ProviderMinnanoAV, false, false, true, false, false, false},
 		{ProviderAVWiki, false, false, true, false, false, false},
+		{ProviderJPHoo, true, false, false, false, false, false},
 	} {
 		t.Run(tc.provider.String(), func(t *testing.T) {
 			capabilities := client.CapabilitiesFor(tc.provider)
+			if tc.provider == ProviderJPHoo && !capabilities.MovieURL {
+				t.Fatal("jphoo must support explicit movie URL lookup")
+			}
 			got := [6]bool{capabilities.Movie, capabilities.ActressByCode, capabilities.ActressByName, capabilities.ActressURL, capabilities.SeriesURL, capabilities.StudioURL}
 			want := [6]bool{tc.movie, tc.actressCode, tc.actressName, tc.actressURL, tc.seriesURL, tc.studioURL}
 			if got != want {

@@ -18,6 +18,7 @@ import (
 	"javboss/internal/jav/scrape/javdbapi"
 	"javboss/internal/jav/scrape/javmenu"
 	"javboss/internal/jav/scrape/javmodel"
+	"javboss/internal/jav/scrape/jphoo"
 	"javboss/internal/jav/scrape/minnanoav"
 	"javboss/internal/jav/scrape/theporndb"
 	"javboss/internal/util"
@@ -52,7 +53,7 @@ var defaultMetadataClient = NewMetadataClient(nil, nil)
 
 func defaultProviders() map[Provider]any {
 	result := make(map[Provider]any)
-	for _, id := range []Provider{ProviderJavBus, ProviderJavDatabase, ProviderJavDB, ProviderJavDBAPI, ProviderAvmoo, ProviderAvsox, ProviderJavMenu, ProviderJavModel, ProviderMinnanoAV, ProviderThePornDB, ProviderAVWiki} {
+	for _, id := range []Provider{ProviderJavBus, ProviderJavDatabase, ProviderJavDB, ProviderJavDBAPI, ProviderAvmoo, ProviderAvsox, ProviderJavMenu, ProviderJavModel, ProviderMinnanoAV, ProviderThePornDB, ProviderAVWiki, ProviderJPHoo} {
 		httpClient := newCachedProviderHTTPClient(id)
 		result[id], _ = newProvider(id, httpClient)
 	}
@@ -106,6 +107,8 @@ func newProvider(id Provider, httpClient *http.Client) (any, error) {
 		return theporndb.New(httpClient), nil
 	case ProviderAVWiki:
 		return avwiki.New(httpClient), nil
+	case ProviderJPHoo:
+		return jphoo.New(httpClient), nil
 	default:
 		return nil, ErrUnsupportedProvider
 	}

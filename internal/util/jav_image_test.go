@@ -13,6 +13,9 @@ func TestSetJavImageRequestHeaders(t *testing.T) {
 		host, referer string
 		cookie        bool
 	}{
+		{"imagendjll2c.dalicdn.com", "https://www.jphoo.net/", false},
+		{"imagendjll2c.dalicdn.com.example.org", "", false},
+		{"other.dalicdn.com", "", false},
 		{"javbus.com", "https://www.javbus.com/", true},
 		{"www.javbus.com", "https://www.javbus.com/", true},
 		{"IMG.JAVBUS.COM", "https://www.javbus.com/", true},
