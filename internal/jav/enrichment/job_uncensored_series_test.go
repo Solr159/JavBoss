@@ -28,7 +28,7 @@ func TestEnrichUncensoredSeriesUsesAvsox(t *testing.T) {
 				t.Fatal(err)
 			}
 			cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
-				"v3:jav:avsox:lookup_jav:UNC-001": {Studio: "Unwanted Studio", Series: "AVSOX Series", Actors: []string{"AVSOX Idol"}, Title: "Unwanted title"},
+				"v4:jav:avsox:lookup_jav:UNC-001": {Studio: "Unwanted Studio", Series: "AVSOX Series", Actors: []string{"AVSOX Idol"}, Title: "Unwanted title"},
 			}}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
@@ -51,7 +51,7 @@ func TestEnrichUncensoredSeriesUsesAvsox(t *testing.T) {
 			}
 			var wantKeys []string
 			if tc.wantFilled {
-				wantKeys = []string{"v3:jav:avsox:lookup_jav:UNC-001"}
+				wantKeys = []string{"v4:jav:avsox:lookup_jav:UNC-001"}
 			}
 			if !reflect.DeepEqual(cache.keys, wantKeys) {
 				t.Fatalf("lookups=%v, want %v", cache.keys, wantKeys)

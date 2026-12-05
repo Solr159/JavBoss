@@ -86,7 +86,7 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 				rows = append(rows, row)
 				prefix := "v2:jav:javmenu:lookup_jav:"
 				if task.uncensored {
-					prefix = "v3:jav:avsox:lookup_jav:"
+					prefix = "v4:jav:avsox:lookup_jav:"
 				}
 				key := prefix + tc.code
 				if eligible && tc.lookup && !tc.hasSeries {

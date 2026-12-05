@@ -83,7 +83,7 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := "v3:jav:avsox:lookup_jav:" + tc.code
+				key := "v4:jav:avsox:lookup_jav:" + tc.code
 				if eligible && tc.lookup && !tc.hasIdols {
 					wantKeys = append(wantKeys, key)
 				}
