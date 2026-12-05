@@ -15,6 +15,8 @@ test(
     await evaluate(
       `document.querySelector('#directory-process-duplicates').click(); ${button('Next')}.click()`
     )
+    await waitFor(`document.querySelector('#duplicate-current-only')?.disabled === false`)
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
     await waitFor(`document.querySelector('#duplicate-location-11')`)
     assert.equal(
       await evaluate(`document.querySelectorAll('[id^="duplicate-location-"]:checked').length`),
@@ -26,6 +28,17 @@ test(
         true
       )
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-23').disabled`), false)
+    assert.ok(
+      await evaluate(
+        `document.querySelector('#duplicate-location-12').closest('label').textContent.includes('Other directory: /backup')`
+      )
+    )
+    assert.ok(
+      await evaluate(
+        `document.querySelector('#duplicate-location-23').closest('label').textContent.includes('Other directory: /disabled')`
+      )
+    )
+
     assert.equal(
       await evaluate(`document.body.textContent.includes('Enable directory to delete')`),
       false
@@ -123,7 +136,11 @@ test(
       ['duplicate-location-11', 'duplicate-location-13', 'duplicate-location-21']
     )
     await evaluate(`window.confirmDelete = false; ${button('Delete selected (3)')}.click()`)
-    assert.ok(await evaluate(`window.confirmMessage.includes('All locations of 1 groups')`))
+    assert.ok(
+      await evaluate(
+        `window.confirmMessage.includes('All locations in the current scope of 1 groups')`
+      )
+    )
     for (const [width, height] of [
       [390, 640],
       [1280, 720],
@@ -167,6 +184,8 @@ test(
     await evaluate(
       `document.querySelector('#directory-process-duplicates').click(); ${button('Next')}.click()`
     )
+    await waitFor(`document.querySelector('#duplicate-current-only')?.disabled === false`)
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
     await waitFor(`document.querySelector('#duplicate-location-11')`)
     assert.equal(await evaluate('document.querySelectorAll("fieldset").length'), 100)
     assert.equal(
@@ -245,6 +264,8 @@ test(
     await evaluate(
       `document.querySelector('#directory-process-duplicates').click(); [...document.querySelectorAll('button')].find(b => b.textContent === 'Next').click()`
     )
+    await waitFor(`document.querySelector('#duplicate-current-only')?.disabled === false`)
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
     await waitFor(`document.querySelector('#duplicate-location-5024')`)
     // Wheel events over a short group must reach the outer list.
     const wheelPoint = await evaluate(`(() => {
@@ -363,6 +384,8 @@ test(
     await evaluate(
       `document.querySelector('#directory-process-duplicates').click(); [...document.querySelectorAll('button')].find(b => b.textContent === 'Next').click()`
     )
+    await waitFor(`document.querySelector('#duplicate-current-only')?.disabled === false`)
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
     await waitFor(`document.querySelector('#duplicate-sort')`)
     const firstIDs = () =>
       evaluate(
@@ -436,5 +459,109 @@ test(
       'duplicate-location-21',
       'duplicate-location-11',
     ])
+  }
+)
+
+test(
+  'other directories are opt-in for groups, counts, sorting and deletion',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/directoryDuplicates.html` })
+    await waitFor(`document.querySelector('button[aria-label="Tools"]')`)
+    await evaluate(`window.extraDuplicateGroups = [
+    {video_id: 3, size: 1024, duration_sec: 60, locations: [
+      {id:31, directory_id:1, path:'/videos/a.mp4'}, {id:32, directory_id:1, path:'/videos/b.mp4'},
+      {id:33, directory_id:2, path:'/backup/a.mp4'}, {id:34, directory_id:2, path:'/backup/b.mp4'},
+      {id:35, directory_id:2, path:'/backup/c.mp4'},
+    ]},
+    {video_id: 4, size: 1024, duration_sec: 60, locations: [
+      {id:41, directory_id:1, path:'/videos/c.mp4'}, {id:42, directory_id:1, path:'/videos/d.mp4'},
+      {id:43, directory_id:1, path:'/videos/e.mp4'},
+    ]},
+  ]; document.querySelector('button[aria-label="Tools"]').click()`)
+    await evaluate(
+      `document.querySelector('#directory-process-duplicates').click(); [...document.querySelectorAll('button')].find(b => b.textContent === 'Next').click()`
+    )
+    await waitFor(`document.querySelector('#duplicate-current-only')?.disabled === false`)
+    assert.equal(await evaluate(`document.querySelector('#duplicate-current-only').checked`), true)
+    assert.ok(
+      await evaluate(`document.body.textContent.includes('Found 2 duplicate groups, 5 locations')`)
+    )
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('[id^="duplicate-location-"]')].map(el => el.id)`
+      ),
+      [
+        'duplicate-location-31',
+        'duplicate-location-32',
+        'duplicate-location-41',
+        'duplicate-location-42',
+        'duplicate-location-43',
+      ]
+    )
+    await evaluate(`document.querySelector('#duplicate-select-all').click()`)
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[id^="duplicate-location-"]:checked').length`),
+      5
+    )
+    await evaluate(
+      `const select = document.querySelector('#duplicate-sort'); select.value = 'count'; select.dispatchEvent(new Event('change', {bubbles: true}))`
+    )
+    assert.equal(
+      await evaluate(`document.querySelector('fieldset input').id`),
+      'duplicate-location-41'
+    )
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[id^="duplicate-location-"]:checked').length`),
+      0
+    )
+    assert.ok(
+      await evaluate(`document.body.textContent.includes('Found 4 duplicate groups, 14 locations')`)
+    )
+    assert.equal(
+      await evaluate(`document.querySelector('fieldset input').id`),
+      'duplicate-location-31'
+    )
+    assert.ok(await evaluate(`document.querySelector('#duplicate-location-33') !== null`))
+    await evaluate(`document.querySelector('#duplicate-select-all').click()`)
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[id^="duplicate-location-"]:checked').length`),
+      13
+    )
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[id^="duplicate-location-"]:checked').length`),
+      0
+    )
+    assert.equal(await evaluate(`document.querySelector('#duplicate-location-33') === null`), true)
+    await evaluate(
+      `[...document.querySelectorAll('button')].find(b => b.textContent === 'Keep one per group').click()`
+    )
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('[id^="duplicate-location-"]:checked')].map(el => el.id)`
+      ),
+      ['duplicate-location-42', 'duplicate-location-43', 'duplicate-location-32']
+    )
+    await evaluate(
+      `window.confirmDelete = true; window.holdDelete = true; [...document.querySelectorAll('button')].find(b => b.textContent === 'Delete selected (3)').click()`
+    )
+    await waitFor('window.finishDelete')
+    assert.equal(await evaluate(`document.querySelector('#duplicate-current-only').disabled`), true)
+    await evaluate(`window.holdDelete = false; window.finishDelete()`)
+    await waitFor(`document.body.textContent.includes('Deleted 3 files; 0 failed.')`)
+    assert.deepEqual(await evaluate('window.deletedLocations'), [
+      '/videos/3/locations/32',
+      '/videos/4/locations/42',
+      '/videos/4/locations/43',
+    ])
+    assert.equal(await evaluate(`document.querySelectorAll('fieldset').length`), 0)
+    assert.ok(await evaluate(`document.body.textContent.includes('No duplicate videos found')`))
+    await evaluate(`document.querySelector('#duplicate-current-only').click()`)
+    await waitFor(`document.querySelector('#duplicate-location-33')`)
+    assert.equal(await evaluate(`document.querySelector('#duplicate-location-32') === null`), true)
+    assert.ok(await evaluate(`document.querySelector('#duplicate-location-31') !== null`))
   }
 )

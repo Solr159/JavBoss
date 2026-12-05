@@ -40,7 +40,15 @@ window.fetch = async (input, init = {}) => {
           ],
         },
         ...(window.extraDuplicateGroups || []),
-      ],
+      ].map((group) => ({
+        ...group,
+        locations: group.locations.map((loc) => ({
+          ...loc,
+          directory_path: { 1: '/videos', 2: '/backup', 3: '/offline', 4: '/disabled' }[
+            loc.directory_id
+          ],
+        })),
+      })),
     })
   }
   if (init.method === 'DELETE') {

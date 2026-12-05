@@ -100,6 +100,9 @@ func TestDirectoryDuplicates(t *testing.T) {
 	if group.Locations[0].Path != filepath.Join(root, "original.mp4") || !group.Locations[2].Missing || group.Locations[3].Enabled {
 		t.Fatalf("location flags/paths: %+v", group.Locations)
 	}
+	if group.Locations[0].DirectoryPath != root || group.Locations[1].DirectoryPath != dirs[1].Path || group.Locations[3].DirectoryPath != dirs[4].Path {
+		t.Fatalf("missing directory root paths: %+v", group.Locations)
+	}
 	if response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing cache header")
 	}

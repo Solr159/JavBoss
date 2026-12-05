@@ -18,7 +18,8 @@ export default function DirectoryDuplicatesPanel({
   onBack,
   onClose,
 }) {
-  const [groups, setGroups] = useState([])
+  const [allGroups, setGroups] = useState([])
+  const [currentDirectoryOnly, setCurrentDirectoryOnly] = useState(true)
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState('default')
   const listRef = useRef(null)
@@ -51,6 +52,16 @@ export default function DirectoryDuplicatesPanel({
     return () => controller.abort()
   }, [directory.id, revision])
 
+  const groups = useMemo(() => {
+    if (!currentDirectoryOnly) return allGroups
+    return allGroups
+      .map((group) => ({
+        ...group,
+        locations: group.locations.filter((loc) => loc.directory_id === directory.id),
+      }))
+      .filter((group) => group.locations.length > 1)
+  }, [allGroups, directory.id, currentDirectoryOnly])
+
   const sortLabels = {
     default: zh('默认排序', 'Default order'),
     duration: zh('时长（从短到长）', 'Duration (shortest first)'),
@@ -75,7 +86,7 @@ export default function DirectoryDuplicatesPanel({
   useEffect(() => {
     // The modal body scrolls independently; each new page starts at its top.
     listRef.current?.scrollTo({ top: 0 })
-  }, [currentPage, sort])
+  }, [currentPage, sort, currentDirectoryOnly])
 
   const targets = groups.flatMap((group) =>
     group.locations
@@ -112,8 +123,8 @@ export default function DirectoryDuplicatesPanel({
       ) +
       (allCopies
         ? zh(
-            `\n其中 ${allCopies} 组将删除全部位置。`,
-            `\nAll locations of ${allCopies} groups will be deleted.`
+            `\n其中 ${allCopies} 组将删除当前范围内的全部位置。`,
+            `\nAll locations in the current scope of ${allCopies} groups will be deleted.`
           )
         : '')
     if (!window.confirm(message)) return
@@ -211,51 +222,65 @@ export default function DirectoryDuplicatesPanel({
               : zh('未发现重复视频', 'No duplicate videos found')}
           </p>
         )}
-        {groups.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <label className="flex items-center" htmlFor="duplicate-select-all">
-              <Checkbox
-                id="duplicate-select-all"
-                size="small"
-                sx={{ p: 0.5 }}
-                checked={targets.length > 0 && chosen.length === targets.length}
-                indeterminate={chosen.length > 0 && chosen.length < targets.length}
-                disabled={busy || !targets.length}
-                onChange={(event) =>
-                  setSelected(new Set(event.target.checked ? targets.map((loc) => loc.id) : []))
-                }
-              />
-              {zh('全选可删除位置', 'Select all available locations')}
-            </label>
-            <button
-              type="button"
-              className="min-h-7 rounded border px-2 py-1 disabled:opacity-50"
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <label className="flex items-center" htmlFor="duplicate-current-only">
+            <Checkbox
+              id="duplicate-current-only"
+              size="small"
+              sx={{ p: 0.5 }}
+              checked={currentDirectoryOnly}
+              disabled={busy || loading}
+              onChange={(event) => {
+                setCurrentDirectoryOnly(event.target.checked)
+                setSelected(new Set())
+                setPage(1)
+                setResult(null)
+              }}
+            />
+            {zh('只看当前目录', 'Current directory only')}
+          </label>
+          <label className="flex items-center" htmlFor="duplicate-select-all">
+            <Checkbox
+              id="duplicate-select-all"
+              size="small"
+              sx={{ p: 0.5 }}
+              checked={targets.length > 0 && chosen.length === targets.length}
+              indeterminate={chosen.length > 0 && chosen.length < targets.length}
               disabled={busy || !targets.length}
-              onClick={selectExtras}
+              onChange={(event) =>
+                setSelected(new Set(event.target.checked ? targets.map((loc) => loc.id) : []))
+              }
+            />
+            {zh('全选可删除位置', 'Select all available locations')}
+          </label>
+          <button
+            type="button"
+            className="min-h-7 rounded border px-2 py-1 disabled:opacity-50"
+            disabled={busy || !targets.length}
+            onClick={selectExtras}
+          >
+            {zh('每组保留一个', 'Keep one per group')}
+          </button>
+          <div className="flex items-center gap-1.5 sm:ml-auto">
+            <label htmlFor="duplicate-sort">{zh('排序', 'Sort')}</label>
+            <select
+              id="duplicate-sort"
+              value={sort}
+              disabled={busy || loading || groups.length === 0}
+              onChange={(event) => {
+                setSort(event.target.value)
+                setPage(1)
+              }}
+              className="min-h-7 rounded border bg-white px-1.5 py-1 text-xs disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface"
             >
-              {zh('每组保留一个', 'Keep one per group')}
-            </button>
-            <div className="flex items-center gap-1.5 sm:ml-auto">
-              <label htmlFor="duplicate-sort">{zh('排序', 'Sort')}</label>
-              <select
-                id="duplicate-sort"
-                value={sort}
-                disabled={busy || loading}
-                onChange={(event) => {
-                  setSort(event.target.value)
-                  setPage(1)
-                }}
-                className="min-h-7 rounded border bg-white px-1.5 py-1 text-xs disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface"
-              >
-                {Object.entries(sortLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+              {Object.entries(sortLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
+        </div>
       </div>
       <p role="status" className="sr-only">
         {zh(`当前排序：${sortLabels[sort]}`, `Sorted by: ${sortLabels[sort]}`)}
@@ -343,10 +368,13 @@ export default function DirectoryDuplicatesPanel({
                     />
                     <span className="min-w-0 py-0.5 text-xs leading-4">
                       <span className="block break-all">{displayPath(loc.path)}</span>
-                      <span className="block text-[11px] leading-4 text-zinc-500 dark:text-ui-faint">
+                      <span className="block break-all text-[11px] leading-4 text-zinc-500 dark:text-ui-faint">
                         {loc.directory_id === directory.id
                           ? zh('当前目录', 'Current directory')
-                          : zh('其他目录', 'Other directory')}
+                          : zh(
+                              `其他目录：${displayPath(loc.directory_path)}`,
+                              `Other directory: ${displayPath(loc.directory_path)}`
+                            )}
                         {loc.missing ? zh(' · 目录不可用', ' · Directory unavailable') : ''}
                       </span>
                     </span>

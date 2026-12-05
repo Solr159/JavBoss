@@ -9,12 +9,13 @@ import (
 )
 
 type duplicateVideoLocation struct {
-	ID          int64  `json:"id"`
-	DirectoryID int64  `json:"directory_id"`
-	Path        string `json:"path"`
-	Filename    string `json:"filename"`
-	Enabled     bool   `json:"enabled"`
-	Missing     bool   `json:"missing"`
+	ID            int64  `json:"id"`
+	DirectoryID   int64  `json:"directory_id"`
+	DirectoryPath string `json:"directory_path"`
+	Path          string `json:"path"`
+	Filename      string `json:"filename"`
+	Enabled       bool   `json:"enabled"`
+	Missing       bool   `json:"missing"`
 }
 
 type duplicateVideoGroup struct {
@@ -58,7 +59,8 @@ func findDirectoryDuplicates(c *gin.Context) {
 			seen[path] = true
 			group.Locations = append(group.Locations, duplicateVideoLocation{
 				ID: loc.ID, DirectoryID: loc.DirectoryID, Path: path, Filename: loc.Filename,
-				Enabled: loc.DirectoryRef.Enabled, Missing: loc.DirectoryRef.Missing,
+				DirectoryPath: loc.DirectoryRef.Path,
+				Enabled:       loc.DirectoryRef.Enabled, Missing: loc.DirectoryRef.Missing,
 			})
 		}
 		if inSelectedDirectory && len(group.Locations) > 1 {
