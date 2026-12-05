@@ -113,6 +113,56 @@ func TestSubtitleEndpointSettingsLocationAttributionAndCache(t *testing.T) {
 	if err := database.Create(&unlinked).Error; err != nil {
 		t.Fatal(err)
 	}
+	split := models.VideoLocation{VideoID: video.ID, DirectoryID: dir.ID, RelativePath: "ABC-123-part1.mp4", Filename: "ABC-123-part1.mp4", JavID: &a.ID}
+	if err := database.Create(&split).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, location := range []models.VideoLocation{unlinked, split} {
+		for _, tt := range []struct {
+			name         string
+			autoDownload bool
+			manual       bool
+			cacheOnly    bool
+			local        bool
+			wantStatus   string
+		}{
+			{name: "disabled automatic lookup is silent", wantStatus: "disabled"},
+			{name: "enabled automatic lookup reports mismatch", autoDownload: true, wantStatus: "ambiguous"},
+			{name: "manual lookup reports mismatch", manual: true, wantStatus: "ambiguous"},
+			{name: "cache only lookup is silent", autoDownload: true, cacheOnly: true, wantStatus: "disabled"},
+			{name: "cache only overrides manual", manual: true, cacheOnly: true, wantStatus: "disabled"},
+			{name: "disabled automatic lookup loads sidecar", local: true, wantStatus: "existing"},
+		} {
+			t.Run(location.Filename+"/"+tt.name, func(t *testing.T) {
+				call("/config", fmt.Sprintf(`{"subtitle_auto_download":%t}`, tt.autoDownload), 200)
+				wantHTTP := 204
+				if tt.local {
+					sidecar := filepath.Join(root, strings.TrimSuffix(location.Filename, ".mp4")+".srt")
+					if err := os.WriteFile(sidecar, []byte("1\n00:00:01,000 --> 00:00:02,000\nLocal\n"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { os.Remove(sidecar) })
+					wantHTTP = 200
+				}
+				body := fmt.Sprintf(`{"location_id":%d,"manual":%t,"cache_only":%t,"format":"vtt"}`, location.ID, tt.manual, tt.cacheOnly)
+				w := call(path, body, wantHTTP)
+				if got := w.Header().Get("X-Subtitle-Status"); got != tt.wantStatus {
+					t.Fatalf("browser status = %q, want %q", got, tt.wantStatus)
+				}
+				file, err := localSubtitleResolver(video.ID, location.ID, "")(context.Background(), mpv.SubtitleRequest{Manual: tt.manual, CacheOnly: tt.cacheOnly})
+				if err != nil || file == nil || file.Status != tt.wantStatus {
+					t.Fatalf("MPV status: %+v %v, want %q", file, err, tt.wantStatus)
+				}
+				if tt.local && (!strings.Contains(w.Body.String(), "Local") || file.Path == "") {
+					t.Fatal("disabled automatic lookup did not load local subtitle")
+				}
+				if len(provider.codes) != 0 {
+					t.Fatal("unmatchable video contacted provider")
+				}
+			})
+		}
+	}
+	call("/config", `{"subtitle_auto_download":true}`, 200)
 	if w := call(path, fmt.Sprintf(`{"location_id":%d}`, unlinked.ID), 204); w.Header().Get("X-Subtitle-Status") != "ambiguous" {
 		t.Fatal(w.Header())
 	}
