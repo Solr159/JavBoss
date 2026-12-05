@@ -117,6 +117,29 @@ func TestParseAvmooCoverURLFromFixture(t *testing.T) {
 	}
 }
 
+func TestAvmooMovieInfoFromAPIResolvesPosterURL(t *testing.T) {
+	for _, tc := range []struct {
+		name, large, small, want string
+	}{
+		{"absolute", "https://images.test/large.jpg", "/small.jpg", "https://images.test/large.jpg"},
+		{"relative", "/large.jpg", "", avmooBaseURL + "/large.jpg"},
+		{"protocol relative", "//images.test/large.jpg", "", "https://images.test/large.jpg"},
+		{"small fallback", "", "/small.jpg", avmooBaseURL + "/small.jpg"},
+		{"empty", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := avmooMovieInfoFromAPI(&avmooAPIMovie{
+				MovieFanHao: "TEST-001",
+				PosterLarge: tc.large,
+				PosterSmall: tc.small,
+			})
+			if info == nil || info.CoverURL != tc.want {
+				t.Fatalf("info=%+v, want cover URL %q", info, tc.want)
+			}
+		})
+	}
+}
+
 func TestAvmooMovieInfoFromAPI(t *testing.T) {
 	var movie avmooAPIMovie
 	if err := json.Unmarshal([]byte(avmooAPIMovieFixture), &movie); err != nil {

@@ -100,7 +100,7 @@ func avsoxMovieInfoFromAPI(movie *avsoxAPIMovie) *metadata.JavInfo {
 		Code:         strings.TrimSpace(movie.MovieFanHao),
 		ReleaseUnix:  parseutil.ParseDateUnix(movie.ReleaseDate),
 		DurationMin:  movie.Length,
-		CoverURL:     parseutil.FirstNonEmpty(movie.PosterLarge, movie.PosterSmall),
+		CoverURL:     parseutil.ResolveURL(avsoxBaseURL, parseutil.FirstNonEmpty(movie.PosterLarge, movie.PosterSmall)),
 		IsUncensored: &isUncensored,
 		Provider:     metadata.ProviderAvsox,
 	}

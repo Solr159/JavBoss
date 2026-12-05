@@ -164,17 +164,13 @@ func TestLookupJavSampleImagesByProviderStopsAfterJavMenuSuccess(t *testing.T) {
 	}
 }
 
-func TestLookupFC2SampleImagesUsesAvsox(t *testing.T) {
-	var calls []scrape.Provider
+func TestLookupFC2SampleImagesSkipsProviders(t *testing.T) {
 	images, err := lookupJavSampleImagesByProvider(context.Background(), " fc2-ppv-1234567 ", func(_ context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
-		calls = append(calls, provider)
-		return &scrape.JavInfo{SampleImages: []scrape.SampleImage{{DetailURL: "https://images.test/sample.jpg"}}}, nil
+		t.Fatalf("FC2 sample images must not query provider %s", provider.String())
+		return nil, nil
 	}, acceptJavSampleImageURL)
-	if err != nil || len(images) != 1 {
+	if err != nil || len(images) != 0 {
 		t.Fatalf("images=%v err=%v", images, err)
-	}
-	if !reflect.DeepEqual(calls, []scrape.Provider{scrape.ProviderAvsox}) {
-		t.Fatalf("unexpected providers: %v", calls)
 	}
 }
 

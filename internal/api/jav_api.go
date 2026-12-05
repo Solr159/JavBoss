@@ -330,15 +330,12 @@ func lookupJavSampleImagesByProvider(
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
-	if strings.TrimSpace(code) == "" || lookup == nil {
+	if strings.TrimSpace(code) == "" || lookup == nil || isFC2Code(code) {
 		return models.JavSampleImages{}, nil
 	}
 
 	var lookupErrors []error
 	providers := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavBus}
-	if isFC2Code(code) {
-		providers = []scrape.Provider{scrape.ProviderAvsox}
-	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
 		if err != nil {
