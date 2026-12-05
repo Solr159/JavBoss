@@ -39,6 +39,7 @@ window.fetch = async (input, init = {}) => {
             { id: 23, directory_id: 4, path: '/disabled/other.mp4', enabled: false },
           ],
         },
+        ...(window.extraDuplicateGroups || []),
       ],
     })
   }

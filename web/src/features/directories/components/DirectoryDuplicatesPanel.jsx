@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Checkbox, CircularProgress, IconButton } from '@mui/material'
+import { useEffect, useRef, useState } from 'react'
+import { Checkbox, CircularProgress, IconButton, Pagination } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { fetchDirectoryDuplicates } from '@/features/directories/api'
 import { deleteVideoLocation } from '@/features/video/api'
@@ -7,6 +7,8 @@ import { useStore } from '@/store'
 import { formatBytes } from '@/utils/display'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
+
+const GROUPS_PER_PAGE = 100
 
 export default function DirectoryDuplicatesPanel({
   directory,
@@ -17,6 +19,8 @@ export default function DirectoryDuplicatesPanel({
   onClose,
 }) {
   const [groups, setGroups] = useState([])
+  const [page, setPage] = useState(1)
+  const listRef = useRef(null)
   const [selected, setSelected] = useState(new Set())
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -29,6 +33,7 @@ export default function DirectoryDuplicatesPanel({
     const controller = new AbortController()
     setLoading(true)
     setGroups([])
+    setPage(1)
     setSelected(new Set())
     setError('')
     setResult(null)
@@ -44,6 +49,16 @@ export default function DirectoryDuplicatesPanel({
       })
     return () => controller.abort()
   }, [directory.id, revision])
+
+  const pageCount = Math.max(1, Math.ceil(groups.length / GROUPS_PER_PAGE))
+  const currentPage = Math.min(page, pageCount)
+  const pageStart = (currentPage - 1) * GROUPS_PER_PAGE
+  const visibleGroups = groups.slice(pageStart, pageStart + GROUPS_PER_PAGE)
+
+  useEffect(() => {
+    // The modal body scrolls independently; each new page starts at its top.
+    listRef.current?.scrollTo({ top: 0 })
+  }, [currentPage])
 
   const targets = groups.flatMap((group) =>
     group.locations
@@ -141,13 +156,7 @@ export default function DirectoryDuplicatesPanel({
           <CloseRoundedIcon fontSize="small" />
         </IconButton>
       </header>
-      <div className="min-h-0 space-y-3 overflow-y-auto px-5 pb-4">
-        <p className="text-xs leading-5 text-zinc-600 dark:text-ui-secondary">
-          {zh(
-            '按已扫描的视频指纹查重，显示当前目录视频在所有已添加目录中的重复位置。指纹匹配不代表逐字节相同；文件有变动时请先扫描目录。',
-            'Find indexed fingerprint matches for this directory across all added directories. Matches are not byte-for-byte verification; scan directories after files change.'
-          )}
-        </p>
+      <div className="shrink-0 space-y-3 px-5 pb-3">
         {loading && (
           <div className="flex items-center gap-2 py-6 text-sm">
             <CircularProgress size={18} aria-label={zh('正在查找', 'Searching')} />
@@ -167,11 +176,6 @@ export default function DirectoryDuplicatesPanel({
                 `Deleted ${result.deleted} files; ${result.failed.length} failed.`
               )}
             </p>
-            {result.failed.map((item) => (
-              <p key={item.path} className="break-all text-red-600 dark:text-red-300">
-                {displayPath(item.path)}：{item.message}
-              </p>
-            ))}
           </div>
         )}
         {!loading && !error && (
@@ -208,47 +212,94 @@ export default function DirectoryDuplicatesPanel({
             </button>
           </div>
         )}
-        {groups.map((group, index) => (
+      </div>
+      <div ref={listRef} className="min-h-0 space-y-2 overflow-y-auto px-5 pb-4">
+        {result?.failed.map((item) => (
+          <p key={item.path} className="break-all text-sm text-red-600 dark:text-red-300">
+            {displayPath(item.path)}：{item.message}
+          </p>
+        ))}
+        {visibleGroups.map((group, index) => (
           <fieldset
             key={group.video_id}
             disabled={busy}
-            className="min-w-0 rounded-xl border border-zinc-200 p-2 dark:border-ui-border"
+            className="min-w-0 rounded-lg border border-zinc-200 p-1 dark:border-ui-border"
           >
-            <legend className="max-w-full px-2 text-sm font-medium">
-              {zh(`第 ${index + 1} 组`, `Group ${index + 1}`)} · {formatBytes(group.size)} ·{' '}
+            <legend className="max-w-full px-2 text-xs font-medium">
+              {zh(`第 ${pageStart + index + 1} 组`, `Group ${pageStart + index + 1}`)} ·{' '}
+              {formatBytes(group.size)} ·{' '}
               {zh(`${group.duration_sec} 秒`, `${group.duration_sec} sec`)} ·{' '}
               {zh(`${group.locations.length} 个位置`, `${group.locations.length} locations`)}
             </legend>
-            {group.locations.map((loc) => (
-              <label
-                key={loc.id}
-                htmlFor={`duplicate-location-${loc.id}`}
-                className="flex min-w-0 items-start gap-1 rounded-lg p-1 hover:bg-zinc-50 dark:hover:bg-ui-hover"
-              >
-                <Checkbox
-                  id={`duplicate-location-${loc.id}`}
-                  checked={selected.has(loc.id)}
-                  disabled={busy || !loc.enabled || loc.missing}
-                  onChange={() => toggle(loc.id)}
-                />
-                <span className="min-w-0 py-2 text-sm">
-                  <span className="block break-all">{displayPath(loc.path)}</span>
-                  <span className="text-xs text-zinc-500 dark:text-ui-faint">
-                    {loc.directory_id === directory.id
-                      ? zh('当前目录', 'Current directory')
-                      : zh('其他目录', 'Other directory')}
-                    {loc.missing
-                      ? zh(' · 目录不可用', ' · Directory unavailable')
-                      : !loc.enabled
-                        ? zh(' · 请先启用目录再删除', ' · Enable directory to delete')
-                        : ''}
+            {/* Each row is at least 2.5rem tall; cap the group at ten rows. */}
+            <div className="max-h-[25rem] overflow-y-auto overscroll-y-contain">
+              {group.locations.map((loc) => (
+                <label
+                  key={loc.id}
+                  htmlFor={`duplicate-location-${loc.id}`}
+                  className="flex min-h-10 min-w-0 items-start gap-1 rounded p-0.5 hover:bg-zinc-50 dark:hover:bg-ui-hover"
+                >
+                  <Checkbox
+                    id={`duplicate-location-${loc.id}`}
+                    size="small"
+                    sx={{ p: 0.5, mt: 0.25 }}
+                    checked={selected.has(loc.id)}
+                    disabled={busy || !loc.enabled || loc.missing}
+                    onChange={() => toggle(loc.id)}
+                  />
+                  <span className="min-w-0 py-0.5 text-xs leading-4">
+                    <span className="block break-all">{displayPath(loc.path)}</span>
+                    <span className="block text-[11px] leading-4 text-zinc-500 dark:text-ui-faint">
+                      {loc.directory_id === directory.id
+                        ? zh('当前目录', 'Current directory')
+                        : zh('其他目录', 'Other directory')}
+                      {loc.missing
+                        ? zh(' · 目录不可用', ' · Directory unavailable')
+                        : !loc.enabled
+                          ? zh(' · 请先启用目录再删除', ' · Enable directory to delete')
+                          : ''}
+                    </span>
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              ))}
+            </div>
           </fieldset>
         ))}
       </div>
+      {groups.length > 0 && (
+        <div className="flex shrink-0 flex-col items-center gap-2 border-t px-5 py-3 dark:border-ui-border">
+          <p role="status" className="text-xs text-zinc-500 dark:text-ui-faint">
+            {zh(
+              `第 ${pageStart + 1}–${pageStart + visibleGroups.length} 组，共 ${groups.length} 组`,
+              `Groups ${pageStart + 1}–${pageStart + visibleGroups.length} of ${groups.length}`
+            )}
+          </p>
+          <Pagination
+            page={currentPage}
+            count={pageCount}
+            onChange={(_, nextPage) => setPage(nextPage)}
+            disabled={busy || loading}
+            size="small"
+            color="primary"
+            showFirstButton
+            showLastButton
+            siblingCount={0}
+            aria-label={zh('重复视频分页', 'Duplicate video pages')}
+            getItemAriaLabel={(type, itemPage, isSelected) => {
+              if (type === 'page')
+                return isSelected
+                  ? zh(`第 ${itemPage} 页，当前页`, `Page ${itemPage}, current page`)
+                  : zh(`前往第 ${itemPage} 页`, `Go to page ${itemPage}`)
+              return {
+                first: zh('首页', 'First page'),
+                last: zh('末页', 'Last page'),
+                previous: zh('上一页', 'Previous page'),
+                next: zh('下一页', 'Next page'),
+              }[type]
+            }}
+          />
+        </div>
+      )}
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-5 py-4 text-sm dark:border-ui-border">
         <button
           type="button"

@@ -103,3 +103,167 @@ test(
     await waitFor(`document.querySelector('#directory-process-duplicates')?.checked`)
   }
 )
+
+test(
+  'duplicate groups paginate while retaining selection and clamping pages after deletion',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/directoryDuplicates.html` })
+    const button = (label) =>
+      `[...document.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(label)})`
+    await waitFor(`document.querySelector('button[aria-label="Tools"]')`)
+    await evaluate(`window.extraDuplicateGroups = Array.from({ length: 201 }, (_, index) => {
+    const id = index + 3;
+    return { video_id: id, size: 1024, duration_sec: 60, locations: [
+      { id: id * 10 + 1, directory_id: 1, path: '/videos/' + id + '.mp4', enabled: true },
+      { id: id * 10 + 2, directory_id: 2, path: '/backup/' + id + '.mp4', enabled: true },
+    ] };
+  }); document.querySelector('button[aria-label="Tools"]').click()`)
+    await evaluate(
+      `document.querySelector('#directory-process-duplicates').click(); ${button('Next')}.click()`
+    )
+    await waitFor(`document.querySelector('#duplicate-location-11')`)
+    assert.equal(await evaluate('document.querySelectorAll("fieldset").length'), 100)
+    assert.equal(
+      await evaluate(`document.querySelector('#duplicate-location-1011') === null`),
+      true
+    )
+    await evaluate(`${button('Keep one per group')}.click()`)
+    assert.ok(await evaluate(`${button('Delete selected (203)')} !== undefined`))
+    await evaluate(`document.querySelector('#duplicate-select-all').click()`)
+    assert.ok(await evaluate(`${button('Delete selected (406)')} !== undefined`))
+    await evaluate(
+      `document.querySelector('#duplicate-select-all').click(); document.querySelector('#duplicate-location-12').click()`
+    )
+    await evaluate(`document.querySelector('button[aria-label="Last page"]').click()`)
+    await waitFor(`document.querySelector('#duplicate-location-2011')`)
+    assert.equal(await evaluate('document.querySelectorAll("fieldset").length'), 3)
+    assert.ok(await evaluate(`document.body.textContent.includes('Groups 201–203 of 203')`))
+    assert.equal(await evaluate(`document.querySelector('#duplicate-location-11') === null`), true)
+    await evaluate(
+      `document.querySelector('#duplicate-location-2012').click(); document.querySelector('button[aria-label="First page"]').click()`
+    )
+    await waitFor(`document.querySelector('#duplicate-location-12')?.checked`)
+    await evaluate(`document.querySelector('button[aria-label="Last page"]').click()`)
+    await waitFor(`document.querySelector('#duplicate-location-2012')?.checked`)
+    await evaluate(
+      `window.confirmDelete = true; window.holdDelete = true; ${button('Delete selected (2)')}.click()`
+    )
+    await waitFor('window.finishDelete')
+    assert.equal(
+      await evaluate(`document.querySelector('button[aria-label="First page"]').disabled`),
+      true
+    )
+    await evaluate('window.holdDelete = false; window.finishDelete()')
+    await waitFor(`document.body.textContent.includes('Deleted 2 files; 0 failed.')`)
+    assert.deepEqual(await evaluate('window.deletedLocations'), [
+      '/videos/1/locations/12',
+      '/videos/201/locations/2012',
+    ])
+    assert.ok(await evaluate(`document.body.textContent.includes('Groups 201–202 of 202')`))
+    // Removing the remaining last-page groups returns to page 2, rather than an empty page 3.
+    await evaluate(
+      `document.querySelector('#duplicate-location-2022').click(); document.querySelector('#duplicate-location-2032').click(); ${button('Delete selected (2)')}.click()`
+    )
+    await waitFor(`document.body.textContent.includes('Groups 101–200 of 200')`)
+    assert.equal(await evaluate(`document.querySelector('[aria-current="page"]').textContent`), '2')
+    assert.equal(await evaluate('document.querySelectorAll("fieldset").length'), 100)
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 640,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    assert.ok(
+      await evaluate(`(() => {
+    const rect = document.querySelector('nav[aria-label="Duplicate video pages"]').getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  })()`)
+    )
+    await evaluate(`${button('Refresh')}.click()`)
+    await waitFor(`document.querySelector('#duplicate-location-11')`)
+    assert.equal(await evaluate(`document.querySelector('[aria-current="page"]').textContent`), '1')
+    assert.equal(await evaluate('document.querySelectorAll("fieldset").length'), 100)
+  }
+)
+
+test(
+  'large duplicate groups scroll internally after ten locations and keep all copies selectable',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/directoryDuplicates.html` })
+    await waitFor(`document.querySelector('button[aria-label="Tools"]')`)
+    await evaluate(`window.extraDuplicateGroups = [{ video_id: 50, size: 1024, duration_sec: 60,
+    locations: Array.from({length: 25}, (_, i) => ({id: 5000 + i, directory_id: 1, path: '/videos/copy-' + i + '.mp4', enabled: true}))
+  }]; document.querySelector('button[aria-label="Tools"]').click()`)
+    await evaluate(
+      `document.querySelector('#directory-process-duplicates').click(); [...document.querySelectorAll('button')].find(b => b.textContent === 'Next').click()`
+    )
+    await waitFor(`document.querySelector('#duplicate-location-5024')`)
+    assert.equal(
+      await evaluate(`document.body.textContent.includes('Find indexed fingerprint matches')`),
+      false
+    )
+    for (const [width, height] of [
+      [1280, 900],
+      [390, 640],
+    ]) {
+      await command('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      assert.ok(
+        await evaluate(`(() => {
+          const list = document.querySelector('fieldset').parentElement;
+          const title = document.querySelector('#directory-duplicates-title');
+          const selection = document.querySelector('#duplicate-select-all').closest('label');
+          const keep = [...document.querySelectorAll('button')].find(b => b.textContent === 'Keep one per group');
+          const summary = [...document.querySelectorAll('p')].find(p => p.textContent.includes('Found 3 duplicate groups'));
+          const pagination = document.querySelector('nav[aria-label="Duplicate video pages"]');
+          const fixed = [title, selection, keep, summary, pagination];
+          list.scrollTop = 0;
+          const before = fixed.map(el => el.getBoundingClientRect().top);
+          list.scrollTop = list.scrollHeight;
+          return list.scrollTop > 0 && list.clientHeight > 0 &&
+            fixed.every((el, index) => Math.abs(el.getBoundingClientRect().top - before[index]) < 1);
+        })()`),
+        'only the group list scrolls; summary, selection buttons and pagination stay fixed'
+      )
+      assert.ok(
+        await evaluate(`(() => {
+      const first = document.querySelector('#duplicate-location-5000').closest('label');
+      const scroller = first.parentElement;
+      return scroller.children.length === 25 && scroller.scrollHeight > scroller.clientHeight &&
+        scroller.clientHeight <= first.getBoundingClientRect().height * 10 &&
+        first.getBoundingClientRect().height <= 40 &&
+        getComputedStyle(scroller).overflowY === 'auto';
+    })()`),
+        'compact rows remain within 40px while the group scrolls after ten locations'
+      )
+    }
+    await evaluate(`document.querySelector('#duplicate-location-5024').focus()`)
+    assert.ok(
+      await evaluate(
+        `document.querySelector('#duplicate-location-5024').closest('label').parentElement.scrollTop > 0`
+      )
+    )
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+    })
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+    })
+    assert.equal(await evaluate(`document.querySelector('#duplicate-location-5024').checked`), true)
+    assert.ok(await evaluate(`document.body.textContent.includes('Delete selected (1)')`))
+  }
+)
