@@ -240,11 +240,11 @@ func TestAvailabilityUsesFreshClientsAndBypassesLookupCache(t *testing.T) {
 func TestAvailabilityProvidersCoverRegistry(t *testing.T) {
 	c := NewMetadataClient(nil, nil)
 	providers := c.AvailabilityProviders()
-	if len(providers) != 11 || len(providers) != len(c.providers) {
+	if len(providers) != 12 || len(providers) != len(c.providers) {
 		t.Fatalf("providers=%+v", providers)
 	}
 	wantOrder := []Provider{
-		ProviderJavBus, ProviderJavMenu, ProviderJavDB, ProviderJavDatabase,
+		ProviderJavBus, ProviderJavMenu, ProviderJavDB, ProviderJPHoo, ProviderJavDatabase,
 		ProviderAvmoo, ProviderThePornDB, ProviderJavModel, ProviderAvsox,
 		ProviderMinnanoAV, ProviderJavDBAPI, ProviderAVWiki,
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ func TestConfigurableBaseURLProviders(t *testing.T) {
 		ProviderJavBus:  "javbus_base_url",
 		ProviderJavDB:   "javdb_base_url",
 		ProviderJavMenu: "javmenu_base_url",
+		ProviderJPHoo:   "jphoo_base_url",
 	}
 	providers := ConfigurableBaseURLProviders()
 	if len(providers) != len(want) {
@@ -184,11 +187,13 @@ func TestChangingOriginInvalidatesOnlyThatProvidersAvailability(t *testing.T) {
 func TestApplyProviderBaseURLConfig(t *testing.T) {
 	t.Cleanup(func() {
 		_ = SetProviderBaseURL(ProviderJavMenu, "")
+		_ = SetProviderBaseURL(ProviderJPHoo, "")
 		util.SetJavImageSources(nil)
 	})
 	cfg := map[string]string{
 		"javmenu_base_url": "https://mirror.javmenu.test",
 		"javbus_base_url":  "http://mirror.javbus.test:8080",
+		"jphoo_base_url":   "https://mirror.jphoo.test",
 	}
 	fixed := map[Provider]string{
 		ProviderJavDatabase: "www.javdatabase.com",
@@ -212,6 +217,9 @@ func TestApplyProviderBaseURLConfig(t *testing.T) {
 
 	if got := ProviderBaseURL(ProviderJavMenu); got != "https://mirror.javmenu.test" {
 		t.Fatalf("javmenu base url = %q", got)
+	}
+	if got := ProviderBaseURL(ProviderJPHoo); got != "https://mirror.jphoo.test" {
+		t.Fatalf("jphoo base url = %q", got)
 	}
 	if got := ProviderBaseURL(ProviderAvmoo); got != "" {
 		t.Fatalf("avmoo base url = %q", got)
@@ -261,4 +269,48 @@ func TestCheckAvailabilityUsesConfiguredBaseURL(t *testing.T) {
 
 func mockJavMenuMovie() *http.Response {
 	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`<h1>Test movie</h1><div class="card rounded"><div class="card-body">影片資料</div></div>`))}
+}
+
+func TestJPHooAvailabilityUsesConfiguredOriginForBothLocales(t *testing.T) {
+	const mirror = "https://mirror.jphoo.test"
+	c := NewMetadataClient(nil, nil)
+	implementation, err := c.providerFor(ProviderJPHoo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaultKey := providerLookupCacheKey(ProviderJPHoo, implementation, "lookup_jav", "SSIS-001")
+	implementation.(baseURLProvider).SetBaseURL(mirror)
+	if key := providerLookupCacheKey(ProviderJPHoo, implementation, "lookup_jav", "SSIS-001"); key == defaultKey || !strings.HasSuffix(key, ":"+mirror) {
+		t.Fatalf("configured origin must have a separate cache key: %s", key)
+	}
+	var paths []string
+	c.availabilityFactory = func(provider Provider, client *http.Client) (any, error) {
+		client.Transport = testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			paths = append(paths, req.URL.Path)
+			if req.URL.Scheme+"://"+req.URL.Host != mirror {
+				t.Errorf("unexpected availability origin: %s", req.URL)
+			}
+			body := `<main><form action="/zh-TW/basic-search"><input name="q"></form><a href="/zh-TW/works/123"><strong>SSIS-001</strong></a></main>`
+			if req.URL.Path != "/zh-TW/basic-search" {
+				file := "jphoo/testdata/movie.html"
+				if req.URL.Path == "/en/works/123" {
+					file = "jphoo/testdata/movie-en.html"
+				}
+				data, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = strings.ReplaceAll(string(data), "MUM-047", "SSIS-001")
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		return newProvider(provider, client)
+	}
+	result, err := c.CheckAvailability(t.Context(), ProviderJPHoo)
+	if err != nil || result.Status != "ok" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	if !reflect.DeepEqual(paths, []string{"/zh-TW/basic-search", "/zh-TW/works/123", "/en/works/123"}) {
+		t.Fatalf("paths=%v", paths)
+	}
 }

@@ -117,6 +117,13 @@ func TestLookupCacheKeyVersionIsProviderSpecific(t *testing.T) {
 		want     string
 	}{
 		{
+			name:     "jphoo original actors invalidate localized cache",
+			provider: ProviderJPHoo,
+			method:   "lookup_jav",
+			input:    "ipx-228",
+			want:     "v3:jav:jphoo:lookup_jav:IPX-228",
+		},
+		{
 			name:     "javbus lookup jav uses provider version",
 			provider: ProviderJavBus,
 			method:   "lookup_jav",

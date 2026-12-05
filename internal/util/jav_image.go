@@ -64,6 +64,8 @@ func SetJavImageRequestHeaders(req *http.Request) {
 		return
 	}
 	switch {
+	case host == "imagendjll2c.dalicdn.com":
+		req.Header.Set("Referer", "https://www.jphoo.net/")
 	case host == "javbus.com" || strings.HasSuffix(host, ".javbus.com"):
 		req.Header.Set("Referer", "https://www.javbus.com/")
 		req.Header.Set("Cookie", "age=verified; existmag=mag")

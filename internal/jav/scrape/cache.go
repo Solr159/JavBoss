@@ -25,6 +25,7 @@ var lookupJavCacheKeyVersionByProvider = map[Provider]string{
 	ProviderAvsox:       "v4", // Resolve relative poster URLs.
 	ProviderJavMenu:     "v2",
 	ProviderThePornDB:   "v2",
+	ProviderJPHoo:       "v3", // Use original actor names from the English work page.
 }
 
 var lookupActressNameCacheKeyVersionByProvider = map[Provider]string{

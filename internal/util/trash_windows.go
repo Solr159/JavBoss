@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	foDelete           = 0x0003
-	fofAllowUndo       = 0x0040
-	fofWantNukeWarning = 0x4000
+	foDelete          = 0x0003
+	fofSilent         = 0x0004
+	fofNoConfirmation = 0x0010
+	fofAllowUndo      = 0x0040
+	fofNoErrorUI      = 0x0400
 )
 
 var procSHFileOperationW = windows.NewLazySystemDLL("shell32.dll").NewProc("SHFileOperationW")
@@ -36,10 +38,12 @@ func moveFileToTrash(path string) error {
 	}
 
 	from := utf16DoubleNull(path)
+	// The caller confirms deletion. Recycle when possible; otherwise allow
+	// permanent deletion without Shell dialogs, returning errors to the caller.
 	op := shFileOpStruct{
 		wFunc:  foDelete,
 		pFrom:  &from[0],
-		fFlags: fofAllowUndo | fofWantNukeWarning,
+		fFlags: fofAllowUndo | fofNoConfirmation | fofSilent | fofNoErrorUI,
 	}
 
 	ret, _, _ := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))
