@@ -71,7 +71,7 @@ test("bridge resources are web accessible without broad host permissions", () =>
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
     "https://javdb.com/*",
-    "https://avsox.click/*",
+    "https://avsox.shop/*",
   ]);
   assert.deepEqual(manifest.optional_host_permissions, [
     "http://*/*",
@@ -100,7 +100,7 @@ test("bridge resources are web accessible without broad host permissions", () =>
   ]);
   assert.equal(javDBScript.run_at, "document_start");
   const avsoxScript = manifest.content_scripts.find((entry) =>
-    entry.matches.includes("https://avsox.click/*"),
+    entry.matches.includes("https://avsox.shop/*"),
   );
   assert.deepEqual(avsoxScript.js, [
     "content/avsox-parser.js",

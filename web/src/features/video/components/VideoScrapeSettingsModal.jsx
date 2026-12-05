@@ -15,7 +15,7 @@ const CODE_INPUT_PATTERN = '[A-Z0-9_\\-]+'
 const JAVBUS_ORIGIN = 'https://www.javbus.com'
 const JAVLIBRARY_ORIGIN = 'https://www.javlibrary.com'
 const JAVDB_ORIGIN = 'https://javdb.com'
-const AVSOX_ORIGIN = 'https://avsox.click'
+const AVSOX_ORIGIN = 'https://avsox.shop'
 const BROWSER_SCRAPE_PROVIDERS = {
   javbus: { name: 'JavBus', requiresCode: false },
   javlibrary: { name: 'JavLibrary', requiresCode: false },

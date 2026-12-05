@@ -193,7 +193,7 @@ func TestApplyProviderBaseURLConfig(t *testing.T) {
 	fixed := map[Provider]string{
 		ProviderJavDatabase: "www.javdatabase.com",
 		ProviderAvmoo:       "avmoo.shop",
-		ProviderAvsox:       "avsox.click",
+		ProviderAvsox:       "avsox.shop",
 		ProviderJavModel:    "javmodel.com",
 		ProviderMinnanoAV:   "www.minnano-av.com",
 		ProviderAVWiki:      "av-wiki.net",

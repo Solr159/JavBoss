@@ -4,7 +4,7 @@ const SCRAPE_ORIGINS = new Set([
   "https://www.javbus.com",
   "https://www.javlibrary.com",
   "https://javdb.com",
-  "https://avsox.click",
+  "https://avsox.shop",
 ]);
 const OWNERSHIP_ORIGINS = new Set([
   "https://javdb.com",
