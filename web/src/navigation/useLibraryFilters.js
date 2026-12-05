@@ -567,6 +567,19 @@ export default function useLibraryFilters({
     })
   }
 
+  const handleApplyJavTags = useCallback(
+    (tagIds) => {
+      saveScrollBeforeUrlStateChange()
+      useStore.setState({
+        javTags: [...new Set(tagIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))],
+        javPage: 1,
+        javRandomMode: false,
+        javRandomSeed: null,
+      })
+    },
+    [saveScrollBeforeUrlStateChange]
+  )
+
   const handleApplyJavQuery = useCallback(
     (query) => {
       const nextSearch = String(query?.search || '').trim()
@@ -641,6 +654,7 @@ export default function useLibraryFilters({
   )
   return {
     handleVideoTagClick,
+    handleApplyJavTags,
     applyJavTagFilter,
     displayJavTagOptions,
     javIdolFilterOptions,

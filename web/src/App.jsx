@@ -199,6 +199,7 @@ export default function App() {
   const {
     handleVideoTagClick,
     applyJavTagFilter,
+    handleApplyJavTags,
     displayJavTagOptions,
     javIdolFilterOptions,
     searchHref,
@@ -534,6 +535,7 @@ export default function App() {
       />
       <TopBar
         onOpenVideoTags={handleOpenTagModal}
+        onApplyJavTags={handleApplyJavTags}
         buildFavoriteGroupUrl={(groupId) => {
           const parsedGroupId = Number(groupId)
           const targetGroupId =

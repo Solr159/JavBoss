@@ -239,6 +239,85 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 		len(searched.Series) != 1 || searched.Series[0].Name != series[1].Name {
 		t.Fatalf("searched options = %#v", searched)
 	}
+
+	// The topbar picker must retain the complete tag catalogue, including tags
+	// absent from the current result set and more than the facet API's 500 cap.
+	emptyTags := make([]models.JavTag, 510)
+	for i := range emptyTags {
+		emptyTags[i] = models.JavTag{Name: fmt.Sprintf("Empty tag %03d", i), IsUser: true}
+	}
+	if err := gdb.Create(&emptyTags).Error; err != nil {
+		t.Fatal(err)
+	}
+	scraped := models.JavTag{Name: "Visible scraped"}
+	hidden := models.JavTag{Name: "Hidden provider"}
+	for _, tag := range []*models.JavTag{&scraped, &hidden} {
+		if err := gdb.Create(tag).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, relation := range []models.JavTagMap{
+		{JavID: javs[0].ID, JavTagID: scraped.ID, Provider: int(metadata.ProviderJavBus)},
+		{JavID: javs[0].ID, JavTagID: scraped.ID, Provider: int(metadata.ProviderManualScrape)},
+		{JavID: javs[0].ID, JavTagID: hidden.ID, Provider: int(metadata.ProviderJavDatabase)},
+	} {
+		if err := gdb.Create(&relation).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A second file for the same work must not inflate counts.
+	duplicate, err := deps.store.UpsertVideoLocation(ctx, 1, directory.ID, "duplicate.mp4", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Model(duplicate).Update("jav_id", javs[0].ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name           string
+		idols, tags    []int64
+		search, prefix string
+		filters        JavSearchFilters
+		want           []int64
+	}{
+		{name: "all", filters: JavSearchFilters{StudioID: -1}, want: []int64{3, 3, 1, 1}},
+		{name: "tag intersection", tags: []int64{tags[0].ID, tags[1].ID}, filters: JavSearchFilters{StudioID: -1}, want: []int64{2, 2, 0, 1}},
+		{name: "idols and tags", idols: []int64{idols[0].ID, idols[1].ID}, tags: []int64{tags[0].ID}, filters: JavSearchFilters{StudioID: -1}, want: []int64{1, 0, 1, 0}},
+		{name: "search", search: " First ", filters: JavSearchFilters{StudioID: -1}, want: []int64{1, 1, 0, 1}},
+		{name: "prefix", prefix: " aaa ", filters: JavSearchFilters{StudioID: -1}, want: []int64{2, 1, 1, 1}},
+		{name: "studio and series", filters: JavSearchFilters{StudioID: studios[0].ID, SeriesID: series[0].ID}, want: []int64{1, 1, 0, 1}},
+		{name: "unknown studio", filters: JavSearchFilters{StudioID: 0}, want: []int64{1, 1, 0, 0}},
+		{name: "solo", filters: JavSearchFilters{StudioID: -1, SoloOnly: true}, want: []int64{1, 2, 0, 1}},
+		{name: "actor counts", filters: JavSearchFilters{StudioID: -1, ActorCounts: []int64{2}}, want: []int64{2, 1, 1, 0}},
+		{name: "empty result", search: "no matches", filters: JavSearchFilters{StudioID: -1}, want: []int64{0, 0, 0, 0}},
+	} {
+		t.Run("tag picker "+tc.name, func(t *testing.T) {
+			got, err := deps.store.ListJavTagFilterOptions(ctx, tc.idols, tc.tags, tc.search, tc.prefix, tc.filters)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(emptyTags)+len(tags)+1 {
+				t.Fatalf("tag count = %d", len(got))
+			}
+			counts := map[int64]int64{}
+			for _, tag := range got {
+				counts[tag.ID] = tag.Count
+			}
+			for index, id := range []int64{tags[0].ID, tags[1].ID, tags[2].ID, scraped.ID} {
+				if counts[id] != tc.want[index] {
+					t.Errorf("tag %d count = %d, want %d", id, counts[id], tc.want[index])
+				}
+			}
+			for _, tag := range emptyTags {
+				if counts[tag.ID] != 0 {
+					t.Errorf("empty tag count = %d", counts[tag.ID])
+				}
+			}
+			if _, exists := counts[hidden.ID]; exists {
+				t.Error("hidden provider tag included")
+			}
+		})
+	}
 }
 
 func TestListJavCodesForDirectoryOnlyReturnsVisibleDistinctCodes(t *testing.T) {

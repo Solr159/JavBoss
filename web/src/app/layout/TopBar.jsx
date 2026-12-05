@@ -1,3 +1,4 @@
+import JavTagFilter from '@/features/jav/components/JavTagFilter'
 import FavoriteRatingFilter from '@/features/favorites/components/FavoriteRatingFilter'
 import Tooltip from '@/shared/ui/Tooltip'
 import VideoDirectoryFilter from '@/features/video/components/VideoDirectoryFilter'
@@ -330,6 +331,7 @@ export default function TopBar({
   onOpenFavoriteGroups,
   onOpenFilterEditor,
   onOpenVideoTags,
+  onApplyJavTags,
   onOpenFavoriteManager,
   onSearchInputChange,
   onSubmitSearch,
@@ -528,6 +530,8 @@ export default function TopBar({
               <span>{zh('标签', 'Tags')}</span>
             </button>
           ) : null}
+
+          {isJavMode && javTab === 'list' ? <JavTagFilter onApply={onApplyJavTags} /> : null}
 
           {isJavMode && javTab === 'list' ? (
             <FavoriteRatingFilter

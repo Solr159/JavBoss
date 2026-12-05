@@ -174,10 +174,17 @@ for (const fromDetail of [false, true]) {
       assert.ok(Math.abs(await evaluate('window.scrollY - window.beforeDeleteScroll')) <= 2)
       // An explicit refresh still reloads a single page.
       await evaluate(
-        'window.revisitLoad = window.testStore.getState().loadJavs({force:true}); void 0'
+        'window.beforeRefreshRequestCount = window.javListRequests.length; window.revisitLoad = window.testStore.getState().loadJavs({force:true}); void 0'
       )
-      await waitFor('window.testStore.getState().javItems.length === 24')
-      assert.deepEqual(await evaluate('window.javListRequests.at(-1)'), { limit: 24, offset: 0 })
+      await waitFor(
+        '!window.testStore.getState().javLoading && window.testStore.getState().javItems.length >= 24'
+      )
+      // The shorter refreshed grid can immediately trigger another waterfall
+      // page at this scroll position. Inspect the explicit refresh request.
+      assert.deepEqual(await evaluate('window.javListRequests[window.beforeRefreshRequestCount]'), {
+        limit: 24,
+        offset: 0,
+      })
       assert.deepEqual(await evaluate('window.appErrors'), [])
     }
   )

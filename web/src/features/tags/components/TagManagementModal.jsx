@@ -14,6 +14,7 @@ import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import AppModal from '@/shared/ui/AppModal'
 import SortableList from '@/shared/ui/SortableList'
 import TagBar from '@/features/tags/components/TagBar'
+import { withDefaultTagCategory, groupTagsByCategory } from '@/features/tags/tagCategories'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 
@@ -127,30 +128,7 @@ export default function TagManagementModal({
   const [batchCategoryOpen, setBatchCategoryOpen] = useState(false)
   const [assigningCategory, setAssigningCategory] = useState(false)
 
-  const categoriesWithDefault = useMemo(() => {
-    const storedCategories = [...categories]
-    const occupiedSortOrders = new Set(
-      storedCategories
-        .map((category) => Number(category?.sort_order))
-        .filter((sortOrder) => Number.isInteger(sortOrder) && sortOrder >= 0)
-    )
-    let defaultSortOrder = 0
-    while (occupiedSortOrders.has(defaultSortOrder)) defaultSortOrder += 1
-    return [
-      ...storedCategories,
-      {
-        id: DEFAULT_CATEGORY_ID,
-        name: '默认分类',
-        is_default: true,
-        sort_order: defaultSortOrder,
-      },
-    ].sort((a, b) => {
-      const orderA = Number(a?.sort_order) || 0
-      const orderB = Number(b?.sort_order) || 0
-      if (orderA !== orderB) return orderA - orderB
-      return Number(a?.id) - Number(b?.id)
-    })
-  }, [categories])
+  const categoriesWithDefault = useMemo(() => withDefaultTagCategory(categories), [categories])
 
   useEffect(() => {
     setLocalCategories(categoriesWithDefault)
@@ -253,28 +231,10 @@ export default function TagManagementModal({
     })
   }, [isTagEditable, tags])
 
-  const categoryGroups = useMemo(() => {
-    const groups = new Map()
-    for (const tag of displayTags) {
-      const category = String(tag?.category || '').trim()
-      if (!groups.has(category)) groups.set(category, [])
-      groups.get(category).push(tag)
-    }
-    const categoryOrder = new Map(
-      categoriesWithDefault.map((category, index) => [
-        category?.is_default ? '' : String(category?.name || '').trim(),
-        index,
-      ])
-    )
-    return Array.from(groups.entries())
-      .map(([category, groupTags]) => ({ category, tags: groupTags }))
-      .sort((a, b) => {
-        const orderA = categoryOrder.get(a.category) ?? categoryOrder.size
-        const orderB = categoryOrder.get(b.category) ?? categoryOrder.size
-        if (orderA !== orderB) return orderA - orderB
-        return a.category.localeCompare(b.category)
-      })
-  }, [categoriesWithDefault, displayTags])
+  const categoryGroups = useMemo(
+    () => groupTagsByCategory(displayTags, categoriesWithDefault),
+    [categoriesWithDefault, displayTags]
+  )
 
   const selectedIds = useMemo(() => {
     if (selectedTagIds.length === 0) return []

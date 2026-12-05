@@ -1,19 +1,7 @@
 import TagManagementModal from '@/features/tags/components/TagManagementModal'
 import { isUserJavTag } from '@/constants/jav'
 import { zh } from '@/utils/i18n'
-
-const categoryEnglishLabels = {
-  默认分类: 'Default',
-  主题: 'Theme',
-  角色: 'Role',
-  服装: 'Clothing',
-  体型: 'Body type',
-  行为: 'Activity',
-  玩法: 'Play',
-  类别: 'Type',
-  场景: 'Scene',
-  其他: 'Other',
-}
+import { JAV_TAG_CATEGORY_ENGLISH_LABELS } from '@/features/tags/tagCategories'
 
 export default function JavTagModal(props) {
   return (
@@ -31,7 +19,7 @@ export default function JavTagModal(props) {
           className: 'border-orange-200 dark:border-orange-300 bg-orange-100 dark:bg-orange-300',
         },
       ]}
-      categoryEnglishLabels={categoryEnglishLabels}
+      categoryEnglishLabels={JAV_TAG_CATEGORY_ENGLISH_LABELS}
       formatOrganizeResult={(result) =>
         zh(
           `整理完成：从 JavBus 读取 ${result?.remote_tag_count || 0} 个标签，匹配 ${result?.matched_tag_count || 0} 个，更新 ${result?.updated_tag_count || 0} 个，未匹配 ${result?.unmatched_tag_count || 0} 个`,
