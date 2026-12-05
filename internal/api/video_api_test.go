@@ -732,3 +732,85 @@ func TestSystemPlaylistResolvesSelectedLocationsBeforeOpening(t *testing.T) {
 		})
 	}
 }
+
+func TestDeleteVideoLocationMissingFiles(t *testing.T) {
+	deps := newTestDependencies()
+	database, err := dbpkg.Open(filepath.Join(t.TempDir(), "missing-files.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.database = database
+	deps.bindDatabase(t)
+	t.Cleanup(func() {
+		if conn, err := database.DB(); err == nil {
+			_ = conn.Close()
+		}
+	})
+	dir := models.Directory{Path: t.TempDir()}
+	if err := database.Create(&dir).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir.Path, "folder"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir.Path, "keep.mp4"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	router.DELETE("/videos/:id/locations/:location_id", deleteVideoLocation)
+	for _, tc := range []struct {
+		name   string
+		path   string
+		status int
+	}{
+		{"missing file", "gone.mp4", http.StatusOK},
+		{"missing subdirectory", "gone/video.mp4", http.StatusOK},
+		{"directory instead of file", "folder", http.StatusBadRequest},
+		{"invalid path", "../outside.mp4", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			video := models.Video{Fingerprint: tc.name}
+			if err := database.Create(&video).Error; err != nil {
+				t.Fatal(err)
+			}
+			loc := models.VideoLocation{VideoID: video.ID, DirectoryID: dir.ID, RelativePath: tc.path}
+			if err := database.Create(&loc).Error; err != nil {
+				t.Fatal(err)
+			}
+			// Another location and the shared video metadata must survive cleanup.
+			keep := models.VideoLocation{VideoID: video.ID, DirectoryID: dir.ID, RelativePath: "keep.mp4"}
+			if err := database.Create(&keep).Error; err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { database.Delete(&keep) })
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/videos/"+strconv.FormatInt(video.ID, 10)+"/locations/"+strconv.FormatInt(loc.ID, 10), nil))
+			if response.Code != tc.status {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body)
+			}
+			if tc.status == http.StatusOK && response.Body.String() != `{"status":"ok"}` {
+				t.Fatalf("unexpected response: %s", response.Body)
+			}
+			var count int64
+			if err := database.Model(&models.VideoLocation{}).Where("id = ?", loc.ID).Count(&count).Error; err != nil {
+				t.Fatal(err)
+			}
+			want := int64(1)
+			if tc.status == http.StatusOK {
+				want = 0
+			}
+			if count != want {
+				t.Fatalf("location count=%d want=%d", count, want)
+			}
+			if err := database.First(&video, video.ID).Error; err != nil {
+				t.Fatalf("metadata removed: %v", err)
+			}
+			if err := database.First(&keep, keep.ID).Error; err != nil {
+				t.Fatalf("other location removed: %v", err)
+			}
+			if data, err := os.ReadFile(filepath.Join(dir.Path, "keep.mp4")); err != nil || string(data) != "keep" {
+				t.Fatalf("other file affected: %q %v", data, err)
+			}
+		})
+	}
+}

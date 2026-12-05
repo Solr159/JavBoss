@@ -1233,17 +1233,16 @@ func deleteVideoLocation(c *gin.Context) {
 	}
 	info, err := os.Stat(fullPath)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			respondLocalizedError(c, http.StatusNotFound, "视频文件不存在，无法删除", "The video file does not exist and cannot be deleted")
+		if !errors.Is(err, os.ErrNotExist) {
+			logging.Error("stat video before delete error: %v", err)
+			respondLocalizedError(c, http.StatusInternalServerError, "读取视频文件失败", "Failed to inspect video file")
 			return
 		}
-		logging.Error("stat video before delete error: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "读取视频文件失败", "Failed to inspect video file")
-		return
+		// The file is already gone; discard its stale location record below.
 	} else if info.IsDir() {
 		respondLocalizedError(c, http.StatusBadRequest, "目标路径不是文件", "Path is not a file")
 		return
-	} else if err := util.MoveFileToTrash(fullPath); err != nil {
+	} else if err := util.MoveFileToTrash(fullPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		logging.Error("delete video file error: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "删除视频文件失败", "Failed to delete video file")
 		return

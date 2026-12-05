@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Checkbox, CircularProgress, IconButton, Pagination } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { fetchDirectoryDuplicates } from '@/features/directories/api'
@@ -20,6 +20,7 @@ export default function DirectoryDuplicatesPanel({
 }) {
   const [groups, setGroups] = useState([])
   const [page, setPage] = useState(1)
+  const [sort, setSort] = useState('default')
   const listRef = useRef(null)
   const [selected, setSelected] = useState(new Set())
   const [loading, setLoading] = useState(true)
@@ -50,15 +51,31 @@ export default function DirectoryDuplicatesPanel({
     return () => controller.abort()
   }, [directory.id, revision])
 
+  const sortLabels = {
+    default: zh('默认排序', 'Default order'),
+    duration: zh('时长（从短到长）', 'Duration (shortest first)'),
+    count: zh('重复数量（从多到少）', 'Copies (most first)'),
+  }
+  const sortedGroups = useMemo(() => {
+    if (sort === 'default') return groups
+    return [...groups].sort((a, b) => {
+      const difference =
+        sort === 'duration'
+          ? a.duration_sec - b.duration_sec
+          : b.locations.length - a.locations.length
+      return difference || a.video_id - b.video_id
+    })
+  }, [groups, sort])
+
   const pageCount = Math.max(1, Math.ceil(groups.length / GROUPS_PER_PAGE))
   const currentPage = Math.min(page, pageCount)
   const pageStart = (currentPage - 1) * GROUPS_PER_PAGE
-  const visibleGroups = groups.slice(pageStart, pageStart + GROUPS_PER_PAGE)
+  const visibleGroups = sortedGroups.slice(pageStart, pageStart + GROUPS_PER_PAGE)
 
   useEffect(() => {
     // The modal body scrolls independently; each new page starts at its top.
     listRef.current?.scrollTo({ top: 0 })
-  }, [currentPage])
+  }, [currentPage, sort])
 
   const targets = groups.flatMap((group) =>
     group.locations
@@ -210,57 +227,127 @@ export default function DirectoryDuplicatesPanel({
             >
               {zh('每组保留一个', 'Keep one per group')}
             </button>
+            <div className="flex items-center gap-2 sm:ml-auto">
+              <label htmlFor="duplicate-sort">{zh('排序', 'Sort')}</label>
+              <select
+                id="duplicate-sort"
+                value={sort}
+                disabled={busy || loading}
+                onChange={(event) => {
+                  setSort(event.target.value)
+                  setPage(1)
+                }}
+                className="rounded border bg-white px-2 py-1.5 text-sm disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface"
+              >
+                {Object.entries(sortLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )}
       </div>
+      <p role="status" className="sr-only">
+        {zh(`当前排序：${sortLabels[sort]}`, `Sorted by: ${sortLabels[sort]}`)}
+      </p>
       <div ref={listRef} className="min-h-0 space-y-2 overflow-y-auto px-5 pb-4">
         {result?.failed.map((item) => (
           <p key={item.path} className="break-all text-sm text-red-600 dark:text-red-300">
             {displayPath(item.path)}：{item.message}
           </p>
         ))}
-        {visibleGroups.map((group, index) => (
-          <fieldset
-            key={group.video_id}
-            disabled={busy}
-            className="min-w-0 rounded-lg border border-zinc-200 p-1 dark:border-ui-border"
-          >
-            <legend className="max-w-full px-2 text-xs font-medium">
-              {zh(`第 ${pageStart + index + 1} 组`, `Group ${pageStart + index + 1}`)} ·{' '}
-              {formatBytes(group.size)} ·{' '}
-              {zh(`${group.duration_sec} 秒`, `${group.duration_sec} sec`)} ·{' '}
-              {zh(`${group.locations.length} 个位置`, `${group.locations.length} locations`)}
-            </legend>
-            {/* Each row is at least 2.5rem tall; cap the group at ten rows. */}
-            <div className="max-h-[25rem] overflow-y-auto overscroll-y-contain">
-              {group.locations.map((loc) => (
-                <label
-                  key={loc.id}
-                  htmlFor={`duplicate-location-${loc.id}`}
-                  className="flex min-h-10 min-w-0 items-start gap-1 rounded p-0.5 hover:bg-zinc-50 dark:hover:bg-ui-hover"
-                >
-                  <Checkbox
-                    id={`duplicate-location-${loc.id}`}
-                    size="small"
-                    sx={{ p: 0.5, mt: 0.25 }}
-                    checked={selected.has(loc.id)}
-                    disabled={busy || loc.missing}
-                    onChange={() => toggle(loc.id)}
-                  />
-                  <span className="min-w-0 py-0.5 text-xs leading-4">
-                    <span className="block break-all">{displayPath(loc.path)}</span>
-                    <span className="block text-[11px] leading-4 text-zinc-500 dark:text-ui-faint">
-                      {loc.directory_id === directory.id
-                        ? zh('当前目录', 'Current directory')
-                        : zh('其他目录', 'Other directory')}
-                      {loc.missing ? zh(' · 目录不可用', ' · Directory unavailable') : ''}
-                    </span>
+        {visibleGroups.map((group, index) => {
+          const available = group.locations.filter((loc) => !loc.missing)
+          const minutes = Math.floor(group.duration_sec / 60)
+          const seconds = group.duration_sec % 60
+          const allSelected = available.length > 0 && available.every((loc) => selected.has(loc.id))
+          const selectLabel = allSelected
+            ? zh('取消全选', 'Deselect all')
+            : zh('全选', 'Select all')
+          return (
+            <fieldset
+              key={group.video_id}
+              aria-labelledby={`duplicate-group-title-${group.video_id}`}
+              disabled={busy}
+              className="min-w-0 rounded-lg border border-zinc-200 p-1 dark:border-ui-border"
+            >
+              <div className="min-w-0 px-2 py-1 text-xs font-medium">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span id={`duplicate-group-title-${group.video_id}`} className="shrink-0">
+                    {zh(`第 ${pageStart + index + 1} 组`, `Group ${pageStart + index + 1}`)}
                   </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ))}
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                    <span className="text-right">
+                      {formatBytes(group.size)} ·{' '}
+                      {zh(
+                        minutes > 0 ? `${minutes} 分 ${seconds} 秒` : `${seconds} 秒`,
+                        minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`
+                      )}{' '}
+                      ·{' '}
+                      {zh(
+                        `${group.locations.length} 个位置`,
+                        `${group.locations.length} locations`
+                      )}
+                    </span>
+                    <button
+                      id={`duplicate-group-select-${group.video_id}`}
+                      type="button"
+                      disabled={busy || available.length === 0}
+                      aria-label={zh(
+                        `第 ${pageStart + index + 1} 组：${selectLabel}`,
+                        `Group ${pageStart + index + 1}: ${selectLabel}`
+                      )}
+                      onClick={() =>
+                        setSelected((current) => {
+                          const next = new Set(current)
+                          const selectAll = available.some((loc) => !current.has(loc.id))
+                          for (const loc of available) {
+                            if (selectAll) next.add(loc.id)
+                            else next.delete(loc.id)
+                          }
+                          return next
+                        })
+                      }
+                      className="min-h-6 rounded border px-1.5 py-0.5 font-normal hover:bg-zinc-50 disabled:opacity-50 dark:border-ui-border dark:hover:bg-ui-hover"
+                    >
+                      {selectLabel}
+                    </button>
+                  </span>
+                </span>
+              </div>
+              {/* Each row is at least 2.5rem tall; cap the group at ten rows. */}
+              <div className="max-h-[25rem] overflow-y-auto">
+                {group.locations.map((loc) => (
+                  <label
+                    key={loc.id}
+                    htmlFor={`duplicate-location-${loc.id}`}
+                    className="flex min-h-10 min-w-0 items-start gap-1 rounded p-0.5 hover:bg-zinc-50 dark:hover:bg-ui-hover"
+                  >
+                    <Checkbox
+                      id={`duplicate-location-${loc.id}`}
+                      size="small"
+                      sx={{ p: 0.5, mt: 0.25 }}
+                      checked={selected.has(loc.id)}
+                      disabled={busy || loc.missing}
+                      onChange={() => toggle(loc.id)}
+                    />
+                    <span className="min-w-0 py-0.5 text-xs leading-4">
+                      <span className="block break-all">{displayPath(loc.path)}</span>
+                      <span className="block text-[11px] leading-4 text-zinc-500 dark:text-ui-faint">
+                        {loc.directory_id === directory.id
+                          ? zh('当前目录', 'Current directory')
+                          : zh('其他目录', 'Other directory')}
+                        {loc.missing ? zh(' · 目录不可用', ' · Directory unavailable') : ''}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )
+        })}
       </div>
       {groups.length > 0 && (
         <div className="flex shrink-0 flex-col items-center gap-2 border-t px-5 py-3 dark:border-ui-border">
