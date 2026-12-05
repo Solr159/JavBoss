@@ -12,6 +12,7 @@ import { CircularProgress, IconButton, Switch } from '@mui/material'
 
 import DirectoryPickerModal from '@/features/directories/components/DirectoryPickerModal'
 import DirectoryCleanupPanel from '@/features/directories/components/DirectoryCleanupPanel'
+import DirectoryDuplicatesPanel from '@/features/directories/components/DirectoryDuplicatesPanel'
 import { fetchTools } from '@/features/settings/api'
 import AppModal from '@/shared/ui/AppModal'
 import { useStore } from '@/store'
@@ -21,6 +22,7 @@ import { getErrorMessage } from '@/utils/errors'
 
 const DIRECTORY_PROCESS_SIDECAR = 'sidecar'
 const DIRECTORY_PROCESS_CLEANUP = 'cleanup'
+const DIRECTORY_PROCESS_DUPLICATES = 'duplicates'
 const DIRECTORY_PROCESS_ORGANIZE = 'organize'
 const DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR = 'organize_with_sidecar'
 const DIRECTORY_PROCESS_LAYOUT_PREFIX = 'prefix'
@@ -28,6 +30,14 @@ const DIRECTORY_PROCESS_LAYOUT_CODE = 'code'
 const DIRECTORY_PROCESS_LAYOUT_IDOL = 'idol'
 
 const directoryProcessOptions = () => [
+  {
+    mode: DIRECTORY_PROCESS_DUPLICATES,
+    title: zh('查找重复视频', 'Find duplicate videos'),
+    description: zh(
+      '查找当前目录视频的重复位置，勾选后批量删除。',
+      'Find duplicate locations of videos in this directory, then select copies to delete.'
+    ),
+  },
   {
     mode: DIRECTORY_PROCESS_CLEANUP,
     title: zh('垃圾文件清理', 'Clean junk files'),
@@ -288,6 +298,8 @@ export default function DirectoryManager({
   const [scanSettingsError, setScanSettingsError] = useState('')
   const scanSettingsSaving = submitting || savingScanSettingsId != null
   const [toolDirectory, setToolDirectory] = useState(null)
+  const [duplicatesDirectory, setDuplicatesDirectory] = useState(null)
+  const [duplicatesBusy, setDuplicatesBusy] = useState(false)
   const [cleanupDirectory, setCleanupDirectory] = useState(null)
   const [cleanupBusy, setCleanupBusy] = useState('')
   const [toolMode, setToolMode] = useState(DIRECTORY_PROCESS_SIDECAR)
@@ -332,6 +344,8 @@ export default function DirectoryManager({
       setToolDirectory(null)
       setCleanupDirectory(null)
       setCleanupBusy('')
+      setDuplicatesDirectory(null)
+      setDuplicatesBusy(false)
       setToolMode(DIRECTORY_PROCESS_SIDECAR)
       setToolTargetFolder('JAV')
       setToolLayout(DIRECTORY_PROCESS_LAYOUT_PREFIX)
@@ -481,6 +495,10 @@ export default function DirectoryManager({
     if (!dir?.id || directoryWorkStatus(dir) !== 'idle') return
 
     setToolDirectory(null)
+    if (mode === DIRECTORY_PROCESS_DUPLICATES) {
+      setDuplicatesDirectory(dir)
+      return
+    }
     if (mode === DIRECTORY_PROCESS_CLEANUP) {
       setCleanupDirectory(dir)
       return
@@ -1021,19 +1039,46 @@ export default function DirectoryManager({
           </div>
         </AppModal>
       )}
-      {(toolDirectory || cleanupDirectory) && (
+      {(toolDirectory || cleanupDirectory || duplicatesDirectory) && (
         <AppModal
-          ariaLabelledby={cleanupDirectory ? 'directory-cleanup-title' : 'directory-tools-title'}
+          ariaLabelledby={
+            duplicatesDirectory
+              ? 'directory-duplicates-title'
+              : cleanupDirectory
+                ? 'directory-cleanup-title'
+                : 'directory-tools-title'
+          }
           className="p-4"
-          closeDisabled={cleanupDirectory ? Boolean(cleanupBusy) : toolDirectoryWorking}
-          contentClassName={`flex max-h-[calc(100dvh-2rem)] w-full ${cleanupDirectory ? 'max-w-2xl' : 'max-w-lg'} flex-col overflow-hidden rounded-2xl bg-white dark:bg-ui-surface shadow-xl`}
+          closeDisabled={
+            duplicatesDirectory
+              ? duplicatesBusy
+              : cleanupDirectory
+                ? Boolean(cleanupBusy)
+                : toolDirectoryWorking
+          }
+          contentClassName={`flex max-h-[calc(100dvh-2rem)] w-full ${duplicatesDirectory ? 'max-w-3xl' : cleanupDirectory ? 'max-w-2xl' : 'max-w-lg'} flex-col overflow-hidden rounded-2xl bg-white dark:bg-ui-surface shadow-xl`}
           onClose={() => {
             setToolDirectory(null)
             setCleanupDirectory(null)
+            setDuplicatesDirectory(null)
           }}
           zIndex={1400}
         >
-          {cleanupDirectory ? (
+          {duplicatesDirectory ? (
+            <DirectoryDuplicatesPanel
+              directory={duplicatesDirectory}
+              displayPath={displayPath}
+              busy={duplicatesBusy}
+              setBusy={setDuplicatesBusy}
+              onBack={() => {
+                setToolDirectory(duplicatesDirectory)
+                setToolMode(DIRECTORY_PROCESS_DUPLICATES)
+                setToolConfiguring(false)
+                setDuplicatesDirectory(null)
+              }}
+              onClose={() => setDuplicatesDirectory(null)}
+            />
+          ) : cleanupDirectory ? (
             <DirectoryCleanupPanel
               directory={cleanupDirectory}
               busy={cleanupBusy}
@@ -1258,7 +1303,10 @@ export default function DirectoryManager({
                   onClick={(event) => {
                     if (toolConfiguring) return
                     event.preventDefault()
-                    if (toolMode === DIRECTORY_PROCESS_CLEANUP) {
+                    if (
+                      toolMode === DIRECTORY_PROCESS_CLEANUP ||
+                      toolMode === DIRECTORY_PROCESS_DUPLICATES
+                    ) {
                       handleProcess(toolDirectory, toolMode, toolLayout)
                     } else {
                       setToolConfiguring(true)

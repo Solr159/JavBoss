@@ -17,6 +17,33 @@ import (
 // ErrVideoLocationPathConflict is returned when a location already uses the target path.
 var ErrVideoLocationPathConflict = errors.New("video location path already exists")
 
+// DuplicateVideoLocations returns indexed copies of videos in the selected root,
+// across all non-deleted roots (including disabled or currently missing roots).
+func (store *Store) DuplicateVideoLocations(ctx context.Context, directoryID int64) ([]models.VideoLocation, error) {
+	if directoryID <= 0 {
+		return nil, errors.New("directory id must be positive")
+	}
+	tx := store.conn.WithContext(ctx)
+	selected := tx.Model(&models.VideoLocation{}).Select("video_id").Where("directory_id = ?", directoryID)
+	duplicates := tx.Model(&models.VideoLocation{}).
+		Select("video_location.video_id").
+		Joins("JOIN directory ON directory.id = video_location.directory_id").
+		Where("COALESCE(directory.is_delete, 0) = 0").
+		Where("video_location.video_id IN (?)", selected).
+		Group("video_location.video_id").Having("COUNT(*) > 1")
+	var locations []models.VideoLocation
+	if err := tx.Model(&models.VideoLocation{}).
+		Joins("Video").Joins("DirectoryRef", tx.Select("ID", "Path", "Enabled", "Missing")).
+		Where("video_location.video_id IN (?)", duplicates).
+		Where("COALESCE(DirectoryRef.is_delete, 0) = 0").
+		Where("Video.fingerprint <> ''").
+		Order("video_location.video_id, video_location.directory_id, video_location.relative_path, video_location.id").
+		Find(&locations).Error; err != nil {
+		return nil, fmt.Errorf("find duplicate video locations: %w", err)
+	}
+	return locations, nil
+}
+
 // AllVideoLocations returns every known video location; used for scan bookkeeping.
 func (store *Store) AllVideoLocations(ctx context.Context) ([]models.VideoLocation, error) {
 	var locations []models.VideoLocation

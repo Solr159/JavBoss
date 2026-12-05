@@ -1,0 +1,284 @@
+import { useEffect, useState } from 'react'
+import { Checkbox, CircularProgress, IconButton } from '@mui/material'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
+import { fetchDirectoryDuplicates } from '@/features/directories/api'
+import { deleteVideoLocation } from '@/features/video/api'
+import { useStore } from '@/store'
+import { formatBytes } from '@/utils/display'
+import { getErrorMessage } from '@/utils/errors'
+import { zh } from '@/utils/i18n'
+
+export default function DirectoryDuplicatesPanel({
+  directory,
+  displayPath,
+  busy,
+  setBusy,
+  onBack,
+  onClose,
+}) {
+  const [groups, setGroups] = useState([])
+  const [selected, setSelected] = useState(new Set())
+  const [loading, setLoading] = useState(true)
+  const [revision, setRevision] = useState(0)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+  const [completed, setCompleted] = useState(0)
+  const [deleteTotal, setDeleteTotal] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setGroups([])
+    setSelected(new Set())
+    setError('')
+    setResult(null)
+    fetchDirectoryDuplicates(directory.id, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setGroups(data.groups)
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(getErrorMessage(err))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [directory.id, revision])
+
+  const targets = groups.flatMap((group) =>
+    group.locations
+      .filter((loc) => loc.enabled && !loc.missing)
+      .map((loc) => ({ ...loc, videoId: group.video_id, size: group.size }))
+  )
+  const chosen = targets.filter((loc) => selected.has(loc.id))
+  const toggle = (id) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const selectExtras = () => {
+    const next = new Set()
+    for (const group of groups) {
+      const available = group.locations.filter((loc) => loc.enabled && !loc.missing)
+      // Keep an available copy, preferring one in the selected directory.
+      const keep = available.find((loc) => loc.directory_id === directory.id) || available[0]
+      for (const loc of available) if (loc.id !== keep?.id) next.add(loc.id)
+    }
+    setSelected(next)
+  }
+  const remove = async () => {
+    if (busy || !chosen.length) return
+    const allCopies = groups.filter((group) =>
+      group.locations.every((loc) => selected.has(loc.id))
+    ).length
+    const message =
+      zh(
+        `确定删除所选 ${chosen.length} 个视频文件（${formatBytes(chosen.reduce((sum, loc) => sum + loc.size, 0))}）吗？`,
+        `Delete ${chosen.length} selected video files (${formatBytes(chosen.reduce((sum, loc) => sum + loc.size, 0))})?`
+      ) +
+      (allCopies
+        ? zh(
+            `\n其中 ${allCopies} 组将删除全部位置。`,
+            `\nAll locations of ${allCopies} groups will be deleted.`
+          )
+        : '')
+    if (!window.confirm(message)) return
+    setBusy(true)
+    setCompleted(0)
+    setDeleteTotal(chosen.length)
+    setError('')
+    setResult(null)
+    const deleted = new Set()
+    const failed = []
+    try {
+      for (const loc of chosen) {
+        try {
+          await deleteVideoLocation(loc.videoId, loc.id)
+          deleted.add(loc.id)
+        } catch (err) {
+          failed.push({ path: loc.path, message: getErrorMessage(err) })
+        }
+        setCompleted((count) => count + 1)
+      }
+      setGroups((current) =>
+        current
+          .map((group) => ({
+            ...group,
+            locations: group.locations.filter((loc) => !deleted.has(loc.id)),
+          }))
+          .filter((group) => group.locations.length > 1)
+      )
+      setSelected(new Set())
+      setResult({ deleted: deleted.size, failed })
+      if (deleted.size) {
+        // Reconcile video/JAV lists using the same location keys as normal deletion.
+        await useStore.getState().removeVideoLocations([...deleted].map((id) => `loc:${id}`))
+      }
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <header className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-5">
+        <div className="min-w-0">
+          <h2
+            id="directory-duplicates-title"
+            className="text-base font-semibold text-zinc-900 dark:text-ui-text"
+          >
+            {zh('查找重复视频', 'Find duplicate videos')}
+          </h2>
+          <p className="mt-1 break-all text-xs text-zinc-500 dark:text-ui-faint">
+            {displayPath(directory.path)}
+          </p>
+        </div>
+        <IconButton aria-label={zh('关闭', 'Close')} onClick={onClose} disabled={busy} size="small">
+          <CloseRoundedIcon fontSize="small" />
+        </IconButton>
+      </header>
+      <div className="min-h-0 space-y-3 overflow-y-auto px-5 pb-4">
+        <p className="text-xs leading-5 text-zinc-600 dark:text-ui-secondary">
+          {zh(
+            '按已扫描的视频指纹查重，显示当前目录视频在所有已添加目录中的重复位置。指纹匹配不代表逐字节相同；文件有变动时请先扫描目录。',
+            'Find indexed fingerprint matches for this directory across all added directories. Matches are not byte-for-byte verification; scan directories after files change.'
+          )}
+        </p>
+        {loading && (
+          <div className="flex items-center gap-2 py-6 text-sm">
+            <CircularProgress size={18} aria-label={zh('正在查找', 'Searching')} />
+            {zh('正在查找…', 'Searching…')}
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-300">
+            {error}
+          </p>
+        )}
+        {result && (
+          <div role="status" className="space-y-1 text-sm">
+            <p>
+              {zh(
+                `已删除 ${result.deleted} 个文件，失败 ${result.failed.length} 个。`,
+                `Deleted ${result.deleted} files; ${result.failed.length} failed.`
+              )}
+            </p>
+            {result.failed.map((item) => (
+              <p key={item.path} className="break-all text-red-600 dark:text-red-300">
+                {displayPath(item.path)}：{item.message}
+              </p>
+            ))}
+          </div>
+        )}
+        {!loading && !error && (
+          <p role="status" className="text-sm">
+            {groups.length
+              ? zh(
+                  `找到 ${groups.length} 组重复视频，共 ${groups.reduce((sum, group) => sum + group.locations.length, 0)} 个位置`,
+                  `Found ${groups.length} duplicate groups, ${groups.reduce((sum, group) => sum + group.locations.length, 0)} locations`
+                )
+              : zh('未发现重复视频', 'No duplicate videos found')}
+          </p>
+        )}
+        {groups.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center" htmlFor="duplicate-select-all">
+              <Checkbox
+                id="duplicate-select-all"
+                checked={targets.length > 0 && chosen.length === targets.length}
+                indeterminate={chosen.length > 0 && chosen.length < targets.length}
+                disabled={busy || !targets.length}
+                onChange={(event) =>
+                  setSelected(new Set(event.target.checked ? targets.map((loc) => loc.id) : []))
+                }
+              />
+              {zh('全选可删除位置', 'Select all available locations')}
+            </label>
+            <button
+              type="button"
+              className="rounded border px-3 py-1.5 disabled:opacity-50"
+              disabled={busy || !targets.length}
+              onClick={selectExtras}
+            >
+              {zh('每组保留一个', 'Keep one per group')}
+            </button>
+          </div>
+        )}
+        {groups.map((group, index) => (
+          <fieldset
+            key={group.video_id}
+            disabled={busy}
+            className="min-w-0 rounded-xl border border-zinc-200 p-2 dark:border-ui-border"
+          >
+            <legend className="max-w-full px-2 text-sm font-medium">
+              {zh(`第 ${index + 1} 组`, `Group ${index + 1}`)} · {formatBytes(group.size)} ·{' '}
+              {zh(`${group.duration_sec} 秒`, `${group.duration_sec} sec`)} ·{' '}
+              {zh(`${group.locations.length} 个位置`, `${group.locations.length} locations`)}
+            </legend>
+            {group.locations.map((loc) => (
+              <label
+                key={loc.id}
+                htmlFor={`duplicate-location-${loc.id}`}
+                className="flex min-w-0 items-start gap-1 rounded-lg p-1 hover:bg-zinc-50 dark:hover:bg-ui-hover"
+              >
+                <Checkbox
+                  id={`duplicate-location-${loc.id}`}
+                  checked={selected.has(loc.id)}
+                  disabled={busy || !loc.enabled || loc.missing}
+                  onChange={() => toggle(loc.id)}
+                />
+                <span className="min-w-0 py-2 text-sm">
+                  <span className="block break-all">{displayPath(loc.path)}</span>
+                  <span className="text-xs text-zinc-500 dark:text-ui-faint">
+                    {loc.directory_id === directory.id
+                      ? zh('当前目录', 'Current directory')
+                      : zh('其他目录', 'Other directory')}
+                    {loc.missing
+                      ? zh(' · 目录不可用', ' · Directory unavailable')
+                      : !loc.enabled
+                        ? zh(' · 请先启用目录再删除', ' · Enable directory to delete')
+                        : ''}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-5 py-4 text-sm dark:border-ui-border">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onBack}
+          className="rounded border px-3 py-1.5 disabled:opacity-50"
+        >
+          {zh('上一步', 'Back')}
+        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={busy || loading}
+            onClick={() => setRevision((value) => value + 1)}
+            className="rounded border px-3 py-1.5 disabled:opacity-50"
+          >
+            {zh('重新查找', 'Refresh')}
+          </button>
+          <button
+            type="button"
+            disabled={busy || !chosen.length}
+            onClick={remove}
+            className="rounded bg-red-600 px-3 py-1.5 text-white disabled:opacity-50"
+          >
+            {busy
+              ? zh(`删除中 ${completed}/${deleteTotal}`, `Deleting ${completed}/${deleteTotal}`)
+              : zh(`删除所选（${chosen.length}）`, `Delete selected (${chosen.length})`)}
+          </button>
+        </div>
+      </footer>
+    </>
+  )
+}

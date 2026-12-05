@@ -120,3 +120,9 @@ export async function cleanDirectoryFiles(id, rootPath, files) {
   if (!res.ok) throw await apiError(res)
   return res.json()
 }
+
+export async function fetchDirectoryDuplicates(id, { signal } = {}) {
+  const res = await apiFetch(`/directories/${id}/duplicates`, { cache: 'no-store', signal })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}

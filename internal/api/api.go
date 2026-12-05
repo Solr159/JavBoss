@@ -74,6 +74,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/directories/:id/scan/stop", stopDirectoryScan)
 	router.POST("/directories/:id/cleanup/preview", previewDirectoryCleanup)
 	router.POST("/directories/:id/cleanup", cleanDirectoryFiles)
+	router.GET("/directories/:id/duplicates", findDirectoryDuplicates)
 	router.PATCH("/directories/:id", updateDirectory)
 	router.GET("/tags", listTags)
 	router.POST("/tags", createTag)
