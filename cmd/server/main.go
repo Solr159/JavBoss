@@ -29,7 +29,6 @@ import (
 	"javboss/internal/jav/enrichment"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/translation"
-	"javboss/internal/models"
 	"javboss/internal/mpv"
 	"javboss/internal/update"
 	"javboss/internal/util"
@@ -210,10 +209,13 @@ func run() int {
 		Version: common.Version, Release: buildMode == "release", Container: common.ContainerMode(), Stop: stop})
 	allowLANAccess := configBool(runtimeCfg["allow_lan_access"]) && !common.ContainerMode()
 
-	var activeDirs []models.Directory
 	if dirs, err := store.ListDirectories(ctx); err == nil {
-		activeDirs = dirs
-		logger.Printf("directories configured: %d (启动时不自动扫描)", len(activeDirs))
+		for _, dir := range dirs {
+			if err := directory.RefreshDirectoryAvailability(ctx, store, dir); err != nil {
+				logger.Printf("check directory on startup failed id=%d path=%s err=%v", dir.ID, dir.Path, err)
+			}
+		}
+		logger.Printf("directories configured: %d (启动时不自动扫描)", len(dirs))
 	} else {
 		logger.Printf("list directories on startup failed: %v", err)
 	}
