@@ -26,19 +26,32 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [loadedSelection, setLoadedSelection] = useState(null)
+  const updating = !error && (loading || loadedSelection !== selectedIds)
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError('')
     Promise.all([
-      fetchJavTagFilterOptions({ ...query, signal: controller.signal }),
+      fetchJavTagFilterOptions({ ...query, tagIds: selectedIds, signal: controller.signal }),
       fetchJavTagCategories({ signal: controller.signal }),
     ])
       .then(([items, tagCategories]) => {
         if (controller.signal.aborted) return
-        setTags(items)
+        // Retain the initial order so changing counts do not move click targets.
+        setTags((current) => {
+          const order = new Map(current.map((tag, index) => [tag.id, index]))
+          return [...items].sort(
+            (a, b) =>
+              (order.get(a.id) ?? current.length) - (order.get(b.id) ?? current.length) ||
+              b.count - a.count ||
+              a.name.localeCompare(b.name) ||
+              a.id - b.id
+          )
+        })
         setCategories(tagCategories)
+        setLoadedSelection(selectedIds)
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
@@ -47,14 +60,10 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [query, scopeKey, retry])
+  }, [query, scopeKey, retry, selectedIds])
 
   const visibleTags = useMemo(
-    () =>
-      tags
-        .filter((tag) => Number(tag.count) > 0)
-        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.id - b.id)
-        .map((tag) => ({ ...tag, name: getJavTagDisplayName(tag, showSimplified) })),
+    () => tags.map((tag) => ({ ...tag, name: getJavTagDisplayName(tag, showSimplified) })),
     [tags, showSimplified]
   )
 
@@ -70,6 +79,7 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
         className="flex max-h-[70vh] w-[52rem] max-w-[calc(100vw-2rem)] flex-col text-sm"
         onSubmit={(event) => {
           event.preventDefault()
+          if (updating || error) return
           onApply(selectedIds)
           onClose()
         }}
@@ -92,13 +102,9 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
         </div>
         <div
           className="jav-tag-filter-list min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
-          aria-busy={loading}
+          aria-busy={updating}
         >
-          {loading ? (
-            <p role="status" className="p-3 text-gray-500">
-              {zh('加载中…', 'Loading…')}
-            </p>
-          ) : error ? (
+          {error ? (
             <div className="p-3">
               <p role="alert" className="text-red-600">
                 {error}
@@ -107,7 +113,8 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
                 {zh('重试', 'Retry')}
               </Button>
             </div>
-          ) : (
+          ) : null}
+          {tags.length > 0 ? (
             <div className="space-y-5">
               {categoryGroups.map((group) => (
                 <fieldset key={group.category} className="min-w-0">
@@ -124,6 +131,10 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
                     multiSelect
                     selectedIds={selectedIds}
                     variant="neumorphic"
+                    isTagDisabled={(tag) =>
+                      !selectedIds.includes(tag.id) &&
+                      (updating || Boolean(error) || Number(tag.count) <= 0)
+                    }
                     tagClassName={(tag) =>
                       isUserJavTag(tag) ? 'skeuo-tag--user' : 'skeuo-tag--scraped'
                     }
@@ -135,23 +146,25 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
                   />
                 </fieldset>
               ))}
-              {!visibleTags.length ? (
-                <p role="status" className="p-3 text-gray-500">
-                  {zh('当前筛选条件下暂无可用标签', 'No tags available for the current filters')}
-                </p>
-              ) : null}
             </div>
-          )}
+          ) : !error ? (
+            <p role="status" className="p-3 text-gray-500">
+              {updating ? zh('加载中…', 'Loading…') : zh('暂无标签', 'No tags')}
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-gray-200 p-3 dark:border-ui-border">
           <Button type="button" size="small" onClick={() => setSelectedIds([])}>
             {zh('清空选择', 'Clear selection')}
           </Button>
+          <span role="status" className="text-xs text-gray-500 dark:text-ui-faint">
+            {updating && tags.length > 0 ? zh('更新数量中…', 'Updating counts…') : ''}
+          </span>
           <Button
             type="submit"
             variant="contained"
             size="small"
-            disabled={loading || Boolean(error)}
+            disabled={updating || Boolean(error)}
           >
             {zh('查找', 'Search')}
             {selectedIds.length ? ` (${selectedIds.length})` : ''}
@@ -197,7 +210,7 @@ export default function JavTagFilter({ onApply }) {
         anchorEl={anchorEl}
         onClose={close}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        transformOrigin={{ vertical: 'top', horizontal: 96 }}
         slotProps={{
           paper: {
             id,
@@ -212,7 +225,7 @@ export default function JavTagFilter({ onApply }) {
                 content: '""',
                 position: 'absolute',
                 top: 0,
-                left: 24,
+                left: 120,
                 width: 12,
                 height: 12,
                 bgcolor: 'background.paper',

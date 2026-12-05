@@ -3,7 +3,7 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../helpers/browser.js'
 
 test(
-  'topbar tag picker preserves filters, hides empty tags and applies only on submit',
+  'topbar tag picker preserves filters, refreshes tag availability and applies only on submit',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor, reloadPage } = await openBrowser(t, {
@@ -27,13 +27,18 @@ test(
           if (url.pathname !== '/jav/tag-options') return original(input, init);
           window.requests.push({ url: url.pathname + url.search });
           if (window.failTags) return Response.json({ error_en: 'Tag request failed' }, { status: 500 });
-          return Response.json([
+          const ids = (url.searchParams.get('tag_ids') || '').split(',');
+          const items = [
             { id: 11, name: 'First tag', count: 7, provider: 1, category_id: 1, category: '主题' },
-            { id: 12, name: 'Second tag', count: 3, provider: 1, category_id: 1, category: '主题' },
+            { id: 12, name: 'Second tag', count: ids.includes('11') ? 0 : 3, provider: 1, category_id: 1, category: '主题' },
             { id: 13, name: 'Empty tag', count: 0, provider: 1, category_id: 3, category: 'Empty category' },
             { id: 14, name: 'Role tag', count: 2, provider: 1, category_id: 2, category: '角色' },
             { id: 15, name: 'Default tag', count: 1, provider: 1 },
-          ]);
+          ];
+          if (window.holdTags) return new Promise(resolve => {
+            window.pendingTags.push(() => resolve(Response.json(items)));
+          });
+          return Response.json(items);
         };
       })()`)
     }
@@ -47,12 +52,23 @@ test(
     }
     const click = (id) =>
       evaluate(
-        `[...document.querySelectorAll('form[aria-label="Tag filter"] label')].find(label => label.querySelector('.skeuo-tag-label').textContent === ${JSON.stringify({ 11: 'First tag', 12: 'Second tag', 14: 'Role tag', 15: 'Default tag' }[id])}).querySelector('input').click()`
+        `[...document.querySelectorAll('form[aria-label="Tag filter"] label')].find(label => label.querySelector('.skeuo-tag-label').textContent === ${JSON.stringify({ 11: 'First tag', 12: 'Second tag', 13: 'Empty tag', 14: 'Role tag', 15: 'Default tag' }[id])}).querySelector('input').click()`
       )
-    const submit = () =>
-      evaluate(
+    const ready = () =>
+      waitFor(
+        `document.querySelector('form[aria-label="Tag filter"] button[type="submit"]')?.disabled === false`
+      )
+    const submit = async () => {
+      await ready()
+      await evaluate(
         `document.querySelector('form[aria-label="Tag filter"] button[type="submit"]').click()`
       )
+    }
+    const tagState = (name) =>
+      evaluate(`(() => {
+      const label = [...document.querySelectorAll('form[aria-label="Tag filter"] label')].find(el => el.querySelector('.skeuo-tag-label').textContent === ${JSON.stringify(name)});
+      return { disabled: label.querySelector('input').disabled, count: label.querySelector('.skeuo-tag-count').textContent };
+    })()`)
     const selected = () =>
       evaluate(
         `[...document.querySelectorAll('form[aria-label="Tag filter"] input[type="checkbox"]:checked')].map(i => i.closest('label').querySelector('.skeuo-tag-label').textContent)`
@@ -84,7 +100,7 @@ test(
       await evaluate(
         `[...document.querySelectorAll('form[aria-label="Tag filter"] input[type="checkbox"]')].map(i => i.closest('label').textContent.trim())`
       ),
-      ['First tag7', 'Second tag3', 'Default tag1', 'Role tag2']
+      ['First tag7', 'Second tag3', 'Default tag1', 'Role tag2', 'Empty tag0']
     )
     assert.equal(
       await evaluate(
@@ -96,13 +112,13 @@ test(
       await evaluate(
         `document.querySelector('form[aria-label="Tag filter"]').textContent.includes('Empty tag')`
       ),
-      false
+      true
     )
     assert.deepEqual(
       await evaluate(
         `[...document.querySelectorAll('form[aria-label="Tag filter"] legend')].map(el => el.textContent)`
       ),
-      ['Theme', 'Default', 'Role']
+      ['Theme', 'Default', 'Role', 'Empty category']
     )
     const request = await evaluate(
       `window.requests.find(r => r.url.startsWith('/jav/tag-options?')).url`
@@ -122,7 +138,55 @@ test(
     })) {
       assert.equal(params.get(key), value, key)
     }
+    assert.deepEqual(await tagState('Empty tag'), { disabled: true, count: '0' })
+    await click(13)
+    assert.deepEqual(await selected(), [])
     await click(11)
+    await ready()
+    assert.deepEqual(await tagState('Second tag'), { disabled: true, count: '0' })
+    assert.equal(
+      await evaluate(
+        `document.querySelectorAll('form[aria-label="Tag filter"] input[type="checkbox"]').length`
+      ),
+      5
+    )
+    assert.equal(
+      await evaluate(
+        `new URL(window.requests.filter(r => r.url.startsWith('/jav/tag-options?')).at(-1).url, location.origin).searchParams.get('tag_ids')`
+      ),
+      '11'
+    )
+    await click(12)
+    assert.deepEqual(await selected(), ['First tag'])
+    await click(11)
+    await ready()
+    assert.deepEqual(await tagState('Second tag'), { disabled: false, count: '3' })
+
+    // Resolve an older selection after the cancellation response; it must be ignored.
+    await evaluate('window.holdTags = true; window.pendingTags = []')
+    await click(11)
+    await waitFor('window.pendingTags.length === 1')
+    assert.equal(
+      await evaluate(
+        `document.querySelectorAll('form[aria-label="Tag filter"] input[type="checkbox"]').length`
+      ),
+      5
+    )
+    assert.equal(
+      (await tagState('First tag')).disabled,
+      false,
+      'selected tags remain cancellable during refresh'
+    )
+    await click(11)
+    await waitFor('window.pendingTags.length === 2')
+    await evaluate('window.pendingTags[1]()')
+    await ready()
+    await evaluate('window.pendingTags[0]()')
+    assert.deepEqual(await tagState('Second tag'), { disabled: false, count: '3' })
+    assert.deepEqual(await selected(), [])
+    await evaluate('window.holdTags = false')
+    await click(11)
+    await ready()
     await click(14)
     assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [])
     await command('Input.dispatchKeyEvent', {
@@ -137,6 +201,7 @@ test(
     await open()
     assert.deepEqual(await selected(), [])
     await click(11)
+    await ready()
     await click(14)
     await submit()
     await waitFor(`new URLSearchParams(location.search).get('tag_ids') === '11,14'`)
@@ -175,7 +240,7 @@ test(
       `[...document.querySelectorAll('button')].find(b => b.textContent === 'Retry').click()`
     )
     await waitFor(
-      `document.querySelectorAll('form[aria-label="Tag filter"] input[type="checkbox"]').length === 4`
+      `document.querySelectorAll('form[aria-label="Tag filter"] input[type="checkbox"]').length === 5`
     )
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
