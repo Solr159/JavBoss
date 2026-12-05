@@ -326,8 +326,8 @@ export default function ProviderAvailabilityPanel({ disabled = false }) {
           </p>
           <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
             {zh(
-              '仅 JavBus、JavMenu 和 JavDB 支持自定义站点地址，修改后需重新检测。',
-              'Only JavBus, JavMenu and JavDB support custom site URLs. Re-check after saving a change.'
+              'JavBus、JavMenu 和 JavDB 支持自定义站点地址，修改后下次扫描生效。',
+              'JavBus, JavMenu and JavDB support custom site URLs. Changes take effect on the next scan.'
             )}
           </p>
           {disabled && (
