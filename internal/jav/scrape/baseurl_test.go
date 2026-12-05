@@ -2,11 +2,8 @@ package scrape
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,15 +13,9 @@ import (
 
 func TestConfigurableBaseURLProviders(t *testing.T) {
 	want := map[Provider]string{
-		ProviderJavBus:      "javbus_base_url",
-		ProviderJavDatabase: "javdatabase_base_url",
-		ProviderJavDB:       "javdb_base_url",
-		ProviderAvmoo:       "avmoo_base_url",
-		ProviderAvsox:       "avsox_base_url",
-		ProviderJavMenu:     "javmenu_base_url",
-		ProviderJavModel:    "javmodel_base_url",
-		ProviderMinnanoAV:   "minnanoav_base_url",
-		ProviderAVWiki:      "avwiki_base_url",
+		ProviderJavBus:  "javbus_base_url",
+		ProviderJavDB:   "javdb_base_url",
+		ProviderJavMenu: "javmenu_base_url",
 	}
 	providers := ConfigurableBaseURLProviders()
 	if len(providers) != len(want) {
@@ -38,9 +29,12 @@ func TestConfigurableBaseURLProviders(t *testing.T) {
 			t.Fatalf("%s has no default base url", provider)
 		}
 	}
-	for _, provider := range []Provider{ProviderJavDBAPI, ProviderThePornDB, ProviderUser, ProviderManualScrape, ProviderUnknown} {
+	for _, provider := range []Provider{ProviderJavDatabase, ProviderAvmoo, ProviderAvsox, ProviderJavModel, ProviderMinnanoAV, ProviderAVWiki, ProviderJavDBAPI, ProviderThePornDB, ProviderUser, ProviderManualScrape, ProviderUnknown} {
 		if key := ProviderBaseURLConfigKey(provider); key != "" {
 			t.Fatalf("%s config key = %q, want empty", provider, key)
+		}
+		if err := SetProviderBaseURL(provider, "https://mirror.test"); err != ErrUnsupportedProvider {
+			t.Fatalf("%s SetProviderBaseURL error = %v", provider, err)
 		}
 		if _, err := NormalizeProviderBaseURL(provider, "https://mirror.test"); err == nil {
 			t.Fatalf("%s accepted a custom base url", provider)
@@ -95,31 +89,6 @@ func TestSetProviderBaseURLAppliesAndResets(t *testing.T) {
 	}
 }
 
-func TestAVWikiLookupsUseDefaultOrigin(t *testing.T) {
-	for _, reset := range []bool{false, true} {
-		httpClient := &http.Client{Transport: testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-			if req.URL.Host != "av-wiki.net" || req.URL.Scheme != "https" {
-				t.Errorf("request URL = %s, want AV Wiki default", req.URL)
-			}
-			body := `[{"name":"女優名","link":"https://av-wiki.net/av-actress/test/","description":"<dl class=actress-data><dt>AV女優名</dt><dd>女優名</dd></dl>"}]`
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
-		})}
-		implementation, err := newProvider(ProviderAVWiki, httpClient)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if reset {
-			setter := implementation.(baseURLProvider)
-			setter.SetBaseURL("https://mirror.avwiki.test")
-			setter.SetBaseURL("")
-		}
-		result, err := implementation.(ActressNameLookup).LookupActressByName(context.Background(), "女優名")
-		if err != nil || result == nil || result.ProfileURL != "https://av-wiki.net/av-actress/test/" {
-			t.Fatalf("reset=%v: lookup=%+v, err=%v", reset, result, err)
-		}
-	}
-}
-
 type lookupCacheWithReadHook struct {
 	*memoryLookupCache
 	onRead func()
@@ -132,16 +101,16 @@ func (c lookupCacheWithReadHook) Get(key string, now time.Time) ([]byte, bool, e
 
 func TestLookupCacheUsesOriginOfCapturedProvider(t *testing.T) {
 	const (
-		oldMirror = "https://old.avwiki.test"
-		newMirror = "https://new.avwiki.test"
-		name      = "女優名"
+		oldMirror = "https://old.javmenu.test"
+		newMirror = "https://new.javmenu.test"
+		code      = "SSIS-001"
 	)
-	provider := ProviderAVWiki
+	provider := ProviderJavMenu
 	oldProvider, err := newProvider(provider, &http.Client{Transport: testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.URL.Scheme != "https" || req.URL.Host != "old.avwiki.test" {
+		if req.URL.Scheme != "https" || req.URL.Host != "old.javmenu.test" {
 			t.Errorf("lookup sent to %s, want %s", req.URL, oldMirror)
 		}
-		return mockAVWikiProfile(oldMirror, name), nil
+		return mockJavMenuMovie(), nil
 	})})
 	if err != nil {
 		t.Fatal(err)
@@ -167,67 +136,20 @@ func TestLookupCacheUsesOriginOfCapturedProvider(t *testing.T) {
 		SetCache(cache)
 	}})
 
-	result, err := LookupActressByJapaneseName(context.Background(), name, provider)
-	if err != nil || result == nil || result.ProfileURL != oldMirror+"/av-actress/test/" {
+	result, err := LookupJavByCode(context.Background(), code, provider)
+	if err != nil || result == nil || result.Title != "Test movie" {
 		t.Fatalf("lookup=%+v, err=%v", result, err)
 	}
 	if got := ProviderBaseURL(provider); got != newMirror {
 		t.Fatalf("active provider origin = %q, want %q", got, newMirror)
 	}
-	oldKey := lookupCacheKey(provider, "lookup_actress_name", name, oldMirror)
-	if got, ok, err := lookupCacheGet[ActressInfo](c, oldKey); err != nil || !ok || got.ProfileURL != result.ProfileURL {
+	oldKey := lookupCacheKey(provider, "lookup_jav", code, oldMirror)
+	if got, ok, err := lookupCacheGet[JavInfo](c, oldKey); err != nil || !ok || got.Title != result.Title {
 		t.Fatalf("old cache: profile=%+v, hit=%v, err=%v", got, ok, err)
 	}
-	newKey := lookupCacheKey(provider, "lookup_actress_name", name, newMirror)
-	if _, ok, _ := lookupCacheGet[ActressInfo](c, newKey); ok {
+	newKey := lookupCacheKey(provider, "lookup_jav", code, newMirror)
+	if _, ok, _ := lookupCacheGet[JavInfo](c, newKey); ok {
 		t.Fatal("old lookup result was cached under the new origin")
-	}
-}
-
-func TestMirrorSessionFollowsLookupOrigin(t *testing.T) {
-	for _, provider := range []Provider{ProviderAvmoo, ProviderAvsox} {
-		t.Run(provider.String(), func(t *testing.T) {
-			const oldOrigin = "https://old.test"
-			const newOrigin = "https://new.test"
-			var scraper baseURLProvider
-			var requests []string
-			httpClient := &http.Client{Transport: testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-				origin := req.URL.Scheme + "://" + req.URL.Host
-				requests = append(requests, req.Method+" "+origin)
-				token := req.URL.Hostname()
-				header := make(http.Header)
-				body := `{"code":200,"data":[]}`
-				if req.Method == http.MethodGet {
-					header.Set("Set-Cookie", "session="+token)
-					body = `<meta name="csrf-token" content="` + token + `">`
-					if origin == oldOrigin {
-						// Emulate a save while the first session request is in flight.
-						scraper.SetBaseURL(newOrigin)
-					}
-				} else if req.Header.Get("Cookie") != "session="+token ||
-					req.Header.Get("X-CSRF-Token") != token || req.Header.Get("Origin") != origin {
-					t.Errorf("POST to %s used headers from another origin", origin)
-				}
-				return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
-			})}
-			implementation, err := newProvider(provider, httpClient)
-			if err != nil {
-				t.Fatal(err)
-			}
-			scraper = implementation.(baseURLProvider)
-			scraper.SetBaseURL(oldOrigin)
-
-			for range 2 {
-				_, err := implementation.(MovieLookup).LookupJavByCode(context.Background(), "ABC-001")
-				if !errors.Is(err, ErrNotFound) {
-					t.Fatalf("empty result error = %v, want not found", err)
-				}
-			}
-			want := []string{"GET " + oldOrigin, "POST " + oldOrigin, "GET " + newOrigin, "POST " + newOrigin}
-			if !slices.Equal(requests, want) {
-				t.Fatalf("requests = %v, want %v", requests, want)
-			}
-		})
 	}
 }
 
@@ -264,30 +186,48 @@ func TestApplyProviderBaseURLConfig(t *testing.T) {
 		_ = SetProviderBaseURL(ProviderJavMenu, "")
 		util.SetJavImageSources(nil)
 	})
-	ApplyProviderBaseURLConfig(map[string]string{
+	cfg := map[string]string{
 		"javmenu_base_url": "https://mirror.javmenu.test",
 		"javbus_base_url":  "http://mirror.javbus.test:8080",
-		"avmoo_base_url":   "https://mirror.avmoo.test",
-	})
+	}
+	fixed := map[Provider]string{
+		ProviderJavDatabase: "www.javdatabase.com",
+		ProviderAvmoo:       "avmoo.shop",
+		ProviderAvsox:       "avsox.click",
+		ProviderJavModel:    "javmodel.com",
+		ProviderMinnanoAV:   "www.minnano-av.com",
+		ProviderAVWiki:      "av-wiki.net",
+	}
+	for provider := range fixed {
+		cfg[provider.String()+"_base_url"] = "https://mirror." + provider.String() + ".test"
+	}
+	ApplyProviderBaseURLConfig(cfg)
+	for _, provider := range AvailabilityProviders() {
+		if domain, ok := fixed[provider.ID]; ok {
+			if provider.Configurable || provider.BaseURL != "" || provider.DefaultBaseURL != "" || provider.Domain != domain {
+				t.Fatalf("removed provider accepted persisted override: %+v", provider)
+			}
+		}
+	}
+
 	if got := ProviderBaseURL(ProviderJavMenu); got != "https://mirror.javmenu.test" {
 		t.Fatalf("javmenu base url = %q", got)
 	}
-	if got := ProviderBaseURL(ProviderAvmoo); got != "https://mirror.avmoo.test" {
+	if got := ProviderBaseURL(ProviderAvmoo); got != "" {
 		t.Fatalf("avmoo base url = %q", got)
 	}
 	if got := ProviderBaseURL(ProviderJavBus); got != "" {
 		t.Fatalf("javbus base url = %q, want default", got)
 	}
-	_ = SetProviderBaseURL(ProviderAvmoo, "")
 }
 
 func TestCheckAvailabilityUsesConfiguredBaseURL(t *testing.T) {
-	const mirror = "https://mirror.avwiki.test"
+	const mirror = "https://mirror.javmenu.test"
 	c := defaultMetadataClient
 	originalFactory := c.availabilityFactory
 	t.Cleanup(func() {
 		c.availabilityFactory = originalFactory
-		_ = SetProviderBaseURL(ProviderAVWiki, "")
+		_ = SetProviderBaseURL(ProviderJavMenu, "")
 		util.SetJavImageSources(nil)
 		InvalidateAvailabilityCache()
 	})
@@ -296,18 +236,18 @@ func TestCheckAvailabilityUsesConfiguredBaseURL(t *testing.T) {
 	c.availabilityFactory = func(provider Provider, client *http.Client) (any, error) {
 		client.Transport = testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			requests++
-			if req.URL.Scheme != "https" || req.URL.Host != "mirror.avwiki.test" || req.URL.Path != "/wp-json/wp/v2/tags" {
+			if req.URL.Scheme != "https" || req.URL.Host != "mirror.javmenu.test" || req.URL.Path != "/SSIS-001" {
 				t.Errorf("unexpected availability request: %s", req.URL)
 			}
-			return mockAVWikiProfile(mirror, "三上悠亜"), nil
+			return mockJavMenuMovie(), nil
 		})
 		return newProvider(provider, client)
 	}
 
-	if err := SetProviderBaseURL(ProviderAVWiki, mirror); err != nil {
+	if err := SetProviderBaseURL(ProviderJavMenu, mirror); err != nil {
 		t.Fatalf("SetProviderBaseURL: %v", err)
 	}
-	result, err := CheckAvailability(context.Background(), ProviderAVWiki)
+	result, err := CheckAvailability(context.Background(), ProviderJavMenu)
 	if err != nil {
 		t.Fatalf("CheckAvailability: %v", err)
 	}
@@ -319,10 +259,6 @@ func TestCheckAvailabilityUsesConfiguredBaseURL(t *testing.T) {
 	}
 }
 
-func mockAVWikiProfile(origin, name string) *http.Response {
-	description := `<dl class="actress-data"><dt>AV女優名</dt><dd>` + name + `</dd><dt>サイズ</dt><dd>T160</dd></dl>`
-	body, _ := json.Marshal([]map[string]string{{
-		"name": name, "link": origin + "/av-actress/test/", "description": description,
-	}})
-	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(body)))}
+func mockJavMenuMovie() *http.Response {
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`<h1>Test movie</h1><div class="card rounded"><div class="card-body">影片資料</div></div>`))}
 }

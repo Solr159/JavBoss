@@ -26,9 +26,9 @@ test('provider base url updates are sent as PUT requests with the raw value', as
   assert.equal(updated.default_base_url, 'https://www.javbus.com')
   assert.equal(updated.domain, 'mirror.javbus.test')
 
-  await updateProviderBaseURL('avwiki', '')
+  await updateProviderBaseURL(9, '')
   assert.deepEqual(requests.at(-1), {
-    url: '/jav/providers/avwiki/base_url',
+    url: '/jav/providers/9/base_url',
     method: 'PUT',
     body: { base_url: '' },
   })

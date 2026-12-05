@@ -34,7 +34,7 @@ func TestProviderAvailabilityRoutes(t *testing.T) {
 		if provider.ID == scrape.ProviderJavDBAPI && provider.Domain != "jdforrepam.com" {
 			t.Fatalf("JavDB API must show its API domain, got %s", provider.Domain)
 		}
-		configurable := provider.ID != scrape.ProviderJavDBAPI && provider.ID != scrape.ProviderThePornDB
+		configurable := provider.ID == scrape.ProviderJavBus || provider.ID == scrape.ProviderJavDB || provider.ID == scrape.ProviderJavMenu
 		if provider.Configurable != configurable {
 			t.Fatalf("provider %s configurable = %v, want %v", provider.Name, provider.Configurable, configurable)
 		}
@@ -227,6 +227,12 @@ func TestUpdateProviderBaseURL(t *testing.T) {
 		{name: "scoped ipv6 mirror", provider: "1", body: `{"base_url":"https://[fe80::1%25eth0]"}`},
 		{name: "missing field", provider: "1", body: `{}`},
 		{name: "api provider", provider: "12", body: `{"base_url":"https://mirror.test"}`},
+		{name: "javdatabase", provider: "2", body: `{"base_url":"https://mirror.test"}`},
+		{name: "avmoo", provider: "5", body: `{"base_url":"https://mirror.test"}`},
+		{name: "javmodel", provider: "7", body: `{"base_url":"https://mirror.test"}`},
+		{name: "avsox", provider: "8", body: `{"base_url":"https://mirror.test"}`},
+		{name: "minnanoav", provider: "10", body: `{"base_url":"https://mirror.test"}`},
+		{name: "avwiki", provider: "13", body: `{"base_url":"https://mirror.test"}`},
 		{name: "unknown provider", provider: "99", body: `{"base_url":"https://mirror.test"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

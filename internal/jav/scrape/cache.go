@@ -21,15 +21,15 @@ var lookupJavCacheKeyVersionByProvider = map[Provider]string{
 	ProviderJavDatabase: "v4",
 	ProviderJavDB:       "v4",
 	ProviderJavDBAPI:    "v5", // Preserve separators when validating movie numbers.
-	ProviderAvmoo:       "v7", // Resolve relative poster URLs.
-	ProviderAvsox:       "v4", // Resolve relative poster URLs.
+	ProviderAvmoo:       "v6",
+	ProviderAvsox:       "v3",
 	ProviderJavMenu:     "v2",
 	ProviderThePornDB:   "v2",
 }
 
 var lookupActressNameCacheKeyVersionByProvider = map[Provider]string{
-	ProviderMinnanoAV: "v4", // Discard false misses after a search redirect.
-	ProviderAVWiki:    "v5", // Discard false misses for equivalent default ports.
+	ProviderMinnanoAV: "v3",
+	ProviderAVWiki:    "v2", // Normalize RomanName to given-name-first order.
 }
 
 // LookupCache is a persistent key-value store for provider lookup results.
