@@ -105,8 +105,17 @@ export default function DirectoryDuplicatesPanel({
     const next = new Set()
     for (const group of groups) {
       const available = group.locations.filter((loc) => !loc.missing)
-      // Keep an available copy, preferring one in the selected directory.
-      const keep = available.find((loc) => loc.directory_id === directory.id) || available[0]
+      // Compare file names, excluding parent paths; ties keep the first location.
+      let keep = null
+      let shortestLength = Infinity
+      for (const loc of available) {
+        const filename = loc.filename || loc.path.split(/[\\/]/).pop() || ''
+        const length = Array.from(filename).length
+        if (length < shortestLength) {
+          keep = loc
+          shortestLength = length
+        }
+      }
       for (const loc of available) if (loc.id !== keep?.id) next.add(loc.id)
     }
     setSelected(next)

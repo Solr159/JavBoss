@@ -44,6 +44,7 @@ window.fetch = async (input, init = {}) => {
         ...group,
         locations: group.locations.map((loc) => ({
           ...loc,
+          filename: loc.filename ?? loc.path.split(/[\\/]/).pop(),
           directory_path: { 1: '/videos', 2: '/backup', 3: '/offline', 4: '/disabled' }[
             loc.directory_id
           ],
