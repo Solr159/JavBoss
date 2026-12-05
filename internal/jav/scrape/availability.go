@@ -118,7 +118,7 @@ func (c *MetadataClient) AvailabilityProviders() []AvailabilityProvider {
 		}
 	}
 	sort.Slice(result, func(i, j int) bool {
-		for _, preferred := range []Provider{ProviderJavBus, ProviderJavMenu, ProviderJavDB} {
+		for _, preferred := range []Provider{ProviderJavBus, ProviderJavMenu, ProviderJavDB, ProviderJPHoo} {
 			if result[i].ID == preferred || result[j].ID == preferred {
 				return result[i].ID == preferred && result[j].ID != preferred
 			}

@@ -138,7 +138,7 @@ type baseURLProvider interface {
 // overridden. All other providers keep their fixed endpoints.
 func ConfigurableBaseURLProviders() []Provider {
 	return []Provider{
-		ProviderJavBus, ProviderJavDB, ProviderJavMenu,
+		ProviderJavBus, ProviderJavDB, ProviderJavMenu, ProviderJPHoo,
 	}
 }
 
@@ -152,6 +152,8 @@ func DefaultProviderBaseURL(provider Provider) string {
 		return javdb.DefaultBaseURL
 	case ProviderJavMenu:
 		return javmenu.DefaultBaseURL
+	case ProviderJPHoo:
+		return jphoo.DefaultBaseURL
 	default:
 		return ""
 	}

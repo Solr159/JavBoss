@@ -11,9 +11,11 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"javboss/internal/common/logging"
+	"javboss/internal/jav/scrape/internal/baseurl"
 	"javboss/internal/jav/scrape/internal/ratelimit"
 	"javboss/internal/jav/scrape/metadata"
 
@@ -21,16 +23,20 @@ import (
 )
 
 const (
-	baseURL          = "https://www.jphoo.net"
 	localePath       = "/zh-TW"
 	maxResponseBytes = 4 << 20
 )
+
+// DefaultBaseURL is the official JPHoo origin used without an override.
+const DefaultBaseURL = "https://www.jphoo.net"
 
 var workPath = regexp.MustCompile(`^/zh-TW/works/[0-9]+$`)
 
 type JPHooClient struct {
 	httpClient *http.Client
 	limiter    *ratelimit.Limiter
+	baseURLMu  sync.RWMutex
+	baseURL    string
 }
 
 // New creates a provider using the supplied non-nil HTTP client.
@@ -38,7 +44,24 @@ func New(httpClient *http.Client) *JPHooClient {
 	return &JPHooClient{httpClient: httpClient, limiter: ratelimit.New(time.Second)}
 }
 
-func (p *JPHooClient) OriginURL() string { return baseURL }
+func (p *JPHooClient) BaseURL() string {
+	p.baseURLMu.RLock()
+	defer p.baseURLMu.RUnlock()
+	if p.baseURL == "" {
+		return DefaultBaseURL
+	}
+	return p.baseURL
+}
+
+// SetBaseURL replaces the origin; empty or invalid input restores the default.
+func (p *JPHooClient) SetBaseURL(raw string) {
+	normalized := baseurl.NormalizeOrDefault(raw)
+	p.baseURLMu.Lock()
+	p.baseURL = normalized
+	p.baseURLMu.Unlock()
+}
+
+func (p *JPHooClient) OriginURL() string { return p.BaseURL() }
 
 func (p *JPHooClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
 	info, _, err := p.lookup(ctx, code, true)
@@ -62,7 +85,8 @@ func (p *JPHooClient) lookup(ctx context.Context, code string, includeActors boo
 	// Metadata lookups fetch search, Traditional Chinese detail, then English cast.
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	searchURL := baseURL + localePath + "/basic-search?" + url.Values{"q": {code}}.Encode()
+	base := p.BaseURL()
+	searchURL := base + localePath + "/basic-search?" + url.Values{"q": {code}}.Encode()
 	doc, err := p.fetch(ctx, searchURL)
 	if err != nil {
 		return nil, "", err
@@ -77,7 +101,7 @@ func (p *JPHooClient) lookup(ctx context.Context, code string, includeActors boo
 		path, _ := a.Attr("href")
 		if workPath.MatchString(path) && normalizeCode(a.Find("strong").First().Text()) == normalizeCode(code) && !seen[path] {
 			seen[path] = true
-			candidates = append(candidates, baseURL+path)
+			candidates = append(candidates, base+path)
 		}
 	})
 	// Bound requests even when the site returns many editions of one code.
@@ -120,10 +144,11 @@ func (p *JPHooClient) fetch(ctx context.Context, target string) (*goquery.Docume
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
 	req.Header.Set("Accept-Language", "zh-TW,zh;q=0.9")
-	req.Header.Set("Referer", baseURL+localePath+"/")
+	origin := req.URL.Scheme + "://" + req.URL.Host
+	req.Header.Set("Referer", origin+localePath+"/")
 	if strings.HasPrefix(req.URL.Path, "/en/") {
 		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
-		req.Header.Set("Referer", baseURL+"/en/")
+		req.Header.Set("Referer", origin+"/en/")
 	}
 	if err := p.limiter.Wait(ctx); err != nil {
 		return nil, err

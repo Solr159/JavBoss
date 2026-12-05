@@ -11,7 +11,7 @@ import (
 
 func (p *JPHooClient) resolveActors(ctx context.Context, movieURL, code string, expected int) ([]string, error) {
 	// Keep the same work ID: the English page exposes Japanese original names.
-	englishURL := baseURL + "/en/" + strings.TrimPrefix(movieURL, baseURL+localePath+"/")
+	englishURL := strings.Replace(movieURL, localePath+"/works/", "/en/works/", 1)
 	doc, err := p.fetch(ctx, englishURL)
 	if err != nil {
 		// A missing translated page does not mean the movie is missing.

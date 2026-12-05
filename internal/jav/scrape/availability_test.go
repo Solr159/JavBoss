@@ -244,9 +244,9 @@ func TestAvailabilityProvidersCoverRegistry(t *testing.T) {
 		t.Fatalf("providers=%+v", providers)
 	}
 	wantOrder := []Provider{
-		ProviderJavBus, ProviderJavMenu, ProviderJavDB, ProviderJavDatabase,
+		ProviderJavBus, ProviderJavMenu, ProviderJavDB, ProviderJPHoo, ProviderJavDatabase,
 		ProviderAvmoo, ProviderThePornDB, ProviderJavModel, ProviderAvsox,
-		ProviderMinnanoAV, ProviderJavDBAPI, ProviderAVWiki, ProviderJPHoo,
+		ProviderMinnanoAV, ProviderJavDBAPI, ProviderAVWiki,
 	}
 	for i, p := range providers {
 		if p.Domain == "" || p.Sample == "" || p.ID != wantOrder[i] {

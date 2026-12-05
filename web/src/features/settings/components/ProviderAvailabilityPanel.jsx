@@ -26,6 +26,7 @@ const providerNames = {
   javbus: 'JavBus',
   javdatabase: 'JavDatabase',
   javdb: 'JavDB',
+  jphoo: 'JPHoo',
   'javdb-api': 'JavDB API',
   avmoo: 'Avmoo',
   avsox: 'Avsox',
@@ -320,8 +321,8 @@ export default function ProviderAvailabilityPanel({ disabled = false }) {
           </h4>
           <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
             {zh(
-              'JavBus、JavMenu 和 JavDB 支持自定义站点地址，修改后下次扫描生效。',
-              'JavBus, JavMenu and JavDB support custom site URLs. Changes take effect on the next scan.'
+              'JavBus、JavMenu、JavDB 和 JPHoo 支持自定义站点地址，修改后下次扫描生效。',
+              'JavBus, JavMenu, JavDB and JPHoo support custom site URLs. Changes take effect on the next scan.'
             )}
           </p>
           {disabled && (

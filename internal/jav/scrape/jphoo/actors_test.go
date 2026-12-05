@@ -102,7 +102,7 @@ func TestEnglishCastHonorsCancellation(t *testing.T) {
 		cancel()
 		return response(req, readFixture(t, "movie-en.html"), 200), nil
 	})
-	names, err := p.resolveActors(ctx, baseURL+"/zh-TW/works/123", "MUM-047", 1)
+	names, err := p.resolveActors(ctx, DefaultBaseURL+"/zh-TW/works/123", "MUM-047", 1)
 	if names != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("names=%v err=%v", names, err)
 	}

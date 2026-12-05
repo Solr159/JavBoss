@@ -59,9 +59,9 @@ func TestLookupSearchesAndVerifiesMovie(t *testing.T) {
 			var paths []string
 			p := testClient(func(req *http.Request) (*http.Response, error) {
 				paths = append(paths, req.URL.Path)
-				referer, language := baseURL+"/zh-TW/", "zh-TW,zh;q=0.9"
+				referer, language := DefaultBaseURL+"/zh-TW/", "zh-TW,zh;q=0.9"
 				if strings.HasPrefix(req.URL.Path, "/en/") {
-					referer, language = baseURL+"/en/", "en-US,en;q=0.9"
+					referer, language = DefaultBaseURL+"/en/", "en-US,en;q=0.9"
 				}
 				if req.Header.Get("Referer") != referer || req.Header.Get("Accept-Language") != language || req.Header.Get("User-Agent") == "" {
 					t.Fatal("missing request headers")
@@ -86,7 +86,7 @@ func TestLookupSearchesAndVerifiesMovie(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if target != baseURL+"/zh-TW/works/3" || info.Code != "MUM-047" || info.Provider != metadata.ProviderJPHoo {
+			if target != DefaultBaseURL+"/zh-TW/works/3" || info.Code != "MUM-047" || info.Provider != metadata.ProviderJPHoo {
 				t.Fatalf("target=%s info=%+v", target, info)
 			}
 			if !reflect.DeepEqual(info.Actors, []string{"瀬名あゆむ"}) {
@@ -172,7 +172,7 @@ func TestLookupMovieURLByCode(t *testing.T) {
 		return response(req, fixture(t), 200), nil
 	})
 	got, err := p.LookupMovieURLByCode(context.Background(), "MUM-047")
-	if err != nil || got != baseURL+"/zh-TW/works/123" {
+	if err != nil || got != DefaultBaseURL+"/zh-TW/works/123" {
 		t.Fatalf("url=%s err=%v", got, err)
 	}
 }
@@ -182,7 +182,7 @@ func TestParseMovie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := parseMovie(doc, baseURL+"/zh-TW/works/123", "MUM-047")
+	info, err := parseMovie(doc, DefaultBaseURL+"/zh-TW/works/123", "MUM-047")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestParseMovie(t *testing.T) {
 	if info.IsUncensored == nil || *info.IsUncensored || !reflect.DeepEqual(info.Tags, []string{"高清", "獨占配信"}) || !reflect.DeepEqual(info.Actors, []string{"濑名步（広瀬藍子）"}) {
 		t.Fatalf("info=%+v", info)
 	}
-	if info.CoverURL != "https://imagendjll2c.dalicdn.com/censored/2012/MUM/047/poster.webp" || len(info.SampleImages) != 2 || info.SampleImages[1].DetailURL != baseURL+"/images/2.webp" {
+	if info.CoverURL != "https://imagendjll2c.dalicdn.com/censored/2012/MUM/047/poster.webp" || len(info.SampleImages) != 2 || info.SampleImages[1].DetailURL != DefaultBaseURL+"/images/2.webp" {
 		t.Fatalf("info=%+v", info)
 	}
 }
@@ -204,7 +204,7 @@ func TestOptionalMovieFields(t *testing.T) {
 	}{{"有碼", boolPointer(false)}, {"無碼", boolPointer(true)}, {"欧美", nil}} {
 		body := `<script type="application/ld+json">{"@type":"Movie","identifier":"TEST-001","name":"Title"}</script><main><article><div><header><h1><span aria-hidden="true"><span>` + tc.badge + `</span></span></h1></header></div></article></main>`
 		doc, _ := goquery.NewDocumentFromReader(strings.NewReader(body))
-		info, err := parseMovie(doc, baseURL+"/zh-TW/works/1", "TEST-001")
+		info, err := parseMovie(doc, DefaultBaseURL+"/zh-TW/works/1", "TEST-001")
 		if err != nil || !reflect.DeepEqual(info.IsUncensored, tc.want) || info.ReleaseUnix != 0 || info.DurationMin != 0 || info.CoverURL != "" {
 			t.Fatalf("info=%+v err=%v", info, err)
 		}

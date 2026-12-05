@@ -34,7 +34,7 @@ func TestProviderAvailabilityRoutes(t *testing.T) {
 		if provider.ID == scrape.ProviderJavDBAPI && provider.Domain != "jdforrepam.com" {
 			t.Fatalf("JavDB API must show its API domain, got %s", provider.Domain)
 		}
-		configurable := provider.ID == scrape.ProviderJavBus || provider.ID == scrape.ProviderJavDB || provider.ID == scrape.ProviderJavMenu
+		configurable := provider.ID == scrape.ProviderJavBus || provider.ID == scrape.ProviderJavDB || provider.ID == scrape.ProviderJavMenu || provider.ID == scrape.ProviderJPHoo
 		if provider.Configurable != configurable {
 			t.Fatalf("provider %s configurable = %v, want %v", provider.Name, provider.Configurable, configurable)
 		}
@@ -283,5 +283,41 @@ func TestUpdateProviderBaseURL(t *testing.T) {
 	}
 	if got, ok := readConfig()["javbus_base_url"]; !ok || got != "" {
 		t.Fatalf("stored default override = %q, present=%v", got, ok)
+	}
+
+	t.Cleanup(func() { _ = scrape.SetProviderBaseURL(scrape.ProviderJPHoo, "") })
+	for _, tc := range []struct {
+		name, value, want string
+		status            int
+	}{
+		{"JPHoo mirror", "https://Mirror.JPHoo.Test/", "https://mirror.jphoo.test", http.StatusOK},
+		{"JPHoo rejects paths", "https://mirror.jphoo.test/zh-TW", "https://mirror.jphoo.test", http.StatusBadRequest},
+		{"JPHoo restore default", "https://www.jphoo.net/", "", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := json.Marshal(map[string]string{"base_url": tc.value})
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := update("14", string(body))
+			if response.Code != tc.status {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body)
+			}
+			if stored, runtime := readConfig()["jphoo_base_url"], scrape.ProviderBaseURL(scrape.ProviderJPHoo); stored != tc.want || runtime != tc.want {
+				t.Fatalf("stored=%q runtime=%q want=%q", stored, runtime, tc.want)
+			}
+			providers := listProviders()
+			if providers[2].ID != scrape.ProviderJavDB || providers[3].ID != scrape.ProviderJPHoo {
+				t.Fatalf("JPHoo must follow JavDB: %+v", providers)
+			}
+			entry := providers[3]
+			domain := "www.jphoo.net"
+			if tc.want != "" {
+				domain = "mirror.jphoo.test"
+			}
+			if !entry.Configurable || entry.BaseURL != tc.want || entry.DefaultBaseURL != "https://www.jphoo.net" || entry.Domain != domain {
+				t.Fatalf("JPHoo entry=%+v", entry)
+			}
+		})
 	}
 }
