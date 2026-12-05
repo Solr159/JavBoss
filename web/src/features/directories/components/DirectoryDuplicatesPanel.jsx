@@ -157,36 +157,42 @@ export default function DirectoryDuplicatesPanel({
 
   return (
     <>
-      <header className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-5">
+      <header className="flex shrink-0 items-start justify-between gap-2 px-5 pb-2 pt-3">
         <div className="min-w-0">
           <h2
             id="directory-duplicates-title"
-            className="text-base font-semibold text-zinc-900 dark:text-ui-text"
+            className="text-sm font-semibold text-zinc-900 dark:text-ui-text"
           >
             {zh('查找重复视频', 'Find duplicate videos')}
           </h2>
-          <p className="mt-1 break-all text-xs text-zinc-500 dark:text-ui-faint">
+          <p className="mt-0.5 break-all text-[11px] leading-4 text-zinc-500 dark:text-ui-faint">
             {displayPath(directory.path)}
           </p>
         </div>
-        <IconButton aria-label={zh('关闭', 'Close')} onClick={onClose} disabled={busy} size="small">
+        <IconButton
+          aria-label={zh('关闭', 'Close')}
+          onClick={onClose}
+          disabled={busy}
+          size="small"
+          sx={{ p: 0.5 }}
+        >
           <CloseRoundedIcon fontSize="small" />
         </IconButton>
       </header>
-      <div className="shrink-0 space-y-3 px-5 pb-3">
+      <div className="shrink-0 space-y-1.5 px-5 pb-2">
         {loading && (
-          <div className="flex items-center gap-2 py-6 text-sm">
-            <CircularProgress size={18} aria-label={zh('正在查找', 'Searching')} />
+          <div className="flex items-center gap-1.5 py-3 text-xs">
+            <CircularProgress size={14} aria-label={zh('正在查找', 'Searching')} />
             {zh('正在查找…', 'Searching…')}
           </div>
         )}
         {error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-300">
+          <p role="alert" className="text-xs text-red-600 dark:text-red-300">
             {error}
           </p>
         )}
         {result && (
-          <div role="status" className="space-y-1 text-sm">
+          <div role="status" className="space-y-1 text-xs">
             <p>
               {zh(
                 `已删除 ${result.deleted} 个文件，失败 ${result.failed.length} 个。`,
@@ -196,7 +202,7 @@ export default function DirectoryDuplicatesPanel({
           </div>
         )}
         {!loading && !error && (
-          <p role="status" className="text-sm">
+          <p role="status" className="text-xs">
             {groups.length
               ? zh(
                   `找到 ${groups.length} 组重复视频，共 ${groups.reduce((sum, group) => sum + group.locations.length, 0)} 个位置`,
@@ -206,10 +212,12 @@ export default function DirectoryDuplicatesPanel({
           </p>
         )}
         {groups.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <label className="flex items-center" htmlFor="duplicate-select-all">
               <Checkbox
                 id="duplicate-select-all"
+                size="small"
+                sx={{ p: 0.5 }}
                 checked={targets.length > 0 && chosen.length === targets.length}
                 indeterminate={chosen.length > 0 && chosen.length < targets.length}
                 disabled={busy || !targets.length}
@@ -221,13 +229,13 @@ export default function DirectoryDuplicatesPanel({
             </label>
             <button
               type="button"
-              className="rounded border px-3 py-1.5 disabled:opacity-50"
+              className="min-h-7 rounded border px-2 py-1 disabled:opacity-50"
               disabled={busy || !targets.length}
               onClick={selectExtras}
             >
               {zh('每组保留一个', 'Keep one per group')}
             </button>
-            <div className="flex items-center gap-2 sm:ml-auto">
+            <div className="flex items-center gap-1.5 sm:ml-auto">
               <label htmlFor="duplicate-sort">{zh('排序', 'Sort')}</label>
               <select
                 id="duplicate-sort"
@@ -237,7 +245,7 @@ export default function DirectoryDuplicatesPanel({
                   setSort(event.target.value)
                   setPage(1)
                 }}
-                className="rounded border bg-white px-2 py-1.5 text-sm disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface"
+                className="min-h-7 rounded border bg-white px-1.5 py-1 text-xs disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface"
               >
                 {Object.entries(sortLabels).map(([value, label]) => (
                   <option key={value} value={value}>
