@@ -41,17 +41,17 @@ func New(httpClient *http.Client) *JPHooClient {
 func (p *JPHooClient) OriginURL() string { return baseURL }
 
 func (p *JPHooClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
-	info, _, err := p.lookup(ctx, code)
+	info, _, err := p.lookup(ctx, code, true)
 	return info, err
 }
 
 // LookupMovieURLByCode verifies the detail's identifier before returning its URL.
 func (p *JPHooClient) LookupMovieURLByCode(ctx context.Context, code string) (string, error) {
-	_, target, err := p.lookup(ctx, code)
+	_, target, err := p.lookup(ctx, code, false)
 	return target, err
 }
 
-func (p *JPHooClient) lookup(ctx context.Context, code string) (*metadata.JavInfo, string, error) {
+func (p *JPHooClient) lookup(ctx context.Context, code string, includeActors bool) (*metadata.JavInfo, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
@@ -59,7 +59,8 @@ func (p *JPHooClient) lookup(ctx context.Context, code string) (*metadata.JavInf
 	if normalizeCode(code) == "" {
 		return nil, "", metadata.ErrNotFound
 	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	// Metadata lookups fetch search, Traditional Chinese detail, then English cast.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	searchURL := baseURL + localePath + "/basic-search?" + url.Values{"q": {code}}.Encode()
 	doc, err := p.fetch(ctx, searchURL)
@@ -98,6 +99,14 @@ func (p *JPHooClient) lookup(ctx context.Context, code string) (*metadata.JavInf
 		if err != nil {
 			return nil, "", err
 		}
+		if includeActors {
+			info.Actors, err = p.resolveActors(ctx, target, code, len(info.Actors))
+			if err != nil {
+				return nil, "", err
+			}
+		} else {
+			info.Actors = nil
+		}
 		return info, target, nil
 	}
 	return nil, "", metadata.ErrNotFound
@@ -112,6 +121,10 @@ func (p *JPHooClient) fetch(ctx context.Context, target string) (*goquery.Docume
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
 	req.Header.Set("Accept-Language", "zh-TW,zh;q=0.9")
 	req.Header.Set("Referer", baseURL+localePath+"/")
+	if strings.HasPrefix(req.URL.Path, "/en/") {
+		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+		req.Header.Set("Referer", baseURL+"/en/")
+	}
 	if err := p.limiter.Wait(ctx); err != nil {
 		return nil, err
 	}

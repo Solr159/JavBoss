@@ -23,8 +23,12 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func fixture(t *testing.T) string {
+	return readFixture(t, "movie.html")
+}
+
+func readFixture(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile("testdata/movie.html")
+	data, err := os.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +59,11 @@ func TestLookupSearchesAndVerifiesMovie(t *testing.T) {
 			var paths []string
 			p := testClient(func(req *http.Request) (*http.Response, error) {
 				paths = append(paths, req.URL.Path)
-				if req.Header.Get("Referer") != baseURL+"/zh-TW/" || req.Header.Get("Accept-Language") != "zh-TW,zh;q=0.9" || req.Header.Get("User-Agent") == "" {
+				referer, language := baseURL+"/zh-TW/", "zh-TW,zh;q=0.9"
+				if strings.HasPrefix(req.URL.Path, "/en/") {
+					referer, language = baseURL+"/en/", "en-US,en;q=0.9"
+				}
+				if req.Header.Get("Referer") != referer || req.Header.Get("Accept-Language") != language || req.Header.Get("User-Agent") == "" {
 					t.Fatal("missing request headers")
 				}
 				if req.URL.Path == "/zh-TW/basic-search" {
@@ -66,19 +74,25 @@ func TestLookupSearchesAndVerifiesMovie(t *testing.T) {
 					return response(req, searchPage(resultLink("1", "MUM-0470")+`<a href="https://other.test/works/4"><strong>MUM-047</strong></a>`+resultLink("2", "MUM-047")+resultLink("2", "MUM-047")+resultLink("3", "MUM-047")), 200), nil
 				}
 				body := fixture(t)
+				if req.URL.Path == "/en/works/3" {
+					body = readFixture(t, "movie-en.html")
+				}
 				if req.URL.Path == "/zh-TW/works/2" {
 					body = strings.ReplaceAll(body, "MUM-047", "MUM-048")
 				}
 				return response(req, body, 200), nil
 			})
-			info, target, err := p.lookup(context.Background(), code)
+			info, target, err := p.lookup(context.Background(), code, true)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if target != baseURL+"/zh-TW/works/3" || info.Code != "MUM-047" || info.Provider != metadata.ProviderJPHoo {
 				t.Fatalf("target=%s info=%+v", target, info)
 			}
-			if !reflect.DeepEqual(paths, []string{"/zh-TW/basic-search", "/zh-TW/works/2", "/zh-TW/works/3"}) {
+			if !reflect.DeepEqual(info.Actors, []string{"瀬名あゆむ"}) {
+				t.Fatalf("localized actors returned: %v", info.Actors)
+			}
+			if !reflect.DeepEqual(paths, []string{"/zh-TW/basic-search", "/zh-TW/works/2", "/zh-TW/works/3", "/en/works/3"}) {
 				t.Fatalf("paths=%v", paths)
 			}
 		})
@@ -152,6 +166,9 @@ func TestLookupMovieURLByCode(t *testing.T) {
 		if req.URL.Path == "/zh-TW/basic-search" {
 			return response(req, searchPage(resultLink("123", "MUM-047")), 200), nil
 		}
+		if req.URL.Path != "/zh-TW/works/123" {
+			t.Fatalf("movie URL lookup fetched an unnecessary page: %s", req.URL)
+		}
 		return response(req, fixture(t), 200), nil
 	})
 	got, err := p.LookupMovieURLByCode(context.Background(), "MUM-047")
@@ -172,7 +189,7 @@ func TestParseMovie(t *testing.T) {
 	if info.Title != "作品タイトル" || info.ZhTitle != "" || info.Studio != "メーカー" || info.Series != "シリーズ" || info.DurationMin != 124 || info.ReleaseUnix != time.Date(2012, 11, 29, 0, 0, 0, 0, time.UTC).Unix() {
 		t.Fatalf("info=%+v", info)
 	}
-	if info.IsUncensored == nil || *info.IsUncensored || !reflect.DeepEqual(info.Tags, []string{"高清", "獨占配信"}) || !reflect.DeepEqual(info.Actors, []string{"出演者"}) {
+	if info.IsUncensored == nil || *info.IsUncensored || !reflect.DeepEqual(info.Tags, []string{"高清", "獨占配信"}) || !reflect.DeepEqual(info.Actors, []string{"濑名步（広瀬藍子）"}) {
 		t.Fatalf("info=%+v", info)
 	}
 	if info.CoverURL != "https://imagendjll2c.dalicdn.com/censored/2012/MUM/047/poster.webp" || len(info.SampleImages) != 2 || info.SampleImages[1].DetailURL != baseURL+"/images/2.webp" {

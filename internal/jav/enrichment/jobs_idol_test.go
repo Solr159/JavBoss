@@ -13,11 +13,13 @@ import (
 func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 	deps := newTestDependencies()
 	for _, task := range []struct {
-		name       string
-		uncensored bool
-		run        func(context.Context) error
+		name        string
+		uncensored  bool
+		run         func(context.Context) error
+		cachePrefix string
 	}{
-		{"uncensored", true, EnrichUncensoredIdols},
+		{"censored", false, EnrichCensoredIdols, "v3:jav:jphoo:lookup_jav:"},
+		{"uncensored", true, EnrichUncensoredIdols, "v4:jav:avsox:lookup_jav:"},
 	} {
 		t.Run(task.name, func(t *testing.T) {
 
@@ -83,7 +85,7 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := "v4:jav:avsox:lookup_jav:" + tc.code
+				key := task.cachePrefix + tc.code
 				if eligible && tc.lookup && !tc.hasIdols {
 					wantKeys = append(wantKeys, key)
 				}
@@ -134,6 +136,9 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 			}
 			sort.Strings(cache.keys)
 			var want []string
+			if !task.uncensored {
+				want = []string{task.cachePrefix + "EMPTY-001", task.cachePrefix + "NOTFOUND-001"}
+			}
 			if !reflect.DeepEqual(cache.keys, want) {
 				t.Fatalf("second scan lookups=%v, want %v", cache.keys, want)
 			}

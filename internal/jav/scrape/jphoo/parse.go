@@ -62,6 +62,8 @@ func parseMovie(doc *goquery.Document, pageURL, code string) (*metadata.JavInfo,
 		Tags: parseutil.DedupeNonEmpty(movie.Genre), CoverURL: imageURL(pageURL, movie.Image),
 		Provider: metadata.ProviderJPHoo,
 	}
+	// Actor names follow the page locale. lookup uses the English page's cast
+	// (Japanese original names) while preserving other fields from the zh-TW page.
 	for _, actor := range movie.Actor {
 		info.Actors = append(info.Actors, actor.Name)
 	}
