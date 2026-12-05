@@ -183,23 +183,35 @@ func (store *Store) GetPrimaryVideoLocation(ctx context.Context, videoID int64) 
 
 // GetActiveVideoLocation returns a specific active location for a video.
 func (store *Store) GetActiveVideoLocation(ctx context.Context, videoID, locationID int64) (*models.VideoLocation, error) {
+	return store.getVideoLocation(ctx, videoID, locationID, false)
+}
+
+// GetVideoLocationForDeletion includes disabled roots, while excluding deleted roots.
+func (store *Store) GetVideoLocationForDeletion(ctx context.Context, videoID, locationID int64) (*models.VideoLocation, error) {
+	return store.getVideoLocation(ctx, videoID, locationID, true)
+}
+
+func (store *Store) getVideoLocation(ctx context.Context, videoID, locationID int64, includeDisabled bool) (*models.VideoLocation, error) {
 	if videoID <= 0 || locationID <= 0 {
 		return nil, errors.New("video id and location id are required")
 	}
 	var loc models.VideoLocation
-	err := store.conn.WithContext(ctx).
+	query := store.conn.WithContext(ctx).
 		Model(&models.VideoLocation{}).
 		Joins("JOIN directory ON directory.id = video_location.directory_id").
 		Where("video_location.id = ?", locationID).
 		Where("video_location.video_id = ?", videoID).
-		Where(activeDirectoryWhereSQL("directory")).
-		Preload("DirectoryRef").
+		Where("COALESCE(directory.is_delete, 0) = 0")
+	if !includeDisabled {
+		query = query.Where("COALESCE(directory.enabled, 1) <> 0")
+	}
+	err := query.Preload("DirectoryRef").
 		First(&loc).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("get active video location: %w", err)
+		return nil, fmt.Errorf("get video location: %w", err)
 	}
 	return &loc, nil
 }

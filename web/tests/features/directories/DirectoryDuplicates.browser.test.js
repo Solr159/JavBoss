@@ -20,11 +20,16 @@ test(
       await evaluate(`document.querySelectorAll('[id^="duplicate-location-"]:checked').length`),
       0
     )
-    for (const id of [22, 23])
+    for (const id of [22])
       assert.equal(
         await evaluate(`document.querySelector('#duplicate-location-${id}').disabled`),
         true
       )
+    assert.equal(await evaluate(`document.querySelector('#duplicate-location-23').disabled`), false)
+    assert.equal(
+      await evaluate(`document.body.textContent.includes('Enable directory to delete')`),
+      false
+    )
     assert.ok(
       await evaluate(
         `document.body.textContent.includes('/backup/copy.mp4') && document.body.textContent.includes('/offline/other.mp4')`
@@ -35,12 +40,12 @@ test(
       await evaluate(
         `[...document.querySelectorAll('[id^="duplicate-location-"]:checked')].map(el => el.id)`
       ),
-      ['duplicate-location-12', 'duplicate-location-13']
+      ['duplicate-location-12', 'duplicate-location-13', 'duplicate-location-23']
     )
-    await evaluate(`${button('Delete selected (2)')}.click()`)
+    await evaluate(`${button('Delete selected (3)')}.click()`)
     assert.deepEqual(await evaluate('window.deletedLocations'), [])
     await evaluate(
-      `window.confirmDelete = true; window.holdDelete = true; ${button('Delete selected (2)')}.click()`
+      `window.confirmDelete = true; window.holdDelete = true; ${button('Delete selected (3)')}.click()`
     )
     await waitFor('window.finishDelete')
     assert.equal(await evaluate(`${button('Back')}.disabled`), true)
@@ -59,12 +64,13 @@ test(
       true
     )
     await evaluate('window.holdDelete = false; window.finishDelete()')
-    await waitFor(`document.body.textContent.includes('Deleted 1 files; 1 failed.')`)
+    await waitFor(`document.body.textContent.includes('Deleted 2 files; 1 failed.')`)
     assert.deepEqual(await evaluate('window.deletedLocations'), [
       '/videos/1/locations/12',
       '/videos/1/locations/13',
+      '/videos/2/locations/23',
     ])
-    assert.deepEqual(await evaluate('window.reconciledLocations'), ['loc:12'])
+    assert.deepEqual(await evaluate('window.reconciledLocations'), ['loc:12', 'loc:23'])
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-12') === null`), true)
     assert.equal(await evaluate(`document.querySelector('#duplicate-location-11') !== null`), true)
     assert.ok(
@@ -130,9 +136,9 @@ test(
       true
     )
     await evaluate(`${button('Keep one per group')}.click()`)
-    assert.ok(await evaluate(`${button('Delete selected (203)')} !== undefined`))
+    assert.ok(await evaluate(`${button('Delete selected (204)')} !== undefined`))
     await evaluate(`document.querySelector('#duplicate-select-all').click()`)
-    assert.ok(await evaluate(`${button('Delete selected (406)')} !== undefined`))
+    assert.ok(await evaluate(`${button('Delete selected (407)')} !== undefined`))
     await evaluate(
       `document.querySelector('#duplicate-select-all').click(); document.querySelector('#duplicate-location-12').click()`
     )

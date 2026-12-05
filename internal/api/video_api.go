@@ -1211,7 +1211,7 @@ func deleteVideoLocation(c *gin.Context) {
 		return
 	}
 
-	loc, err := dbpkg.Default().GetActiveVideoLocation(c.Request.Context(), videoID, locationID)
+	loc, err := dbpkg.Default().GetVideoLocationForDeletion(c.Request.Context(), videoID, locationID)
 	if err != nil {
 		logging.Error("get video location for delete error: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "读取视频位置失败", "Failed to load video location")

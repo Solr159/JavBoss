@@ -60,9 +60,9 @@ func TestDirectoryDuplicates(t *testing.T) {
 	}
 	original := add(0, 0, "original.mp4")
 	copy := add(0, 1, "copy.mp4")
-	add(0, 2, "deleted-root.mp4")
+	deletedRootCopy := add(0, 2, "deleted-root.mp4")
 	add(0, 3, "offline.mp4")
-	add(0, 4, "disabled.mp4")
+	disabledCopy := add(0, 4, "disabled.mp4")
 	add(1, 0, "single.mp4")
 	add(1, 2, "deleted-copy.mp4") // Deleted roots cannot create duplicate groups.
 	add(2, 1, "unrelated-a.mp4")
@@ -112,6 +112,47 @@ func TestDirectoryDuplicates(t *testing.T) {
 		if r := request(http.MethodGet, "/directories/"+tc.id+"/duplicates"); r.Code != tc.status {
 			t.Fatalf("id=%s status=%d body=%s", tc.id, r.Code, r.Body)
 		}
+	}
+	// Disabled roots stay hidden from normal active lookups, but allow explicit deletion.
+	if loc, err := dbpkg.Default().GetActiveVideoLocation(t.Context(), disabledCopy.VideoID, disabledCopy.ID); err != nil || loc != nil {
+		t.Fatalf("disabled copy unexpectedly active: %+v err=%v", loc, err)
+	}
+	for _, loc := range []models.VideoLocation{disabledCopy, deletedRootCopy} {
+		var root models.Directory
+		if err := database.First(&root, loc.DirectoryID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root.Path, loc.RelativePath), []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name                string
+		videoID, locationID int64
+		status              int
+	}{
+		{"wrong video", videos[1].ID, disabledCopy.ID, http.StatusNotFound},
+		{"deleted root", deletedRootCopy.VideoID, deletedRootCopy.ID, http.StatusNotFound},
+		{"disabled root", disabledCopy.VideoID, disabledCopy.ID, http.StatusOK},
+	} {
+		r := request(http.MethodDelete, fmt.Sprintf("/videos/%d/locations/%d", tc.videoID, tc.locationID))
+		if r.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.name, r.Code, r.Body)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dirs[4].Path, disabledCopy.RelativePath)); !os.IsNotExist(err) {
+		t.Fatalf("disabled copy still exists: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dirs[2].Path, deletedRootCopy.RelativePath)); err != nil {
+		t.Fatalf("deleted root file affected: %v", err)
+	}
+	var disabledCount int64
+	if err := database.Model(&models.VideoLocation{}).Where("id = ?", disabledCopy.ID).Count(&disabledCount).Error; err != nil || disabledCount != 0 {
+		t.Fatalf("disabled copy record: count=%d err=%v", disabledCount, err)
+	}
+	var disabledDir models.Directory
+	if err := database.First(&disabledDir, dirs[4].ID).Error; err != nil || disabledDir.Enabled {
+		t.Fatalf("directory was enabled by deletion: %+v err=%v", disabledDir, err)
 	}
 	// The existing delete route removes only the selected file/location; metadata and other copies survive.
 	for _, path := range []string{filepath.Join(root, original.RelativePath), filepath.Join(dirs[1].Path, copy.RelativePath)} {

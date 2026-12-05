@@ -62,7 +62,7 @@ export default function DirectoryDuplicatesPanel({
 
   const targets = groups.flatMap((group) =>
     group.locations
-      .filter((loc) => loc.enabled && !loc.missing)
+      .filter((loc) => !loc.missing)
       .map((loc) => ({ ...loc, videoId: group.video_id, size: group.size }))
   )
   const chosen = targets.filter((loc) => selected.has(loc.id))
@@ -76,7 +76,7 @@ export default function DirectoryDuplicatesPanel({
   const selectExtras = () => {
     const next = new Set()
     for (const group of groups) {
-      const available = group.locations.filter((loc) => loc.enabled && !loc.missing)
+      const available = group.locations.filter((loc) => !loc.missing)
       // Keep an available copy, preferring one in the selected directory.
       const keep = available.find((loc) => loc.directory_id === directory.id) || available[0]
       for (const loc of available) if (loc.id !== keep?.id) next.add(loc.id)
@@ -244,7 +244,7 @@ export default function DirectoryDuplicatesPanel({
                     size="small"
                     sx={{ p: 0.5, mt: 0.25 }}
                     checked={selected.has(loc.id)}
-                    disabled={busy || !loc.enabled || loc.missing}
+                    disabled={busy || loc.missing}
                     onChange={() => toggle(loc.id)}
                   />
                   <span className="min-w-0 py-0.5 text-xs leading-4">
@@ -253,11 +253,7 @@ export default function DirectoryDuplicatesPanel({
                       {loc.directory_id === directory.id
                         ? zh('当前目录', 'Current directory')
                         : zh('其他目录', 'Other directory')}
-                      {loc.missing
-                        ? zh(' · 目录不可用', ' · Directory unavailable')
-                        : !loc.enabled
-                          ? zh(' · 请先启用目录再删除', ' · Enable directory to delete')
-                          : ''}
+                      {loc.missing ? zh(' · 目录不可用', ' · Directory unavailable') : ''}
                     </span>
                   </span>
                 </label>
