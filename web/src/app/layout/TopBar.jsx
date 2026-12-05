@@ -531,8 +531,6 @@ export default function TopBar({
             </button>
           ) : null}
 
-          {isJavMode && javTab === 'list' ? <JavTagFilter onApply={onApplyJavTags} /> : null}
-
           {isJavMode && javTab === 'list' ? (
             <FavoriteRatingFilter
               enabled={favoriteRatingEnabled}
@@ -542,6 +540,8 @@ export default function TopBar({
               onRangeChange={onFavoriteRatingRangeChange}
             />
           ) : null}
+
+          {isJavMode && javTab === 'list' ? <JavTagFilter onApply={onApplyJavTags} /> : null}
 
           {isJavMode && javTab === 'idol' ? (
             <IdolProfileFilters

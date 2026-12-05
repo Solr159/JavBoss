@@ -91,7 +91,7 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
           </span>
         </div>
         <div
-          className="tag-management-modal-list min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+          className="jav-tag-filter-list min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
           aria-busy={loading}
         >
           {loading ? (
@@ -181,16 +181,14 @@ export default function JavTagFilter({ onApply }) {
         type="button"
         className={`filter-action-button ${selectedCount ? 'filter-action-button--active' : ''}`}
         aria-label={zh('标签', 'Tags')}
+        title={zh('标签', 'Tags')}
         aria-haspopup="dialog"
         aria-expanded={Boolean(anchorEl)}
         aria-controls={anchorEl ? id : undefined}
         onClick={(event) => setAnchorEl(event.currentTarget)}
       >
         <LocalOfferOutlinedIcon fontSize="small" />
-        <span>
-          {zh('标签', 'Tags')}
-          {selectedCount ? ` (${selectedCount})` : ''}
-        </span>
+        {selectedCount ? <span>{selectedCount}</span> : null}
         <ExpandMoreRoundedIcon fontSize="small" />
       </button>
       <Popover
