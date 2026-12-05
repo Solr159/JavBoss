@@ -278,9 +278,9 @@ func TestJPHooAvailabilityUsesConfiguredOriginForBothLocales(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defaultKey := providerLookupCacheKey(ProviderJPHoo, implementation, "lookup_jav", "MUM-047")
+	defaultKey := providerLookupCacheKey(ProviderJPHoo, implementation, "lookup_jav", "SSIS-001")
 	implementation.(baseURLProvider).SetBaseURL(mirror)
-	if key := providerLookupCacheKey(ProviderJPHoo, implementation, "lookup_jav", "MUM-047"); key == defaultKey || !strings.HasSuffix(key, ":"+mirror) {
+	if key := providerLookupCacheKey(ProviderJPHoo, implementation, "lookup_jav", "SSIS-001"); key == defaultKey || !strings.HasSuffix(key, ":"+mirror) {
 		t.Fatalf("configured origin must have a separate cache key: %s", key)
 	}
 	var paths []string
@@ -290,7 +290,7 @@ func TestJPHooAvailabilityUsesConfiguredOriginForBothLocales(t *testing.T) {
 			if req.URL.Scheme+"://"+req.URL.Host != mirror {
 				t.Errorf("unexpected availability origin: %s", req.URL)
 			}
-			body := `<main><form action="/zh-TW/basic-search"><input name="q"></form><a href="/zh-TW/works/123"><strong>MUM-047</strong></a></main>`
+			body := `<main><form action="/zh-TW/basic-search"><input name="q"></form><a href="/zh-TW/works/123"><strong>SSIS-001</strong></a></main>`
 			if req.URL.Path != "/zh-TW/basic-search" {
 				file := "jphoo/testdata/movie.html"
 				if req.URL.Path == "/en/works/123" {
@@ -300,7 +300,7 @@ func TestJPHooAvailabilityUsesConfiguredOriginForBothLocales(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				body = string(data)
+				body = strings.ReplaceAll(string(data), "MUM-047", "SSIS-001")
 			}
 			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 		})
