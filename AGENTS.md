@@ -42,9 +42,18 @@ The frontend lives in `web/`; paths below are relative to that directory.
 - Do not modify README files unless the user explicitly requests it.
 
 ## Frontend Implementation Guidelines
+
+### Components and Interactions
+
 - Prefer built-in capabilities of React, the existing component libraries (such as MUI), and the browser/platform. Check existing props, hooks, native HTML behavior, and CSS before implementing custom behavior.
 - Prefer configuration and composition over reimplementing framework or platform behavior. Avoid custom event tracking, focus management, timers, or state machines when existing capabilities meet the requirement.
 - When custom logic is necessary, keep it minimal and local, explain the specific gap it addresses, and preserve built-in accessibility and interaction behavior. Do not turn a local UI fix into a general-purpose mechanism without a concrete need.
+
+### Query State and Navigation Architecture
+
+- Keep one source of truth for committed queries; separate drafts and server data, and derive URLs, requests, and filter counts consistently.
+- Enforce one-way data flow: user commands atomically commit query state and update history; history navigation restores state without write-back loops. Use stable IDs and reject stale responses.
+- Fix shared rules instead of accumulating special cases; verify navigation consistency and browser API compatibility on plain HTTP LAN deployments.
 
 ## Database Migration Guidance
 - Do not modify existing DB migration files. Add a new migration for every schema or data migration change, and use that new migration to reconcile schema details such as column order when needed.
