@@ -42,6 +42,7 @@ test(
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
     await waitFor(`document.querySelector('header button[aria-label="Tags"]')`)
+    await waitFor(`window.testStore.getState().tags.some(tag => tag.id === 11)`)
     await evaluate(`window.testStore.getState().setSelectedTags(['Old'])`)
     await waitFor(`new URLSearchParams(location.search).get('tag_ids') === '11'`)
     await evaluate(`window.testStore.getState().toggleFilterPin('video-tag-Old')`)

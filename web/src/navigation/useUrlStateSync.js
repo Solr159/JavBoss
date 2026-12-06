@@ -194,10 +194,15 @@ export default function useUrlStateSync({
       setBrowserNavigationFromIndex(index, max)
     }
     const original = parseUrlState(location.search, { defaultView: initialViewMode })
+    const searchParams = new URLSearchParams(location.search)
+    const randomState = original[original.view]
+    const normalizeRandomParams =
+      searchParams.get('random') !== (randomState.random ? '1' : null) ||
+      searchParams.get('seed') !== (randomState.random ? String(randomState.seed) : null)
     const resetFilters =
       original.view === 'jav' &&
       original.jav.tab === 'list' &&
-      new URLSearchParams(location.search).get(RESET_JAV_FILTERS_PARAM) === '1'
+      searchParams.get(RESET_JAV_FILTERS_PARAM) === '1'
     const historyPins = resetFilters
       ? { ...pinnedFiltersRef.current, 'jav-list': {} }
       : fromRouterPop || !routeInitializedRef.current
@@ -219,7 +224,7 @@ export default function useUrlStateSync({
         pinnedFilters: historyPins,
       })
       lastAppliedPageRouteRef.current = pageRoute
-      if (parsed !== original || resetFilters) {
+      if (parsed !== original || resetFilters || normalizeRandomParams) {
         // Consume reset intent and canonicalize legacy entries without adding history.
         const nextPageRoute = buildUrlFromState(parsed, location.pathname)
         const nextRoute = withJavDetail(
