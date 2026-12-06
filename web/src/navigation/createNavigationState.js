@@ -1,3 +1,4 @@
+import { reconcileFavoriteGroupPins } from '@/features/favorites/filterState'
 import {
   createNavigationState,
   changeQuery,
@@ -86,7 +87,13 @@ export const withNavigation = (createState) => (set, get, api) => {
         { history: 'push', ...options }
       ),
     restoreNavigation: (route, pins) => {
-      const navigation = restoreQuery(currentState().navigation, route, pins)
+      const state = read()
+      pins = reconcileFavoriteGroupPins(pins ?? state.pinnedFilters, state.deletedFavoriteGroups)
+      const navigation = restoreQuery(
+        currentState().navigation,
+        applyPinnedFilterRoute(route, { ...state, pinnedFilters: pins }),
+        pins
+      )
       write({
         navigation,
         navigationReady: true,

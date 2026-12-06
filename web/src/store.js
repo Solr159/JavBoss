@@ -44,10 +44,12 @@ export const useStore = create(
           ...current,
           navigation: { ...current.navigation, pins: saved?.pinnedFilters || {} },
           tagFilterMutations: saved?.tagFilterMutations || [],
+          deletedFavoriteGroups: saved?.deletedFavoriteGroups || {},
         }),
         partialize: (state) => ({
           pinnedFilters: state.navigation.pins,
           tagFilterMutations: state.tagFilterMutations,
+          deletedFavoriteGroups: state.deletedFavoriteGroups,
         }),
       })
 )

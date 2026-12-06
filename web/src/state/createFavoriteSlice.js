@@ -1,9 +1,36 @@
-import { fetchJavFavoriteGroups } from '@/features/favorites/api'
+import { favoriteGroupFilters, reconcileFavoriteGroupPins } from '@/features/favorites/filterState'
+import { fetchJavFavoriteGroups, deleteJavFavoriteGroup } from '@/features/favorites/api'
 import { getErrorMessage } from '@/utils/errors'
 
 export function createFavoriteSlice({ set, get }) {
   const lastFavoriteGroupFetchKeys = {}
   return {
+    deletedFavoriteGroups: {},
+    deleteFavoriteGroup: async (type, groupId) => {
+      const entry = Object.values(favoriteGroupFilters).find((filter) => filter.type === type)
+      const id = Number(groupId)
+      if (!entry || !Number.isSafeInteger(id) || id <= 0) return
+      await deleteJavFavoriteGroup(type, id)
+      set(
+        (state) => {
+          const deletedFavoriteGroups = {
+            ...state.deletedFavoriteGroups,
+            [type]: [...new Set([...(state.deletedFavoriteGroups[type] || []), id])],
+          }
+          return {
+            deletedFavoriteGroups,
+            pinnedFilters: reconcileFavoriteGroupPins(state.pinnedFilters, deletedFavoriteGroups),
+            ...(state[entry.field] === id ? { [entry.field]: null, [entry.page]: 1 } : {}),
+            favoriteGroupsByType: {
+              ...state.favoriteGroupsByType,
+              [type]: state.favoriteGroupsByType[type].filter((group) => Number(group.id) !== id),
+            },
+          }
+        },
+        false,
+        { history: 'replace' }
+      )
+    },
     javFavoriteRatingEnabled: false,
     javFavoriteRatingMin: 0.5,
     javFavoriteRatingMax: 5,

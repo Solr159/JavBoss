@@ -1,3 +1,5 @@
+import { favoriteGroupFilters } from '@/features/favorites/filterState'
+
 // Pins belong to a library page and are restored with its history entry.
 export const filterPinScope = (state) =>
   state.viewMode === 'jav' ? `jav-${state.javTab}` : 'video'
@@ -23,6 +25,10 @@ const fieldsByKey = {
 const additiveFields = new Set(['videoTagIds', 'javTags', 'javIdolIds'])
 
 export function snapshotFilter(state, key) {
+  if (key === 'favorite-group') {
+    const field = state.viewMode === 'jav' && favoriteGroupFilters[state.javTab]?.field
+    return field && state[field] > 0 ? { [field]: state[field] } : null
+  }
   for (const [prefix, field] of [
     ['video-tag-', 'videoTagIds'],
     ['jav-tag-', 'javTags'],

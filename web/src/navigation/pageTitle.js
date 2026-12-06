@@ -20,7 +20,10 @@ export function buildLibraryPageTitle({
         studio: zh('片商', 'Studios'),
         series: zh('系列', 'Series'),
       }[javTab] || 'JAV'
-  const filters = filterItems.map((item) => item.label).filter(Boolean)
+  const filters = filterItems
+    .filter((item) => item.key !== 'favorite-group' || !favoriteGroupName)
+    .map((item) => item.label)
+    .filter(Boolean)
   // Idol search is displayed in the search box rather than a filter chip.
   if (isJavMode && javTab === 'idol' && javSearchTerm.trim()) {
     filters.unshift(zh(`搜索: ${javSearchTerm.trim()}`, `Search: ${javSearchTerm.trim()}`))
