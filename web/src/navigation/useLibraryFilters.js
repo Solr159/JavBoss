@@ -363,6 +363,8 @@ export default function useLibraryFilters({
       return items
     }
 
+    if (javTab !== 'list') return []
+
     const items = []
     if (favoriteFilter && favoriteGroupId) {
       const name = favoriteGroupName || `#${favoriteGroupId}`
@@ -373,7 +375,6 @@ export default function useLibraryFilters({
           updateJavFilters({ [favoriteFilter.field]: null, [favoriteFilter.page]: 1 }),
       })
     }
-    if (javTab === 'idol') return items
     const activeSearch = String(javSearchTerm || '').trim()
     if (activeSearch) {
       items.push({
@@ -381,20 +382,10 @@ export default function useLibraryFilters({
         label: zh(`搜索: ${activeSearch}`, `Search: ${activeSearch}`),
         onRemove: () => {
           setJavSearchInput('')
-          updateJavFilters({
-            javSearchTerm: '',
-            ...(javTab === 'idol'
-              ? { idolPage: 1 }
-              : javTab === 'studio'
-                ? { studioPage: 1 }
-                : javTab === 'series'
-                  ? { seriesPage: 1 }
-                  : {}),
-          })
+          updateJavFilters({ javSearchTerm: '' })
         },
       })
     }
-    if (javTab !== 'list') return items
 
     javIdolIds.forEach((id) => {
       const idol = javIdolOptionMap.get(Number(id))

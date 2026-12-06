@@ -128,6 +128,7 @@ export const withNavigation = (createState) => (set, get, api) => {
     toggleFilterPin: (key) => {
       const state = read(),
         scope = filterPinScope(state)
+      if (!scope) return
       const pins = { ...state.pinnedFilters[scope] }
       if (pins[key]) delete pins[key]
       else {

@@ -262,10 +262,8 @@ test(
     await waitFor(`new URLSearchParams(location.search).get('tab') === 'studio'`)
     assert.equal(await evaluate(`document.querySelector('.filter-search input').value`), '')
     await evaluate(`window.testStore.setState({ javSearchTerm: 'Studio' })`)
-    await waitFor(`document.querySelector('button[aria-label="Pin filter Search: Studio"]')`)
-    await pin('Search: Studio')
-    await clear()
-    assert.equal(await evaluate(`document.querySelector('.filter-search input').value`), 'Studio')
+    await waitFor(`document.querySelector('.filter-search input').value === 'Studio'`)
+    assert.equal(await evaluate(`document.querySelectorAll('.filter-chip').length`), 0)
     await evaluate(`document.querySelector('aside button[aria-label="JAV"]').click()`)
     await waitFor(
       `!new URLSearchParams(location.search).has('tab') && new URLSearchParams(location.search).get('search') === 'Test'`

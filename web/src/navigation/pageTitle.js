@@ -24,8 +24,8 @@ export function buildLibraryPageTitle({
     .filter((item) => item.key !== 'favorite-group' || !favoriteGroupName)
     .map((item) => item.label)
     .filter(Boolean)
-  // Idol search is displayed in the search box rather than a filter chip.
-  if (isJavMode && javTab === 'idol' && javSearchTerm.trim()) {
+  // Catalog searches have no filter chips.
+  if (isJavMode && ['idol', 'studio', 'series'].includes(javTab) && javSearchTerm.trim()) {
     filters.unshift(zh(`搜索: ${javSearchTerm.trim()}`, `Search: ${javSearchTerm.trim()}`))
   }
   const context = [isJavMode ? favoriteGroupName : '', ...filters].filter(Boolean).join(' · ')

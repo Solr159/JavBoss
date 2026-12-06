@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createStore } from 'zustand/vanilla'
 import { loadModules } from '../../helpers/modules.js'
 
-test('favorite pins are scoped by page and shared by commands, links and restoration', async (t) => {
+test('only JAV list favorites can be pinned through commands, links and restoration', async (t) => {
   const [{ createAppState }, { favoriteGroupFilters }, { buildJavQueryLink }, { parseUrlState }] =
     await loadModules(t, [
       'store.js',
@@ -15,18 +15,25 @@ test('favorite pins are scoped by page and shared by commands, links and restora
   for (const [tab, { field }] of Object.entries(favoriteGroupFilters)) {
     store.getState().updateQuery({ viewMode: 'jav', javTab: tab, [field]: 7 })
     store.getState().toggleFilterPin('favorite-group')
-    assert.deepEqual(store.getState().pinnedFilters[`jav-${tab}`]['favorite-group'], { [field]: 7 })
+    const pinnable = tab === 'list'
+    assert.deepEqual(
+      store.getState().pinnedFilters[`jav-${tab}`]?.['favorite-group'],
+      pinnable ? { [field]: 7 } : undefined
+    )
     store.getState().updateQuery({ [field]: null, javSearchTerm: 'next' })
-    assert.equal(store.getState()[field], 7)
+    assert.equal(store.getState()[field], pinnable ? 7 : null)
     const url = buildJavQueryLink(store.getState(), { favoriteGroupId: 8 }, '/')
-    assert.equal(new URL(url, 'http://test').searchParams.get('favorite_group_id'), '7')
+    assert.equal(
+      new URL(url, 'http://test').searchParams.get('favorite_group_id'),
+      pinnable ? '7' : '8'
+    )
     store
       .getState()
       .restoreNavigation(
         parseUrlState(`?view=jav&tab=${tab}&favorite_group_id=8`),
         store.getState().pinnedFilters
       )
-    assert.equal(store.getState()[field], 7)
+    assert.equal(store.getState()[field], pinnable ? 7 : 8)
   }
   for (const [tab, { field }] of Object.entries(favoriteGroupFilters)) {
     store.getState().updateQuery({ javTab: tab })
@@ -62,7 +69,8 @@ test('only confirmed favorite deletion removes its filters and pins, including h
   await store.getState().deleteFavoriteGroup('jav', 7)
   assert.equal(store.getState().javFavoriteGroupId, null)
   assert.equal(store.getState().pinnedFilters['jav-list']['favorite-group'], undefined)
-  assert.equal(store.getState().pinnedFilters['jav-idol']['favorite-group'].idolFavoriteGroupId, 7)
+  assert.equal(store.getState().idolFavoriteGroupId, 7)
+  assert.equal(store.getState().pinnedFilters['jav-idol'], undefined)
   assert.deepEqual(writes, ['replace'])
   store
     .getState()

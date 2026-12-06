@@ -1,3 +1,4 @@
+import { normalizePinnedFilters } from '@/state/pinnedFilters'
 import { createListResources } from '@/query/createListResources'
 import { createVideoSlice } from '@/state/createVideoSlice'
 import { createJavSlice } from '@/state/createJavSlice'
@@ -42,7 +43,7 @@ export const useStore = create(
         storage: createJSONStorage(() => sessionStorage),
         merge: (saved, current) => ({
           ...current,
-          navigation: { ...current.navigation, pins: saved?.pinnedFilters || {} },
+          navigation: { ...current.navigation, pins: normalizePinnedFilters(saved?.pinnedFilters) },
           tagFilterMutations: saved?.tagFilterMutations || [],
           deletedFavoriteGroups: saved?.deletedFavoriteGroups || {},
         }),
