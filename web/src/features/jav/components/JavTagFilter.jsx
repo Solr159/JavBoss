@@ -76,7 +76,7 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
     <search>
       <form
         aria-label={zh('标签筛选', 'Tag filter')}
-        className="flex max-h-[70vh] w-[52rem] max-w-[calc(100vw-2rem)] flex-col text-sm"
+        className="flex max-h-[80dvh] w-[60rem] max-w-[calc(100vw-2rem)] flex-col text-sm"
         onSubmit={(event) => {
           event.preventDefault()
           if (updating || error) return
@@ -210,7 +210,7 @@ export default function JavTagFilter({ onApply }) {
         anchorEl={anchorEl}
         onClose={close}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'top', horizontal: 96 }}
+        transformOrigin={{ vertical: 'top', horizontal: 120 }}
         slotProps={{
           paper: {
             id,
@@ -225,7 +225,7 @@ export default function JavTagFilter({ onApply }) {
                 content: '""',
                 position: 'absolute',
                 top: 0,
-                left: 120,
+                left: 144,
                 width: 12,
                 height: 12,
                 bgcolor: 'background.paper',
