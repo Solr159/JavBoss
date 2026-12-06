@@ -32,6 +32,7 @@ import (
 // for cumulative watch time; legacy play_count sort values are aliases.
 // directory_id selects an enabled library root. subdirectory is a relative directory
 // within that root; it includes all descendants and requires directory_id.
+// tag_ids uses stable video tag IDs with AND semantics and takes precedence over legacy tags.
 func listVideos(c *gin.Context) {
 	directoryIDs, subdirectory, valid := parseVideoDirectoryFilter(c)
 	if !valid {
@@ -40,6 +41,17 @@ func listVideos(c *gin.Context) {
 	limit := queryInt(c, "limit", 100)
 	offset := queryInt(c, "offset", 0)
 	tagFilter := parseTagQuery(c.Query("tags"))
+	tagIDs := parseInt64CSV(c.Query("tag_ids"))
+	if c.Query("tag_ids") != "" {
+		for _, rawID := range strings.Split(c.Query("tag_ids"), ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(rawID), 10, 64)
+			if err != nil || id <= 0 {
+				respondLocalizedError(c, http.StatusBadRequest, "标签 ID 无效", "Invalid tag ID")
+				return
+			}
+		}
+		tagFilter = nil
+	}
 	search := strings.TrimSpace(c.Query("search"))
 	sort := strings.TrimSpace(c.Query("sort"))
 	hideJav := queryBool(c, "hide_jav", false)
@@ -54,14 +66,15 @@ func listVideos(c *gin.Context) {
 		seed = &parsed
 	}
 
-	videos, err := dbpkg.Default().ListVideos(c.Request.Context(), limit, offset, tagFilter, search, sort, seed, directoryIDs, dbpkg.VideoFilter{HideJav: hideJav, Subdirectory: subdirectory})
+	filter := dbpkg.VideoFilter{HideJav: hideJav, Subdirectory: subdirectory, TagIDs: tagIDs}
+	videos, err := dbpkg.Default().ListVideos(c.Request.Context(), limit, offset, tagFilter, search, sort, seed, directoryIDs, filter)
 	if err != nil {
 		logging.Error("list videos error: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载视频列表失败", "Failed to load videos")
 		return
 	}
 
-	total, err := dbpkg.Default().CountVideos(c.Request.Context(), tagFilter, search, directoryIDs, dbpkg.VideoFilter{HideJav: hideJav, Subdirectory: subdirectory})
+	total, err := dbpkg.Default().CountVideos(c.Request.Context(), tagFilter, search, directoryIDs, filter)
 	if err != nil {
 		logging.Error("count videos error: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "统计视频数量失败", "Failed to count videos")

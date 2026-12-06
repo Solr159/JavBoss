@@ -12,6 +12,7 @@ export function createListResource({
   randomTotal = false,
   active = () => true,
   waterfall = () => false,
+  correctPage = (page) => set({ [fields.page]: page }),
 }) {
   let generation = 0
   let successfulKey = null
@@ -67,7 +68,8 @@ export function createListResource({
           params.offset >= total
         ) {
           const lastPage = Math.max(1, Math.ceil(total / query(state).limit))
-          set({ [fields.page]: lastPage, [fields.total]: total })
+          set({ [fields.total]: total })
+          correctPage(lastPage)
           return load({ force: true, reconcile: true, background })
         }
         const patch = { [fields.items]: items, [fields.total]: total }

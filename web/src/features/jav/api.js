@@ -344,8 +344,20 @@ export async function fetchJavPrefixes() {
   return res.json()
 }
 
-export async function fetchJavTagFilterOptions({ signal, ...filters } = {}) {
+export async function fetchJavTagFilterOptions({
+  signal,
+  sort,
+  seed,
+  limit = 25,
+  ...filters
+} = {}) {
   const params = javFilterParams(filters)
+  // Random mode selects a bounded sample; its seed and size affect tag counts.
+  if (sort === 'random') {
+    params.set('sort', sort)
+    if (seed != null) params.set('seed', String(seed))
+    params.set('limit', String(limit))
+  }
   const res = await apiFetch(`/jav/tag-options?${params.toString()}`, { signal })
   if (!res.ok) throw await apiError(res)
   return res.json()

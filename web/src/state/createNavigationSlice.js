@@ -5,7 +5,7 @@ export function createNavigationSlice({ set }) {
       set((state) => ({ waterfallModes: update(state.waterfallModes) })),
     viewMode: 'video',
     javTab: 'list',
-    clearLegacyDownloadTab: () => set({ javTab: 'list' }),
+    clearLegacyDownloadTab: () => set({ javTab: 'list' }, false, { history: 'replace' }),
     setViewMode: (mode) => {
       if (mode !== 'video' && mode !== 'jav') return
       set({

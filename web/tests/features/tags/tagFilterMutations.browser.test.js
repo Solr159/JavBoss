@@ -43,10 +43,10 @@ test(
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
     await waitFor(`document.querySelector('header button[aria-label="Tags"]')`)
     await waitFor(`window.testStore.getState().tags.some(tag => tag.id === 11)`)
-    await evaluate(`window.testStore.getState().setSelectedTags(['Old'])`)
+    await evaluate(`window.testStore.getState().setVideoTagIds([11])`)
     await waitFor(`new URLSearchParams(location.search).get('tag_ids') === '11'`)
-    await evaluate(`window.testStore.getState().toggleFilterPin('video-tag-Old')`)
-    await waitFor(`history.state.__javbossFilterPins?.video?.['video-tag-Old']`)
+    await evaluate(`window.testStore.getState().toggleFilterPin('video-tag-11')`)
+    await waitFor(`history.state.__javbossFilterPins?.video?.['video-tag-11']`)
     await evaluate(`window.testStore.getState().setSearchTerm('first')`)
     await waitFor(`new URLSearchParams(location.search).get('search') === 'first'`)
     await evaluate(`window.testStore.getState().setSearchTerm('anchor')`)
@@ -85,9 +85,9 @@ test(
     await waitFor(`!document.querySelector('input[placeholder="Enter a new tag name"]')`)
     await closeTags()
     const assertNewPin = async () => {
-      assert.deepEqual(await evaluate('window.testStore.getState().selectedTags'), ['New'])
+      assert.deepEqual(await evaluate('window.testStore.getState().videoTagIds'), [11])
       assert.deepEqual(await evaluate('window.testStore.getState().pinnedFilters.video'), {
-        'video-tag-New': { selectedTags: ['New'] },
+        'video-tag-11': { videoTagIds: [11] },
       })
       assert.equal(
         await evaluate(
@@ -120,7 +120,7 @@ test(
     await waitFor(`!new URLSearchParams(location.search).has('tag_ids')`)
     await stepHistory(-1)
     await waitFor(
-      `!new URLSearchParams(location.search).has('tag_ids') && window.testStore.getState().selectedTags.length === 0`
+      `!new URLSearchParams(location.search).has('tag_ids') && window.testStore.getState().videoTagIds.length === 0`
     )
     assert.deepEqual(await evaluate('window.testStore.getState().pinnedFilters.video'), {})
     await stepHistory(1)
@@ -132,6 +132,8 @@ test(
     await waitFor(`new URLSearchParams(location.search).get('tag_ids') === '21'`)
     await evaluate(`window.testStore.getState().toggleFilterPin('jav-tag-21')`)
     await waitFor(`history.state.__javbossFilterPins?.['jav-list']?.['jav-tag-21']`)
+    await evaluate(`window.testStore.getState().setJavSearchTerm('tag-delete')`)
+    await waitFor(`new URLSearchParams(location.search).get('search') === 'tag-delete'`)
     await editTags('aside button[aria-label="Tags"]')
     await evaluate(
       `document.querySelector('.tag-management-modal-list button[aria-label="Delete tag"]').click()`

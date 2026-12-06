@@ -1,7 +1,7 @@
-import { StrictMode, useCallback, useEffect, useState } from 'react'
+import { StrictMode, useCallback, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import useUrlStateSync from '@/navigation/useUrlStateSync'
+import useNavigationHistory from '@/navigation/useNavigationHistory'
 import { JavDetailNavigationContext } from '@/navigation/javDetailNavigation'
 import { StudioDetailNavigationContext } from '@/navigation/studioDetailNavigation'
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
@@ -9,7 +9,8 @@ import JavGrid from '@/features/jav/components/JavGrid'
 import JavDetailRoute from '@/features/jav/components/JavDetailRoute'
 import JavStudioDetailModal from '@/features/jav/components/JavStudioDetailModal'
 import { useStore } from '@/store'
-import { buildUrlFromState, parseUrlState } from '@/utils/urlState'
+import { buildUrlFromState } from '@/utils/urlState'
+import { navigationRoute } from '@/navigation/queryState'
 import '@/index.css'
 
 const studio = {
@@ -63,31 +64,21 @@ window.fetch = async (url) => {
   return new Response('Not found', { status: 404 })
 }
 function Fixture() {
-  const [state, setState] = useState(() => parseUrlState(location.search, { defaultView: 'jav' }))
-  const applyUrlState = useCallback((parsed) => setState(parsed), [])
-  const route = useUrlStateSync({
-    applyUrlState,
-    currentUrlState: state,
-    configLoaded: true,
-    hydrated: true,
-    initialViewMode: 'jav',
-  })
+  const snapshot = useStore((state) => state.navigation)
+  const state = navigationRoute(snapshot)
+  const route = useNavigationHistory({ configLoaded: true, initialViewMode: 'jav' })
   useEffect(() => route.schedulePendingScrollRestore(), [route])
   const select = (filters) =>
     route.navigateFromJavDetail(() =>
-      setState((current) => ({ ...current, jav: { ...current.jav, ...filters } }))
+      useStore.getState().navigateToRoute({ ...state, jav: { ...state.jav, ...filters } })
     )
   const actions = {
     buildJavUrl: (options) =>
       buildUrlFromState({ ...state, jav: { ...state.jav, ...options } }, location.pathname),
     onStudioClick: (value) => select({ studioId: value.id }),
     onSeriesClick: (value) => select({ seriesId: value.id }),
-    onIdolClick: (value) => {
-      useStore.setState({ javPrefix: state.jav.prefix })
-      useStore.getState().selectJavIdol(value.id)
-      const updated = useStore.getState()
-      select({ idolIds: updated.javIdolIds, prefix: updated.javPrefix })
-    },
+    onIdolClick: (value) =>
+      route.navigateFromJavDetail(() => useStore.getState().selectJavIdol(value.id)),
     onTagClick: (value) => select({ tagIds: [value.id] }),
   }
   const { cacheJavDetail } = route

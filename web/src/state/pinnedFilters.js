@@ -1,4 +1,4 @@
-// Pins belong to a library page, since JAV tabs share search state.
+// Pins belong to a library page and are restored with its history entry.
 export const filterPinScope = (state) =>
   state.viewMode === 'jav' ? `jav-${state.javTab}` : 'video'
 
@@ -20,17 +20,16 @@ const fieldsByKey = {
   'jav-random': ['javRandomMode', 'javRandomSeed'],
 }
 
-const additiveFields = new Set(['selectedTags', 'javTags', 'javIdolIds'])
+const additiveFields = new Set(['videoTagIds', 'javTags', 'javIdolIds'])
 
-function snapshotFilter(state, key) {
+export function snapshotFilter(state, key) {
   for (const [prefix, field] of [
-    ['video-tag-', 'selectedTags'],
+    ['video-tag-', 'videoTagIds'],
     ['jav-tag-', 'javTags'],
     ['jav-idol-', 'javIdolIds'],
   ]) {
     if (!key.startsWith(prefix)) continue
-    const value =
-      field === 'selectedTags' ? key.slice(prefix.length) : Number(key.slice(prefix.length))
+    const value = Number(key.slice(prefix.length))
     return state[field].includes(value) ? { [field]: [value] } : null
   }
   const fields = fieldsByKey[key]
@@ -53,45 +52,4 @@ export function mergePinnedFilterValues(target, pins, fieldMap) {
     }
   }
   return result
-}
-
-// Filter mutations come from both slice actions and navigation's setState calls.
-// Enforce pins at this shared boundary so no reset path silently drops a pin.
-export const withPinnedFilters = (createState) => (set, get, api) => {
-  const setWithPins = (update, replace) =>
-    set((state) => {
-      const partial = typeof update === 'function' ? update(state) : update
-      if (partial === state) return state
-      const next = replace ? partial : { ...state, ...partial }
-      const pins = next.pinnedFilters?.[filterPinScope(next)]
-      return pins ? mergePinnedFilterValues(next, pins) : partial
-    }, replace)
-  api.setState = setWithPins
-  return {
-    ...createState(setWithPins, get, api),
-    pinnedFilters: {},
-    applyFilterSelection: (updates, { resetPins = false } = {}) => {
-      if (!resetPins) {
-        setWithPins(updates)
-        return
-      }
-      // Catalog navigation resets the destination's pins together with its filters.
-      const state = get()
-      const next = { ...state, ...updates }
-      const scope = filterPinScope(next)
-      setWithPins({ ...updates, pinnedFilters: { ...state.pinnedFilters, [scope]: {} } })
-    },
-    toggleFilterPin: (key) => {
-      const state = get()
-      const scope = filterPinScope(state)
-      const pins = { ...state.pinnedFilters[scope] }
-      if (pins[key]) delete pins[key]
-      else {
-        const value = snapshotFilter(state, key)
-        if (!value) return
-        pins[key] = value
-      }
-      setWithPins({ pinnedFilters: { ...state.pinnedFilters, [scope]: pins } })
-    },
-  }
 }

@@ -95,8 +95,10 @@ export default function VideoCard({
       return
     event.preventDefault()
     const state = useStore.getState()
-    if (state.viewMode !== 'video') state.setViewMode('video')
-    state.setVideoDirectoryFilter({ directory_id: directoryId, path: relativeDirectoryPath })
+    state.runNavigation(() => {
+      if (state.viewMode !== 'video') state.setViewMode('video')
+      state.setVideoDirectoryFilter({ directory_id: directoryId, path: relativeDirectoryPath })
+    })
   }
 
   const handleOpenFile = async (event) => {
@@ -363,7 +365,7 @@ export default function VideoCard({
                 className="video-card-tag inline-flex h-4 items-center justify-center rounded px-1 text-[10px] font-semibold"
                 onClick={(e) => {
                   e.stopPropagation()
-                  onTagClick?.(t.name)
+                  onTagClick?.(t.id)
                 }}
               >
                 {t.name}

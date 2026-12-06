@@ -157,6 +157,8 @@ export default function App() {
 
   const {
     hydrated,
+    migration,
+    retryMigration,
     javDetailId,
     javDetailItem,
     javDetailState,
@@ -183,7 +185,7 @@ export default function App() {
     switchLibraryTab,
     buildVideoUrl,
     buildJavUrl,
-  } = useLibraryRoute({ setJavSearchInput, setSearchInput, configLoaded })
+  } = useLibraryRoute({ configLoaded })
   const { waterfallModes, forceReloadVideos, forceReloadJavByTab, setWaterfallMode } =
     useListDisplay({ configLoaded, hydrated })
 
@@ -499,6 +501,29 @@ export default function App() {
     onPrefixClick: handleSelectJavPrefix,
     onTagClick: handleJavTagClick,
   }
+
+  if (migration)
+    return (
+      <main className="page-main p-6" aria-busy={!migration.error}>
+        {migration.error ? (
+          <div role="alert">
+            <p>
+              {zh('恢复固定条件失败，请重试。', 'Could not restore pinned filters. Please retry.')}{' '}
+              {migration.error}
+            </p>
+            <button
+              type="button"
+              className="mt-3 rounded border px-3 py-1"
+              onClick={retryMigration}
+            >
+              {zh('重试', 'Retry')}
+            </button>
+          </div>
+        ) : (
+          <p role="status">{zh('正在恢复固定条件…', 'Restoring pinned filters…')}</p>
+        )}
+      </main>
+    )
 
   return (
     <div className="app-shell min-h-screen">

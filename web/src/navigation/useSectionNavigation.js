@@ -54,16 +54,16 @@ export default function useSectionNavigation({
       else if (javTab === 'studio') updates.studioFavoriteGroupId = null
       else if (javTab === 'series') updates.seriesFavoriteGroupId = null
       else updates.javFavoriteGroupId = null
-      useStore.setState(updates)
+      useStore.getState().updateQuery(updates)
       setJavSearchInput(useStore.getState().javSearchTerm)
       forceReloadJavByTab(javTab)
     } else {
-      useStore.setState({
+      useStore.getState().updateQuery({
         viewMode: 'video',
         videoTempSort: '',
         randomMode: false,
         randomSeed: null,
-        selectedTags: [],
+        videoTagIds: [],
         searchTerm: '',
         videoDirectoryId: null,
         videoSubdirectory: '',

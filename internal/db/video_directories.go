@@ -16,6 +16,18 @@ import (
 type VideoFilter struct {
 	HideJav      bool
 	Subdirectory string
+	TagIDs       []int64
+}
+
+// IDs remain stable across renames. Each ID must match, including unknown IDs.
+func applyVideoTagIDs(query *gorm.DB, filters []VideoFilter) *gorm.DB {
+	if len(filters) == 0 {
+		return query
+	}
+	for _, id := range uniqueInt64s(filters[0].TagIDs) {
+		query = query.Where("EXISTS (SELECT 1 FROM video_tag WHERE video_tag.video_id = video_location.video_id AND video_tag.tag_id = ?)", id)
+	}
+	return query
 }
 
 func applyVideoSubdirectoryFilter(query *gorm.DB, filters []VideoFilter) *gorm.DB {

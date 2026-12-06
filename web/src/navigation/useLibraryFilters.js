@@ -30,8 +30,6 @@ export default function useLibraryFilters({
   setJavQueryEditorOpen,
 }) {
   const {
-    setSearchTerm,
-    setSelectedTags,
     searchTerm,
     javSearchTerm,
     javTagOptions,
@@ -41,8 +39,7 @@ export default function useLibraryFilters({
     javItems,
     javTab,
     javIdolIds,
-    loadJavRandom,
-    selectedTags,
+    videoTagIds,
     randomMode,
     javTags,
     javStudioId,
@@ -59,8 +56,6 @@ export default function useLibraryFilters({
     javRandomMode,
   } = useStore(
     useShallow((state) => ({
-      setSearchTerm: state.setSearchTerm,
-      setSelectedTags: state.setSelectedTags,
       searchTerm: state.searchTerm,
       javSearchTerm: state.javSearchTerm,
       javTagOptions: state.javTagOptions,
@@ -70,8 +65,7 @@ export default function useLibraryFilters({
       javItems: state.javItems,
       javTab: state.javTab,
       javIdolIds: state.javIdolIds,
-      loadJavRandom: state.loadJavRandom,
-      selectedTags: state.selectedTags,
+      videoTagIds: state.videoTagIds,
       randomMode: state.randomMode,
       javTags: state.javTags,
       javStudioId: state.javStudioId,
@@ -88,6 +82,7 @@ export default function useLibraryFilters({
       javRandomMode: state.javRandomMode,
     }))
   )
+  const videoTags = useStore((state) => state.tags)
   const [javResolvedIdols, setJavResolvedIdols] = useState({})
   const pinnedFilters = useStore((state) => state.pinnedFilters[filterPinScope(state)])
   const toggleFilterPin = useStore((state) => state.toggleFilterPin)
@@ -96,10 +91,15 @@ export default function useLibraryFilters({
     (name) => {
       if (!name) return
       saveScrollBeforeUrlStateChange()
-      setSearchTerm('', { resetPage: false, triggerLoad: false })
-      setSelectedTags([name])
+      useStore.getState().updateQuery({
+        searchTerm: '',
+        videoTagIds: [name],
+        videoTempSort: '',
+        randomMode: false,
+        page: 1,
+      })
     },
-    [saveScrollBeforeUrlStateChange, setSearchTerm, setSelectedTags]
+    [saveScrollBeforeUrlStateChange]
   )
 
   const applyJavTagFilter = useCallback(
@@ -236,30 +236,31 @@ export default function useLibraryFilters({
   })
 
   const handleJavRandomClick = useCallback(() => {
-    const nextSeed = generateRandomSeed()
-    useStore.setState({
+    useStore.getState().updateQuery({
       viewMode: 'jav',
-      videoTempSort: '',
       javTab: 'list',
+      videoTempSort: '',
+      javTempSort: '',
       idolTempSort: '',
-      idolFavoriteGroupId: null,
-      idolPage: 1,
-      studioPage: 1,
-      seriesPage: 1,
+      javRandomMode: true,
+      javRandomSeed: generateRandomSeed(),
+      javPage: 1,
     })
-    loadJavRandom(nextSeed)
-  }, [loadJavRandom])
-
+  }, [])
   const handleVideoRandomClick = useCallback(() => {
-    const nextSeed = generateRandomSeed()
-    useStore.setState({ viewMode: 'video' })
-    useStore.getState().loadRandom(nextSeed)
+    useStore.getState().updateQuery({
+      viewMode: 'video',
+      videoTempSort: '',
+      randomMode: true,
+      randomSeed: generateRandomSeed(),
+      page: 1,
+    })
   }, [])
 
   const updateVideoFilters = useCallback(
     (updates) => {
       saveScrollBeforeUrlStateChange()
-      useStore.setState({
+      useStore.getState().updateQuery({
         videoTempSort: '',
         page: 1,
         ...updates,
@@ -271,7 +272,7 @@ export default function useLibraryFilters({
   const updateJavFilters = useCallback(
     (updates) => {
       saveScrollBeforeUrlStateChange()
-      useStore.setState({
+      useStore.getState().updateQuery({
         javTempSort: '',
         idolTempSort: '',
         javPage: 1,
@@ -329,12 +330,13 @@ export default function useLibraryFilters({
           },
         })
       }
-      selectedTags.forEach((name) => {
+      videoTagIds.forEach((id) => {
+        const name = videoTags.find((tag) => tag.id === id)?.name || `#${id}`
         items.push({
-          key: `video-tag-${name}`,
+          key: `video-tag-${id}`,
           label: zh(`标签: ${name}`, `Tag: ${name}`),
           onRemove: () =>
-            updateVideoFilters({ selectedTags: selectedTags.filter((tag) => tag !== name) }),
+            updateVideoFilters({ videoTagIds: videoTagIds.filter((tag) => tag !== id) }),
         })
       })
       if (randomMode) {
@@ -497,7 +499,8 @@ export default function useLibraryFilters({
     javTags,
     randomMode,
     searchTerm,
-    selectedTags,
+    videoTagIds,
+    videoTags,
     setJavSearchInput,
     setSearchInput,
     updateJavFilters,
@@ -507,7 +510,7 @@ export default function useLibraryFilters({
   const handleClearActiveFilters = useCallback(() => {
     if (!isJavMode) {
       updateVideoFilters({
-        selectedTags: [],
+        videoTagIds: [],
         searchTerm: '',
         randomMode: false,
         randomSeed: null,
@@ -551,7 +554,7 @@ export default function useLibraryFilters({
   const submitSearch = (e) => {
     e?.preventDefault()
     const nextSearch = (searchInput || '').trim()
-    useStore.setState({
+    useStore.getState().updateQuery({
       viewMode: 'video',
       searchTerm: nextSearch,
       videoTempSort: '',
@@ -561,7 +564,7 @@ export default function useLibraryFilters({
 
   const submitJavSearch = (e) => {
     e?.preventDefault()
-    useStore.setState({
+    useStore.getState().updateQuery({
       viewMode: 'jav',
       videoTempSort: '',
       javTempSort: '',
@@ -577,11 +580,9 @@ export default function useLibraryFilters({
   const handleApplyJavTags = useCallback(
     (tagIds) => {
       saveScrollBeforeUrlStateChange()
-      useStore.setState({
+      useStore.getState().updateQuery({
         javTags: [...new Set(tagIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))],
         javPage: 1,
-        javRandomMode: false,
-        javRandomSeed: null,
       })
     },
     [saveScrollBeforeUrlStateChange]
@@ -628,7 +629,7 @@ export default function useLibraryFilters({
         nextFavoriteRatingMax = 5
       }
       saveScrollBeforeUrlStateChange()
-      useStore.setState({
+      useStore.getState().updateQuery({
         viewMode: 'jav',
         videoTempSort: '',
         javTab: 'list',

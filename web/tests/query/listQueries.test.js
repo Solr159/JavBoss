@@ -89,7 +89,7 @@ test('directory changes invalidate videos and carry through paging, waterfall an
   store.setState({
     page: 4,
     searchTerm: 'movie',
-    selectedTags: ['favorite'],
+    videoTagIds: [11],
     videoTempSort: 'filename',
     randomMode: true,
     randomSeed: 42,
@@ -97,7 +97,7 @@ test('directory changes invalidate videos and carry through paging, waterfall an
   store.getState().setVideoDirectoryFilter({ directory_id: 2, path: '旅行/100%_fun' })
   assert.equal(store.getState().page, 1)
   assert.equal(store.getState().searchTerm, '')
-  assert.deepEqual(store.getState().selectedTags, [])
+  assert.deepEqual(store.getState().videoTagIds, [])
   assert.equal(store.getState().videoTempSort, '')
   assert.equal(store.getState().randomMode, false)
   assert.equal(store.getState().randomSeed, null)
@@ -127,7 +127,7 @@ test('directory changes invalidate videos and carry through paging, waterfall an
     assert.equal(query.get('directory_id'), '2')
     assert.equal(query.get('subdirectory'), '旅行/100%_fun')
   }
-  store.setState({ searchTerm: 'movie', selectedTags: ['favorite'], videoTempSort: 'filename' })
+  store.setState({ searchTerm: 'movie', videoTagIds: [11], videoTempSort: 'filename' })
   store.getState().setVideoDirectoryFilter(null)
   await store.getState().loadVideos()
   assert.equal(requests.at(-1).has('directory_id'), false)
@@ -136,4 +136,21 @@ test('directory changes invalidate videos and carry through paging, waterfall an
   assert.equal(requests.at(-1).has('tags'), false)
   assert.equal(requests.at(-1).has('seed'), false)
   assert.equal(requests.at(-1).get('sort'), 'recent')
+})
+
+test('each list request keeps its own committed search when another tab becomes active', async (t) => {
+  const [queries, { createAppState }] = await loadModules(t, ['query/listQueries.js', 'store.js'])
+  const store = createStore(createAppState)
+  const tabs = ['list', 'idol', 'studio', 'series']
+  for (const tab of tabs)
+    store.getState().updateQuery({ viewMode: 'jav', javTab: tab, javSearchTerm: `${tab} query` })
+  const queryNames = ['jav', 'idol', 'studio', 'series']
+  const keys = queryNames.map((name) => queries[`${name}QueryKey`](store.getState()))
+  for (const tab of tabs) {
+    store.getState().updateQuery({ javTab: tab })
+    for (const [index, name] of queryNames.entries()) {
+      assert.equal(queries[`${name}Query`](store.getState()).search, `${tabs[index]} query`)
+      assert.equal(queries[`${name}QueryKey`](store.getState()), keys[index])
+    }
+  }
 })

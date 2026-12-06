@@ -80,7 +80,7 @@ test('link overrides and URL state serialization round trip through one query mo
   const parse = (link) => urls.parseUrlState(new URL(link, 'http://localhost').search)
   store.setState({
     tags: [{ id: 9, name: 'tag' }],
-    selectedTags: ['tag'],
+    videoTagIds: [9],
     page: 3,
     searchTerm: ' query ',
   })
@@ -89,7 +89,11 @@ test('link overrides and URL state serialization round trip through one query mo
   assert.equal(
     video,
     urls.buildUrlFromState(
-      urls.normalizeUrlStateFromStore(state, new Map([['tag', 9]])),
+      {
+        view: state.viewMode,
+        video: state.navigation.pages.video,
+        jav: state.navigation.pages['jav-list'],
+      },
       '/library'
     )
   )

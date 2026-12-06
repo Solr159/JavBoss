@@ -1,12 +1,14 @@
-import { StrictMode, useCallback, useEffect, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import useUrlStateSync from '@/navigation/useUrlStateSync'
+import useNavigationHistory from '@/navigation/useNavigationHistory'
 import { StudioDetailNavigationContext } from '@/navigation/studioDetailNavigation'
 import { StudioCard } from '@/features/jav/components/JavStudioView'
 import JavStudioDetailModal from '@/features/jav/components/JavStudioDetailModal'
 import JavFavoriteModal from '@/features/favorites/components/JavFavoriteModal'
-import { buildUrlFromState, parseUrlState } from '@/utils/urlState'
+import { buildUrlFromState } from '@/utils/urlState'
+import { navigationRoute } from '@/navigation/queryState'
+import { useStore } from '@/store'
 import '@/index.css'
 
 const studio = {
@@ -52,25 +54,16 @@ window.fetch = (url, options) => {
 }
 
 function Fixture() {
-  const [state, setState] = useState(() =>
-    parseUrlState(window.location.search, { defaultView: 'jav' })
-  )
+  const snapshot = useStore((state) => state.navigation)
+  const state = navigationRoute(snapshot)
   const [favorite, setFavorite] = useState(null)
-  const applyUrlState = useCallback((parsed) => setState(parsed), [])
-  const route = useUrlStateSync({
-    applyUrlState,
-    currentUrlState: state,
-    configLoaded: true,
-    hydrated: true,
-    initialViewMode: 'jav',
-  })
+  const route = useNavigationHistory({ configLoaded: true, initialViewMode: 'jav' })
   useEffect(() => route.schedulePendingScrollRestore(), [route])
   const select = (filters) =>
     route.navigateFromStudioDetail(() =>
-      setState((current) => ({
-        ...current,
-        jav: { ...current.jav, tab: 'list', page: 1, ...filters },
-      }))
+      useStore
+        .getState()
+        .navigateToRoute({ ...state, jav: { ...state.jav, tab: 'list', page: 1, ...filters } })
     )
   return (
     <StudioDetailNavigationContext.Provider value={route.openStudioDetail}>

@@ -246,10 +246,7 @@ func (store *Store) SearchJavWithPrefixFilters(ctx context.Context, idolIDs []in
 		order = "jav.created_at ASC, jav.id ASC"
 	case "random":
 		if seed != nil && *seed > 0 {
-			orderExpr = clause.Expr{
-				SQL:  "stable_random_rank(jav.id, ?), jav.id",
-				Vars: []any{*seed},
-			}
+			orderExpr = javRandomOrder(*seed)
 			useExpr = true
 		} else {
 			order = "RANDOM()"
@@ -546,10 +543,21 @@ func (store *Store) ListJavTags(ctx context.Context, directoryIDs []int64) ([]Ja
 	return store.listJavTags(ctx, directoryIDs, nil)
 }
 
+func javRandomOrder(seed int64) clause.Expr {
+	return clause.Expr{SQL: "stable_random_rank(jav.id, ?), jav.id", Vars: []any{seed}}
+}
+
 // ListJavTagFilterOptions returns all visible tags, including zero-count tags,
-// with distinct work counts scoped to the complete current JAV query.
-func (store *Store) ListJavTagFilterOptions(ctx context.Context, idolIDs, tagIDs []int64, search, prefix string, filters JavSearchFilters) ([]JavTagCount, error) {
+// with distinct work counts scoped to the current JAV query. A seed restricts
+// counts to the same bounded random sample as the list.
+func (store *Store) ListJavTagFilterOptions(ctx context.Context, idolIDs, tagIDs []int64, search, prefix string, filters JavSearchFilters, seed *int64, limit int) ([]JavTagCount, error) {
 	matched := store.buildJavFilter(ctx, uniqueInt64s(idolIDs), uniqueInt64s(tagIDs), strings.TrimSpace(search), normalizeJavCodePrefix(prefix), nil, filters).Select("jav.id")
+	if seed != nil && *seed > 0 {
+		if limit <= 0 {
+			limit = 100
+		}
+		matched = matched.Order(clause.OrderBy{Expression: javRandomOrder(*seed)}).Limit(limit)
+	}
 	return store.listJavTags(ctx, nil, matched)
 }
 

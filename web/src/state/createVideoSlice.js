@@ -36,7 +36,7 @@ export function createVideoSlice({ set, get, lists }) {
       const next = Math.max(1, Math.floor(Number(size) || VIDEO_PAGE_SIZE))
       set({ pageSize: next, videoTempSort: '', page: 1, randomMode: false, randomSeed: null })
     },
-    selectedTags: [],
+    videoTagIds: [],
     selectedVideoIds: new Set(),
     selectedVideoMeta: {},
     searchTerm: '',
@@ -47,7 +47,7 @@ export function createVideoSlice({ set, get, lists }) {
         videoDirectoryId: directory?.directory_id || null,
         videoSubdirectory: directory?.path || '',
         searchTerm: '',
-        selectedTags: [],
+        videoTagIds: [],
         randomMode: false,
         randomSeed: null,
         videoTempSort: '',
@@ -64,10 +64,12 @@ export function createVideoSlice({ set, get, lists }) {
     total: 0,
     hasNext: false,
     setPage: (p) => set({ page: p }),
-    setSelectedTags: (names, options = {}) => {
+    setVideoTagIds: (ids, options = {}) => {
       const { resetPage = true, preserveTempSort = false } = options
-      const clean = Array.from(new Set((names || []).map((n) => (n || '').trim()).filter(Boolean)))
-      const updates = { selectedTags: clean }
+      const clean = Array.from(
+        new Set((ids || []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))
+      )
+      const updates = { videoTagIds: clean }
       if (!preserveTempSort) {
         updates.videoTempSort = ''
       }
@@ -96,15 +98,15 @@ export function createVideoSlice({ set, get, lists }) {
       }
       set(next)
     },
-    toggleTagFilter: (tagName) => {
-      const { selectedTags } = get()
-      const exists = selectedTags.includes(tagName)
-      const next = exists ? selectedTags.filter((t) => t !== tagName) : [...selectedTags, tagName]
-      set({ selectedTags: next, videoTempSort: '', page: 1 })
+    toggleTagFilter: (tagId) => {
+      const { videoTagIds } = get()
+      const exists = videoTagIds.includes(tagId)
+      const next = exists ? videoTagIds.filter((t) => t !== tagId) : [...videoTagIds, tagId]
+      set({ videoTagIds: next, videoTempSort: '', page: 1 })
     },
     clearFilters: () =>
       set({
-        selectedTags: [],
+        videoTagIds: [],
         videoTempSort: '',
         page: 1,
       }),

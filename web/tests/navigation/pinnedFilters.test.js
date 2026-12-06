@@ -72,9 +72,9 @@ test('pins retain individual conditions through slice actions and navigation res
   assert.equal(state.javFavoriteRatingMin, 2)
   assert.equal(state.javFavoriteRatingMax, 4)
   store.getState().setJavTags([12])
-  assert.deepEqual(store.getState().javTags, [12, 11])
+  assert.deepEqual(store.getState().javTags, [11, 12])
   store.setState((current) => ({ javTags: current.javTags.filter((id) => id !== 11) }))
-  assert.deepEqual(store.getState().javTags, [12, 11])
+  assert.deepEqual(store.getState().javTags, [11, 12])
   toggle('jav-tag-11')
   store.getState().setJavTags([])
   assert.deepEqual(store.getState().javTags, [])
@@ -98,12 +98,12 @@ test('pins are isolated by page and restored when returning, without changing un
   const tags = store.getState().javTags
   store.setState({ javLoading: true })
   assert.equal(store.getState().javTags, tags)
-  store.setState({ viewMode: 'video', searchTerm: 'file', selectedTags: ['a', 'b'] })
-  store.getState().toggleFilterPin('video-tag-a')
+  store.setState({ viewMode: 'video', searchTerm: 'file', videoTagIds: [7, 8] })
+  store.getState().toggleFilterPin('video-tag-7')
   store.getState().toggleFilterPin('video-search')
   store.getState().setVideoDirectoryFilter({ directory_id: 3, path: '/folder' })
   assert.equal(store.getState().searchTerm, 'file')
-  assert.deepEqual(store.getState().selectedTags, ['a'])
+  assert.deepEqual(store.getState().videoTagIds, [7])
   assert.equal(store.getState().videoDirectoryId, 3)
 })
 
@@ -130,8 +130,8 @@ test('links and restored history include pins, reset obsolete pages and stay sta
   assert.equal(parsed.jav.studioId, 0)
   const idolRoute = urls.parseUrlState('?view=jav&tab=idol')
   assert.equal(applyPinnedFilterRoute(idolRoute, store.getState()), idolRoute)
-  store.setState({ viewMode: 'video', tags: [{ id: 7, name: 'a' }], selectedTags: ['a'] })
-  store.getState().toggleFilterPin('video-tag-a')
+  store.setState({ viewMode: 'video', tags: [{ id: 7, name: 'a' }], videoTagIds: [7] })
+  store.getState().toggleFilterPin('video-tag-7')
   const video = applyPinnedFilterRoute(
     urls.parseUrlState('?view=video&tag_ids=8'),
     store.getState()
