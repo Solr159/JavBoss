@@ -1,10 +1,15 @@
-import { mergePinnedFilterValues } from '@/state/pinnedFilters'
+import {
+  reconcileFavoriteGroupPins,
+  reconcileFavoriteGroupRoute,
+} from '@/features/favorites/filterState'
+import { filterPinScope, mergePinnedFilterValues } from '@/state/pinnedFilters'
 import { reconcileTagFilterRoute } from '@/features/tags/tagFilterMutations'
 
 export const RESET_JAV_FILTERS_PARAM = 'reset_filters'
 
 const javFields = {
   javSearchTerm: 'search',
+  javFavoriteGroupId: 'favoriteGroupId',
   javIdolIds: 'idolIds',
   javTags: 'tagIds',
   javStudioId: 'studioId',
@@ -24,8 +29,10 @@ const javFields = {
 
 export function applyPinnedFilterRoute(route, state) {
   route = reconcileTagFilterRoute(route, state.tagFilterMutations || [])
-  const scope = route.view === 'jav' ? `jav-${route.jav.tab}` : 'video'
-  const pins = state.pinnedFilters?.[scope]
+  route = reconcileFavoriteGroupRoute(route, state.deletedFavoriteGroups)
+  const scope = filterPinScope({ viewMode: route.view, javTab: route.jav?.tab })
+  if (!scope) return route
+  const pins = reconcileFavoriteGroupPins(state.pinnedFilters, state.deletedFavoriteGroups)?.[scope]
   if (!pins || !Object.keys(pins).length) return route
   const key = route.view === 'jav' ? 'jav' : 'video'
   let query = mergePinnedFilterValues(

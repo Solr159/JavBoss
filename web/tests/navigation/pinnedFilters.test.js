@@ -6,6 +6,8 @@ import { loadModules } from '../helpers/modules.js'
 test('catalog selections reset pins without auto-pinning and preserve other scopes', async (t) => {
   const [{ createAppState }] = await loadModules(t, ['store.js'])
   const store = createStore(createAppState)
+  store.setState({ searchTerm: 'file' })
+  store.getState().toggleFilterPin('video-search')
   store.setState({ viewMode: 'jav', javTab: 'list', javTags: [11], javStudioId: 7 })
   store.getState().toggleFilterPin('jav-tag-11')
   store.getState().toggleFilterPin('jav-studio')
@@ -19,9 +21,8 @@ test('catalog selections reset pins without auto-pinning and preserve other scop
   assert.deepEqual(observed, [8])
   assert.deepEqual(store.getState().javTags, [])
   assert.deepEqual(store.getState().pinnedFilters['jav-list'], {})
-  assert.deepEqual(store.getState().pinnedFilters['jav-studio'], {
-    'jav-search': { javSearchTerm: 'Catalog search' },
-  })
+  assert.equal(store.getState().pinnedFilters['jav-studio'], undefined)
+  assert.deepEqual(store.getState().pinnedFilters.video, { 'video-search': { searchTerm: 'file' } })
   store.getState().toggleFilterPin('jav-studio')
   store.getState().applyFilterSelection({ javStudioId: null })
   assert.equal(store.getState().javStudioId, 8)
@@ -91,7 +92,7 @@ test('pins are isolated by page and restored when returning, without changing un
   assert.deepEqual(store.getState().javTags, [])
   store.getState().toggleFilterPin('jav-search')
   store.setState({ javSearchTerm: '' })
-  assert.equal(store.getState().javSearchTerm, 'studio')
+  assert.equal(store.getState().javSearchTerm, '')
   store.setState({ javTab: 'list', javSearchTerm: '', javTags: [] })
   assert.equal(store.getState().javSearchTerm, 'works')
   assert.deepEqual(store.getState().javTags, [11])
@@ -137,4 +138,39 @@ test('links and restored history include pins, reset obsolete pages and stay sta
     store.getState()
   )
   assert.deepEqual(video.video.tagIds, [8, 7])
+})
+
+test('obsolete catalog pins are discarded on commands and history restoration', async (t) => {
+  const [{ createAppState }, { applyPinnedFilterRoute }, { parseUrlState }] = await loadModules(t, [
+    'store.js',
+    'navigation/pinnedFilterRoutes.js',
+    'utils/urlState.js',
+  ])
+  const store = createStore(createAppState)
+  const supported = {
+    video: { 'video-search': { searchTerm: 'video' } },
+    'jav-list': { 'jav-prefix': { javPrefix: 'ABC' } },
+  }
+  for (const [tab, field] of [
+    ['idol', 'idolFavoriteGroupId'],
+    ['studio', 'studioFavoriteGroupId'],
+    ['series', 'seriesFavoriteGroupId'],
+  ]) {
+    const pins = {
+      ...supported,
+      [`jav-${tab}`]: {
+        'jav-search': { javSearchTerm: 'obsolete' },
+        'favorite-group': { [field]: 7 },
+      },
+    }
+    const route = parseUrlState(`?view=jav&tab=${tab}&search=current&favorite_group_id=8&page=2`)
+    assert.equal(applyPinnedFilterRoute(route, { ...store.getState(), pinnedFilters: pins }), route)
+    store.getState().restoreNavigation(route, pins)
+    assert.deepEqual(store.getState().pinnedFilters, supported)
+    assert.equal(store.getState().javSearchTerm, 'current')
+    assert.equal(store.getState()[field], 8)
+    store.getState().updateQuery({ pinnedFilters: pins, javSearchTerm: '' })
+    assert.deepEqual(store.getState().pinnedFilters, supported)
+    assert.equal(store.getState().javSearchTerm, '')
+  }
 })

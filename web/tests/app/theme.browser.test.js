@@ -334,13 +334,23 @@ test(
     }
     await evaluate(`document.querySelector('[aria-label="Close tag management"]').click()`)
     await evaluate(`window.testStore.getState().setJavSearchTerm('sample')`)
-    await waitFor(`document.querySelector('.filter-chip')`)
-    const chip = `document.querySelector('.filter-chip')`
-    assert.equal(await evaluate(`getComputedStyle(${chip}).backgroundColor`), 'rgb(30, 58, 95)')
-    assert.equal(await evaluate(`getComputedStyle(${chip}).borderTopColor`), 'rgb(59, 130, 246)')
-    assert.equal(await evaluate(`getComputedStyle(${chip}).color`), 'rgb(147, 197, 253)')
-    await evaluate(`${chip}.querySelector('.filter-chip__remove').click()`)
+    const removeSearch = `document.querySelector('button[aria-label="Remove filter Search: sample"]')`
+    const removeFavorite = `document.querySelector('button[aria-label="Remove filter Favorite group: Sample favorite"]')`
+    await waitFor(`${removeSearch} && ${removeFavorite}`)
+    assert.equal(await evaluate(`document.querySelectorAll('.filter-chip').length`), 2)
+    for (const remove of [removeSearch, removeFavorite]) {
+      const chip = `${remove}.closest('.filter-chip')`
+      assert.equal(await evaluate(`getComputedStyle(${chip}).backgroundColor`), 'rgb(30, 58, 95)')
+      assert.equal(await evaluate(`getComputedStyle(${chip}).borderTopColor`), 'rgb(59, 130, 246)')
+      assert.equal(await evaluate(`getComputedStyle(${chip}).color`), 'rgb(147, 197, 253)')
+    }
+    await evaluate(`${removeSearch}.click()`)
+    await waitFor(`!${removeSearch} && ${removeFavorite}`)
+    assert.equal(await evaluate('window.testStore.getState().javSearchTerm'), '')
+    assert.equal(await evaluate('window.testStore.getState().javFavoriteGroupId'), 1)
+    await evaluate(`${removeFavorite}.click()`)
     await waitFor(`!document.querySelector('.filter-chip')`)
+    assert.equal(await evaluate('window.testStore.getState().javFavoriteGroupId'), null)
     await openAppearance(browser)
     await chooseTheme(browser, 'light', false)
     await evaluate(`document.querySelector('[aria-label="Close global settings"]').click()`)

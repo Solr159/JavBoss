@@ -7,7 +7,6 @@ import {
   replaceJavFavoriteGroups,
   reorderJavFavoriteGroups,
   renameJavFavoriteGroup,
-  deleteJavFavoriteGroup,
   fetchJavFavoriteGroupItems,
   reorderJavFavoriteGroupItems,
   removeJavFavoriteGroupItems,
@@ -334,13 +333,10 @@ export default function useFavoriteGroups({
   const handleDeleteIdolFavoriteGroup = useCallback(
     async (groupId) => {
       const type = favoriteManageEntityType || 'idol'
-      await deleteJavFavoriteGroup(type, groupId)
-      if (Number(activeFavoriteGroupId(type)) === Number(groupId)) {
-        setActiveFavoriteGroupId(type, null)
-      }
+      await useStore.getState().deleteFavoriteGroup(type, groupId)
       await reloadFavoriteData(type)
     },
-    [favoriteManageEntityType, activeFavoriteGroupId, reloadFavoriteData, setActiveFavoriteGroupId]
+    [favoriteManageEntityType, reloadFavoriteData]
   )
 
   const handleLoadIdolFavoriteGroupIdols = useCallback(

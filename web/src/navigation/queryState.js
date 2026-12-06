@@ -1,5 +1,9 @@
 import { parseUrlState, buildUrlFromState } from '@/utils/urlState'
-import { mergePinnedFilterValues, filterPinScope } from '@/state/pinnedFilters'
+import {
+  mergePinnedFilterValues,
+  filterPinScope,
+  normalizePinnedFilters,
+} from '@/state/pinnedFilters'
 
 // Only this model owns committed queries. The flat fields are a read projection
 // for existing components/slice commands, never a second mutable query store.
@@ -131,9 +135,10 @@ function assignQuery(navigation, patch) {
 }
 export function changeQuery(navigation, patch, { resetPins = false, enforcePins = true } = {}) {
   let next = assignQuery(navigation, patch)
+  next.pins = normalizePinnedFilters(next.pins)
   const scope = filterPinScope(projectQuery(next))
-  if (resetPins) next.pins = { ...next.pins, [scope]: {} }
-  if (enforcePins) {
+  if (scope && resetPins) next.pins = { ...next.pins, [scope]: {} }
+  if (scope && enforcePins) {
     const pinned = mergePinnedFilterValues(projectQuery(next), next.pins[scope])
     next = assignQuery(next, pinned)
   }

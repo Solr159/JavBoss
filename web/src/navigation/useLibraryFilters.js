@@ -1,3 +1,4 @@
+import { favoriteGroupFilters } from '@/features/favorites/filterState'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
 import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
@@ -81,6 +82,19 @@ export default function useLibraryFilters({
       javFavoriteRatingMax: state.javFavoriteRatingMax,
       javRandomMode: state.javRandomMode,
     }))
+  )
+  const favoriteFilter = favoriteGroupFilters[javTab]
+  const { favoriteGroupId, favoriteGroupName } = useStore(
+    useShallow((state) => {
+      const filter = favoriteGroupFilters[state.javTab]
+      const id = filter ? state[filter.field] : null
+      return {
+        favoriteGroupId: id,
+        favoriteGroupName: filter
+          ? state.favoriteGroupsByType[filter.type]?.find((group) => Number(group.id) === id)?.name
+          : '',
+      }
+    })
   )
   const videoTags = useStore((state) => state.tags)
   const [javResolvedIdols, setJavResolvedIdols] = useState({})
@@ -349,8 +363,18 @@ export default function useLibraryFilters({
       return items
     }
 
+    if (javTab !== 'list') return []
+
     const items = []
-    if (javTab === 'idol') return items
+    if (favoriteFilter && favoriteGroupId) {
+      const name = favoriteGroupName || `#${favoriteGroupId}`
+      items.push({
+        key: 'favorite-group',
+        label: zh(`收藏夹: ${name}`, `Favorite group: ${name}`),
+        onRemove: () =>
+          updateJavFilters({ [favoriteFilter.field]: null, [favoriteFilter.page]: 1 }),
+      })
+    }
     const activeSearch = String(javSearchTerm || '').trim()
     if (activeSearch) {
       items.push({
@@ -358,20 +382,10 @@ export default function useLibraryFilters({
         label: zh(`搜索: ${activeSearch}`, `Search: ${activeSearch}`),
         onRemove: () => {
           setJavSearchInput('')
-          updateJavFilters({
-            javSearchTerm: '',
-            ...(javTab === 'idol'
-              ? { idolPage: 1 }
-              : javTab === 'studio'
-                ? { studioPage: 1 }
-                : javTab === 'series'
-                  ? { seriesPage: 1 }
-                  : {}),
-          })
+          updateJavFilters({ javSearchTerm: '' })
         },
       })
     }
-    if (javTab !== 'list') return items
 
     javIdolIds.forEach((id) => {
       const idol = javIdolOptionMap.get(Number(id))
@@ -475,6 +489,9 @@ export default function useLibraryFilters({
     }
     return items
   }, [
+    favoriteFilter,
+    favoriteGroupId,
+    favoriteGroupName,
     config,
     seriesItems,
     javItems,
@@ -518,7 +535,10 @@ export default function useLibraryFilters({
       setSearchInput(useStore.getState().searchTerm)
       return
     }
-    const updates = { javSearchTerm: '' }
+    const updates = {
+      javSearchTerm: '',
+      ...(favoriteFilter ? { [favoriteFilter.field]: null } : {}),
+    }
     if (javTab === 'list') {
       Object.assign(updates, {
         javIdolIds: [],
@@ -549,7 +569,15 @@ export default function useLibraryFilters({
     }
     updateJavFilters(updates)
     setJavSearchInput(useStore.getState().javSearchTerm)
-  }, [isJavMode, javTab, setJavSearchInput, setSearchInput, updateJavFilters, updateVideoFilters])
+  }, [
+    favoriteFilter,
+    isJavMode,
+    javTab,
+    setJavSearchInput,
+    setSearchInput,
+    updateJavFilters,
+    updateVideoFilters,
+  ])
 
   const submitSearch = (e) => {
     e?.preventDefault()
