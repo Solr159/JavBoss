@@ -19,6 +19,11 @@ import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 
 function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
+  const pins = useStore((state) => state.pinnedFilters['jav-list'])
+  const pinnedTagIds = useMemo(
+    () => Object.values(pins || {}).flatMap((pin) => pin.javTags || []),
+    [pins]
+  )
   const query = useMemo(() => JSON.parse(queryKey), [queryKey])
   const [selectedIds, setSelectedIds] = useState(query.tagIds)
   const [tags, setTags] = useState([])
@@ -132,8 +137,9 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
                     selectedIds={selectedIds}
                     variant="neumorphic"
                     isTagDisabled={(tag) =>
-                      !selectedIds.includes(tag.id) &&
-                      (updating || Boolean(error) || Number(tag.count) <= 0)
+                      pinnedTagIds.includes(tag.id) ||
+                      (!selectedIds.includes(tag.id) &&
+                        (updating || Boolean(error) || Number(tag.count) <= 0))
                     }
                     tagClassName={(tag) =>
                       isUserJavTag(tag) ? 'skeuo-tag--user' : 'skeuo-tag--scraped'
@@ -154,7 +160,7 @@ function TagPicker({ queryKey, scopeKey, showSimplified, onApply, onClose }) {
           ) : null}
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-gray-200 p-3 dark:border-ui-border">
-          <Button type="button" size="small" onClick={() => setSelectedIds([])}>
+          <Button type="button" size="small" onClick={() => setSelectedIds(pinnedTagIds)}>
             {zh('清空选择', 'Clear selection')}
           </Button>
           <span role="status" className="text-xs text-gray-500 dark:text-ui-faint">

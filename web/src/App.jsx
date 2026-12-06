@@ -468,6 +468,10 @@ export default function App() {
     showError: showCenterToast,
   })
 
+  // The background view stays mounted while its studio detail is open.
+  const resetStudioDetailFilters =
+    isJavMode && ['idol', 'studio', 'series'].includes(javTab) && !javDetailId
+
   const javCardActions = {
     onPlay: handleJavPlay,
     onOpenFile: handleJavOpenFile,
@@ -504,6 +508,7 @@ export default function App() {
           buildJavUrl({
             page: 1,
             tab: 'list',
+            reset: true,
             search: '',
             idolIds: [],
             tagIds: [],
@@ -529,7 +534,7 @@ export default function App() {
         onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
         onOpenDisplaySettings={openDisplaySettings}
         onOpenJavTagModal={handleOpenJavTagModal}
-        onJavPrefixClick={handleSelectJavPrefix}
+        onJavPrefixClick={(prefix) => handleSelectJavPrefix(prefix, { reset: true })}
         onSelectTab={handleSelectSideTab}
         showDirectorySetupHint={showDirectorySetupHint}
       />
@@ -736,11 +741,23 @@ export default function App() {
           initialState={studioDetailState}
           onStateChange={saveStudioDetailState}
           onClose={closeStudioDetail}
-          onSelectStudio={(studio) => navigateFromStudioDetail(() => handleSelectStudio(studio))}
-          onSelectSeries={(series) => navigateFromStudioDetail(() => handleSelectSeries(series))}
-          onSelectPrefix={(prefix) => navigateFromStudioDetail(() => handleSelectJavPrefix(prefix))}
+          onSelectStudio={(studio) =>
+            navigateFromStudioDetail(() =>
+              handleSelectStudio(studio, { reset: resetStudioDetailFilters })
+            )
+          }
+          onSelectSeries={(series) =>
+            navigateFromStudioDetail(() =>
+              handleSelectSeries(series, { reset: resetStudioDetailFilters })
+            )
+          }
+          onSelectPrefix={(prefix) =>
+            navigateFromStudioDetail(() =>
+              handleSelectJavPrefix(prefix, { reset: resetStudioDetailFilters })
+            )
+          }
           onOpenSeriesFavorites={(series) => handleOpenFavoriteModal('series', series)}
-          buildJavUrl={buildJavUrl}
+          buildJavUrl={(options) => buildJavUrl({ ...options, reset: resetStudioDetailFilters })}
         />
       ) : null}
 
@@ -1016,7 +1033,7 @@ export default function App() {
         open={javTagModalOpen}
         onClose={() => setJavTagModalOpen(false)}
         displayJavTagOptions={displayJavTagOptions}
-        applyJavTagFilter={applyJavTagFilter}
+        applyJavTagFilter={(ids) => applyJavTagFilter(ids, { reset: true })}
       />
       <GlobalSettings
         onToast={showToast}

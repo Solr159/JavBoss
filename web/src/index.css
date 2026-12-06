@@ -557,15 +557,28 @@ body.has-page-scroll .sticky-pagination {
   max-width: 13rem;
   flex-shrink: 0;
   align-items: center;
-  gap: 3px;
   overflow: hidden;
   border: 1px solid var(--theme-filter-chip-border, #dbeafe);
   border-radius: 999px;
   background: var(--theme-filter-chip-surface, #eff6ff);
-  padding-left: 9px;
   color: var(--theme-filter-chip-text, #1e40af);
   font-size: 12px;
   font-weight: 600;
+}
+
+.filter-chip__toggle {
+  display: inline-flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  border-radius: inherit;
+  padding: 0 3px 0 9px;
+  text-align: left;
+}
+
+.filter-chip__toggle:focus-visible {
+  outline-offset: -2px;
 }
 
 .filter-chip__label {
@@ -573,6 +586,10 @@ body.has-page-scroll .sticky-pagination {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.filter-chip__static {
+  margin: 0 3px 0 9px;
 }
 
 .filter-chip__remove {
@@ -589,6 +606,18 @@ body.has-page-scroll .sticky-pagination {
 
 .filter-chip__remove:hover {
   background: var(--theme-hover, #dbeafe);
+  color: var(--theme-accent, #1d4ed8);
+}
+
+.filter-chip--pinned {
+  border-color: var(--theme-accent, #1d4ed8);
+}
+
+.filter-chip--pinned .filter-chip__toggle {
+  padding-right: 6px;
+}
+
+.filter-chip--pinned .MuiSvgIcon-root {
   color: var(--theme-accent, #1d4ed8);
 }
 

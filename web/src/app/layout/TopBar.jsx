@@ -5,6 +5,7 @@ import VideoDirectoryFilter from '@/features/video/components/VideoDirectoryFilt
 import { useEffect, useMemo, useRef, useState } from 'react'
 import LibraryAddCheckOutlinedIcon from '@mui/icons-material/LibraryAddCheckOutlined'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
+import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
@@ -28,10 +29,28 @@ function isModifiedClick(event) {
   )
 }
 
-function FilterChip({ label, onRemove }) {
+function FilterChip({ label, onRemove, pinned, onTogglePin }) {
   return (
-    <span className="filter-chip" title={label}>
-      <span className="filter-chip__label">{label}</span>
+    <span className={`filter-chip ${pinned ? 'filter-chip--pinned' : ''}`}>
+      {onTogglePin ? (
+        <button
+          type="button"
+          className="filter-chip__toggle"
+          title={pinned ? zh('点击取消固定', 'Click to unpin') : zh('点击固定', 'Click to pin')}
+          onClick={onTogglePin}
+          onKeyDown={(event) => {
+            // Keep native button activation from triggering page-wide shortcuts.
+            if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+          }}
+          aria-label={zh(`固定筛选条件 ${label}`, `Pin filter ${label}`)}
+          aria-pressed={Boolean(pinned)}
+        >
+          <span className="filter-chip__label">{label}</span>
+          {pinned ? <PushPinRoundedIcon sx={{ fontSize: 16, flexShrink: 0 }} /> : null}
+        </button>
+      ) : (
+        <span className="filter-chip__label filter-chip__static">{label}</span>
+      )}
       {onRemove ? (
         <button
           type="button"
@@ -405,6 +424,13 @@ export default function TopBar({
     }
   }, [favoriteManagerOpen, favoriteMenuOpen])
 
+  const orderedFilterItems = useMemo(
+    () => [
+      ...filterItems.filter((item) => item.pinned),
+      ...filterItems.filter((item) => !item.pinned),
+    ],
+    [filterItems]
+  )
   const activeSearchInput = isJavMode ? javSearchInput : searchInput
   const activeSearchHref = isJavMode ? javSearchHref : searchHref
   const isJavDownload = isJavMode && javTab === 'download'
@@ -496,6 +522,9 @@ export default function TopBar({
               <input
                 className="form-field-input"
                 value={activeSearchInput}
+                readOnly={filterItems.some(
+                  (item) => item.pinned && item.key === (isJavMode ? 'jav-search' : 'video-search')
+                )}
                 onChange={(event) => onSearchInputChange?.(event.target.value)}
                 placeholder={placeholder}
                 aria-label={placeholder}
@@ -533,6 +562,9 @@ export default function TopBar({
 
           {isJavMode && javTab === 'list' ? (
             <FavoriteRatingFilter
+              disabled={filterItems.some(
+                (item) => item.key === 'jav-favorite-rating' && item.pinned
+              )}
               enabled={favoriteRatingEnabled}
               min={favoriteRatingMin}
               max={favoriteRatingMax}
@@ -566,8 +598,14 @@ export default function TopBar({
                   className="filter-topbar__conditions"
                   aria-label={zh('当前筛选条件', 'Active filters')}
                 >
-                  {filterItems.map((item) => (
-                    <FilterChip key={item.key} label={item.label} onRemove={item.onRemove} />
+                  {orderedFilterItems.map((item) => (
+                    <FilterChip
+                      key={item.key}
+                      label={item.label}
+                      onRemove={item.onRemove}
+                      pinned={item.pinned}
+                      onTogglePin={item.onTogglePin}
+                    />
                   ))}
                 </div>
               ) : null}
