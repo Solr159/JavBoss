@@ -10,7 +10,8 @@ test(
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/javSeriesTranslation.html?automatic`,
     })
-    await waitFor(`document.body.textContent.includes('自动系列译名')`)
+    // Navigation can resolve before the new document has a body.
+    await waitFor(`document.body?.textContent.includes('自动系列译名')`)
     assert.deepEqual(await evaluate('window.translationRequests'), [[1]])
     assert.equal(await evaluate('window.testStore.getState().seriesItems[0].name'), '雨の日')
     assert.equal(await evaluate('window.testStore.getState().seriesItems[1].zh_name'), '人工译名')
