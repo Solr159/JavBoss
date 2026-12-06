@@ -87,13 +87,13 @@ jobs:
         run: go test -count=1 -timeout=2m -ldflags="-H windowsgui" ./internal/api ./cmd/server -run '^Test(HTTPShutdownEndsWatchedTimeStreams|RunClientErrorCleansUpPlayers)$'
 
   frontend:
-    name: Frontend checks (shard ${{ matrix.shard }}/2)
+    name: Frontend checks (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     env:
       CHROME_BIN: /usr/bin/google-chrome
     defaults:
@@ -130,7 +130,7 @@ jobs:
 
       - name: Test frontend, including browser tests
         # Run shards on separate runners; keep Chrome/Vite serial within each shard.
-        run: npm test -- --test-shard=${{ matrix.shard }}/2 --test-concurrency=1 --test-reporter=tap
+        run: npm test -- --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} --test-concurrency=1 --test-reporter=tap
 
       - name: Build frontend
         if: matrix.shard == 1
