@@ -13,24 +13,24 @@ test('tag mutations atomically reconcile filters, pins and cached items only aft
   store.setState({
     viewMode: 'video',
     tags: [{ id: 11, name: 'Old' }],
-    selectedTags: ['Old'],
+    videoTagIds: [11],
     videos: [{ id: 1, tags: [{ id: 11, name: 'Old' }] }],
     searchTerm: 'Keep',
   })
-  store.getState().toggleFilterPin('video-tag-Old')
+  store.getState().toggleFilterPin('video-tag-11')
   store.getState().toggleFilterPin('video-search')
   const savedPins = store.getState().pinnedFilters
   const observed = []
-  const unsubscribe = store.subscribe((state) => observed.push(state.selectedTags))
+  const unsubscribe = store.subscribe((state) => observed.push(state.videoTagIds))
   await store.getState().renameTag(11, 'New')
   unsubscribe()
-  assert.deepEqual(observed, [['New']])
+  assert.deepEqual(observed, [[11]])
   assert.deepEqual(store.getState().pinnedFilters.video, {
-    'video-tag-New': { selectedTags: ['New'] },
+    'video-tag-11': { videoTagIds: [11] },
     'video-search': { searchTerm: 'Keep' },
   })
   assert.equal(store.getState().videos[0].tags[0].name, 'New')
-  assert.deepEqual(savedPins.video['video-tag-Old'], { selectedTags: ['Old'] })
+  assert.deepEqual(savedPins.video['video-tag-11'], { videoTagIds: [11] })
   fail = true
   const beforeFailure = store.getState()
   await assert.rejects(store.getState().renameTag(11, 'Failed'))
@@ -47,7 +47,7 @@ test('tag mutations atomically reconcile filters, pins and cached items only aft
   })
   store.getState().toggleFilterPin('jav-tag-21')
   await store.getState().deleteTag(11)
-  assert.deepEqual(store.getState().selectedTags, [])
+  assert.deepEqual(store.getState().videoTagIds, [])
   assert.deepEqual(store.getState().pinnedFilters.video, { 'video-search': { searchTerm: 'Keep' } })
   assert.deepEqual(store.getState().videos[0].tags, [])
   fail = true
@@ -101,4 +101,32 @@ test('historical pins follow chained renames and deletes without corrupting reus
     )
   }
   assert.deepEqual(original.video['video-tag-Old'], { selectedTags: ['Old'] })
+})
+
+test('legacy name pins migrate once without confusing numeric names and IDs', async (t) => {
+  const [{ hasLegacyTagPins, migrateTagPins, reconcileTagPins }] = await loadModules(t, [
+    'features/tags/tagFilterMutations.js',
+  ])
+  const pins = {
+    video: {
+      'video-tag-11': { selectedTags: ['11'] },
+      'video-tag-Old': { selectedTags: ['Old'] },
+      'video-tag-Missing': { selectedTags: ['Missing'] },
+      'video-search': { searchTerm: 'Keep' },
+    },
+  }
+  assert.equal(hasLegacyTagPins(pins), true)
+  assert.equal(reconcileTagPins(pins, [{ kind: 'video', id: 11, from: 'Other', to: null }]), pins)
+  const migrated = migrateTagPins(pins, [
+    { id: 12, name: '11' },
+    { id: 13, name: 'Old' },
+  ])
+  assert.deepEqual(migrated.video, {
+    'video-tag-12': { videoTagIds: [12] },
+    'video-tag-13': { videoTagIds: [13] },
+    'video-search': { searchTerm: 'Keep' },
+  })
+  assert.equal(hasLegacyTagPins(migrated), false)
+  assert.deepEqual(migrateTagPins(migrated, []), migrated)
+  assert.equal(hasLegacyTagPins(pins), true)
 })

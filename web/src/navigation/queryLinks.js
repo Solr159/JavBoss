@@ -1,4 +1,5 @@
-import { buildUrlFromState, normalizeUrlStateFromStore, parseUrlState } from '@/utils/urlState'
+import { navigationRoute } from '@/navigation/queryState'
+import { buildUrlFromState, parseUrlState } from '@/utils/urlState'
 import { normalizeIdolSort, normalizeJavSort, normalizeIdolProfileFilters } from '@/constants/jav'
 import { normalizeVideoSort } from '@/constants/video'
 import { applyPinnedFilterRoute, RESET_JAV_FILTERS_PARAM } from '@/navigation/pinnedFilterRoutes'
@@ -7,8 +8,7 @@ const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
 
 // Link overrides and browser synchronization share the same serializer.
 export function buildVideoQueryLink(state, options = {}, pathname = '/') {
-  const tagsByName = new Map((state.tags || []).map((tag) => [tag.name, tag.id]))
-  const current = normalizeUrlStateFromStore(state, tagsByName)
+  const current = navigationRoute(state.navigation)
   const video = { ...current.video }
   for (const key of ['page', 'search', 'random', 'seed', 'tagIds']) {
     if (options[key] != null) video[key] = options[key]
@@ -29,7 +29,7 @@ export function buildJavQueryLink(state, options = {}, pathname = '/') {
   const tab = options.tab ?? state.javTab
   const current = reset
     ? parseUrlState(`?view=jav&tab=${tab}`)
-    : normalizeUrlStateFromStore({ ...state, javTab: tab }, new Map())
+    : navigationRoute({ ...state.navigation, javTab: tab })
   const jav = { ...current.jav }
   // Preserve explicit nulls for clearing relations and favorites.
   for (const key of ['studioId', 'seriesId', 'favoriteGroupId']) {

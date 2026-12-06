@@ -9,7 +9,7 @@ import { createTagSlice } from '@/state/createTagSlice'
 import { createDirectorySlice } from '@/state/createDirectorySlice'
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import { withPinnedFilters } from '@/state/pinnedFilters'
+import { withNavigation } from '@/navigation/createNavigationState'
 import { createWatchedTimeSlice } from '@/state/createWatchedTimeSlice'
 
 export { videoSelectionKey } from '@/state/model'
@@ -33,15 +33,20 @@ function createBaseAppState(set, get) {
     ...createDirectorySlice({ set, get, invalidateDirectoryScopedRequests }),
   }
 }
-export const createAppState = withPinnedFilters(createBaseAppState)
+export const createAppState = withNavigation(createBaseAppState)
 export const useStore = create(
   typeof window === 'undefined'
     ? createAppState
     : persist(createAppState, {
         name: 'javboss-filter-pins',
         storage: createJSONStorage(() => sessionStorage),
+        merge: (saved, current) => ({
+          ...current,
+          navigation: { ...current.navigation, pins: saved?.pinnedFilters || {} },
+          tagFilterMutations: saved?.tagFilterMutations || [],
+        }),
         partialize: (state) => ({
-          pinnedFilters: state.pinnedFilters,
+          pinnedFilters: state.navigation.pins,
           tagFilterMutations: state.tagFilterMutations,
         }),
       })

@@ -42,7 +42,7 @@ test('saving video settings persists normalized values and clamps the current pa
     'features/settings/actions.js',
     'store.js',
   ])
-  useStore.setState({ page: 9, total: 100, pageSize: 25, randomMode: true, randomSeed: 7 })
+  useStore.setState({ page: 9, total: 100, pageSize: 25, randomMode: false, randomSeed: null })
   let payload
   t.mock.method(globalThis, 'fetch', async (_url, init) => {
     payload = JSON.parse(init.body)
@@ -70,6 +70,12 @@ test('saving video settings persists normalized values and clamps the current pa
   assert.equal(useStore.getState().randomMode, false)
   assert.equal(useStore.getState().randomSeed, null)
   assert.deepEqual(changes, [['video', true]])
+  // Random queries have no page or temporary sort; saving settings exits random mode.
+  useStore.getState().updateQuery({ randomSeed: 7 })
+  await actions.saveVideoSettings(draft, () => {})
+  assert.equal(useStore.getState().randomMode, false)
+  assert.equal(useStore.getState().randomSeed, null)
+  assert.equal(useStore.getState().page, 1)
 })
 
 test('a failed settings save leaves configuration and list state unchanged', async (t) => {
@@ -287,7 +293,7 @@ test('saving one display tab only persists its fields and updates its list state
   for (const tab of tabs) {
     useStore.setState({
       javTempSort: 'watched',
-      idolTempSort: 'name',
+      idolTempSort: 'height',
       javRandomMode: true,
       javRandomSeed: 7,
     })
@@ -320,11 +326,11 @@ test('saving one display tab only persists its fields and updates its list state
     )
     assert.deepEqual(changes, tab === 'tag' ? [] : [[tab, true]])
     if (tab !== 'jav') {
-      assert.equal(after.javTempSort, 'watched')
+      assert.equal(after.javTempSort, before.javTempSort)
       assert.equal(after.javRandomMode, true)
       assert.equal(after.javRandomSeed, 7)
     }
-    if (tab !== 'idol') assert.equal(after.idolTempSort, 'name')
+    if (tab !== 'idol') assert.equal(after.idolTempSort, 'height')
     if (tab === 'tag') assert.equal(payload.jav_tag_show_simplified, true)
     else
       assert.equal(payload[`${tab}_page_size`], { jav: 40, idol: 48, studio: 50, series: 60 }[tab])

@@ -111,6 +111,20 @@ func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 	return query, true
 }
 
+// Random facets require a seed so their sample can match the displayed list.
+func parseJavRandomSeed(c *gin.Context, required bool) (*int64, bool) {
+	seedParam := strings.TrimSpace(c.Query("seed"))
+	if seedParam == "" && !required {
+		return nil, true
+	}
+	parsed, err := strconv.ParseInt(seedParam, 10, 64)
+	if err != nil || parsed <= 0 {
+		respondLocalizedError(c, http.StatusBadRequest, "随机种子无效", "Invalid random seed")
+		return nil, false
+	}
+	return &parsed, true
+}
+
 // searchJav accepts sort=watched (longest first) or watched_asc (shortest first)
 // for cumulative watch time; legacy play_count sort values are aliases.
 func searchJav(c *gin.Context) {
@@ -121,15 +135,9 @@ func searchJav(c *gin.Context) {
 		return
 	}
 	sort := strings.TrimSpace(c.Query("sort"))
-	seedParam := strings.TrimSpace(c.Query("seed"))
-	var seed *int64
-	if seedParam != "" {
-		parsed, err := strconv.ParseInt(seedParam, 10, 64)
-		if err != nil || parsed <= 0 {
-			respondLocalizedError(c, http.StatusBadRequest, "随机种子无效", "Invalid random seed")
-			return
-		}
-		seed = &parsed
+	seed, ok := parseJavRandomSeed(c, false)
+	if !ok {
+		return
 	}
 
 	items, total, err := dbpkg.Default().SearchJavWithPrefixFilters(c.Request.Context(), filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, sort, limit, offset, seed, nil, dbpkg.JavSearchFilters{
@@ -452,12 +460,21 @@ func javSampleImagesToModel(info *scrape.JavInfo) models.JavSampleImages {
 
 // listJavTagFilterOptions accepts the same filters as GET /jav (search,
 // idol_ids, tag_ids, prefix, studio_id, series_id, solo, actor_counts, movie_type,
-// favorite_group_id, favorite_rating_min/max). It ignores pagination and sort,
-// includes zero-count tags, and applies AND semantics to tag_ids.
+// favorite_group_id, favorite_rating_min/max). With sort=random it requires seed
+// and counts only the first limit works in that deterministic sample. Otherwise
+// it ignores pagination and sort. Zero-count tags and AND tag semantics are retained.
 func listJavTagFilterOptions(c *gin.Context) {
 	query, ok := parseJavFilterQuery(c)
 	if !ok {
 		return
+	}
+	random := strings.EqualFold(strings.TrimSpace(c.Query("sort")), "random")
+	seed, ok := parseJavRandomSeed(c, random)
+	if !ok {
+		return
+	}
+	if !random {
+		seed = nil
 	}
 	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, dbpkg.JavSearchFilters{
 		StudioID:          query.StudioID,
@@ -468,7 +485,7 @@ func listJavTagFilterOptions(c *gin.Context) {
 		FavoriteGroupID:   query.FavoriteGroupID,
 		FavoriteRatingMin: query.FavoriteRatingMin,
 		FavoriteRatingMax: query.FavoriteRatingMax,
-	})
+	}, seed, queryInt(c, "limit", 100))
 	if err != nil {
 		logging.Error("list JAV tag filter options: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载 JAV 标签失败", "Failed to load JAV tags")

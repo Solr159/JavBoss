@@ -51,7 +51,7 @@ export default function useBrowserHistory({ currentRoute, onSaveScroll }) {
   const saveCurrentScrollPosition = useCallback(() => {
     const currentState = window.history.state || {}
     const currentScroll = readWindowScrollPosition()
-    onSaveScroll?.(currentRoute, currentScroll)
+    onSaveScroll?.(`${window.location.pathname}${window.location.search}`, currentScroll)
     const previousScroll = normalizeHistoryScrollPosition(
       getHistoryAppStateValue(currentState, HISTORY_SCROLL_KEY)
     )
@@ -59,9 +59,9 @@ export default function useBrowserHistory({ currentRoute, onSaveScroll }) {
     window.history.replaceState(
       withHistoryAppState(currentState, { [HISTORY_SCROLL_KEY]: currentScroll }),
       '',
-      currentRoute
+      `${window.location.pathname}${window.location.search}`
     )
-  }, [currentRoute, onSaveScroll])
+  }, [onSaveScroll])
 
   const saveScrollBeforeUrlStateChange = useCallback(() => {
     if (scrollSaveFrameRef.current) {
@@ -88,11 +88,11 @@ export default function useBrowserHistory({ currentRoute, onSaveScroll }) {
             : readWindowScrollPosition(),
         }),
         '',
-        currentRoute
+        `${window.location.pathname}${window.location.search}`
       )
     }
     setBrowserNavigationFromIndex(index, Math.max(browserHistoryMaxRef.current, index))
-  }, [currentRoute, readBrowserHistoryIndex, setBrowserNavigationFromIndex])
+  }, [readBrowserHistoryIndex, setBrowserNavigationFromIndex])
 
   const handleBrowserBack = useCallback(() => {
     saveCurrentScrollPosition()

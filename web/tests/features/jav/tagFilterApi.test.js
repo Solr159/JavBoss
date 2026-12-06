@@ -26,7 +26,7 @@ test('tag counts send the same filters as the JAV list without pagination or sor
     favoriteRatingMax: 4,
     limit: 1,
     offset: 100,
-    sort: 'random',
+    sort: 'release',
     seed: 99,
     signal,
   }
@@ -41,4 +41,22 @@ test('tag counts send the same filters as the JAV list without pagination or sor
   assert.deepEqual([...requests[1].url.searchParams], [...requests[0].url.searchParams])
   assert.equal(requests[1].url.searchParams.get('actor_counts'), '0,2')
   assert.equal(requests[1].url.searchParams.has('solo'), false)
+})
+
+test('random tag counts carry the same seed and sample size as the list', async (t) => {
+  const [{ fetchJavs, fetchJavTagFilterOptions }] = await loadModules(t, ['features/jav/api.js'])
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(new URL(url, 'http://localhost').searchParams)
+    return Response.json([])
+  })
+  for (const seed of [42, 99]) {
+    const query = { sort: 'random', seed, limit: 12, offset: 0, tagIds: [11, 14], search: 'test' }
+    await fetchJavs(query)
+    await fetchJavTagFilterOptions(query)
+    const list = requests.at(-2),
+      tags = requests.at(-1)
+    list.delete('offset')
+    assert.deepEqual(Object.fromEntries(tags), Object.fromEntries(list))
+  }
 })

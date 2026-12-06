@@ -13,7 +13,7 @@ export function videoQuery(state) {
   return {
     limit: state.pageSize,
     offset: state.randomMode ? 0 : (state.page - 1) * state.pageSize,
-    tags: state.selectedTags || [],
+    tagIds: state.videoTagIds || [],
     search: state.searchTerm || '',
     directoryId: state.videoDirectoryId || null,
     subdirectory: state.videoSubdirectory || '',
@@ -27,7 +27,7 @@ export function javQuery(state) {
   return {
     limit: state.javPageSize,
     offset: state.javRandomMode ? 0 : (state.javPage - 1) * state.javPageSize,
-    search: state.javSearchTerm || '',
+    search: state.navigation?.pages['jav-list'].search ?? state.javSearchTerm ?? '',
     idolIds: state.javIdolIds || [],
     tagIds: state.javTags || [],
     studioId: state.javStudioId,
@@ -49,7 +49,7 @@ export function idolQuery(state) {
   return {
     limit: state.idolPageSize,
     offset: (state.idolPage - 1) * state.idolPageSize,
-    search: state.javSearchTerm || '',
+    search: state.navigation?.pages['jav-idol'].search ?? state.javSearchTerm ?? '',
     sort: state.idolTempSort || (state.idolFavoriteGroupId ? '' : state.idolSort),
     favoriteGroupId: state.idolFavoriteGroupId,
     profileFilters: normalizeIdolProfileFilters(state.idolProfileFilters),
@@ -59,13 +59,13 @@ export function idolQuery(state) {
 export const studioQuery = (state) => ({
   limit: state.studioPageSize,
   offset: (state.studioPage - 1) * state.studioPageSize,
-  search: state.javSearchTerm || '',
+  search: state.navigation?.pages['jav-studio'].search ?? state.javSearchTerm ?? '',
   favoriteGroupId: state.studioFavoriteGroupId,
 })
 export const seriesQuery = (state) => ({
   limit: state.seriesPageSize,
   offset: (state.seriesPage - 1) * state.seriesPageSize,
-  search: state.javSearchTerm || '',
+  search: state.navigation?.pages['jav-series'].search ?? state.javSearchTerm ?? '',
   favoriteGroupId: state.seriesFavoriteGroupId,
 })
 

@@ -94,52 +94,64 @@ export function createTagSlice({ get, set }) {
     deleteTag: async (id) => {
       const oldName = get().tags.find((tag) => tag.id === id)?.name
       await deleteTag(id)
-      set((state) => {
-        const mutation = { kind: 'video', id, from: oldName, to: null }
-        return {
-          tags: state.tags.filter((tag) => tag.id !== id),
-          videos: state.videos.map((video) => ({
-            ...video,
-            tags: (video.tags || []).filter((tag) => tag.id !== id),
-          })),
-          selectedTags: state.selectedTags.filter((name) => name !== oldName),
-          pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
-          tagFilterMutations: [...state.tagFilterMutations, mutation],
-        }
-      })
+      set(
+        (state) => {
+          const mutation = { kind: 'video', id, from: oldName, to: null }
+          return {
+            tags: state.tags.filter((tag) => tag.id !== id),
+            videos: state.videos.map((video) => ({
+              ...video,
+              tags: (video.tags || []).filter((tag) => tag.id !== id),
+            })),
+            videoTagIds: state.videoTagIds.filter((tagId) => tagId !== id),
+            pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
+            tagFilterMutations: [...state.tagFilterMutations, mutation],
+          }
+        },
+        false,
+        { history: 'replace' }
+      )
     },
     renameTag: async (id, name) => {
       const oldName = get().tags.find((tag) => tag.id === id)?.name
       await renameTag(id, name)
-      set((state) => {
-        const mutation = { kind: 'video', id, from: oldName, to: name }
-        const rename = (tag) => (tag.id === id ? { ...tag, name } : tag)
-        return {
-          tags: state.tags.map(rename),
-          videos: state.videos.map((video) => ({ ...video, tags: (video.tags || []).map(rename) })),
-          selectedTags: [
-            ...new Set(state.selectedTags.map((value) => (value === oldName ? name : value))),
-          ],
-          pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
-          tagFilterMutations: [...state.tagFilterMutations, mutation],
-        }
-      })
+      set(
+        (state) => {
+          const mutation = { kind: 'video', id, from: oldName, to: name }
+          const rename = (tag) => (tag.id === id ? { ...tag, name } : tag)
+          return {
+            tags: state.tags.map(rename),
+            videos: state.videos.map((video) => ({
+              ...video,
+              tags: (video.tags || []).map(rename),
+            })),
+            pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
+            tagFilterMutations: [...state.tagFilterMutations, mutation],
+          }
+        },
+        false,
+        { history: 'replace' }
+      )
     },
     deleteJavTag: async (id) => {
       await deleteJavTagRequest(id)
-      set((state) => {
-        const mutation = { kind: 'jav', id, to: null }
-        return {
-          javTagOptions: state.javTagOptions.filter((tag) => tag.id !== id),
-          javItems: state.javItems.map((item) => ({
-            ...item,
-            tags: (item.tags || []).filter((tag) => tag.id !== id),
-          })),
-          javTags: state.javTags.filter((tagId) => tagId !== id),
-          pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
-          tagFilterMutations: [...state.tagFilterMutations, mutation],
-        }
-      })
+      set(
+        (state) => {
+          const mutation = { kind: 'jav', id, to: null }
+          return {
+            javTagOptions: state.javTagOptions.filter((tag) => tag.id !== id),
+            javItems: state.javItems.map((item) => ({
+              ...item,
+              tags: (item.tags || []).filter((tag) => tag.id !== id),
+            })),
+            javTags: state.javTags.filter((tagId) => tagId !== id),
+            pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
+            tagFilterMutations: [...state.tagFilterMutations, mutation],
+          }
+        },
+        false,
+        { history: 'replace' }
+      )
     },
     addTagToSelection: async (tagId) => {
       const ids = selectedVideoContentIds(get())

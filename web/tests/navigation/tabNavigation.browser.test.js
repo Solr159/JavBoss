@@ -15,7 +15,7 @@ test(
     // Keep enough scrollable space even when a fixture's filtered list is empty.
     await evaluate(`document.querySelector('main').style.minHeight = '3200px'`)
     await evaluate(`window.testStore.subscribe((state, previous) => {
-      const key = state.viewMode === 'jav' ? 'javTags' : 'selectedTags';
+      const key = state.viewMode === 'jav' ? 'javTags' : 'videoTagIds';
       if (state[key] !== previous[key]) window.filterRestores = (window.filterRestores || 0) + 1;
     })`)
     const timeOrigin = await evaluate('performance.timeOrigin')

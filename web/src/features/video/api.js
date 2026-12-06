@@ -4,6 +4,7 @@ export async function fetchVideos({
   limit = 25,
   offset = 0,
   tags = [],
+  tagIds = [],
   search = '',
   sort = '',
   seed = null,
@@ -15,7 +16,8 @@ export async function fetchVideos({
   const params = new URLSearchParams()
   params.set('limit', String(limit))
   params.set('offset', String(offset))
-  if (tags.length) params.set('tags', tags.join(','))
+  if (tagIds.length) params.set('tag_ids', tagIds.join(','))
+  else if (tags.length) params.set('tags', tags.join(','))
   if (search) params.set('search', search)
   if (directoryId) {
     params.set('directory_id', String(directoryId))

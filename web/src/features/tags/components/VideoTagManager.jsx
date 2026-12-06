@@ -19,9 +19,8 @@ export default function VideoTagManager({ open, onClose, tagModalApplyMode }) {
     loadTags,
     renameTag,
     deleteTag,
-    setSelectedTags,
-    selectedTags,
-    setSearchTerm,
+    setVideoTagIds,
+    videoTagIds,
   } = useStore(
     useShallow((s) => ({
       tags: s.tags,
@@ -30,9 +29,8 @@ export default function VideoTagManager({ open, onClose, tagModalApplyMode }) {
       loadTags: s.loadTags,
       renameTag: s.renameTag,
       deleteTag: s.deleteTag,
-      setSelectedTags: s.setSelectedTags,
-      selectedTags: s.selectedTags,
-      setSearchTerm: s.setSearchTerm,
+      setVideoTagIds: s.setVideoTagIds,
+      videoTagIds: s.videoTagIds,
     }))
   )
   const [tagCategories, setTagCategories] = useState([])
@@ -90,11 +88,16 @@ export default function VideoTagManager({ open, onClose, tagModalApplyMode }) {
       }}
       onApplyTagFilter={(names) => {
         if (tagModalApplyMode === 'append') {
-          setSelectedTags([...selectedTags, ...names])
+          setVideoTagIds([...videoTagIds, ...names])
           return
         }
-        setSearchTerm('', { resetPage: false, triggerLoad: false })
-        setSelectedTags(names)
+        useStore.getState().updateQuery({
+          searchTerm: '',
+          videoTagIds: names,
+          videoTempSort: '',
+          randomMode: false,
+          page: 1,
+        })
       }}
     />
   )

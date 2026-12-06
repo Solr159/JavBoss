@@ -31,15 +31,10 @@ export function applyPinnedFilterRoute(route, state) {
   let query = mergePinnedFilterValues(
     route[key],
     pins,
-    key === 'jav' ? javFields : { searchTerm: 'search', randomMode: 'random', randomSeed: 'seed' }
+    key === 'jav'
+      ? javFields
+      : { searchTerm: 'search', randomMode: 'random', randomSeed: 'seed', videoTagIds: 'tagIds' }
   )
-  if (key === 'video') {
-    const tagsByName = new Map((state.tags || []).map((tag) => [tag.name, tag.id]))
-    const tagIds = Object.values(pins).flatMap((pin) =>
-      (pin.selectedTags || []).map((name) => tagsByName.get(name)).filter(Boolean)
-    )
-    query.tagIds = [...new Set([...query.tagIds, ...tagIds])]
-  }
   if (JSON.stringify(query) === JSON.stringify(route[key])) return route
   // A restored page number belongs to the old query, not the pinned intersection.
   query = { ...query, page: 1 }

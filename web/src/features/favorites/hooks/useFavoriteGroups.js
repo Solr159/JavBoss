@@ -207,27 +207,29 @@ export default function useFavoriteGroups({
       if (currentGroupId === nextGroupId) return
 
       saveScrollBeforeUrlStateChange()
-      useStore.setState({
-        javSearchTerm: '',
-        javIdolIds: [],
-        javTags: [],
-        javStudioId: null,
-        javStudioName: '',
-        javSeriesId: null,
-        javSeriesName: '',
-        javPrefix: '',
-        javSoloOnly: false,
-        javActorCounts: [],
-        javMovieType: '',
-        javFavoriteRatingEnabled: false,
-        javFavoriteRatingMin: 0.5,
-        javFavoriteRatingMax: 5,
-        idolProfileFilters: createDefaultIdolProfileFilters(),
-        javRandomMode: false,
-        javRandomSeed: null,
+      useStore.getState().runNavigation(() => {
+        useStore.getState().updateQuery({
+          javSearchTerm: '',
+          javIdolIds: [],
+          javTags: [],
+          javStudioId: null,
+          javStudioName: '',
+          javSeriesId: null,
+          javSeriesName: '',
+          javPrefix: '',
+          javSoloOnly: false,
+          javActorCounts: [],
+          javMovieType: '',
+          javFavoriteRatingEnabled: false,
+          javFavoriteRatingMin: 0.5,
+          javFavoriteRatingMax: 5,
+          idolProfileFilters: createDefaultIdolProfileFilters(),
+          javRandomMode: false,
+          javRandomSeed: null,
+        })
+        setJavSearchInput(useStore.getState().javSearchTerm)
+        setActiveFavoriteGroupId(type, nextGroupId)
       })
-      setJavSearchInput(useStore.getState().javSearchTerm)
-      setActiveFavoriteGroupId(type, nextGroupId)
     },
     [
       activeFavoriteGroupId,

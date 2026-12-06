@@ -52,6 +52,11 @@ export function createListResources({ get, set }) {
           loadingMore: `${name}LoadingMore`,
           error: `${name}Error`,
         },
+        correctPage: (page) =>
+          get().updateQuery(
+            { [name === 'video' ? 'page' : `${name}Page`]: page },
+            { history: 'replace' }
+          ),
         key: (state) => listQueryKey(definition.query, state),
         active: (state) =>
           name === 'video'

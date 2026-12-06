@@ -292,7 +292,7 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 		{name: "empty result", search: "no matches", filters: JavSearchFilters{StudioID: -1}, want: []int64{0, 0, 0, 0}},
 	} {
 		t.Run("tag picker "+tc.name, func(t *testing.T) {
-			got, err := deps.store.ListJavTagFilterOptions(ctx, tc.idols, tc.tags, tc.search, tc.prefix, tc.filters)
+			got, err := deps.store.ListJavTagFilterOptions(ctx, tc.idols, tc.tags, tc.search, tc.prefix, tc.filters, nil, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -318,6 +318,42 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 			}
 		})
 	}
+	// Compare facet counts against actual list results, including a second file
+	// and multiple providers for a single work. Both must still count once.
+	for _, seed := range []int64{1, 42, 99} {
+		for _, selected := range [][]int64{nil, {tags[0].ID}, {tags[0].ID, tags[1].ID}} {
+			for _, limit := range []int{1, 2, 10} {
+				filters := JavSearchFilters{StudioID: -1}
+				items, _, err := deps.store.SearchJavWithPrefixFilters(ctx, nil, selected, "", "", "random", limit, 0, &seed, nil, filters)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := map[int64]int64{}
+				for _, item := range items {
+					seen := map[int64]bool{}
+					for _, tag := range item.Tags {
+						if !seen[tag.ID] {
+							want[tag.ID]++
+							seen[tag.ID] = true
+						}
+					}
+				}
+				options, err := deps.store.ListJavTagFilterOptions(ctx, nil, selected, "", "", filters, &seed, limit)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(options) != len(emptyTags)+len(tags)+1 {
+					t.Fatalf("random catalog lost zero-count tags")
+				}
+				for _, tag := range options {
+					if tag.Count != want[tag.ID] {
+						t.Fatalf("seed %d limit %d selected %v tag %d: got %d want %d", seed, limit, selected, tag.ID, tag.Count, want[tag.ID])
+					}
+				}
+			}
+		}
+	}
+
 }
 
 func TestListJavCodesForDirectoryOnlyReturnsVisibleDistinctCodes(t *testing.T) {
