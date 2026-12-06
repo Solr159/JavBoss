@@ -11,12 +11,16 @@ import {
   renameJavTagCategory,
   deleteJavTagCategory,
   renameJavTag,
-  deleteJavTag,
 } from '@/features/jav/api'
 import JavTagModal from '@/features/tags/components/JavTagModal'
 
 export default function JavTagManager({ open, onClose, displayJavTagOptions, applyJavTagFilter }) {
-  const { loadJavTags } = useStore(useShallow((s) => ({ loadJavTags: s.loadJavTags })))
+  const { loadJavTags, deleteJavTag } = useStore(
+    useShallow((s) => ({
+      loadJavTags: s.loadJavTags,
+      deleteJavTag: s.deleteJavTag,
+    }))
+  )
   const [javTagCategories, setJavTagCategories] = useState([])
   const loadJavTagCategories = useCallback(async () => {
     const categories = await fetchJavTagCategories()
@@ -84,22 +88,6 @@ export default function JavTagManager({ open, onClose, displayJavTagOptions, app
         const id = typeof tag === 'object' ? tag?.id : tag
         if (!id) return
         await deleteJavTag(id)
-        useStore.setState((state) => {
-          const nextOptions = Array.isArray(state.javTagOptions)
-            ? state.javTagOptions.filter((item) => item.id !== id)
-            : state.javTagOptions
-          const nextItems = Array.isArray(state.javItems)
-            ? state.javItems.map((item) => {
-                if (!Array.isArray(item.tags)) return item
-                const nextTags = item.tags.filter((tagItem) => tagItem.id !== id)
-                return nextTags === item.tags ? item : { ...item, tags: nextTags }
-              })
-            : state.javItems
-          const nextFilters = Array.isArray(state.javTags)
-            ? state.javTags.filter((tagId) => tagId !== id)
-            : state.javTags
-          return { javTagOptions: nextOptions, javItems: nextItems, javTags: nextFilters }
-        })
         await loadJavTags()
       }}
     />

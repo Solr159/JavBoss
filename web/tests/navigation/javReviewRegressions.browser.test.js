@@ -25,6 +25,9 @@ test(
       ['Review Series', 'series_id', '3'],
       ['Review Tag', 'tag_ids', '4'],
     ]) {
+      // Isolate each document before reusing the same fixture URL.
+      await command('Page.navigate', { url: 'about:blank' })
+      await waitFor(`location.href === 'about:blank'`)
       await command('Page.navigate', {
         url: `${origin}/tests/fixtures/app.html?view=jav&actor_counts=2&movie_type=uncensored&solo=1`,
       })

@@ -8,11 +8,13 @@ import { createConfigSlice } from '@/state/createConfigSlice'
 import { createTagSlice } from '@/state/createTagSlice'
 import { createDirectorySlice } from '@/state/createDirectorySlice'
 import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
+import { withPinnedFilters } from '@/state/pinnedFilters'
 import { createWatchedTimeSlice } from '@/state/createWatchedTimeSlice'
 
 export { videoSelectionKey } from '@/state/model'
 
-export function createAppState(set, get) {
+function createBaseAppState(set, get) {
   const lists = createListResources({ set, get })
   const invalidateDirectoryScopedRequests = () => {
     Object.values(lists).forEach((list) => list.invalidate())
@@ -31,4 +33,16 @@ export function createAppState(set, get) {
     ...createDirectorySlice({ set, get, invalidateDirectoryScopedRequests }),
   }
 }
-export const useStore = create(createAppState)
+export const createAppState = withPinnedFilters(createBaseAppState)
+export const useStore = create(
+  typeof window === 'undefined'
+    ? createAppState
+    : persist(createAppState, {
+        name: 'javboss-filter-pins',
+        storage: createJSONStorage(() => sessionStorage),
+        partialize: (state) => ({
+          pinnedFilters: state.pinnedFilters,
+          tagFilterMutations: state.tagFilterMutations,
+        }),
+      })
+)

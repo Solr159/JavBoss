@@ -4,6 +4,7 @@ import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded'
 import { zh } from '@/utils/i18n'
 
 export default function FavoriteRatingFilter({
+  disabled = false,
   enabled,
   min,
   max,
@@ -27,6 +28,7 @@ export default function FavoriteRatingFilter({
         type="button"
         className="favorite-rating-filter__toggle"
         onClick={() => onEnabledChange?.(!enabled)}
+        disabled={disabled}
         title={toggleLabel}
         aria-label={toggleLabel}
         aria-pressed={Boolean(enabled)}
@@ -46,7 +48,7 @@ export default function FavoriteRatingFilter({
         max={5}
         step={0.5}
         disableSwap
-        disabled={!enabled}
+        disabled={disabled || !enabled}
         getAriaLabel={(index) =>
           index === 0
             ? zh('最低喜爱度', 'Minimum favorite rating')

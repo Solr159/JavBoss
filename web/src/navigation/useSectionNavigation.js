@@ -55,7 +55,7 @@ export default function useSectionNavigation({
       else if (javTab === 'series') updates.seriesFavoriteGroupId = null
       else updates.javFavoriteGroupId = null
       useStore.setState(updates)
-      setJavSearchInput('')
+      setJavSearchInput(useStore.getState().javSearchTerm)
       forceReloadJavByTab(javTab)
     } else {
       useStore.setState({
@@ -69,7 +69,7 @@ export default function useSectionNavigation({
         videoSubdirectory: '',
         page: 1,
       })
-      setSearchInput('')
+      setSearchInput(useStore.getState().searchTerm)
       forceReloadVideos()
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -82,38 +82,43 @@ export default function useSectionNavigation({
     else forceReloadJavByTab(tab)
   }
 
-  const handleSelectIdol = (idol) => {
+  const handleSelectIdol = (idol, { reset = false } = {}) => {
     const id = Number(idol?.id)
     if (!Number.isFinite(id) || id <= 0) return
     saveScrollBeforeUrlStateChange()
-    useStore.setState({
-      viewMode: 'jav',
-      videoTempSort: '',
-      javTab: 'list',
-      javTempSort: '',
-      idolTempSort: '',
-      javRandomMode: false,
-      javRandomSeed: null,
-      javIdolIds: [id],
-      javTags: [],
-      javStudioId: null,
-      javStudioName: '',
-      javSeriesId: null,
-      javSeriesName: '',
-      javSoloOnly: false,
-      javActorCounts: [],
-      javMovieType: '',
-      javFavoriteRatingEnabled: false,
-      javFavoriteRatingMin: 0.5,
-      javFavoriteRatingMax: 5,
-      idolFavoriteGroupId: null,
-      idolProfileFilters: createDefaultIdolProfileFilters(),
-      javSearchTerm: '',
-      javPage: 1,
-      idolPage: 1,
-      studioPage: 1,
-      seriesPage: 1,
-    })
+    useStore.getState().applyFilterSelection(
+      {
+        viewMode: 'jav',
+        videoTempSort: '',
+        javTab: 'list',
+        ...(reset ? { javFavoriteGroupId: null } : {}),
+        javTempSort: '',
+        idolTempSort: '',
+        javRandomMode: false,
+        javRandomSeed: null,
+        javIdolIds: [id],
+        javTags: [],
+        javStudioId: null,
+        javStudioName: '',
+        javSeriesId: null,
+        javSeriesName: '',
+        javPrefix: '',
+        javSoloOnly: false,
+        javActorCounts: [],
+        javMovieType: '',
+        javFavoriteRatingEnabled: false,
+        javFavoriteRatingMin: 0.5,
+        javFavoriteRatingMax: 5,
+        idolFavoriteGroupId: null,
+        idolProfileFilters: createDefaultIdolProfileFilters(),
+        javSearchTerm: '',
+        javPage: 1,
+        idolPage: 1,
+        studioPage: 1,
+        seriesPage: 1,
+      },
+      { resetPins: reset }
+    )
   }
 
   const handleJavIdolClick = useCallback(
@@ -126,75 +131,86 @@ export default function useSectionNavigation({
     [saveScrollBeforeUrlStateChange]
   )
 
-  const handleSelectStudio = (studio) => {
+  const handleSelectStudio = (studio, { reset = false } = {}) => {
     const id = Number(studio?.id)
     if (!Number.isFinite(id) || id <= 0) return
     saveScrollBeforeUrlStateChange()
-    useStore.setState({
-      viewMode: 'jav',
-      videoTempSort: '',
-      javTab: 'list',
-      javTempSort: '',
-      idolTempSort: '',
-      javRandomMode: false,
-      javRandomSeed: null,
-      javIdolIds: [],
-      javTags: [],
-      javStudioId: id,
-      javStudioName: String(studio?.name || '').trim(),
-      javSeriesId: null,
-      javSeriesName: '',
-      javPrefix: '',
-      javSoloOnly: false,
-      javActorCounts: [],
-      javMovieType: '',
-      javFavoriteRatingEnabled: false,
-      javFavoriteRatingMin: 0.5,
-      javFavoriteRatingMax: 5,
-      idolFavoriteGroupId: null,
-      javSearchTerm: '',
-      javPage: 1,
-      idolPage: 1,
-      studioPage: 1,
-      seriesPage: 1,
-    })
+    useStore.getState().applyFilterSelection(
+      {
+        viewMode: 'jav',
+        videoTempSort: '',
+        javTab: 'list',
+        ...(reset ? { javFavoriteGroupId: null } : {}),
+        javTempSort: '',
+        idolTempSort: '',
+        javRandomMode: false,
+        javRandomSeed: null,
+        javIdolIds: [],
+        javTags: [],
+        javStudioId: id,
+        javStudioName: String(studio?.name || '').trim(),
+        javSeriesId: null,
+        javSeriesName: '',
+        javPrefix: '',
+        javSoloOnly: false,
+        javActorCounts: [],
+        javMovieType: '',
+        javFavoriteRatingEnabled: false,
+        javFavoriteRatingMin: 0.5,
+        javFavoriteRatingMax: 5,
+        idolFavoriteGroupId: null,
+        javSearchTerm: '',
+        javPage: 1,
+        idolPage: 1,
+        studioPage: 1,
+        seriesPage: 1,
+      },
+      { resetPins: reset }
+    )
   }
 
-  const handleSelectSeries = (series) => {
+  const handleSelectSeries = (series, { reset = false } = {}) => {
     const id = Number(series?.id)
     if (!Number.isFinite(id) || id <= 0) return
     saveScrollBeforeUrlStateChange()
-    useStore.setState({
-      viewMode: 'jav',
-      videoTempSort: '',
-      javTab: 'list',
-      javTempSort: '',
-      idolTempSort: '',
-      javRandomMode: false,
-      javRandomSeed: null,
-      javIdolIds: [],
-      javTags: [],
-      javStudioId: null,
-      javStudioName: '',
-      javSeriesId: id,
-      javSeriesName: getSeriesDisplayName(series, preferChineseSeries(useStore.getState().config)),
-      javPrefix: '',
-      javSoloOnly: false,
-      javActorCounts: [],
-      javMovieType: '',
-      javFavoriteRatingEnabled: false,
-      javFavoriteRatingMin: 0.5,
-      javFavoriteRatingMax: 5,
-      idolFavoriteGroupId: null,
-      javSearchTerm: '',
-      javPage: 1,
-      idolPage: 1,
-      studioPage: 1,
-      seriesPage: 1,
-    })
+    useStore.getState().applyFilterSelection(
+      {
+        viewMode: 'jav',
+        videoTempSort: '',
+        javTab: 'list',
+        ...(reset ? { javFavoriteGroupId: null } : {}),
+        javTempSort: '',
+        idolTempSort: '',
+        javRandomMode: false,
+        javRandomSeed: null,
+        javIdolIds: [],
+        javTags: [],
+        javStudioId: null,
+        javStudioName: '',
+        javSeriesId: id,
+        javSeriesName: getSeriesDisplayName(
+          series,
+          preferChineseSeries(useStore.getState().config)
+        ),
+        javPrefix: '',
+        javSoloOnly: false,
+        javActorCounts: [],
+        javMovieType: '',
+        javFavoriteRatingEnabled: false,
+        javFavoriteRatingMin: 0.5,
+        javFavoriteRatingMax: 5,
+        idolFavoriteGroupId: null,
+        javSearchTerm: '',
+        javPage: 1,
+        idolPage: 1,
+        studioPage: 1,
+        seriesPage: 1,
+      },
+      { resetPins: reset }
+    )
   }
 
-  const handleSelectJavPrefix = (prefixItem) => {
+  const handleSelectJavPrefix = (prefixItem, { reset = false } = {}) => {
     const prefix = String(prefixItem?.prefix || prefixItem || '')
       .trim()
       .toUpperCase()
@@ -204,35 +220,38 @@ export default function useSectionNavigation({
     const studioId = shouldIncludeStudio ? Number(prefixItem?.studio_id) : null
     const hasStudio = Number.isFinite(studioId) && studioId > 0
     saveScrollBeforeUrlStateChange()
-    useStore.setState({
-      viewMode: 'jav',
-      videoTempSort: '',
-      javTab: 'list',
-      javTempSort: '',
-      idolTempSort: '',
-      javRandomMode: false,
-      javRandomSeed: null,
-      javIdolIds: [],
-      javTags: [],
-      javStudioId: hasStudio ? studioId : shouldIncludeStudio ? 0 : null,
-      javStudioName: shouldIncludeStudio ? String(prefixItem?.studio_name || '').trim() : '',
-      javSeriesId: null,
-      javSeriesName: '',
-      javPrefix: prefix,
-      javSoloOnly: false,
-      javActorCounts: [],
-      javMovieType: '',
-      javFavoriteRatingEnabled: false,
-      javFavoriteRatingMin: 0.5,
-      javFavoriteRatingMax: 5,
-      javFavoriteGroupId: null,
-      idolFavoriteGroupId: null,
-      javSearchTerm: '',
-      javPage: 1,
-      idolPage: 1,
-      studioPage: 1,
-      seriesPage: 1,
-    })
+    useStore.getState().applyFilterSelection(
+      {
+        viewMode: 'jav',
+        videoTempSort: '',
+        javTab: 'list',
+        javTempSort: '',
+        idolTempSort: '',
+        javRandomMode: false,
+        javRandomSeed: null,
+        javIdolIds: [],
+        javTags: [],
+        javStudioId: hasStudio ? studioId : shouldIncludeStudio ? 0 : null,
+        javStudioName: shouldIncludeStudio ? String(prefixItem?.studio_name || '').trim() : '',
+        javSeriesId: null,
+        javSeriesName: '',
+        javPrefix: prefix,
+        javSoloOnly: false,
+        javActorCounts: [],
+        javMovieType: '',
+        javFavoriteRatingEnabled: false,
+        javFavoriteRatingMin: 0.5,
+        javFavoriteRatingMax: 5,
+        javFavoriteGroupId: null,
+        idolFavoriteGroupId: null,
+        javSearchTerm: '',
+        javPage: 1,
+        idolPage: 1,
+        studioPage: 1,
+        seriesPage: 1,
+      },
+      { resetPins: reset }
+    )
   }
 
   const handleJavTagClick = useCallback(

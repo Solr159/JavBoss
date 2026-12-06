@@ -557,15 +557,28 @@ body.has-page-scroll .sticky-pagination {
   max-width: 13rem;
   flex-shrink: 0;
   align-items: center;
-  gap: 3px;
   overflow: hidden;
   border: 1px solid var(--theme-filter-chip-border, #dbeafe);
   border-radius: 999px;
   background: var(--theme-filter-chip-surface, #eff6ff);
-  padding-left: 9px;
   color: var(--theme-filter-chip-text, #1e40af);
   font-size: 12px;
   font-weight: 600;
+}
+
+.filter-chip__toggle {
+  display: inline-flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  border-radius: inherit;
+  padding: 0 3px 0 9px;
+  text-align: left;
+}
+
+.filter-chip__toggle:focus-visible {
+  outline-offset: -2px;
 }
 
 .filter-chip__label {
@@ -573,6 +586,10 @@ body.has-page-scroll .sticky-pagination {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.filter-chip__static {
+  margin: 0 3px 0 9px;
 }
 
 .filter-chip__remove {
@@ -589,6 +606,18 @@ body.has-page-scroll .sticky-pagination {
 
 .filter-chip__remove:hover {
   background: var(--theme-hover, #dbeafe);
+  color: var(--theme-accent, #1d4ed8);
+}
+
+.filter-chip--pinned {
+  border-color: var(--theme-accent, #1d4ed8);
+}
+
+.filter-chip--pinned .filter-chip__toggle {
+  padding-right: 6px;
+}
+
+.filter-chip--pinned .MuiSvgIcon-root {
   color: var(--theme-accent, #1d4ed8);
 }
 
@@ -1477,6 +1506,36 @@ body.has-page-scroll .sticky-pagination {
   height: 1.05rem;
   padding: 0 0.28rem;
   font-size: 0.56rem;
+}
+
+.jav-tag-filter-list .tag-bar-neumorphic {
+  gap: 0.375rem;
+}
+
+.jav-tag-filter-list .skeuo-tag {
+  width: auto;
+  min-height: 1.5rem;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  padding: 0.125rem 0.4375rem;
+}
+
+.jav-tag-filter-list .skeuo-tag-label {
+  font-size: 0.6875rem;
+  line-height: 1.25;
+}
+
+.jav-tag-filter-list .skeuo-tag-count {
+  min-width: 1.125rem;
+  height: 0.9375rem;
+  padding: 0 0.25rem;
+  font-size: 0.5625rem;
+  line-height: 1;
+}
+
+.jav-tag-filter-list .skeuo-tag-check {
+  width: 0.75rem;
+  height: 0.75rem;
 }
 
 .skeuo-tag-delete {

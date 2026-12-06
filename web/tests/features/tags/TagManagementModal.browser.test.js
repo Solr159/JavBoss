@@ -133,7 +133,7 @@ test(
     await waitFor(`window.testStore.getState().viewMode === 'jav'`)
     assert.equal(
       await evaluate(`Boolean(document.querySelector('header button[aria-label="Tags"]'))`),
-      false
+      true
     )
     await evaluate(`document.querySelector('aside button[aria-label="Tags"]').click()`)
     await waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('Scraped tags')`)

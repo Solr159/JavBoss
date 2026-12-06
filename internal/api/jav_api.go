@@ -450,6 +450,36 @@ func javSampleImagesToModel(info *scrape.JavInfo) models.JavSampleImages {
 	return images
 }
 
+// listJavTagFilterOptions accepts the same filters as GET /jav (search,
+// idol_ids, tag_ids, prefix, studio_id, series_id, solo, actor_counts, movie_type,
+// favorite_group_id, favorite_rating_min/max). It ignores pagination and sort,
+// includes zero-count tags, and applies AND semantics to tag_ids.
+func listJavTagFilterOptions(c *gin.Context) {
+	query, ok := parseJavFilterQuery(c)
+	if !ok {
+		return
+	}
+	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, dbpkg.JavSearchFilters{
+		StudioID:          query.StudioID,
+		SeriesID:          query.SeriesID,
+		SoloOnly:          query.SoloOnly,
+		ActorCounts:       query.ActorCounts,
+		MovieType:         query.MovieType,
+		FavoriteGroupID:   query.FavoriteGroupID,
+		FavoriteRatingMin: query.FavoriteRatingMin,
+		FavoriteRatingMax: query.FavoriteRatingMax,
+	})
+	if err != nil {
+		logging.Error("list JAV tag filter options: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "加载 JAV 标签失败", "Failed to load JAV tags")
+		return
+	}
+	if tags == nil {
+		tags = []dbpkg.JavTagCount{}
+	}
+	c.JSON(http.StatusOK, tags)
+}
+
 func listJavTags(c *gin.Context) {
 	tags, err := dbpkg.Default().ListJavTags(c.Request.Context(), nil)
 	if err != nil {

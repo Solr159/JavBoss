@@ -1,3 +1,4 @@
+import { mergePinnedFilterValues } from '@/state/pinnedFilters'
 import { ToggleButton, ToggleButtonGroup } from '@mui/material'
 import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
@@ -63,7 +64,7 @@ function buildStudioSearchText(studio) {
   return [studio?.name, ...aliases].filter(Boolean).join(' ')
 }
 
-function SelectedIdolChip({ idol, preferChineseName, onRemove }) {
+function SelectedIdolChip({ idol, preferChineseName, onRemove, disabled }) {
   const displayName = getIdolDisplayName(idol, preferChineseName)
   return (
     <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300">
@@ -71,6 +72,7 @@ function SelectedIdolChip({ idol, preferChineseName, onRemove }) {
       <button
         type="button"
         onClick={onRemove}
+        disabled={disabled}
         className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-blue-100 dark:hover:bg-ui-blue-hover"
         aria-label={zh(`删除女优 ${displayName}`, `Remove idol ${displayName}`)}
       >
@@ -104,6 +106,8 @@ export default function JavQueryEditorModal({
   favoriteRatingMin = 0.5,
   favoriteRatingMax = 5,
 }) {
+  const pins = useStore((state) => state.pinnedFilters['jav-list'])
+  const pinnedValues = useMemo(() => mergePinnedFilterValues({}, pins), [pins])
   const preferChinese = useStore((state) => preferChineseSeries(state.config))
   const prefixInputRef = useRef(null)
   const idolInputRef = useRef(null)
@@ -501,22 +505,41 @@ export default function JavQueryEditorModal({
   }
 
   const clearAll = () => {
-    setKeyword('')
-    setSelectedPrefix(null)
+    setKeyword(pinnedValues.javSearchTerm || '')
+    setSelectedPrefix(
+      pinnedValues.javPrefix ? { prefix: pinnedValues.javPrefix, work_count: 0 } : null
+    )
     setPrefixSearch('')
     setPrefixPickerOpen(false)
-    setSelectedIdolIds([])
+    setSelectedIdolIds(pinnedValues.javIdolIds || [])
     setIdolSearch('')
-    setSelectedTagIds([])
+    setSelectedTagIds(pinnedValues.javTags || [])
     setTagSearch('')
-    setSelectedStudio(null)
+    setSelectedStudio(
+      pinnedValues.javStudioId != null
+        ? { id: pinnedValues.javStudioId, name: pinnedValues.javStudioName }
+        : null
+    )
     setStudioSearch('')
     setStudioPickerOpen(false)
-    setSelectedSeries(null)
-    setSelectedActorCounts([])
-    setSelectedMovieType('')
-    setSelectedFavoriteRatingEnabled(false)
-    setSelectedFavoriteRatingRange([0.5, 5])
+    setSelectedSeries(
+      pinnedValues.javSeriesId
+        ? { id: pinnedValues.javSeriesId, name: pinnedValues.javSeriesName }
+        : null
+    )
+    setSelectedActorCounts(
+      pinnedValues.javActorCounts?.length
+        ? pinnedValues.javActorCounts
+        : pinnedValues.javSoloOnly
+          ? [1]
+          : []
+    )
+    setSelectedMovieType(pinnedValues.javMovieType || '')
+    setSelectedFavoriteRatingEnabled(Boolean(pinnedValues.javFavoriteRatingEnabled))
+    setSelectedFavoriteRatingRange([
+      pinnedValues.javFavoriteRatingMin ?? 0.5,
+      pinnedValues.javFavoriteRatingMax ?? 5,
+    ])
     setSeriesSearch('')
     setSeriesPickerOpen(false)
   }
@@ -598,6 +621,7 @@ export default function JavQueryEditorModal({
                 <input
                   type="checkbox"
                   name="actor_counts"
+                  disabled={Boolean(pins?.['jav-actor-counts'] || pins?.['jav-solo'])}
                   value={count}
                   checked={selectedActorCounts.includes(count)}
                   onChange={(event) => {
@@ -625,6 +649,7 @@ export default function JavQueryEditorModal({
             </legend>
             <div className="flex justify-end">
               <ToggleButtonGroup
+                disabled={Boolean(pins?.['jav-movie-type'])}
                 exclusive
                 value={selectedMovieType || null}
                 onChange={(_, value) => setSelectedMovieType(value || '')}
@@ -680,6 +705,7 @@ export default function JavQueryEditorModal({
               {zh('喜爱度', 'Favorite Rating')}
             </div>
             <FavoriteRatingFilter
+              disabled={Boolean(pins?.['jav-favorite-rating'])}
               compact
               enabled={selectedFavoriteRatingEnabled}
               min={selectedFavoriteRatingRange[0]}
@@ -702,6 +728,7 @@ export default function JavQueryEditorModal({
               <SearchIcon fontSize="small" className="text-slate-400 dark:text-ui-faint" />
               <input
                 id="jav-query-keyword"
+                readOnly={Boolean(pins?.['jav-search'])}
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 className="form-field-input min-w-0 flex-1 border-0 bg-transparent text-sm outline-none"
@@ -712,6 +739,7 @@ export default function JavQueryEditorModal({
                   type="button"
                   onClick={() => setKeyword('')}
                   className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-slate-100 dark:text-ui-faint dark:hover:bg-ui-hover"
+                  disabled={Boolean(pins?.['jav-search'])}
                   aria-label={zh('清空关键词', 'Clear keyword')}
                 >
                   <CloseOutlinedIcon fontSize="inherit" />
@@ -745,6 +773,7 @@ export default function JavQueryEditorModal({
                     setPrefixSearch('')
                   }}
                   className="inline-flex h-7 w-7 items-center justify-center rounded hover:bg-cyan-100 dark:hover:bg-cyan-900"
+                  disabled={Boolean(pins?.['jav-prefix'])}
                   aria-label={zh('删除番号条件', 'Remove code filter')}
                 >
                   <DeleteOutlineIcon fontSize="small" />
@@ -837,6 +866,7 @@ export default function JavQueryEditorModal({
                     idol={idol}
                     preferChineseName={preferChineseName}
                     onRemove={() => removeIdol(idol.id)}
+                    disabled={Boolean(pins?.[`jav-idol-${idol.id}`])}
                   />
                 ))}
               </div>
@@ -868,6 +898,7 @@ export default function JavQueryEditorModal({
                           role="checkbox"
                           aria-checked={checked}
                           key={idol.id}
+                          disabled={Boolean(pins?.[`jav-idol-${idol.id}`])}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => {
                             toggleIdol(idol.id)
@@ -926,6 +957,7 @@ export default function JavQueryEditorModal({
                     <button
                       type="button"
                       onClick={() => removeTag(tag.id)}
+                      disabled={Boolean(pins?.[`jav-tag-${tag.id}`])}
                       className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-900"
                       aria-label={zh(`删除标签 ${tag.name}`, `Remove tag ${tag.name}`)}
                     >
@@ -963,6 +995,7 @@ export default function JavQueryEditorModal({
                           role="checkbox"
                           aria-checked={checked}
                           key={`${tag.id}-${tag.provider || 0}`}
+                          disabled={Boolean(pins?.[`jav-tag-${tag.id}`])}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => {
                             toggleTag(tag.id)
@@ -1026,6 +1059,7 @@ export default function JavQueryEditorModal({
                     setStudioSearch('')
                   }}
                   className="inline-flex h-7 w-7 items-center justify-center rounded hover:bg-violet-100 dark:hover:bg-violet-900"
+                  disabled={Boolean(pins?.['jav-studio'])}
                   aria-label={zh('删除片商条件', 'Remove studio filter')}
                 >
                   <DeleteOutlineIcon fontSize="small" />
@@ -1116,6 +1150,7 @@ export default function JavQueryEditorModal({
                     setSeriesSearch('')
                   }}
                   className="inline-flex h-7 w-7 items-center justify-center rounded hover:bg-emerald-100 dark:hover:bg-emerald-900"
+                  disabled={Boolean(pins?.['jav-series'])}
                   aria-label={zh('删除系列条件', 'Remove series filter')}
                 >
                   <DeleteOutlineIcon fontSize="small" />

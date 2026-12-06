@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createStore } from 'zustand/vanilla'
+import { loadModules } from '../../helpers/modules.js'
+
+test('tag mutations atomically reconcile filters, pins and cached items only after success', async (t) => {
+  const [{ createAppState }] = await loadModules(t, ['store.js'])
+  let fail = false
+  t.mock.method(globalThis, 'fetch', async () =>
+    fail ? Response.json({ error_en: 'Mutation failed' }, { status: 500 }) : Response.json({})
+  )
+  const store = createStore(createAppState)
+  store.setState({
+    viewMode: 'video',
+    tags: [{ id: 11, name: 'Old' }],
+    selectedTags: ['Old'],
+    videos: [{ id: 1, tags: [{ id: 11, name: 'Old' }] }],
+    searchTerm: 'Keep',
+  })
+  store.getState().toggleFilterPin('video-tag-Old')
+  store.getState().toggleFilterPin('video-search')
+  const savedPins = store.getState().pinnedFilters
+  const observed = []
+  const unsubscribe = store.subscribe((state) => observed.push(state.selectedTags))
+  await store.getState().renameTag(11, 'New')
+  unsubscribe()
+  assert.deepEqual(observed, [['New']])
+  assert.deepEqual(store.getState().pinnedFilters.video, {
+    'video-tag-New': { selectedTags: ['New'] },
+    'video-search': { searchTerm: 'Keep' },
+  })
+  assert.equal(store.getState().videos[0].tags[0].name, 'New')
+  assert.deepEqual(savedPins.video['video-tag-Old'], { selectedTags: ['Old'] })
+  fail = true
+  const beforeFailure = store.getState()
+  await assert.rejects(store.getState().renameTag(11, 'Failed'))
+  await assert.rejects(store.getState().deleteTag(11))
+  assert.equal(store.getState(), beforeFailure)
+  fail = false
+  // Editing tags while viewing a different library must also update dormant pins.
+  store.setState({
+    viewMode: 'jav',
+    javTab: 'list',
+    javTags: [21],
+    javTagOptions: [{ id: 21, name: 'JAV tag' }],
+    javItems: [{ id: 1, tags: [{ id: 21 }] }],
+  })
+  store.getState().toggleFilterPin('jav-tag-21')
+  await store.getState().deleteTag(11)
+  assert.deepEqual(store.getState().selectedTags, [])
+  assert.deepEqual(store.getState().pinnedFilters.video, { 'video-search': { searchTerm: 'Keep' } })
+  assert.deepEqual(store.getState().videos[0].tags, [])
+  fail = true
+  const beforeJavFailure = store.getState()
+  await assert.rejects(store.getState().deleteJavTag(21))
+  assert.equal(store.getState(), beforeJavFailure)
+  fail = false
+  await store.getState().deleteJavTag(21)
+  assert.deepEqual(store.getState().javTags, [])
+  assert.deepEqual(store.getState().pinnedFilters['jav-list'], {})
+  assert.deepEqual(store.getState().javItems[0].tags, [])
+  assert.equal(store.getState().tagFilterMutations.length, 3)
+})
+
+test('historical pins follow chained renames and deletes without corrupting reused names', async (t) => {
+  const [{ reconcileTagPins }, { applyPinnedFilterRoute }, { parseUrlState }] = await loadModules(
+    t,
+    ['features/tags/tagFilterMutations.js', 'navigation/pinnedFilterRoutes.js', 'utils/urlState.js']
+  )
+  const original = {
+    video: { 'video-tag-Old': { selectedTags: ['Old'] } },
+    'jav-list': { 'jav-tag-21': { javTags: [21] }, 'jav-studio': { javStudioId: 7 } },
+  }
+  const mutations = [
+    { kind: 'video', id: 11, from: 'Old', to: 'New' },
+    { kind: 'video', id: 11, from: 'New', to: 'Newest' },
+    { kind: 'video', id: 11, from: 'Newest', to: null },
+    { kind: 'jav', id: 21, to: null },
+  ]
+  assert.deepEqual(reconcileTagPins(original, mutations.slice(0, 2)).video, {
+    'video-tag-Newest': { selectedTags: ['Newest'] },
+  })
+  const restored = reconcileTagPins(original, mutations)
+  assert.deepEqual(restored, { video: {}, 'jav-list': { 'jav-studio': { javStudioId: 7 } } })
+  const newerSnapshot = { video: { 'video-tag-Old': { selectedTags: ['Old'] } } }
+  assert.equal(reconcileTagPins(newerSnapshot, mutations.slice(2)), newerSnapshot)
+  for (const [view, removed] of [
+    ['video', 11],
+    ['jav', 21],
+  ]) {
+    const route = parseUrlState(`?view=${view}&tag_ids=${removed},99&page=4`)
+    const result = applyPinnedFilterRoute(route, {
+      pinnedFilters: restored,
+      tagFilterMutations: mutations,
+    })
+    assert.deepEqual(result[view].tagIds, [99])
+    assert.equal(result[view].page, 1)
+    assert.equal(
+      applyPinnedFilterRoute(result, { pinnedFilters: restored, tagFilterMutations: mutations }),
+      result
+    )
+  }
+  assert.deepEqual(original.video['video-tag-Old'], { selectedTags: ['Old'] })
+})

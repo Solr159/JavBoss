@@ -543,11 +543,22 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 
 // ListJavTags returns JAV tags with the number of works for each tag.
 func (store *Store) ListJavTags(ctx context.Context, directoryIDs []int64) ([]JavTagCount, error) {
-	scrapedTags, err := store.listJavTagsForProviders(ctx, directoryIDs, visibleScrapedJavTagProviders(), int(metadata.ProviderJavBus))
+	return store.listJavTags(ctx, directoryIDs, nil)
+}
+
+// ListJavTagFilterOptions returns all visible tags, including zero-count tags,
+// with distinct work counts scoped to the complete current JAV query.
+func (store *Store) ListJavTagFilterOptions(ctx context.Context, idolIDs, tagIDs []int64, search, prefix string, filters JavSearchFilters) ([]JavTagCount, error) {
+	matched := store.buildJavFilter(ctx, uniqueInt64s(idolIDs), uniqueInt64s(tagIDs), strings.TrimSpace(search), normalizeJavCodePrefix(prefix), nil, filters).Select("jav.id")
+	return store.listJavTags(ctx, nil, matched)
+}
+
+func (store *Store) listJavTags(ctx context.Context, directoryIDs []int64, matched *gorm.DB) ([]JavTagCount, error) {
+	scrapedTags, err := store.listJavTagsForProviders(ctx, directoryIDs, visibleScrapedJavTagProviders(), int(metadata.ProviderJavBus), matched)
 	if err != nil {
 		return nil, err
 	}
-	userTags, err := store.listJavTagsForProviders(ctx, directoryIDs, []int{int(metadata.ProviderUser)}, int(metadata.ProviderUser))
+	userTags, err := store.listJavTagsForProviders(ctx, directoryIDs, []int{int(metadata.ProviderUser)}, int(metadata.ProviderUser), matched)
 	if err != nil {
 		return nil, err
 	}
@@ -558,7 +569,7 @@ func (store *Store) ListJavTags(ctx context.Context, directoryIDs []int64) ([]Ja
 	return tags, nil
 }
 
-func (store *Store) listJavTagsForProviders(ctx context.Context, directoryIDs []int64, providers []int, outputProvider int) ([]JavTagCount, error) {
+func (store *Store) listJavTagsForProviders(ctx context.Context, directoryIDs []int64, providers []int, outputProvider int, matched *gorm.DB) ([]JavTagCount, error) {
 	if len(providers) == 0 {
 		return nil, nil
 	}
@@ -568,12 +579,18 @@ func (store *Store) listJavTagsForProviders(ctx context.Context, directoryIDs []
 	tagMapJoin := "LEFT JOIN jav_tag_map jtm ON jtm.jav_tag_id = jt.id AND jtm.provider IN ?"
 	query := store.conn.WithContext(ctx).
 		Table("jav_tag jt").
-		Select("jt.id, jt.name, jt.category_id, jtc.name AS category, ? AS provider, COUNT(DISTINCT CASE WHEN "+activeLocationSQL+" THEN jtm.jav_id END) AS count", outputProvider).
 		Joins(tagMapJoin, providers).
 		Joins("LEFT JOIN jav_tag_category jtc ON jtc.id = jt.category_id").
-		Joins("LEFT JOIN video_location vl ON vl.jav_id = jtm.jav_id").
-		Joins("LEFT JOIN directory d ON d.id = vl.directory_id").
 		Where("COALESCE(jt.is_user, 0) = ?", isUser)
+	countSQL := "COUNT(DISTINCT CASE WHEN " + activeLocationSQL + " THEN jtm.jav_id END)"
+	if matched != nil {
+		query = query.Joins("LEFT JOIN (?) matched ON matched.id = jtm.jav_id", matched)
+		countSQL = "COUNT(DISTINCT matched.id)"
+	} else {
+		query = query.Joins("LEFT JOIN video_location vl ON vl.jav_id = jtm.jav_id").
+			Joins("LEFT JOIN directory d ON d.id = vl.directory_id")
+	}
+	query = query.Select("jt.id, jt.name, jt.category_id, jtc.name AS category, ? AS provider, "+countSQL+" AS count", outputProvider)
 	if !isUser {
 		query = query.Where("jtm.jav_tag_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM jav_tag_map jtm_any WHERE jtm_any.jav_tag_id = jt.id)")
 	}

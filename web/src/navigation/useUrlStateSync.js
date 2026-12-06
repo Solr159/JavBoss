@@ -18,13 +18,22 @@ import {
   HISTORY_SCROLL_KEY,
   readWindowScrollPosition,
   HISTORY_INDEX_KEY,
+  HISTORY_FILTER_PINS_KEY,
+  HISTORY_TAG_MUTATION_VERSION_KEY,
+  withHistoryAppState,
 } from '@/navigation/historyState'
 import { parseUrlState, buildUrlFromState } from '@/utils/urlState'
+import { RESET_JAV_FILTERS_PARAM } from '@/navigation/pinnedFilterRoutes'
 
 const tabKey = (state) => (state.view === 'video' ? 'video' : state.jav.tab)
+const unchangedUrlState = (state) => state
 
 export default function useUrlStateSync({
   applyUrlState,
+  resolveUrlState = unchangedUrlState,
+  pinnedFilters,
+  resolveHistoryPins = unchangedUrlState,
+  tagMutationVersion = 0,
   configLoaded,
   currentUrlState,
   hydrated,
@@ -44,6 +53,12 @@ export default function useUrlStateSync({
   )
 
   const lastAppliedPageRouteRef = useRef(null)
+  const pendingPinnedRouteRef = useRef(null)
+  const pendingHistoryPinsRef = useRef(null)
+  const pinnedFiltersRef = useRef(pinnedFilters)
+  pinnedFiltersRef.current = pinnedFilters
+  const tagMutationVersionRef = useRef(tagMutationVersion)
+  tagMutationVersionRef.current = tagMutationVersion
   const leaveDetailRef = useRef(false)
   const [detailNavigationRequest, setDetailNavigationRequest] = useState(0)
   const isPoppingRef = useRef(false)
@@ -118,8 +133,9 @@ export default function useUrlStateSync({
       if (tabKey(currentUrlState) === tab && currentRoute === pageRoute) return false
       saveScrollBeforeUrlStateChange()
       const saved = tabPagesRef.current.get(tab)
-      const state =
+      const state = resolveUrlState(
         saved?.state || parseUrlState(tab === 'video' ? '?view=video' : `?view=jav&tab=${tab}`)
+      )
       const nextUrl = buildUrlFromState(state, location.pathname)
       const scroll = saved?.scroll || { x: 0, y: 0 }
       const nextIndex = browserHistoryIndexRef.current + 1
@@ -130,7 +146,12 @@ export default function useUrlStateSync({
       lastAppliedPageRouteRef.current = nextUrl
       leaveDetailRef.current = false
       navigate(nextUrl, {
-        state: { [HISTORY_INDEX_KEY]: nextIndex, [HISTORY_SCROLL_KEY]: scroll },
+        state: {
+          [HISTORY_INDEX_KEY]: nextIndex,
+          [HISTORY_SCROLL_KEY]: scroll,
+          [HISTORY_FILTER_PINS_KEY]: pinnedFiltersRef.current,
+          [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersionRef.current,
+        },
       })
       applyUrlState(state)
       setBrowserNavigationFromIndex(nextIndex, nextIndex)
@@ -139,6 +160,7 @@ export default function useUrlStateSync({
     },
     [
       applyUrlState,
+      resolveUrlState,
       browserHistoryIndexRef,
       cancelScheduledScrollRestore,
       currentRoute,
@@ -171,12 +193,55 @@ export default function useUrlStateSync({
       cancelScheduledScrollRestore()
       setBrowserNavigationFromIndex(index, max)
     }
-    // Opening or closing a detail must not reload the underlying list.
-    if (lastAppliedPageRouteRef.current !== pageRoute) {
-      const parsed = parseUrlState(location.search, { defaultView: initialViewMode })
+    const original = parseUrlState(location.search, { defaultView: initialViewMode })
+    const searchParams = new URLSearchParams(location.search)
+    const randomState = original[original.view]
+    const normalizeRandomParams =
+      searchParams.get('random') !== (randomState.random ? '1' : null) ||
+      searchParams.get('seed') !== (randomState.random ? String(randomState.seed) : null)
+    const resetFilters =
+      original.view === 'jav' &&
+      original.jav.tab === 'list' &&
+      searchParams.get(RESET_JAV_FILTERS_PARAM) === '1'
+    const historyPins = resetFilters
+      ? { ...pinnedFiltersRef.current, 'jav-list': {} }
+      : fromRouterPop || !routeInitializedRef.current
+        ? resolveHistoryPins(
+            getHistoryAppStateValue(window.history.state, HISTORY_FILTER_PINS_KEY),
+            getHistoryAppStateValue(window.history.state, HISTORY_TAG_MUTATION_VERSION_KEY)
+          )
+        : undefined
+    const restorePins =
+      historyPins && JSON.stringify(historyPins) !== JSON.stringify(pinnedFiltersRef.current)
+    // Opening or closing a detail with unchanged pins must not reload the list.
+    if (lastAppliedPageRouteRef.current !== pageRoute || restorePins || resetFilters) {
+      if (restorePins) pendingHistoryPinsRef.current = historyPins
+      const parsed = resolveUrlState(original, { pinnedFilters: historyPins })
       onParsedView?.(parsed.view)
-      applyUrlState(parsed, { fromPopstate: fromRouterPop, route: currentRoute })
+      applyUrlState(parsed, {
+        fromPopstate: fromRouterPop,
+        route: currentRoute,
+        pinnedFilters: historyPins,
+      })
       lastAppliedPageRouteRef.current = pageRoute
+      if (parsed !== original || resetFilters || normalizeRandomParams) {
+        // Consume reset intent and canonicalize legacy entries without adding history.
+        const nextPageRoute = buildUrlFromState(parsed, location.pathname)
+        const nextRoute = withJavDetail(
+          withStudioDetail(nextPageRoute, studioDetailId),
+          javDetailId
+        )
+        lastAppliedPageRouteRef.current = nextPageRoute
+        pendingPinnedRouteRef.current = nextRoute
+        navigate(nextRoute, {
+          replace: true,
+          state: {
+            ...location.state,
+            ...(historyPins ? { [HISTORY_FILTER_PINS_KEY]: historyPins } : {}),
+            [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersionRef.current,
+          },
+        })
+      }
     }
     rememberTabPage(
       currentRoute,
@@ -187,6 +252,12 @@ export default function useUrlStateSync({
     routeInitializedRef.current = true
   }, [
     applyUrlState,
+    resolveUrlState,
+    resolveHistoryPins,
+    navigate,
+    location.pathname,
+    studioDetailId,
+    javDetailId,
     browserHistoryMaxRef,
     cancelScheduledScrollRestore,
     configLoaded,
@@ -206,7 +277,18 @@ export default function useUrlStateSync({
 
   useEffect(() => {
     if (!hydrated) return
+    if (pendingHistoryPinsRef.current) {
+      // Do not write the outgoing render's pins over the restored entry.
+      if (JSON.stringify(pinnedFilters) !== JSON.stringify(pendingHistoryPinsRef.current)) return
+      pendingHistoryPinsRef.current = null
+    }
     const nextUrl = buildUrlFromState(currentUrlState, location.pathname)
+    if (pendingPinnedRouteRef.current) {
+      // The replacement route and hydrated store can render separately. Wait
+      // for both before syncing again, or a stale render can truncate Forward.
+      if (currentRoute !== pendingPinnedRouteRef.current || nextUrl !== pageRoute) return
+      pendingPinnedRouteRef.current = null
+    }
     const currentUrl = currentRoute
     const canonicalPageRoute = buildUrlFromState(
       parseUrlState(location.search, { defaultView: initialViewMode }),
@@ -216,6 +298,27 @@ export default function useUrlStateSync({
       !leaveDetailRef.current &&
       (nextUrl === pageRoute || ((studioDetailId || javDetailId) && nextUrl === canonicalPageRoute))
     ) {
+      if (
+        pinnedFilters &&
+        `${window.location.pathname}${window.location.search}` === currentRoute
+      ) {
+        // Pin toggles do not change the URL, but belong to the current entry.
+        const historyPins = getHistoryAppStateValue(window.history.state, HISTORY_FILTER_PINS_KEY)
+        if (
+          JSON.stringify(historyPins) !== JSON.stringify(pinnedFilters) ||
+          getHistoryAppStateValue(window.history.state, HISTORY_TAG_MUTATION_VERSION_KEY) !==
+            tagMutationVersion
+        ) {
+          window.history.replaceState(
+            withHistoryAppState(window.history.state, {
+              [HISTORY_FILTER_PINS_KEY]: pinnedFilters,
+              [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersion,
+            }),
+            '',
+            currentRoute
+          )
+        }
+      }
       preNavigationScrollSaveUrlRef.current = null
       lastUrlRef.current = nextUrl
       isPoppingRef.current = false
@@ -249,6 +352,8 @@ export default function useUrlStateSync({
       state: {
         [HISTORY_INDEX_KEY]: nextIndex,
         [HISTORY_SCROLL_KEY]: nextScroll,
+        [HISTORY_FILTER_PINS_KEY]: pinnedFilters,
+        [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersion,
       },
     })
     setBrowserNavigationFromIndex(nextIndex, nextIndex)
@@ -260,6 +365,8 @@ export default function useUrlStateSync({
     currentUrlState,
     detailNavigationRequest,
     hydrated,
+    pinnedFilters,
+    tagMutationVersion,
     initialViewMode,
     location.pathname,
     location.search,

@@ -207,7 +207,6 @@ export default function useFavoriteGroups({
       if (currentGroupId === nextGroupId) return
 
       saveScrollBeforeUrlStateChange()
-      setJavSearchInput('')
       useStore.setState({
         javSearchTerm: '',
         javIdolIds: [],
@@ -227,6 +226,7 @@ export default function useFavoriteGroups({
         javRandomMode: false,
         javRandomSeed: null,
       })
+      setJavSearchInput(useStore.getState().javSearchTerm)
       setActiveFavoriteGroupId(type, nextGroupId)
     },
     [

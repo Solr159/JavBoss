@@ -6,6 +6,8 @@ import { normalizeIdolProfileFilters, createDefaultIdolProfileFilters } from '@/
 import { normalizeUrlStateFromStore } from '@/utils/urlState'
 import useUrlStateSync from '@/navigation/useUrlStateSync'
 import { buildVideoQueryLink, buildJavQueryLink } from '@/navigation/queryLinks'
+import { applyPinnedFilterRoute } from '@/navigation/pinnedFilterRoutes'
+import { reconcileTagPins } from '@/features/tags/tagFilterMutations'
 
 export default function useLibraryRoute({ setJavSearchInput, setSearchInput, configLoaded }) {
   const {
@@ -49,6 +51,8 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
     studioPage,
     seriesPage,
     setSelectedTags,
+    pinnedFilters,
+    tagMutationVersion,
   } = useStore(
     useShallow((state) => ({
       tags: state.tags,
@@ -91,6 +95,8 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
       studioPage: state.studioPage,
       seriesPage: state.seriesPage,
       setSelectedTags: state.setSelectedTags,
+      pinnedFilters: state.pinnedFilters,
+      tagMutationVersion: state.tagFilterMutations.length,
     }))
   )
   const pendingVideoTagIdsRef = useRef(null)
@@ -111,7 +117,7 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
   )
 
   const applyUrlState = useCallback(
-    (parsed) => {
+    (parsed, { pinnedFilters: historyPins } = {}) => {
       const mapTagIdsToNamesFromStore = (ids) => {
         if (!Array.isArray(ids) || ids.length === 0) return []
         const { tags: storeTags } = useStore.getState()
@@ -127,6 +133,7 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
           current.javTab === 'idol' &&
           Number(current.idolFavoriteGroupId || 0) === Number(jav.favoriteGroupId || 0)
         useStore.setState({
+          ...(historyPins ? { pinnedFilters: historyPins } : {}),
           viewMode: 'jav',
           videoTempSort: '',
           javTab: jav.tab,
@@ -177,6 +184,7 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
 
       const { video } = parsed
       useStore.setState({
+        ...(historyPins ? { pinnedFilters: historyPins } : {}),
         viewMode: 'video',
         javTempSort: '',
         idolTempSort: '',
@@ -294,6 +302,21 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
     useStore.setState({ viewMode: parsedView === 'jav' ? 'jav' : 'video' })
   }, [])
 
+  const resolveUrlState = useCallback(
+    (parsed, { pinnedFilters: historyPins } = {}) =>
+      applyPinnedFilterRoute(parsed, {
+        ...useStore.getState(),
+        ...(historyPins ? { pinnedFilters: historyPins } : {}),
+      }),
+    []
+  )
+
+  const resolveHistoryPins = useCallback(
+    (pins, version = 0) =>
+      reconcileTagPins(pins, useStore.getState().tagFilterMutations.slice(version)),
+    []
+  )
+
   const {
     javDetailId,
     javDetailItem,
@@ -322,6 +345,10 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
     switchLibraryTab,
   } = useUrlStateSync({
     applyUrlState,
+    resolveUrlState,
+    pinnedFilters,
+    resolveHistoryPins,
+    tagMutationVersion,
     configLoaded,
     currentUrlState,
     hydrated,

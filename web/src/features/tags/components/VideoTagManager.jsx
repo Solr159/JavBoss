@@ -79,40 +79,13 @@ export default function VideoTagManager({ open, onClose, tagModalApplyMode }) {
         await Promise.all([loadTags(), loadTagCategories()])
       }}
       onRenameTag={async (id, name) => {
-        const oldName = tags.find((t) => t.id === id)?.name || ''
         await renameTag(id, name)
-        useStore.setState((state) => {
-          const nextTags = Array.isArray(state.tags)
-            ? state.tags.map((tag) => (tag.id === id ? { ...tag, name } : tag))
-            : state.tags
-          const nextVideos = Array.isArray(state.videos)
-            ? state.videos.map((video) => {
-                if (!Array.isArray(video.tags)) return video
-                const nextVideoTags = video.tags.map((tag) =>
-                  tag.id === id ? { ...tag, name } : tag
-                )
-                return nextVideoTags === video.tags ? video : { ...video, tags: nextVideoTags }
-              })
-            : state.videos
-          const nextSelectedTags =
-            oldName && Array.isArray(state.selectedTags)
-              ? state.selectedTags.map((tagName) => (tagName === oldName ? name : tagName))
-              : state.selectedTags
-          return { tags: nextTags, videos: nextVideos, selectedTags: nextSelectedTags }
-        })
         await loadTags()
       }}
       onDeleteTag={async (tag) => {
         const id = typeof tag === 'object' ? tag?.id : tag
         if (!id) return
-        const name =
-          typeof tag === 'object' ? tag?.name : tags.find((item) => item.id === id)?.name || ''
         await deleteTag(id)
-        if (name) {
-          useStore.setState((state) => ({
-            selectedTags: state.selectedTags.filter((tagName) => tagName !== name),
-          }))
-        }
         await loadTags()
       }}
       onApplyTagFilter={(names) => {
