@@ -38,13 +38,22 @@ const tabKey = (route) => (route.view === 'video' ? 'video' : route.jav.tab)
 const pageOnly = (route) => withJavDetail(withStudioDetail(route, null), null)
 const COMMIT_KEY = '__javbossNavigationCommit'
 
+function createNavigationSessionId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  // LAN HTTP origins lack randomUUID; getRandomValues also works outside secure contexts.
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (value) =>
+    value.toString(16).padStart(8, '0')
+  ).join('')
+}
+
 export default function useNavigationHistory({ configLoaded, initialViewMode }) {
   const location = useLocation(),
     navigate = useNavigate(),
     navigationType = useNavigationType()
   const currentRoute = `${location.pathname}${location.search}`
   const pageRoute = pageOnly(currentRoute)
-  const session = useRef(crypto.randomUUID())
+  const session = useRef(null)
+  if (session.current === null) session.current = createNavigationSessionId()
   const sequence = useRef(0)
   const restoration = useRef(0)
   const [migration, setMigration] = useState(null)
