@@ -7,6 +7,7 @@ import { normalizeUrlStateFromStore } from '@/utils/urlState'
 import useUrlStateSync from '@/navigation/useUrlStateSync'
 import { buildVideoQueryLink, buildJavQueryLink } from '@/navigation/queryLinks'
 import { applyPinnedFilterRoute } from '@/navigation/pinnedFilterRoutes'
+import { reconcileTagPins } from '@/features/tags/tagFilterMutations'
 
 export default function useLibraryRoute({ setJavSearchInput, setSearchInput, configLoaded }) {
   const {
@@ -51,6 +52,7 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
     seriesPage,
     setSelectedTags,
     pinnedFilters,
+    tagMutationVersion,
   } = useStore(
     useShallow((state) => ({
       tags: state.tags,
@@ -94,6 +96,7 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
       seriesPage: state.seriesPage,
       setSelectedTags: state.setSelectedTags,
       pinnedFilters: state.pinnedFilters,
+      tagMutationVersion: state.tagFilterMutations.length,
     }))
   )
   const pendingVideoTagIdsRef = useRef(null)
@@ -308,6 +311,12 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
     []
   )
 
+  const resolveHistoryPins = useCallback(
+    (pins, version = 0) =>
+      reconcileTagPins(pins, useStore.getState().tagFilterMutations.slice(version)),
+    []
+  )
+
   const {
     javDetailId,
     javDetailItem,
@@ -338,6 +347,8 @@ export default function useLibraryRoute({ setJavSearchInput, setSearchInput, con
     applyUrlState,
     resolveUrlState,
     pinnedFilters,
+    resolveHistoryPins,
+    tagMutationVersion,
     configLoaded,
     currentUrlState,
     hydrated,

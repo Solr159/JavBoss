@@ -3,6 +3,7 @@ export const HISTORY_INDEX_KEY = '__javbossHistoryIndex'
 export const HISTORY_SCROLL_KEY = '__javbossScroll'
 
 export const HISTORY_FILTER_PINS_KEY = '__javbossFilterPins'
+export const HISTORY_TAG_MUTATION_VERSION_KEY = '__javbossTagMutationVersion'
 
 export const SCROLL_RESTORE_MAX_ATTEMPTS = 30
 

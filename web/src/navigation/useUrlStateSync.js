@@ -19,6 +19,7 @@ import {
   readWindowScrollPosition,
   HISTORY_INDEX_KEY,
   HISTORY_FILTER_PINS_KEY,
+  HISTORY_TAG_MUTATION_VERSION_KEY,
   withHistoryAppState,
 } from '@/navigation/historyState'
 import { parseUrlState, buildUrlFromState } from '@/utils/urlState'
@@ -31,6 +32,8 @@ export default function useUrlStateSync({
   applyUrlState,
   resolveUrlState = unchangedUrlState,
   pinnedFilters,
+  resolveHistoryPins = unchangedUrlState,
+  tagMutationVersion = 0,
   configLoaded,
   currentUrlState,
   hydrated,
@@ -54,6 +57,8 @@ export default function useUrlStateSync({
   const pendingHistoryPinsRef = useRef(null)
   const pinnedFiltersRef = useRef(pinnedFilters)
   pinnedFiltersRef.current = pinnedFilters
+  const tagMutationVersionRef = useRef(tagMutationVersion)
+  tagMutationVersionRef.current = tagMutationVersion
   const leaveDetailRef = useRef(false)
   const [detailNavigationRequest, setDetailNavigationRequest] = useState(0)
   const isPoppingRef = useRef(false)
@@ -145,6 +150,7 @@ export default function useUrlStateSync({
           [HISTORY_INDEX_KEY]: nextIndex,
           [HISTORY_SCROLL_KEY]: scroll,
           [HISTORY_FILTER_PINS_KEY]: pinnedFiltersRef.current,
+          [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersionRef.current,
         },
       })
       applyUrlState(state)
@@ -195,7 +201,10 @@ export default function useUrlStateSync({
     const historyPins = resetFilters
       ? { ...pinnedFiltersRef.current, 'jav-list': {} }
       : fromRouterPop || !routeInitializedRef.current
-        ? getHistoryAppStateValue(window.history.state, HISTORY_FILTER_PINS_KEY)
+        ? resolveHistoryPins(
+            getHistoryAppStateValue(window.history.state, HISTORY_FILTER_PINS_KEY),
+            getHistoryAppStateValue(window.history.state, HISTORY_TAG_MUTATION_VERSION_KEY)
+          )
         : undefined
     const restorePins =
       historyPins && JSON.stringify(historyPins) !== JSON.stringify(pinnedFiltersRef.current)
@@ -224,6 +233,7 @@ export default function useUrlStateSync({
           state: {
             ...location.state,
             ...(historyPins ? { [HISTORY_FILTER_PINS_KEY]: historyPins } : {}),
+            [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersionRef.current,
           },
         })
       }
@@ -238,6 +248,7 @@ export default function useUrlStateSync({
   }, [
     applyUrlState,
     resolveUrlState,
+    resolveHistoryPins,
     navigate,
     location.pathname,
     studioDetailId,
@@ -288,9 +299,16 @@ export default function useUrlStateSync({
       ) {
         // Pin toggles do not change the URL, but belong to the current entry.
         const historyPins = getHistoryAppStateValue(window.history.state, HISTORY_FILTER_PINS_KEY)
-        if (JSON.stringify(historyPins) !== JSON.stringify(pinnedFilters)) {
+        if (
+          JSON.stringify(historyPins) !== JSON.stringify(pinnedFilters) ||
+          getHistoryAppStateValue(window.history.state, HISTORY_TAG_MUTATION_VERSION_KEY) !==
+            tagMutationVersion
+        ) {
           window.history.replaceState(
-            withHistoryAppState(window.history.state, { [HISTORY_FILTER_PINS_KEY]: pinnedFilters }),
+            withHistoryAppState(window.history.state, {
+              [HISTORY_FILTER_PINS_KEY]: pinnedFilters,
+              [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersion,
+            }),
             '',
             currentRoute
           )
@@ -330,6 +348,7 @@ export default function useUrlStateSync({
         [HISTORY_INDEX_KEY]: nextIndex,
         [HISTORY_SCROLL_KEY]: nextScroll,
         [HISTORY_FILTER_PINS_KEY]: pinnedFilters,
+        [HISTORY_TAG_MUTATION_VERSION_KEY]: tagMutationVersion,
       },
     })
     setBrowserNavigationFromIndex(nextIndex, nextIndex)
@@ -342,6 +361,7 @@ export default function useUrlStateSync({
     detailNavigationRequest,
     hydrated,
     pinnedFilters,
+    tagMutationVersion,
     initialViewMode,
     location.pathname,
     location.search,

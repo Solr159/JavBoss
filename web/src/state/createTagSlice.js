@@ -6,7 +6,8 @@ import {
   addTagToVideos,
   removeTagFromVideos,
 } from '@/features/tags/api'
-import { fetchJavTags } from '@/features/jav/api'
+import { fetchJavTags, deleteJavTag as deleteJavTagRequest } from '@/features/jav/api'
+import { reconcileTagPins } from '@/features/tags/tagFilterMutations'
 import { getErrorMessage } from '@/utils/errors'
 import { selectedVideoContentIds } from '@/state/model'
 
@@ -20,6 +21,7 @@ export function createTagSlice({ get, set }) {
   return {
     tags: [],
     javTagOptions: [],
+    tagFilterMutations: [],
     loadTags: async (options = {}) => {
       const { videoHideJav } = get()
       const key = `tags|${videoHideJav ? 'hide-jav' : 'show-jav'}`
@@ -90,12 +92,54 @@ export function createTagSlice({ get, set }) {
       return tag
     },
     deleteTag: async (id) => {
+      const oldName = get().tags.find((tag) => tag.id === id)?.name
       await deleteTag(id)
-      set({ tags: get().tags.filter((t) => t.id !== id) })
+      set((state) => {
+        const mutation = { kind: 'video', id, from: oldName, to: null }
+        return {
+          tags: state.tags.filter((tag) => tag.id !== id),
+          videos: state.videos.map((video) => ({
+            ...video,
+            tags: (video.tags || []).filter((tag) => tag.id !== id),
+          })),
+          selectedTags: state.selectedTags.filter((name) => name !== oldName),
+          pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
+          tagFilterMutations: [...state.tagFilterMutations, mutation],
+        }
+      })
     },
     renameTag: async (id, name) => {
+      const oldName = get().tags.find((tag) => tag.id === id)?.name
       await renameTag(id, name)
-      set({ tags: get().tags.map((t) => (t.id === id ? { ...t, name } : t)) })
+      set((state) => {
+        const mutation = { kind: 'video', id, from: oldName, to: name }
+        const rename = (tag) => (tag.id === id ? { ...tag, name } : tag)
+        return {
+          tags: state.tags.map(rename),
+          videos: state.videos.map((video) => ({ ...video, tags: (video.tags || []).map(rename) })),
+          selectedTags: [
+            ...new Set(state.selectedTags.map((value) => (value === oldName ? name : value))),
+          ],
+          pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
+          tagFilterMutations: [...state.tagFilterMutations, mutation],
+        }
+      })
+    },
+    deleteJavTag: async (id) => {
+      await deleteJavTagRequest(id)
+      set((state) => {
+        const mutation = { kind: 'jav', id, to: null }
+        return {
+          javTagOptions: state.javTagOptions.filter((tag) => tag.id !== id),
+          javItems: state.javItems.map((item) => ({
+            ...item,
+            tags: (item.tags || []).filter((tag) => tag.id !== id),
+          })),
+          javTags: state.javTags.filter((tagId) => tagId !== id),
+          pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
+          tagFilterMutations: [...state.tagFilterMutations, mutation],
+        }
+      })
     },
     addTagToSelection: async (tagId) => {
       const ids = selectedVideoContentIds(get())

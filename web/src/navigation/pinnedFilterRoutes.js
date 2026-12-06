@@ -1,4 +1,5 @@
 import { mergePinnedFilterValues } from '@/state/pinnedFilters'
+import { reconcileTagFilterRoute } from '@/features/tags/tagFilterMutations'
 
 export const RESET_JAV_FILTERS_PARAM = 'reset_filters'
 
@@ -22,6 +23,7 @@ const javFields = {
 }
 
 export function applyPinnedFilterRoute(route, state) {
+  route = reconcileTagFilterRoute(route, state.tagFilterMutations || [])
   const scope = route.view === 'jav' ? `jav-${route.jav.tab}` : 'video'
   const pins = state.pinnedFilters?.[scope]
   if (!pins || !Object.keys(pins).length) return route

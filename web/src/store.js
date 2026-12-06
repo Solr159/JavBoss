@@ -40,6 +40,9 @@ export const useStore = create(
     : persist(createAppState, {
         name: 'javboss-filter-pins',
         storage: createJSONStorage(() => sessionStorage),
-        partialize: (state) => ({ pinnedFilters: state.pinnedFilters }),
+        partialize: (state) => ({
+          pinnedFilters: state.pinnedFilters,
+          tagFilterMutations: state.tagFilterMutations,
+        }),
       })
 )
