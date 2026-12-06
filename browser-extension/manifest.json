@@ -11,7 +11,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "scripting"],
   "host_permissions": [
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
@@ -59,7 +59,8 @@
       "matches": [
         "https://javdb.com/*",
         "https://www.javbus.com/*",
-        "https://www.javlibrary.com/*"
+        "https://www.javlibrary.com/*",
+        "https://avsox.shop/*"
       ],
       "run_at": "document_idle",
       "js": ["content/jav-ownership.js"],

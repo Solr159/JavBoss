@@ -39,11 +39,70 @@
         <label class="toggle section-toggle" for="ownership-enabled">
           <span>
             <strong>显示已拥有状态</strong>
-            <small>在 JavDB、JavBus、JavLibrary 展示影片库拥有标记</small>
+            <small
+              >在 JavDB、JavBus、JavLibrary、AVSOX
+              及其镜像展示影片库拥有标记</small
+            >
           </span>
           <input id="ownership-enabled" type="checkbox" disabled />
         </label>
       </section>
+      <details class="settings-section" id="mirror-disclosure">
+        <summary id="mirror-heading">镜像站点配置</summary>
+        <p id="mirror-hint">
+          填写 HTTPS 域名，留空使用原站。镜像用于刮削、跳转和已拥有标记。
+        </p>
+        <form id="metadata-mirrors" aria-labelledby="mirror-heading">
+          <fieldset aria-labelledby="mirror-heading" disabled>
+            <label class="field" for="mirror-javbus">
+              <span>JavBus</span>
+              <input
+                id="mirror-javbus"
+                name="javbus"
+                type="url"
+                spellcheck="false"
+                aria-describedby="mirror-hint"
+                placeholder="https://www.javbus.com"
+              />
+            </label>
+            <label class="field" for="mirror-javlibrary">
+              <span>JavLibrary</span>
+              <input
+                id="mirror-javlibrary"
+                name="javlibrary"
+                type="url"
+                spellcheck="false"
+                aria-describedby="mirror-hint"
+                placeholder="https://www.javlibrary.com"
+              />
+            </label>
+            <label class="field" for="mirror-javdb">
+              <span>JavDB</span>
+              <input
+                id="mirror-javdb"
+                name="javdb"
+                type="url"
+                spellcheck="false"
+                aria-describedby="mirror-hint"
+                placeholder="https://javdb.com"
+              />
+            </label>
+            <label class="field" for="mirror-avsox">
+              <span>AVSOX</span>
+              <input
+                id="mirror-avsox"
+                name="avsox"
+                type="url"
+                spellcheck="false"
+                aria-describedby="mirror-hint"
+                placeholder="https://avsox.shop"
+              />
+            </label>
+            <button type="submit">保存并授权</button>
+          </fieldset>
+          <p id="mirror-status" role="status"></p>
+        </form>
+      </details>
       <section class="settings-section" aria-label="JavDB">
         <label class="toggle section-toggle" for="javdb-auto-redirect">
           <span>
@@ -66,5 +125,7 @@
     </main>
     <script src="settings-storage.js"></script>
     <script src="popup.js"></script>
+    <script src="metadata-sites.js"></script>
+    <script src="mirror-settings.js"></script>
   </body>
 </html>

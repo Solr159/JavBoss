@@ -74,14 +74,18 @@
       }
     }
 
-    function parse(document, pageURL) {
-      const code = fieldValue(document, [
+    function codeElement(document) {
+      return fieldRow(document, [
         "識別碼",
         "识别码",
         "番號",
         "番号",
         "id",
-      ]).toUpperCase();
+      ])?.querySelector(".detail-value");
+    }
+
+    function parse(document, pageURL) {
+      const code = cleanText(codeElement(document)?.textContent).toUpperCase();
       const rawTitle = cleanText(
         document.querySelector(".movie-detail > h1")?.textContent ||
           document.title,
@@ -150,6 +154,6 @@
       };
     }
 
-    return { cleanText, normalizeLabel, cleanTitle, parse };
+    return { cleanText, normalizeLabel, cleanTitle, codeElement, parse };
   },
 );

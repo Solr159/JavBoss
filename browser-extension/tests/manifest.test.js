@@ -119,6 +119,7 @@ test("bridge resources are web accessible without broad host permissions", () =>
     "https://javdb.com/*",
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
+    "https://avsox.shop/*",
   ]);
   assert.equal(ownership.run_at, "document_idle");
   assert.notEqual(ownership.all_frames, true);

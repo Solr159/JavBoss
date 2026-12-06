@@ -34,7 +34,7 @@
       if (!requestedSessionId || !isHttpOrigin(event.origin)) return;
       parentOrigin = event.origin;
       sessionId = requestedSessionId;
-      postToParent({ type: "JAVBOSS_EXTENSION_READY" });
+      postToParent({ type: "JAVBOSS_EXTENSION_READY", supportsMirrors: true });
       return;
     }
     const openMessageTypes = new Set([

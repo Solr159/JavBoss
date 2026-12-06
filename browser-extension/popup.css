@@ -108,6 +108,7 @@ button:disabled {
 }
 
 #status,
+#mirror-status,
 #connection-status {
   min-height: 18px;
   margin: 10px 0 0;
@@ -117,6 +118,7 @@ button:disabled {
 }
 
 #status.error,
+#mirror-status.error,
 #connection-status.error {
   color: #c62828;
 }
@@ -148,4 +150,32 @@ button:disabled {
 #status:empty,
 #connection-status:empty {
   display: none;
+}
+
+#mirror-status:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+#mirror-heading {
+  cursor: pointer;
+  color: #1d4ed8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#mirror-hint {
+  margin: 8px 0 12px;
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#metadata-mirrors fieldset {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }

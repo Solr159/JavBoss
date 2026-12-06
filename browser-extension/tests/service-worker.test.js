@@ -8,6 +8,10 @@ const source = fs.readFileSync(
   path.join(__dirname, "..", "service-worker.js"),
   "utf8",
 );
+const metadataSitesSource = fs.readFileSync(
+  path.join(__dirname, "..", "metadata-sites.js"),
+  "utf8",
+);
 
 const RELAY_PREFIX = "javboss:browser-relay:";
 const SESSION_PREFIX = "javboss:browser-session:";
@@ -21,10 +25,20 @@ function plain(value) {
 
 function createHarness(options = {}) {
   const data = new Map([
-    [`${RELAY_PREFIX}1`, { sessionId: SESSION_ID }],
-    [`${SESSION_PREFIX}${SESSION_ID}`, { sessionId: SESSION_ID }],
+    [
+      `${RELAY_PREFIX}1`,
+      { sessionId: SESSION_ID, origin: "https://www.javbus.com" },
+    ],
+    [
+      `${SESSION_PREFIX}${SESSION_ID}:https://www.javbus.com`,
+      { sessionId: SESSION_ID, site: "javbus" },
+    ],
   ]);
   const settingsData = new Map();
+  if (options.mirrors)
+    settingsData.set("javboss:metadata-mirrors", options.mirrors);
+  const mirrorPermissions = new Set(options.mirrorPermissions);
+  const registered = new Map();
   settingsData.set(
     "javboss:connection-settings",
     options.connectionSettings || {},
@@ -75,6 +89,10 @@ function createHarness(options = {}) {
           .map((key) => [key, settingsData.get(key)]),
       );
     },
+    async set(values) {
+      for (const [key, value] of Object.entries(values))
+        settingsData.set(key, value);
+    },
   };
 
   const chrome = {
@@ -83,9 +101,32 @@ function createHarness(options = {}) {
       onInstalled: {
         addListener: (listener) => (listeners.installed = listener),
       },
+      onStartup: { addListener: (listener) => (listeners.startup = listener) },
       getURL: (resourcePath) =>
         `chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/${resourcePath}`,
       sendMessage: async () => ({ ok: true }),
+    },
+    permissions: {
+      contains: async ({ origins }) =>
+        origins.every((origin) => mirrorPermissions.has(origin)),
+      onAdded: {
+        addListener: (listener) => (listeners.permissionsAdded = listener),
+      },
+      onRemoved: {
+        addListener: (listener) => (listeners.permissionsRemoved = listener),
+      },
+    },
+    scripting: {
+      getRegisteredContentScripts: async () => [...registered.values()],
+      async registerContentScripts(scripts) {
+        for (const script of scripts) registered.set(script.id, script);
+      },
+      async updateContentScripts(scripts) {
+        for (const script of scripts) registered.set(script.id, script);
+      },
+      async unregisterContentScripts({ ids }) {
+        for (const id of ids) registered.delete(id);
+      },
     },
     storage: {
       local: localStorage,
@@ -127,10 +168,11 @@ function createHarness(options = {}) {
     };
   };
 
-  vm.runInNewContext(source, {
+  const context = vm.createContext({
     chrome,
-    importScripts(file) {
-      assert.equal(file, "settings-storage.js");
+    importScripts(...files) {
+      assert.deepEqual(files, ["settings-storage.js", "metadata-sites.js"]);
+      vm.runInContext(metadataSitesSource, context);
     },
     JavBossSettings: {
       ready: Promise.resolve(!options.privateStorageFailure),
@@ -142,6 +184,7 @@ function createHarness(options = {}) {
     setTimeout,
     clearTimeout,
   });
+  vm.runInContext(source, context);
 
   async function send(message, tab) {
     return new Promise((resolve) => {
@@ -161,6 +204,8 @@ function createHarness(options = {}) {
     fetchCalls,
     tabQueries,
     listeners,
+    mirrorPermissions,
+    registered,
     send,
     sentMessages,
     updatedTabs,
@@ -308,6 +353,7 @@ test("the bridge can open an allowed JavLibrary URL", async () => {
   assert.deepEqual(plain(response), { ok: true });
   assert.deepEqual(plain(harness.data.get(`${RELAY_PREFIX}10`)), {
     sessionId: SESSION_ID,
+    origin: "https://www.javlibrary.com",
   });
 });
 
@@ -329,6 +375,7 @@ test("the bridge can open an allowed JavDB search URL", async () => {
   assert.deepEqual(plain(response), { ok: true });
   assert.deepEqual(plain(harness.data.get(`${RELAY_PREFIX}10`)), {
     sessionId: SESSION_ID,
+    origin: "https://javdb.com",
   });
 });
 
@@ -355,10 +402,10 @@ test("the bridge opens JavDB assistance with clean URLs and temporary state", as
   );
 
   assert.deepEqual(plain(response), { ok: true });
-  assert.deepEqual(
-    plain(harness.data.get(`${JAVDB_ASSIST_PREFIX}10`)),
-    request,
-  );
+  assert.deepEqual(plain(harness.data.get(`${JAVDB_ASSIST_PREFIX}10`)), {
+    ...request,
+    origin: "https://javdb.com",
+  });
   assert.deepEqual(plain(harness.createdTabs), [
     {
       url: "chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/assist-loading.html",
@@ -484,6 +531,7 @@ test("the bridge can open an allowed AVSOX search URL", async () => {
   assert.deepEqual(plain(response), { ok: true });
   assert.deepEqual(plain(harness.data.get(`${RELAY_PREFIX}10`)), {
     sessionId: SESSION_ID,
+    origin: "https://avsox.shop",
   });
 });
 
@@ -501,6 +549,7 @@ test("a tab with the temporary marker can claim the scrape session", async () =>
   });
   assert.deepEqual(plain(harness.data.get(`${RELAY_PREFIX}2`)), {
     sessionId: SESSION_ID,
+    origin: "https://www.javbus.com",
   });
 });
 
@@ -719,7 +768,6 @@ test("ownership rejects other sites and malformed batches before fetching", asyn
     "https://javdb.com.evil.example/",
     "https://www.javbus.com.evil.example/",
     "https://www.javlibrary.com.evil.example/",
-    "https://avsox.shop/",
     "http://javdb.com/",
     "",
   ]) {
@@ -747,7 +795,7 @@ test("ownership rejects other sites and malformed batches before fetching", asyn
   assert.equal(harness.fetchCalls.length, 0);
 });
 
-test("ownership accepts JavBus and JavLibrary and refreshes all supported sites", async () => {
+test("ownership accepts JavBus, JavLibrary and AVSOX and refreshes all supported sites", async () => {
   const harness = createHarness({
     connectionSettings: {
       serverUrl: "https://boss.example",
@@ -758,6 +806,7 @@ test("ownership accepts JavBus and JavLibrary and refreshes all supported sites"
   for (const url of [
     "https://www.javbus.com/IPX-228",
     "https://www.javlibrary.com/cn/?v=test",
+    "https://avsox.shop/",
   ]) {
     const response = await harness.send(
       { type: "JAVBOSS_JAV_OWNERSHIP", codes: ["IPX-228"] },
@@ -774,6 +823,7 @@ test("ownership accepts JavBus and JavLibrary and refreshes all supported sites"
     "https://javdb.com/*",
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
+    "https://avsox.shop/*",
   ]);
 });
 
@@ -838,6 +888,7 @@ test("disabled ownership skips server requests and broadcasts only the preferenc
     "https://javdb.com/*",
     "https://www.javbus.com/*",
     "https://www.javlibrary.com/*",
+    "https://avsox.shop/*",
   ]);
   harness.settingsData.set("javboss:ownership-settings", { enabled: true });
   assert.equal((await harness.send(message, sender)).items[0].owned, true);
@@ -851,4 +902,275 @@ test("disabled ownership skips server requests and broadcasts only the preferenc
     tabId: 2,
     message: { type: "JAVBOSS_OWNERSHIP_SETTINGS_CHANGED", enabled: true },
   });
+});
+
+const BRIDGE_TAB = {
+  id: 1,
+  url: "chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/bridge.html",
+};
+const SETTINGS_TAB = {
+  id: 1,
+  url: "chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/popup.html",
+};
+
+test("Chrome granting the requested host completes a staged save without a popup callback", async () => {
+  const origin = "https://mirror.example";
+  const host = `${origin}/*`;
+  const harness = createHarness();
+  const mirrors = { javbus: origin };
+  const save = {
+    type: "JAVBOSS_SAVE_MIRRORS",
+    requestId: "mirror-request-1234",
+    mirrors,
+  };
+  const pendingKey = "javboss:pending-mirror-save";
+  const settingsKey = "javboss:metadata-mirrors";
+  assert.deepEqual(plain(await harness.send(save, SETTINGS_TAB)), {
+    ok: true,
+    pending: true,
+  });
+  assert.equal(harness.settingsData.has(settingsKey), false);
+  assert.equal(harness.registered.size, 0);
+
+  harness.listeners.permissionsAdded({ origins: ["https://other.example/*"] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.data.has(pendingKey), true);
+  assert.equal(harness.settingsData.has(settingsKey), false);
+
+  harness.mirrorPermissions.add(host);
+  harness.listeners.permissionsAdded({ origins: [host] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.data.has(pendingKey), false);
+  assert.deepEqual(plain(harness.settingsData.get(settingsKey)), mirrors);
+  assert.deepEqual(
+    plain(harness.registered.get("javboss-metadata-mirror-javbus").matches),
+    [host],
+  );
+});
+
+test("denying a pending mirror save leaves the saved configuration intact", async () => {
+  const harness = createHarness();
+  const requestId = "mirror-request-1234";
+  const host = "https://mirror.example/*";
+  await harness.send(
+    {
+      type: "JAVBOSS_SAVE_MIRRORS",
+      requestId,
+      mirrors: { javbus: "https://mirror.example" },
+    },
+    SETTINGS_TAB,
+  );
+  await harness.send(
+    {
+      type: "JAVBOSS_FINISH_MIRROR_SAVE",
+      requestId,
+      granted: false,
+    },
+    SETTINGS_TAB,
+  );
+  harness.mirrorPermissions.add(host);
+  harness.listeners.permissionsAdded({ origins: [host] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.settingsData.has("javboss:metadata-mirrors"), false);
+  assert.equal(harness.registered.size, 0);
+});
+
+test("configured mirrors receive authorized scripts and the same scrape routes as the original sites", async () => {
+  const sites = {
+    javdb: "https://javdb.com/search?q=ABC-123&f=all",
+    javbus: "https://www.javbus.com/ABC-123",
+    javlibrary:
+      "https://www.javlibrary.com/tw/vl_searchbyid.php?keyword=ABC-123",
+    avsox: "https://avsox.shop/tw/search/ABC-123",
+  };
+  const mirrors = Object.fromEntries(
+    Object.keys(sites).map((id) => [id, `https://${id}.mirror.example`]),
+  );
+  const harness = createHarness({
+    mirrorPermissions: Object.values(mirrors).map((origin) => `${origin}/*`),
+    connectionSettings: {
+      serverUrl: "https://boss.example",
+      apiToken: TEST_TOKEN,
+    },
+    responsePayload: { items: [{ code: "ABC-123", owned: true }] },
+  });
+  const save = { type: "JAVBOSS_SAVE_MIRRORS", mirrors };
+  assert.equal((await harness.send(save, BRIDGE_TAB)).ok, false);
+  assert.equal(harness.registered.size, 0);
+  assert.equal((await harness.send(save, SETTINGS_TAB)).ok, true);
+  assert.equal(harness.registered.size, 4);
+
+  for (const [id, url] of Object.entries(sites)) {
+    const script = harness.registered.get(`javboss-metadata-mirror-${id}`);
+    assert.deepEqual(plain(script.matches), [`${mirrors[id]}/*`]);
+    assert.deepEqual(plain(script.js), [
+      `content/${id}-parser.js`,
+      "content/scrape-content.js",
+      "content/jav-ownership.js",
+    ]);
+    assert.equal(
+      script.runAt,
+      id === "javdb" ? "document_start" : "document_idle",
+    );
+    assert.equal(
+      (
+        await harness.send(
+          {
+            type: "JAVBOSS_SCRAPE_OPEN_RELAY",
+            sessionId: SESSION_ID,
+            url,
+          },
+          BRIDGE_TAB,
+        )
+      ).ok,
+      true,
+    );
+    const canonical = new URL(url);
+    const destination = `${mirrors[id]}${canonical.pathname}${canonical.search}`;
+    assert.equal(harness.updatedTabs.at(-1).properties.url, destination);
+
+    const source = { id: 10, url: destination };
+    const relay = { type: "JAVBOSS_SCRAPE_IS_RELAY" };
+    assert.equal((await harness.send(relay, source)).relay, true);
+    assert.equal((await harness.send(relay, { ...source, url })).relay, false);
+    const submit = {
+      type: "JAVBOSS_SCRAPE_SUBMIT_RELAY",
+      payload: { code: "ABC-123" },
+    };
+    assert.equal((await harness.send(submit, source)).ok, true);
+    assert.equal((await harness.send(submit, { ...source, url })).ok, false);
+    const lookup = { type: "JAVBOSS_JAV_OWNERSHIP", codes: ["ABC-123"] };
+    assert.equal(
+      (await harness.send(lookup, { id: 21, url: destination })).items[0].owned,
+      true,
+    );
+  }
+  assert.ok(
+    harness.fetchCalls.every(
+      ({ url }) => url === "https://boss.example/extension/jav/ownership",
+    ),
+  );
+});
+
+test("JavDB card assistance and the search-only fallback both use the same mirror", async () => {
+  const origin = "https://db.mirror.example";
+  const harness = createHarness({
+    mirrors: { javdb: origin },
+    mirrorPermissions: [`${origin}/*`],
+  });
+  const message = {
+    type: "JAVBOSS_JAVDB_OPEN_ASSIST",
+    sessionId: SESSION_ID,
+    url: "https://javdb.com/search?q=ABC-123&f=all",
+    fallbackUrl: "https://javdb.com/search?f=actor&q=Sample",
+    request: { target: "idol", code: "ABC-123", name: "Sample" },
+  };
+  assert.equal((await harness.send(message, BRIDGE_TAB)).ok, true);
+  assert.equal(
+    harness.updatedTabs.at(-1).properties.url,
+    `${origin}/search?q=ABC-123&f=all`,
+  );
+  const getAssist = { type: "JAVBOSS_JAVDB_GET_ASSIST" };
+  assert.equal(
+    (await harness.send(getAssist, { id: 10, url: `${origin}/v/movie` }))
+      .request.code,
+    "ABC-123",
+  );
+  assert.equal(
+    (await harness.send(getAssist, { id: 10, url: message.url })).request,
+    null,
+  );
+
+  harness.settingsData.set("javboss:javdb-settings", { autoRedirect: false });
+  assert.equal((await harness.send(message, BRIDGE_TAB)).ok, true);
+  assert.equal(
+    harness.createdTabs.at(-1).url,
+    `${origin}/search?f=actor&q=Sample`,
+  );
+  harness.settingsData.set("javboss:javdb-settings", { autoRedirect: true });
+  assert.equal(
+    (await harness.send({ ...message, url: "", request: {} }, BRIDGE_TAB)).ok,
+    true,
+  );
+  assert.equal(
+    harness.createdTabs.at(-1).url,
+    `${origin}/search?f=actor&q=Sample`,
+  );
+});
+
+test("mirror changes retire old scripts and revocation restores official navigation", async () => {
+  const previous = "https://old.mirror.example";
+  const next = "https://new.mirror.example";
+  const harness = createHarness({
+    mirrors: { javbus: previous },
+    mirrorPermissions: [`${previous}/*`, `${next}/*`],
+  });
+  harness.listeners.startup();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(
+    plain(harness.registered.get("javboss-metadata-mirror-javbus").matches),
+    [`${previous}/*`],
+  );
+
+  for (const javbus of [
+    "http://invalid.example",
+    "https://*.invalid.example",
+    "https://www.javlibrary.com",
+    "https://x.example/root",
+    "https://ungranted.example",
+  ]) {
+    const response = await harness.send(
+      { type: "JAVBOSS_SAVE_MIRRORS", mirrors: { javbus } },
+      SETTINGS_TAB,
+    );
+    assert.equal(response.ok, false, javbus);
+  }
+  const save = { type: "JAVBOSS_SAVE_MIRRORS", mirrors: { javbus: next } };
+  assert.equal((await harness.send(save, SETTINGS_TAB)).ok, true);
+  assert.deepEqual(
+    plain(harness.registered.get("javboss-metadata-mirror-javbus").matches),
+    [`${next}/*`],
+  );
+  assert.deepEqual(plain(harness.sentMessages.at(-1).message), {
+    type: "JAVBOSS_MIRRORS_DISABLED",
+    origins: [previous],
+  });
+
+  harness.mirrorPermissions.delete(`${next}/*`);
+  harness.listeners.permissionsRemoved();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.registered.size, 0);
+  assert.deepEqual(plain(harness.sentMessages.at(-1).message), {
+    type: "JAVBOSS_MIRRORS_DISABLED",
+    origins: [next],
+  });
+  const url = "https://www.javbus.com/ABC-123";
+  assert.equal(
+    (
+      await harness.send(
+        { type: "JAVBOSS_SCRAPE_OPEN_RELAY", sessionId: SESSION_ID, url },
+        BRIDGE_TAB,
+      )
+    ).ok,
+    true,
+  );
+  assert.equal(harness.updatedTabs.at(-1).properties.url, url);
+  assert.equal(
+    (
+      await harness.send(
+        { type: "JAVBOSS_JAV_OWNERSHIP", codes: ["ABC-123"] },
+        { id: 10, url: next },
+      )
+    ).ok,
+    false,
+  );
+
+  assert.equal(
+    (await harness.send({ ...save, mirrors: {} }, SETTINGS_TAB)).ok,
+    true,
+  );
+  assert.deepEqual(
+    plain(harness.settingsData.get("javboss:metadata-mirrors")),
+    {},
+  );
 });

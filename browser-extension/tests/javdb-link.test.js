@@ -39,3 +39,58 @@ test("connected assistant opens a clean code search URL", async () => {
   assert.equal(result.searchParams.get("f"), "all");
   assert.equal(result.hash, "");
 });
+
+test("cards with no sample code use the bridge for mirror-aware fallback searches", async () => {
+  const listeners = {};
+  const messages = [];
+  const directOpens = [];
+  const frame = {
+    contentWindow: { postMessage: (message) => messages.push(message) },
+    addEventListener: (type, listener) => (listeners[type] = listener),
+    setAttribute() {},
+    style: {},
+  };
+  const oldWindow = globalThis.window;
+  const oldDocument = globalThis.document;
+  globalThis.window = {
+    addEventListener: (type, listener) => (listeners[type] = listener),
+    setTimeout() {},
+    open: (url) => directOpens.push(url),
+  };
+  globalThis.document = {
+    createElement: () => frame,
+    body: { appendChild() {} },
+  };
+  try {
+    const { openJavDBWithAssist } = await import(moduleURL + "?mirror");
+    listeners.load();
+    const { sessionId } = messages[0];
+    const ready = {
+      source: frame.contentWindow,
+      origin: "chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn",
+      data: { type: "JAVBOSS_EXTENSION_READY", version: 1, sessionId },
+    };
+    const fallback = "https://javdb.com/search?f=actor&q=Sample";
+    const request = { target: "idol", code: "", name: "Sample" };
+    listeners.message(ready);
+    openJavDBWithAssist(fallback, request);
+    assert.deepEqual(directOpens, [fallback]);
+
+    listeners.message({
+      ...ready,
+      data: { ...ready.data, supportsMirrors: true },
+    });
+    openJavDBWithAssist(fallback, request);
+    assert.deepEqual(directOpens, [fallback]);
+    assert.deepEqual(messages.at(-1), {
+      type: "JAVBOSS_JAVDB_OPEN",
+      sessionId,
+      url: "",
+      fallbackUrl: fallback,
+      request,
+    });
+  } finally {
+    globalThis.window = oldWindow;
+    globalThis.document = oldDocument;
+  }
+});
