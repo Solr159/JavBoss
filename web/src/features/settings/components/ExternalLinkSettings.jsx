@@ -152,7 +152,7 @@ export default function ExternalLinkSettings() {
             <div className="flex items-center justify-between gap-4 p-4">
               <div className="min-w-0 space-y-1">
                 <h4 id={`${id}-catalog`} className="flex items-center gap-2 text-sm font-semibold">
-                  {zh('网站管理', 'Website catalog')}
+                  {zh('外链管理', 'External link management')}
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal tabular-nums text-slate-500 dark:bg-ui-muted dark:text-ui-faint">
                     {value.sites.length}
                   </span>
@@ -355,12 +355,6 @@ export default function ExternalLinkSettings() {
                     'Click a custom site icon to upload PNG, JPEG, GIF, WebP or ICO, up to 64 KB. Up to 20 custom sites.'
                   )}
                 </p>
-                <p>
-                  {zh(
-                    'AVSOX 填写镜像地址后打开镜像搜索页。',
-                    'An AVSOX mirror opens its search page.'
-                  )}
-                </p>
               </div>
             </details>
           </section>
@@ -370,7 +364,7 @@ export default function ExternalLinkSettings() {
           >
             <div className="mb-4 space-y-1">
               <h4 id={`${id}-references`} className="text-sm font-semibold">
-                {zh('分类显示', 'Category references')}
+                {zh('跳转配置', 'Navigation settings')}
               </h4>
               <p className="text-xs text-slate-500 dark:text-ui-faint">
                 {zh(
@@ -396,12 +390,6 @@ export default function ExternalLinkSettings() {
                 />
               ))}
             </div>
-            <p className="mt-3 text-xs text-slate-500 dark:text-ui-faint">
-              {zh(
-                '未标记是否无码的作品使用「非无码」配置。',
-                'Titles with unknown censor status use Other titles.'
-              )}
-            </p>
           </section>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-ui-border">
             <button
