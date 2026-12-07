@@ -30,7 +30,7 @@ const sites = {
     icon: '/ico/javmenu.png',
   },
   missav: { name: 'MissAV', origin: 'https://missav.ws', path: '/{code}', icon: '/ico/missav.ico' },
-  avsox: { name: 'AVSOX', origin: '', path: '', icon: '/ico/avsox.ico' },
+  avsox: { name: 'AVSOX', origin: 'https://avsox.shop', path: '', icon: '/ico/avsox.ico' },
 }
 
 export function defaultSiteReferences(group) {

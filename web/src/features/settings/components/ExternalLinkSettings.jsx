@@ -288,9 +288,7 @@ export default function ExternalLinkSettings() {
                             }
                             aria-describedby={`${id}-site-help`}
                             placeholder={
-                              site.builtin
-                                ? details.origin || zh('自动解析', 'Resolve automatically')
-                                : 'https://example.com/search?q={code}'
+                              site.builtin ? details.origin : 'https://example.com/search?q={code}'
                             }
                             maxLength={2048}
                             autoCapitalize="none"
