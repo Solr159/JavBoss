@@ -139,8 +139,8 @@ export default function ExternalLinkSettings({ onClose }) {
           </h3>
           <p className="text-sm text-slate-500 dark:text-ui-faint">
             {zh(
-              '统一维护网站，再按作品分类选择显示的外链。',
-              'Manage websites once, then choose which links each title category displays.'
+              '统一维护外链，再按非无码、无码分类进行配置。',
+              'Manage external links in one place, then configure them for other titles and uncensored titles.'
             )}
           </p>
         </div>
@@ -174,12 +174,6 @@ export default function ExternalLinkSettings({ onClose }) {
                       {value.sites.length}
                     </span>
                   </h4>
-                  <p className="text-xs text-slate-500 dark:text-ui-faint">
-                    {zh(
-                      '地址与图标由下方两个分类共用。',
-                      'Addresses and icons are shared by both categories below.'
-                    )}
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -390,8 +384,8 @@ export default function ExternalLinkSettings({ onClose }) {
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-ui-faint">
                   {zh(
-                    '从已配置的网站中添加，按住左侧手柄上下拖动调整顺序。',
-                    'Add configured websites, then drag the handles up or down to reorder them.'
+                    '从已配置的网站中添加，按住左侧图标上下拖动调整顺序。',
+                    'Add configured websites, then drag the icons on the left up or down to reorder them.'
                   )}
                 </p>
               </div>
