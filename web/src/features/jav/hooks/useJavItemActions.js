@@ -10,6 +10,7 @@ import { zh } from '@/utils/i18n'
 import { getJavDisplayTitle } from '@/utils/jav'
 import { normalizeJavTitleMaxRows } from '@/features/jav/presentation'
 import { openJavDBWithAssist } from '@/utils/javdb'
+import { buildExternalLinks } from '@/features/jav/externalLinks'
 import { updateJavItem } from '@/features/jav/api'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
@@ -104,8 +105,7 @@ export default function useJavItemActions({
     Boolean(video?.path && (video?.directory?.path || video?.directory_path))
   )
   const canOpen = openableVideos.length > 0
-  const encodedCode = code ? encodeURIComponent(code) : ''
-  const javdbSearchURL = encodedCode ? `https://javdb.com/search?q=${encodedCode}&f=all` : ''
+  const externalLinkConfig = useStore((state) => state.config?.jav_external_links)
   const favoriteCount = Number(item?.favorite_count) || 0
   const itemFavoriteRating = Number(item?.favorite_rating) || 0
   const [favoriteRating, setFavoriteRating] = useState(itemFavoriteRating)
@@ -129,76 +129,28 @@ export default function useJavItemActions({
   }, [item?.id, itemFavoriteRating])
 
   const handleExternalLinkClick = (event, site) => {
-    if (site.onClick) {
-      site.onClick(event)
-      return
-    }
     event.stopPropagation()
+    site.onClick?.(event)
   }
 
-  const handleOpenJavDB = (event) => {
-    event.preventDefault()
-    event.stopPropagation()
-    openJavDBWithAssist(javdbSearchURL, { target: 'movie', code })
-  }
-
-  const externalLinks = encodedCode
-    ? item?.is_uncensored === true
-      ? [
-          {
-            key: 'javbus',
-            name: 'JavBus',
-            href: `https://www.javbus.com/${encodedCode}`,
-            icon: '/ico/javbus.ico',
-          },
-          {
-            key: 'javdb',
-            name: 'JavDB',
-            href: javdbSearchURL,
-            icon: '/ico/javdb.png',
-            onClick: handleOpenJavDB,
-          },
-          {
-            key: 'avsox',
-            name: 'AVSOX',
-            href: `/jav/avsox-redirect?code=${encodedCode}`,
-            icon: '/ico/avsox.ico',
-          },
-        ]
-      : [
-          {
-            key: 'javlibrary',
-            name: 'JavLibrary',
-            href: `https://www.javlibrary.com/cn/vl_searchbyid.php?keyword=${encodedCode}`,
-            icon: '/ico/javlibrary.ico',
-          },
-          {
-            key: 'javbus',
-            name: 'JavBus',
-            href: `https://www.javbus.com/${encodedCode}`,
-            icon: '/ico/javbus.ico',
-          },
-          {
-            key: 'javdb',
-            name: 'JavDB',
-            href: javdbSearchURL,
-            icon: '/ico/javdb.png',
-            onClick: handleOpenJavDB,
-          },
-          {
-            key: 'javmenu',
-            name: 'JavMenu',
-            href: `https://javmenu.com/${encodedCode}`,
-            icon: '/ico/javmenu.png',
-          },
-          {
-            key: 'missav',
-            name: 'MissAV',
-            href: `https://missav.ws/${encodedCode}`,
-            icon: '/ico/missav.ico',
-          },
-        ]
-    : []
+  const externalLinks = buildExternalLinks(externalLinkConfig, item).map((site) => ({
+    ...site,
+    onClick: site.assisted
+      ? (event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.button !== 0
+          )
+            return
+          event.preventDefault()
+          event.stopPropagation()
+          openJavDBWithAssist(site.href, { target: 'movie', code })
+        }
+      : undefined,
+  }))
 
   const handleOpenFile = (event) => {
     event.stopPropagation()

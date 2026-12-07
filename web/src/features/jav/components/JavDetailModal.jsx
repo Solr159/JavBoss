@@ -836,7 +836,7 @@ export default function JavDetailModal({
                       <img
                         src={site.icon}
                         alt=""
-                        className={`h-4 w-4 ${site.loading ? 'animate-pulse' : ''}`}
+                        className={`h-4 w-4 object-contain ${site.loading ? 'animate-pulse' : ''}`}
                         loading="lazy"
                       />
                       <span>{site.name}</span>
