@@ -1,4 +1,4 @@
-/* Allow keyboard focus on the named, horizontally scrollable table region. */
+/* Allow keyboard focus on the named, horizontally scrollable settings regions. */
 /* eslint jsx-a11y/no-noninteractive-tabindex: ["error", { "roles": ["region"] }] */
 import { useEffect, useId, useRef, useState } from 'react'
 import {
@@ -6,7 +6,6 @@ import {
   MAX_CUSTOM_SITES,
   MAX_LINK_CONFIG_BYTES,
   defaultExternalLinks,
-  defaultSiteReferences,
   externalSiteDetails,
   expandLinkTemplate,
   normalizeMirror,
@@ -14,6 +13,7 @@ import {
   readSiteIcon,
   removeExternalSite,
 } from '@/features/jav/externalLinks'
+import ExternalLinkGroup from '@/features/settings/components/ExternalLinkGroup'
 import { saveExternalLinkSettings } from '@/features/settings/actions'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
@@ -374,79 +374,26 @@ export default function ExternalLinkSettings() {
               </h4>
               <p className="text-xs text-slate-500 dark:text-ui-faint">
                 {zh(
-                  '勾选该分类需要显示的网站；全部取消可隐藏外链。',
-                  'Select the websites to display for each category. Clear all to hide external links.'
+                  '从已配置的网站中添加，按住左侧手柄上下拖动调整顺序。',
+                  'Add configured websites, then drag the handles up or down to reorder them.'
                 )}
               </p>
             </div>
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid items-start gap-3 lg:grid-cols-2">
               {EXTERNAL_LINK_GROUPS.map((group) => (
-                <fieldset
+                <ExternalLinkGroup
                   key={group}
-                  data-link-group={group}
-                  className="min-w-0 rounded-lg bg-slate-50 p-3 dark:bg-ui-muted/50"
-                >
-                  <legend className="sr-only">{groupLabel(group)}</legend>
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium">{groupLabel(group)}</span>
-                    <span className="text-xs tabular-nums text-slate-500 dark:text-ui-faint">
-                      {zh(
-                        `已选 ${value.groups[group].length} 个`,
-                        `${value.groups[group].length} selected`
-                      )}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {value.sites.map((site) => {
-                      const details = externalSiteDetails(site)
-                      return (
-                        <label
-                          key={site.id}
-                          className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2 py-2.5 text-xs transition-colors ${value.groups[group].includes(site.id) ? 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-200' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary'}`}
-                          title={site.mirror || site.template}
-                        >
-                          <input
-                            type="checkbox"
-                            className="h-3.5 w-3.5 shrink-0 accent-blue-600"
-                            name={`${group}-${site.id}`}
-                            checked={value.groups[group].includes(site.id)}
-                            onChange={(event) =>
-                              change((entry) => ({
-                                ...entry,
-                                groups: {
-                                  ...entry.groups,
-                                  [group]: event.target.checked
-                                    ? [...entry.groups[group], site.id]
-                                    : entry.groups[group].filter((id) => id !== site.id),
-                                },
-                              }))
-                            }
-                          />
-                          <img
-                            src={details.icon}
-                            alt=""
-                            className="h-4 w-4 shrink-0 object-contain"
-                          />
-                          <span className="truncate">
-                            {details.name || zh('新站点', 'New site')}
-                          </span>
-                        </label>
-                      )
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    className="mt-3 text-xs text-slate-500 hover:text-blue-600 hover:underline dark:text-ui-faint dark:hover:text-blue-300"
-                    onClick={() =>
-                      change((entry) => ({
-                        ...entry,
-                        groups: { ...entry.groups, [group]: defaultSiteReferences(group) },
-                      }))
-                    }
-                  >
-                    {zh('恢复默认引用', 'Restore default references')}
-                  </button>
-                </fieldset>
+                  group={group}
+                  label={groupLabel(group)}
+                  sites={value.sites}
+                  references={value.groups[group]}
+                  onChange={(references) =>
+                    change((entry) => ({
+                      ...entry,
+                      groups: { ...entry.groups, [group]: references },
+                    }))
+                  }
+                />
               ))}
             </div>
             <p className="mt-3 text-xs text-slate-500 dark:text-ui-faint">
