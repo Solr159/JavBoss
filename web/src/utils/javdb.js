@@ -9,6 +9,7 @@ const BRIDGE_VERSION = 1
 
 let bridgeElement = null
 let bridgeReady = false
+let bridgeSupportsMirrors = false
 
 function newBridgeSessionId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
@@ -34,6 +35,7 @@ function mountBridge() {
   iframe.style.display = 'none'
   iframe.addEventListener('load', () => {
     bridgeReady = false
+    bridgeSupportsMirrors = false
     postBridgeConnect()
   })
   bridgeElement = iframe
@@ -53,6 +55,7 @@ function initializeBridge() {
       message.sessionId === bridgeSessionId
     ) {
       bridgeReady = true
+      bridgeSupportsMirrors = message.supportsMirrors === true
     }
   })
 
@@ -89,7 +92,11 @@ export function openJavDBWithAssist(fallbackURL, options) {
   if (!fallback) return false
 
   const assistedURL = buildAssistedJavDBURL(options)
-  if (assistedURL && isJavBossExtensionReady() && bridgeElement?.contentWindow) {
+  if (
+    (assistedURL || bridgeSupportsMirrors) &&
+    isJavBossExtensionReady() &&
+    bridgeElement?.contentWindow
+  ) {
     bridgeElement.contentWindow.postMessage(
       {
         type: MESSAGE_JAVDB_OPEN,

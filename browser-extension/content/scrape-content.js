@@ -10,6 +10,7 @@
   const parser = provider.parser;
   const JAVDB_ASSIST_SESSION_STORAGE_KEY = "javboss:javdb-assist-request";
   let javDBAssistMask = null;
+  let mirrorDisabled = false;
 
   function storedJavDBAssistRequest() {
     try {
@@ -76,7 +77,7 @@
   }
 
   function startJavDBAssist(request) {
-    if (!request) {
+    if (mirrorDisabled || !request) {
       storeJavDBAssistRequest(null);
       revealJavDBPage();
       return;
@@ -108,7 +109,7 @@
     completionTimer = window.setTimeout(completeNavigation, 15000);
 
     const navigateOrComplete = () => {
-      if (completionStarted) return false;
+      if (mirrorDisabled || completionStarted) return false;
       const directURL = parser.findAssistedNavigationURL?.(
         document,
         location.href,
@@ -248,6 +249,17 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === "JAVBOSS_MIRRORS_DISABLED") {
+      if (message.origins.includes(window.location.origin)) {
+        mirrorDisabled = true;
+        disableRelayUI();
+        if (provider.name === "JavDB" && window.top === window) {
+          storeJavDBAssistRequest(null);
+          revealJavDBPage();
+        }
+      }
+      return false;
+    }
     if (message?.type !== "JAVBOSS_SCRAPE_DISABLE_RELAY") return false;
     disableRelayUI();
     sendResponse({ ok: true });
@@ -260,7 +272,7 @@
       sessionId: storedRelaySessionID(),
     })
     .then((response) => {
-      if (!response?.relay || !response.sessionId) {
+      if (mirrorDisabled || !response?.relay || !response.sessionId) {
         storeRelaySessionID("");
         return;
       }
