@@ -14,6 +14,77 @@ async function addReference(evaluate, group, siteID) {
 }
 
 test(
+  'SVG icons upload, render as images and persist while malformed and oversized files are rejected',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor, reloadPage } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/externalLinkSettings.html` })
+    await waitFor(`document.querySelector('form')`)
+    await evaluate(
+      `[...document.querySelectorAll('button')].find(button => button.textContent === 'Add site').click()`
+    )
+    await waitFor(`document.querySelector('input[type="file"]')`)
+    assert.match(
+      await evaluate(`document.querySelector('input[type="file"]').accept`),
+      /image\/svg\+xml/
+    )
+    await evaluate(`(() => {
+      for (const [selector, value] of [['[name^="name-site-"]', 'Vector site'], ['[name^="template-site-"]', 'https://vector.example/{code}']]) {
+        const input = document.querySelector(selector);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+      }
+    })()`)
+    const upload = (text, type = 'image/svg+xml') =>
+      evaluate(`(() => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([${JSON.stringify(text)}], 'icon.svg', {type: ${JSON.stringify(type)}}));
+      const input = document.querySelector('input[type="file"]');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`)
+    for (const invalid of [
+      '<svg xmlns="http://www.w3.org/2000/svg"><path>',
+      '<html/>',
+      '<svg/>',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>'.padEnd(256 * 1024 + 1, ' '),
+    ]) {
+      await upload(invalid)
+      await waitFor(`document.querySelector('p[role="alert"]')`)
+      assert.equal(await evaluate('window.configRequests.length'), 0)
+    }
+    const svgContent =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><title>图标</title><script>window.svgIconScriptRan = true</script><circle cx="12" cy="12" r="10" fill="red"/></svg>'
+    const svg = svgContent + ' '.repeat(256 * 1024 - Buffer.byteLength(svgContent))
+    for (const type of ['image/svg+xml', '']) {
+      await upload(svg, type)
+      await waitFor(`(() => {
+        const img = document.querySelector('img[alt="Icon preview"]');
+        return !document.querySelector('p[role="alert"]') && img.src.startsWith('data:image/svg+xml;base64,') && img.complete && img.naturalWidth === 24;
+      })()`)
+    }
+    const icon = await evaluate(`document.querySelector('img[alt="Icon preview"]').src`)
+    assert.match(Buffer.from(icon.split(',')[1], 'base64').toString('utf8'), /图标/)
+    const customID = await evaluate(`document.querySelector('tbody tr:last-child').dataset.siteId`)
+    await addReference(evaluate, 'censored', customID)
+    await evaluate(`document.querySelector('button[type="submit"]').click()`)
+    await waitFor(`document.querySelector('p[role="status"]')`)
+    assert.equal(
+      await evaluate(`window.configRequests[0].jav_external_links.sites.at(-1).icon`),
+      icon
+    )
+    await reloadPage()
+    await waitFor(`document.querySelector('img[alt="Icon preview"]')?.complete`)
+    assert.equal(await evaluate(`document.querySelector('img[alt="Icon preview"]').src`), icon)
+    await waitFor(`(() => {
+      const img = document.querySelector('[data-category="censored"] a[aria-label="Open in Vector site"] img');
+      return img?.complete && img.naturalWidth === 24;
+    })()`)
+    assert.equal(await evaluate('Boolean(window.svgIconScriptRan)'), false)
+  }
+)
+
+test(
   'JAV card settings opens a separate external links dialog and preserves the display draft',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {

@@ -64,8 +64,8 @@ export default function ExternalLinkSettings({ onClose }) {
     } catch {
       setError(
         zh(
-          '请上传不超过 64 KB 的 PNG、JPEG、GIF、WebP 或 ICO 图标。',
-          'Upload a PNG, JPEG, GIF, WebP or ICO icon no larger than 64 KB.'
+          '请上传不超过 256 KB 的 PNG、JPEG、GIF、WebP、ICO 或 SVG 图标。',
+          'Upload a PNG, JPEG, GIF, WebP, ICO or SVG icon no larger than 256 KB.'
         )
       )
     } finally {
@@ -258,7 +258,7 @@ export default function ExternalLinkSettings({ onClose }) {
                                 <input
                                   name={`icon-${site.id}`}
                                   type="file"
-                                  accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/vnd.microsoft.icon,.ico"
+                                  accept="image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,.ico,.svg"
                                   aria-describedby={`${id}-icon-help`}
                                   className="sr-only"
                                   onChange={(event) => upload(event, site.id)}
@@ -373,8 +373,8 @@ export default function ExternalLinkSettings({ onClose }) {
                   </p>
                   <p id={`${id}-icon-help`}>
                     {zh(
-                      '点击自定义站点的图标上传图片，支持 PNG、JPEG、GIF、WebP、ICO，单张 ≤64 KB。最多新增 20 个站点。',
-                      'Click a custom site icon to upload PNG, JPEG, GIF, WebP or ICO, up to 64 KB. Up to 20 custom sites.'
+                      '点击自定义站点的图标上传图片，支持 PNG、JPEG、GIF、WebP、ICO、SVG，单张 ≤256 KB。最多新增 20 个站点。',
+                      'Click a custom site icon to upload PNG, JPEG, GIF, WebP, ICO or SVG, up to 256 KB. Up to 20 custom sites.'
                     )}
                   </p>
                 </div>

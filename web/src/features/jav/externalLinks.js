@@ -1,6 +1,6 @@
 export const EXTERNAL_LINK_GROUPS = ['censored', 'uncensored']
 export const MAX_CUSTOM_SITES = 20
-export const MAX_ICON_BYTES = 64 * 1024
+export const MAX_ICON_BYTES = 256 * 1024
 export const MAX_LINK_CONFIG_BYTES = 512 * 1024
 export const DEFAULT_SITE_ICON = '/ico/external-link.svg'
 
@@ -225,17 +225,30 @@ export function buildExternalLinks(raw, item) {
 }
 
 export async function readSiteIcon(file) {
+  const type = file?.type || (/\.svg$/i.test(file?.name || '') ? 'image/svg+xml' : '')
   if (
     !file ||
+    !file.size ||
     file.size > MAX_ICON_BYTES ||
-    !/^image\/(png|jpeg|gif|webp|x-icon|vnd.microsoft.icon)$/.test(file.type)
+    !/^image\/(png|jpeg|gif|webp|x-icon|vnd.microsoft.icon|svg\+xml)$/.test(type)
   ) {
     throw new Error('icon-format')
+  }
+  if (type === 'image/svg+xml') {
+    const document = new DOMParser().parseFromString(await file.text(), type)
+    if (
+      document.querySelector('parsererror') ||
+      document.documentElement.localName !== 'svg' ||
+      document.documentElement.namespaceURI !== 'http://www.w3.org/2000/svg'
+    ) {
+      throw new Error('icon-format')
+    }
   }
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('icon-read'))
     reader.onload = () => resolve(reader.result)
-    reader.readAsDataURL(file)
+    // Keep SVG in an image context; never insert uploaded markup into the page.
+    reader.readAsDataURL(file.type ? file : file.slice(0, file.size, type))
   })
 }

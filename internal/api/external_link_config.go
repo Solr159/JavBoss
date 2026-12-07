@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/xml"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,7 +14,7 @@ import (
 )
 
 const maxExternalLinkConfigBytes = 512 * 1024
-const maxExternalIconBytes = 64 * 1024
+const maxExternalIconBytes = 256 * 1024
 
 type externalLinkSite struct {
 	ID       string `json:"id"`
@@ -77,7 +80,7 @@ func validExternalIcon(value string) bool {
 	}
 	mediaType := strings.TrimSuffix(strings.TrimPrefix(header, "data:"), ";base64")
 	switch mediaType {
-	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon":
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml":
 	default:
 		return false
 	}
@@ -88,11 +91,47 @@ func validExternalIcon(value string) bool {
 	if err != nil || len(data) == 0 || len(data) > maxExternalIconBytes {
 		return false
 	}
+	if mediaType == "image/svg+xml" {
+		return validExternalSVG(data)
+	}
 	detected := http.DetectContentType(data)
 	if mediaType == "image/vnd.microsoft.icon" {
 		mediaType = "image/x-icon"
 	}
 	return detected == mediaType
+}
+
+// SVG icons are stored as data URLs and rendered only through img elements.
+// Parse the entire document: MIME sniffing identifies SVG as generic XML/text.
+func validExternalSVG(data []byte) bool {
+	decoder := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})))
+	depth := 0
+	seenRoot := false
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return seenRoot && depth == 0
+		}
+		if err != nil {
+			return false
+		}
+		switch node := token.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				if seenRoot || node.Name.Local != "svg" || node.Name.Space != "http://www.w3.org/2000/svg" {
+					return false
+				}
+				seenRoot = true
+			}
+			depth++
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if depth == 0 && len(bytes.TrimSpace(node)) != 0 {
+				return false
+			}
+		}
+	}
 }
 
 func normalizeExternalLinks(config externalLinksConfig) (string, bool) {

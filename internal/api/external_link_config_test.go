@@ -61,6 +61,8 @@ func TestExternalLinkValidation(t *testing.T) {
 
 const externalTestIcon = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII="
 
+const externalTestSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>图标</title><circle cx="12" cy="12" r="10" fill="red"/></svg>`
+
 func TestExternalLinkConfigPersistence(t *testing.T) {
 	deps := newTestDependencies()
 	testAuthService(deps, t)
@@ -105,6 +107,15 @@ func TestExternalLinkConfigPersistence(t *testing.T) {
 
 	if loaded := request(http.MethodGet, "", http.StatusOK)["jav_external_links"]; loaded != saved {
 		t.Fatal("settings did not survive a fresh read")
+	}
+	config.Sites[6].Icon = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(externalTestSVG))
+	raw, _ = json.Marshal(map[string]any{"jav_external_links": config})
+	saved = request(http.MethodPatch, string(raw), http.StatusOK)["jav_external_links"]
+	if loaded := request(http.MethodGet, "", http.StatusOK)["jav_external_links"]; loaded != saved {
+		t.Fatal("SVG icon did not survive a fresh read")
+	}
+	if err := json.Unmarshal([]byte(saved), &got); err != nil || got.Sites[6].Icon != config.Sites[6].Icon {
+		t.Fatal("SVG icon changed during persistence")
 	}
 	for _, mutate := range []func(*externalLinksConfig){
 		func(c *externalLinksConfig) { c.Version = 1 },
@@ -155,5 +166,38 @@ func TestExternalIconValidation(t *testing.T) {
 		if validExternalIcon(value) {
 			t.Fatal("invalid icon accepted")
 		}
+	}
+}
+
+func TestExternalSVGValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		data  string
+		valid bool
+	}{
+		{"vector", externalTestSVG, true},
+		{"maximum size", externalTestSVG + strings.Repeat(" ", maxExternalIconBytes-len(externalTestSVG)), true},
+		{"declaration and comment", `<?xml version="1.0" encoding="UTF-8"?><!-- exported icon -->` + externalTestSVG, true},
+		{"utf8 BOM", "\ufeff" + externalTestSVG, true},
+		{"doctype", `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">` + externalTestSVG, true},
+		{"prefixed namespace", `<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:path d="M0 0h24v24z"/></s:svg>`, true},
+		{"empty", "", false},
+		{"html", `<html><svg xmlns="http://www.w3.org/2000/svg"/></html>`, false},
+		{"missing namespace", `<svg/>`, false},
+		{"wrong namespace", `<svg xmlns="http://www.w3.org/1999/xhtml"/>`, false},
+		{"incomplete", `<svg xmlns="http://www.w3.org/2000/svg"><path>`, false},
+		{"multiple roots", externalTestSVG + externalTestSVG, false},
+		{"trailing text", externalTestSVG + "invalid", false},
+		{"oversized", externalTestSVG + strings.Repeat(" ", maxExternalIconBytes), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			icon := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(tc.data))
+			if valid := validExternalIcon(icon); valid != tc.valid {
+				t.Fatalf("valid=%v, want %v", valid, tc.valid)
+			}
+		})
+	}
+	if validExternalIcon(strings.Replace(externalTestIcon, "image/png", "image/svg+xml", 1)) {
+		t.Fatal("PNG mislabeled as SVG accepted")
 	}
 }
