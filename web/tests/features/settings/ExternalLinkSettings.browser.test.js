@@ -161,10 +161,14 @@ test(
       true
     )
     assert.equal(await evaluate(`document.querySelectorAll('[data-link-group]').length`), 0)
+    assert.equal(
+      await evaluate(
+        `Boolean(document.querySelector('${trigger}').parentElement.previousElementSibling.querySelector('[role="radiogroup"][aria-label="Cover display mode"]'))`
+      ),
+      true
+    )
     await evaluate(`(() => {
-      const select = document.querySelector('select[aria-label="Cover display mode"]');
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'landscape');
-      select.dispatchEvent(new Event('change', {bubbles: true}));
+      document.querySelector('[role="radiogroup"][aria-label="Cover display mode"] input[value="landscape"]').click();
       const button = document.querySelector('${trigger}');
       button.focus();
       button.click();
@@ -201,7 +205,9 @@ test(
       await evaluate('document.activeElement.outerHTML.slice(0, 500)')
     )
     assert.equal(
-      await evaluate(`document.querySelector('select[aria-label="Cover display mode"]').value`),
+      await evaluate(
+        `document.querySelector('[role="radiogroup"][aria-label="Cover display mode"] input:checked').value`
+      ),
       'landscape'
     )
     await evaluate(`document.querySelector('${trigger}').click()`)

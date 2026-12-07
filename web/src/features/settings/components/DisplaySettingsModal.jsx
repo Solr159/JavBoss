@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import SwapVertIcon from '@mui/icons-material/SwapVert'
@@ -379,6 +379,7 @@ export default function DisplaySettingsModal({
 }) {
   const [activeTab, setActiveTab] = useState(() => normalizeSettingsTab(initialTab))
   const [externalLinksOpen, setExternalLinksOpen] = useState(false)
+  const coverModeName = useId()
   const saving = Boolean(savingTabs[activeTab])
 
   if (!open) return null
@@ -531,6 +532,33 @@ export default function DisplaySettingsModal({
 
               <SettingsSection title={zh('卡片设置', 'Card settings')}>
                 <div className="divide-y divide-slate-100 px-1 dark:divide-ui-border">
+                  <SettingsRow label={zh('封面显示模式', 'Cover display mode')}>
+                    <div
+                      role="radiogroup"
+                      aria-label={zh('封面显示模式', 'Cover display mode')}
+                      className="flex shrink-0 items-center gap-4"
+                    >
+                      {[
+                        { value: 'landscape', label: zh('横版', 'Landscape') },
+                        { value: 'portrait', label: zh('竖版', 'Portrait') },
+                      ].map((option) => (
+                        <label
+                          key={option.value}
+                          className="flex min-h-8 cursor-pointer items-center gap-1.5"
+                        >
+                          <input
+                            type="radio"
+                            name={coverModeName}
+                            value={option.value}
+                            checked={javCardPortraitInput === (option.value === 'portrait')}
+                            onChange={() => onJavCardPortraitChange?.(option.value === 'portrait')}
+                            className="h-4 w-4 accent-ui-primary"
+                          />
+                          <span>{option.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </SettingsRow>
                   <SettingsRow label={zh('外链跳转', 'External links')}>
                     <button
                       type="button"
@@ -541,19 +569,6 @@ export default function DisplaySettingsModal({
                     >
                       {zh('配置', 'Configure')}
                     </button>
-                  </SettingsRow>
-                  <SettingsRow label={zh('封面显示模式', 'Cover display mode')}>
-                    <select
-                      aria-label={zh('封面显示模式', 'Cover display mode')}
-                      value={javCardPortraitInput ? 'portrait' : 'landscape'}
-                      onChange={(event) =>
-                        onJavCardPortraitChange?.(event.target.value === 'portrait')
-                      }
-                      className={controlClassName}
-                    >
-                      <option value="landscape">{zh('横版', 'Landscape')}</option>
-                      <option value="portrait">{zh('竖版', 'Portrait')}</option>
-                    </select>
                   </SettingsRow>
                   <SettingsRow label={zh('每个观看图标代表的分钟数', 'Minutes per watch icon')}>
                     <input
