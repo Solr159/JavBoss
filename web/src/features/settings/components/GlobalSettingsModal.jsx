@@ -9,6 +9,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import ExtensionTokenSettings from '@/features/auth/components/ExtensionTokenSettings'
 import DirectoryManager from '@/features/directories/components/DirectoryManager'
 import AppModal from '@/shared/ui/AppModal'
+import SegmentedControl from '@/shared/ui/SegmentedControl'
 import PlayerSettingsModal from '@/features/settings/components/PlayerSettingsModal'
 import WebHotkeySettings from '@/features/settings/components/WebHotkeySettings'
 import ProviderAvailabilityPanel from '@/features/settings/components/ProviderAvailabilityPanel'
@@ -707,25 +708,20 @@ export default function GlobalSettingsModal({
         <AppearanceSettings />
         <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-ui-border dark:bg-ui-surface">
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className="text-sm font-semibold text-zinc-800 dark:text-ui-text">
                 {zh('初始页面', 'Initial Page')}
               </h4>
-              <span className="relative inline-block">
-                <select
-                  value={initialViewModeInput}
-                  onChange={(event) => handleChangeInitialViewMode(event.target.value)}
-                  disabled={savingInitialViewMode || !onSaveInitialViewMode}
-                  className="form-field w-auto appearance-none rounded-xl border border-zinc-200 bg-white py-1.5 pl-3 pr-7 text-sm text-zinc-800 outline-none focus:border-zinc-200 focus:outline-none focus:ring-0"
-                >
-                  <option value="video">{zh('视频', 'Video')}</option>
-                  <option value="jav">JAV</option>
-                </select>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-4 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rotate-45 border-b border-r border-zinc-500 dark:border-ui-secondary"
-                />
-              </span>
+              <SegmentedControl
+                label={zh('初始页面', 'Initial Page')}
+                value={initialViewModeInput}
+                onChange={handleChangeInitialViewMode}
+                disabled={savingInitialViewMode || !onSaveInitialViewMode}
+                options={[
+                  { value: 'video', label: zh('视频', 'Video') },
+                  { value: 'jav', label: 'JAV' },
+                ]}
+              />
             </div>
             {initialViewModeError && (
               <div className="text-sm text-red-600 dark:text-red-300" role="alert">
