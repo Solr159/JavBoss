@@ -179,22 +179,22 @@ test(
     await evaluate(`document.activeElement.blur()`)
     await waitFor(`!document.querySelector('.jav-card-rating-editing')`)
     await evaluate(`document.querySelector('button[aria-label="Display"]').click()`)
-    const mode = `document.querySelector('select[aria-label="Cover display mode"]')`
+    const coverMode = `document.querySelector('[role="radiogroup"][aria-label="Cover display mode"] input:checked')`
     const fullRating = `document.querySelector('[role="switch"][aria-label="Show full favorite-rating hearts"]')`
-    await waitFor(mode)
+    await waitFor(coverMode)
     assert.equal(await evaluate(`Boolean(${fullRating})`), false)
     await evaluate(
-      `${mode}.value = 'landscape'; ${mode}.dispatchEvent(new Event('change', {bubbles: true}))`
+      `${coverMode}.closest('[role="radiogroup"]').querySelector('input[value="landscape"]').click()`
     )
     await waitFor(fullRating)
     assert.equal(await evaluate(`${fullRating}.getAttribute('aria-checked')`), 'true')
     await evaluate(`document.querySelector('[aria-label="Close settings"]').click()`)
-    await waitFor(`!${mode}`)
+    await waitFor(`!${coverMode}`)
     await evaluate(`document.querySelector('button[aria-label="Display"]').click()`)
-    await waitFor(mode)
-    await waitFor(`!${mode}.matches(':disabled') && ${mode}.value === 'portrait'`)
+    await waitFor(coverMode)
+    await waitFor(`!${coverMode}.matches(':disabled') && ${coverMode}.value === 'portrait'`)
     await evaluate(`document.querySelector('[aria-label="Close settings"]').click()`)
-    await waitFor(`!${mode}`)
+    await waitFor(`!${coverMode}`)
     await evaluate(
       `window.testStore.setState(state => ({config: {...state.config, jav_card_portrait: false}}))`
     )
@@ -300,7 +300,7 @@ test(
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
     const frame = `document.querySelector('.jav-card .card-hover-scope')`
     const img = `document.querySelector('.jav-card .card-hover-scope img')`
-    const select = `document.querySelector('select[aria-label="Cover display mode"]')`
+    const coverMode = `document.querySelector('[role="radiogroup"][aria-label="Cover display mode"] input:checked')`
     await waitFor(frame)
     await waitFor(`${img}?.naturalWidth === 800`)
     assert.equal(await evaluate(`getComputedStyle(${img}).objectFit`), 'cover')
@@ -315,7 +315,7 @@ test(
     assert.equal(await evaluate(`Boolean(${cropButton})`), false)
     const openSettings = async () => {
       await evaluate(`document.querySelector('button[aria-label="Display"]').click()`)
-      await waitFor(select)
+      await waitFor(coverMode)
     }
     const clickDialogButton = async (text) => {
       await evaluate(
@@ -323,12 +323,12 @@ test(
       )
     }
     await openSettings()
-    assert.equal(await evaluate(`${select}.value`), 'landscape')
+    assert.equal(await evaluate(`${coverMode}.value`), 'landscape')
     await evaluate(
-      `${select}.value = 'portrait'; ${select}.dispatchEvent(new Event('change', {bubbles: true}))`
+      `${coverMode}.closest('[role="radiogroup"]').querySelector('input[value="portrait"]').click()`
     )
     await clickDialogButton('Save')
-    await waitFor(`!${select} && ${img} && getComputedStyle(${img}).objectFit === 'cover'`)
+    await waitFor(`!${coverMode} && ${img} && getComputedStyle(${img}).objectFit === 'cover'`)
     assert.equal(await evaluate('window.testStore.getState().config.jav_card_portrait'), true)
     assert.equal(await evaluate(`getComputedStyle(${img}).objectPosition`), '100% 50%')
     const dimensions = await evaluate(`(() => {
@@ -412,29 +412,29 @@ test(
     )
     // Closing without saving keeps portrait mode when the settings are reopened.
     await openSettings()
-    assert.equal(await evaluate(`${select}.value`), 'portrait')
+    assert.equal(await evaluate(`${coverMode}.value`), 'portrait')
     await evaluate(
-      `${select}.value = 'landscape'; ${select}.dispatchEvent(new Event('change', {bubbles: true}))`
+      `${coverMode}.closest('[role="radiogroup"]').querySelector('input[value="landscape"]').click()`
     )
     await evaluate(`document.querySelector('[aria-label="Close settings"]').click()`)
-    await waitFor(`!${select}`)
+    await waitFor(`!${coverMode}`)
     await openSettings()
-    await waitFor(`!${select}.matches(':disabled') && ${select}.value === 'portrait'`)
+    await waitFor(`!${coverMode}.matches(':disabled') && ${coverMode}.value === 'portrait'`)
     assert.equal(await evaluate(`getComputedStyle(${img}).objectFit`), 'cover')
     await evaluate(
-      `${select}.value = 'landscape'; ${select}.dispatchEvent(new Event('change', {bubbles: true}))`
+      `${coverMode}.closest('[role="radiogroup"]').querySelector('input[value="landscape"]').click()`
     )
     await clickDialogButton('Save')
-    await waitFor(`!${select} && ${img} && getComputedStyle(${img}).objectFit === 'contain'`)
+    await waitFor(`!${coverMode} && ${img} && getComputedStyle(${img}).objectFit === 'contain'`)
     assert.equal(await evaluate('window.testStore.getState().config.jav_card_portrait'), false)
     assert.equal(await evaluate(`Boolean(${cropButton})`), false)
     assert.equal(await evaluate(`${frame}.getBoundingClientRect().width`), landscapeWidth)
     await openSettings()
-    assert.equal(await evaluate(`${select}.value`), 'landscape')
+    assert.equal(await evaluate(`${coverMode}.value`), 'landscape')
     await clickDialogButton('Restore defaults')
-    await waitFor(`${select}.value === 'portrait'`)
+    await waitFor(`${coverMode}.value === 'portrait'`)
     await clickDialogButton('Save')
-    await waitFor(`!${select} && ${img} && getComputedStyle(${img}).objectFit === 'cover'`)
+    await waitFor(`!${coverMode} && ${img} && getComputedStyle(${img}).objectFit === 'cover'`)
     assert.equal(await evaluate('window.testStore.getState().config.jav_card_portrait'), true)
   }
 )

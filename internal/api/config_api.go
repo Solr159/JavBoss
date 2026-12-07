@@ -85,6 +85,7 @@ func updateConfig(c *gin.Context) {
 	}
 
 	var req struct {
+		JavExternalLinks          *externalLinksConfig       `json:"jav_external_links"`
 		SubtitleAutoDownload      *bool                      `json:"subtitle_auto_download"`
 		SubtitleLanguage          *string                    `json:"subtitle_language"`
 		VideoPageSize             *int                       `json:"video_page_size"`
@@ -150,6 +151,14 @@ func updateConfig(c *gin.Context) {
 	}
 
 	entries := make(map[string]string)
+	if req.JavExternalLinks != nil {
+		raw, ok := normalizeExternalLinks(*req.JavExternalLinks)
+		if !ok {
+			respondLocalizedError(c, http.StatusBadRequest, "外链配置无效：请检查镜像地址、站点名称、含 {code} 的 HTTP(S) 模板及图标（单张最多 64 KB，总配置最多 512 KB）", "Invalid external links: check mirror origins, site names, HTTP(S) templates containing {code}, and icons (64 KB each, 512 KB total)")
+			return
+		}
+		entries["jav_external_links"] = raw
+	}
 	if req.SubtitleAutoDownload != nil {
 		entries["subtitle_auto_download"] = strconv.FormatBool(*req.SubtitleAutoDownload)
 	}

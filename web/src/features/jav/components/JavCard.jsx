@@ -332,7 +332,7 @@ export default function JavCard(props) {
             ) : null}
           </div>
           {externalLinks.length > 0 ? (
-            <div className="jav-card-cover-action card-hover-focus-visible group/external-links absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="jav-card-cover-action card-hover-focus-visible group/external-links absolute bottom-2 left-2 right-2 z-10 flex max-w-[calc(100%-1rem)] items-center opacity-0 transition-opacity group-hover:opacity-100">
               {portrait ? (
                 <button
                   type="button"
@@ -345,8 +345,8 @@ export default function JavCard(props) {
               <div
                 className={
                   portrait
-                    ? 'pointer-events-none invisible absolute bottom-full left-0 flex w-max items-center gap-1 pb-2 group-focus-within/external-links:pointer-events-auto group-focus-within/external-links:visible group-hover/external-links:pointer-events-auto group-hover/external-links:visible'
-                    : 'flex items-center gap-1.5'
+                    ? 'pointer-events-none invisible absolute bottom-full left-0 flex w-max max-w-full flex-wrap items-center gap-1 pb-2 group-focus-within/external-links:pointer-events-auto group-focus-within/external-links:visible group-hover/external-links:pointer-events-auto group-hover/external-links:visible'
+                    : 'flex flex-wrap items-center gap-1.5'
                 }
               >
                 {externalLinks.map((site) => (
@@ -362,12 +362,12 @@ export default function JavCard(props) {
                       rel="noopener noreferrer"
                       className={`flex ${coverSmallButtonSizeClassName} shrink-0 items-center justify-center rounded-full bg-black/70 shadow-lg shadow-black/60 transition hover:bg-black/85`}
                       aria-label={zh(`在 ${site.name} 中打开`, `Open in ${site.name}`)}
-                      onClick={(event) => handleExternalLinkClick(event, site)}
+                      onClick={handleExternalLinkClick}
                     >
                       <img
                         src={site.icon}
                         alt={site.name}
-                        className={`${portrait ? (site.key === 'javmenu' ? 'h-4 w-4' : 'h-3.5 w-3.5') : site.key === 'javmenu' ? 'h-5 w-5' : 'h-4 w-4'} ${site.loading ? 'animate-pulse' : ''}`}
+                        className={`object-contain ${portrait ? (site.key === 'javmenu' ? 'h-4 w-4' : 'h-3.5 w-3.5') : site.key === 'javmenu' ? 'h-5 w-5' : 'h-4 w-4'} ${site.loading ? 'animate-pulse' : ''}`}
                         loading="lazy"
                       />
                     </a>

@@ -831,12 +831,11 @@ export default function JavDetailModal({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:border-gray-300 hover:bg-gray-50 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary dark:hover:border-ui-faint dark:hover:bg-ui-hover"
-                      onClick={site.onClick}
                     >
                       <img
                         src={site.icon}
                         alt=""
-                        className={`h-4 w-4 ${site.loading ? 'animate-pulse' : ''}`}
+                        className={`h-4 w-4 object-contain ${site.loading ? 'animate-pulse' : ''}`}
                         loading="lazy"
                       />
                       <span>{site.name}</span>

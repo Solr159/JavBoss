@@ -233,3 +233,10 @@ export async function saveTitleTranslationEnabled(enabled, target = 'title', aut
   // Other switches may have saved while this response was in flight.
   useStore.setState((state) => ({ config: { ...state.config, [key]: cfg[key] } }))
 }
+
+export async function saveExternalLinkSettings(value) {
+  const config = await updateConfig({ jav_external_links: value })
+  useStore.setState((state) => ({
+    config: { ...state.config, jav_external_links: config.jav_external_links },
+  }))
+}
