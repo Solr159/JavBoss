@@ -1,4 +1,3 @@
-import ExternalLinkSettings from '@/features/settings/components/ExternalLinkSettings'
 import SubtitleSettings from '@/features/settings/components/SubtitleSettings'
 import { useEffect, useState } from 'react'
 import { Switch } from '@mui/material'
@@ -42,11 +41,6 @@ const SETTINGS_SECTIONS = [
     id: 'jav-providers',
     title: { zh: 'JAV 数据源', en: 'JAV Providers' },
     summary: { zh: '数据源域名与可用性检测', en: 'Provider domains and availability checks' },
-  },
-  {
-    id: 'external-links',
-    title: { zh: '外链跳转', en: 'External Links' },
-    summary: { zh: '镜像地址与自定义站点', en: 'Mirror origins and custom sites' },
   },
   {
     id: 'ai-translation',
@@ -1637,7 +1631,6 @@ export default function GlobalSettingsModal({
               disabled={proxyEditing || savingProxy}
             />
           )}
-          {currentSection === 'external-links' && <ExternalLinkSettings />}
           {currentSection === 'ai-translation' && <TitleTranslationToolSettings />}
           {currentSection === 'tools' && renderToolsPanel()}
           {currentSection === 'player' && renderPlayerPanel()}

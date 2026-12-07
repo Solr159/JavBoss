@@ -3,6 +3,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import SwapVertIcon from '@mui/icons-material/SwapVert'
 import AppModal from '@/shared/ui/AppModal'
+import ExternalLinkSettingsModal from '@/features/settings/components/ExternalLinkSettingsModal'
 import VideoDisplaySettings from '@/features/settings/components/VideoDisplaySettings'
 import { VIDEO_SORT_OPTIONS } from '@/constants/video'
 import {
@@ -377,6 +378,7 @@ export default function DisplaySettingsModal({
   onSave,
 }) {
   const [activeTab, setActiveTab] = useState(() => normalizeSettingsTab(initialTab))
+  const [externalLinksOpen, setExternalLinksOpen] = useState(false)
   const saving = Boolean(savingTabs[activeTab])
 
   if (!open) return null
@@ -529,6 +531,17 @@ export default function DisplaySettingsModal({
 
               <SettingsSection title={zh('卡片设置', 'Card settings')}>
                 <div className="divide-y divide-slate-100 px-1 dark:divide-ui-border">
+                  <SettingsRow label={zh('外链跳转', 'External links')}>
+                    <button
+                      type="button"
+                      aria-label={zh('配置外链跳转', 'Configure external links')}
+                      aria-haspopup="dialog"
+                      onClick={() => setExternalLinksOpen(true)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary dark:hover:bg-ui-hover"
+                    >
+                      {zh('配置', 'Configure')}
+                    </button>
+                  </SettingsRow>
                   <SettingsRow label={zh('封面显示模式', 'Cover display mode')}>
                     <select
                       aria-label={zh('封面显示模式', 'Cover display mode')}
@@ -873,6 +886,10 @@ export default function DisplaySettingsModal({
           {zh('保存', 'Save')}
         </button>
       </footer>
+      <ExternalLinkSettingsModal
+        open={externalLinksOpen}
+        onClose={() => setExternalLinksOpen(false)}
+      />
     </AppModal>
   )
 }

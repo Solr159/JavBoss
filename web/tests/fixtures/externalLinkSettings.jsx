@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client'
+import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import ExternalLinkSettings from '@/features/settings/components/ExternalLinkSettings'
+import DisplaySettings from '@/features/settings/components/DisplaySettings'
 import JavCard from '@/features/jav/components/JavCard'
 import { useStore } from '@/store'
 import '@/index.css'
@@ -23,10 +25,16 @@ window.fetch = async (input, init = {}) => {
   return Response.json({})
 }
 
+function SettingsFixture() {
+  const [open, setOpen] = useState(true)
+  if (!new URLSearchParams(location.search).has('display')) return <ExternalLinkSettings />
+  return open ? <DisplaySettings initialTab="jav" onClose={() => setOpen(false)} /> : null
+}
+
 createRoot(document.getElementById('root')).render(
   <MemoryRouter>
     <main className="mx-auto max-w-3xl space-y-8 p-5">
-      <ExternalLinkSettings />
+      <SettingsFixture />
       <div className="grid grid-cols-2 gap-4">
         {[false, true].map((uncensored) => (
           <div key={String(uncensored)} data-category={uncensored ? 'uncensored' : 'censored'}>

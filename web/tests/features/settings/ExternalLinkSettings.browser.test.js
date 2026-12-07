@@ -14,6 +14,124 @@ async function addReference(evaluate, group, siteID) {
 }
 
 test(
+  'JAV card settings opens a separate external links dialog and preserves the display draft',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Emulation.setFocusEmulationEnabled', { enabled: true })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/externalLinkSettings.html?display`,
+    })
+    const trigger = 'button[aria-label="Configure external links"]'
+    const dialog = '[role="dialog"][aria-label="External links"]'
+    await waitFor(`document.querySelector('${trigger}')`)
+    assert.equal(
+      await evaluate(
+        `document.querySelector('${trigger}').closest('section').textContent.includes('Card settings')`
+      ),
+      true
+    )
+    assert.equal(await evaluate(`document.querySelectorAll('[data-link-group]').length`), 0)
+    await evaluate(`(() => {
+      const select = document.querySelector('select[aria-label="Cover display mode"]');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'landscape');
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+      const button = document.querySelector('${trigger}');
+      button.focus();
+      button.click();
+    })()`)
+    await waitFor(`document.querySelector('${dialog} [name="mirror-javbus"]')`)
+    assert.equal(await evaluate(`document.querySelectorAll('[role="dialog"]').length`), 2)
+    await evaluate(`(() => {
+      const input = document.querySelector('${dialog} [name="mirror-javbus"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'https://mirror.example');
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    })()`)
+    await evaluate(`document.querySelector('${dialog} button[type="submit"]').click()`)
+    await waitFor(`document.querySelector('${dialog} p[role="status"]')`)
+    assert.deepEqual(await evaluate('window.configRequests.map(Object.keys)'), [
+      ['jav_external_links'],
+    ])
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await waitFor(`!document.querySelector('${dialog}')`)
+    assert.equal(await evaluate(`document.querySelectorAll('[role="dialog"]').length`), 1)
+    assert.equal(
+      await evaluate(`document.activeElement.matches('${trigger}')`),
+      true,
+      await evaluate('document.activeElement.outerHTML.slice(0, 500)')
+    )
+    assert.equal(
+      await evaluate(`document.querySelector('select[aria-label="Cover display mode"]').value`),
+      'landscape'
+    )
+    await evaluate(`document.querySelector('${trigger}').click()`)
+    await waitFor(`document.querySelector('${dialog} [name="mirror-javbus"]')`)
+    assert.equal(
+      await evaluate(`document.querySelector('${dialog} [name="mirror-javbus"]').value`),
+      'https://mirror.example'
+    )
+    for (const width of [1280, 390]) {
+      await command('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 720,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      assert.equal(
+        await evaluate(`(() => {
+          const modal = document.querySelector('${dialog}');
+          const rect = modal.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+        })()`),
+        true
+      )
+      const scroll = await evaluate(`(() => {
+        const modal = document.querySelector('${dialog}');
+        const header = modal.querySelector('header');
+        const footer = modal.querySelector('footer');
+        const close = modal.querySelector('button[aria-label="Close external link settings"]');
+        const fieldset = modal.querySelector('fieldset');
+        const scroller = fieldset.parentElement;
+        scroller.scrollTop = 0;
+        const positions = () => [header, footer, close].map(node => {
+          const rect = node.getBoundingClientRect();
+          return [rect.top, rect.bottom];
+        });
+        const before = positions();
+        const contentTop = fieldset.getBoundingClientRect().top;
+        scroller.scrollTop = scroller.scrollHeight;
+        const body = scroller.getBoundingClientRect();
+        return {
+          before, after: positions(),
+          moved: fieldset.getBoundingClientRect().top < contentTop,
+          contained: header.getBoundingClientRect().bottom <= body.top &&
+            footer.getBoundingClientRect().top >= body.bottom,
+        };
+      })()`)
+      assert.equal(scroll.moved, true)
+      assert.equal(scroll.contained, true)
+      assert.deepEqual(scroll.after, scroll.before)
+    }
+    await evaluate(
+      `document.querySelector('button[aria-label="Close external link settings"]').click()`
+    )
+    await waitFor(`!document.querySelector('${dialog}')`)
+    assert.equal(await evaluate(`document.querySelectorAll('[role="dialog"]').length`), 1)
+  }
+)
+
+test(
   'one-row catalog edits are shared by independent category references, persist and delete cleanly',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
