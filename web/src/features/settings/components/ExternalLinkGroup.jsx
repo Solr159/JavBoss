@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded'
+import MenuRoundedIcon from '@mui/icons-material/MenuRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { defaultSiteReferences, externalSiteDetails } from '@/features/jav/externalLinks'
 import { zh } from '@/utils/i18n'
@@ -51,6 +51,12 @@ export default function ExternalLinkGroup({ group, label, sites, references, onC
     setDraggedId(null)
     setDropIndex(null)
   }
+  const acceptDrag = (event) => {
+    if (!draggedId) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setDropIndex(destination(event))
+  }
   return (
     <fieldset
       data-link-group={group}
@@ -64,14 +70,10 @@ export default function ExternalLinkGroup({ group, label, sites, references, onC
         </span>
       </div>
       <ol
-        className="space-y-2 py-1"
+        className="space-y-1 py-1"
         aria-label={zh(`${label}网站顺序`, `${label} site order`)}
-        onDragOver={(event) => {
-          if (!draggedId) return
-          event.preventDefault()
-          event.dataTransfer.dropEffect = 'move'
-          setDropIndex(destination(event))
-        }}
+        onDragEnter={acceptDrag}
+        onDragOver={acceptDrag}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setDropIndex(null)
         }}
@@ -95,12 +97,12 @@ export default function ExternalLinkGroup({ group, label, sites, references, onC
             <li
               key={site.id}
               data-reference-id={site.id}
-              className={`relative flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white py-1.5 pl-1 pr-2 text-sm dark:border-ui-border dark:bg-ui-surface ${draggedId === site.id ? 'opacity-40' : ''} ${before ? 'before:pointer-events-none before:absolute before:-top-1.5 before:left-0 before:right-0 before:border-t-2 before:border-blue-500' : ''} ${after ? 'after:pointer-events-none after:absolute after:-bottom-1.5 after:left-0 after:right-0 after:border-t-2 after:border-blue-500' : ''}`}
+              className={`relative flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white py-0.5 pl-1 pr-2 text-sm dark:border-ui-border dark:bg-ui-surface ${draggedId === site.id ? 'opacity-40' : ''} ${before ? 'before:pointer-events-none before:absolute before:-top-1 before:left-0 before:right-0 before:border-t-2 before:border-blue-500' : ''} ${after ? 'after:pointer-events-none after:absolute after:-bottom-1 after:left-0 after:right-0 after:border-t-2 after:border-blue-500' : ''}`}
             >
               <button
                 type="button"
                 draggable
-                className="flex h-8 w-7 shrink-0 cursor-grab select-none items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 active:cursor-grabbing dark:hover:bg-ui-hover dark:hover:text-ui-text"
+                className="flex h-7 w-7 shrink-0 cursor-grab select-none items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 active:cursor-grabbing dark:hover:bg-ui-hover dark:hover:text-ui-text"
                 aria-label={zh(`${label}：调整 ${name} 顺序`, `${label}: reorder ${name}`)}
                 aria-describedby={hintID}
                 title={zh(
@@ -117,7 +119,7 @@ export default function ExternalLinkGroup({ group, label, sites, references, onC
                 }}
                 onDragEnd={clearDrag}
               >
-                <DragIndicatorRoundedIcon sx={{ fontSize: 18 }} />
+                <MenuRoundedIcon sx={{ fontSize: 17 }} />
               </button>
               <span
                 aria-hidden="true"
@@ -138,7 +140,7 @@ export default function ExternalLinkGroup({ group, label, sites, references, onC
                 type="button"
                 aria-label={zh(`从${label}移除 ${name}`, `Remove ${name} from ${label}`)}
                 title={zh('移除', 'Remove')}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-red-500/10 dark:hover:text-red-300"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-red-500/10 dark:hover:text-red-300"
                 onClick={() => onChange(references.filter((id) => id !== site.id))}
               >
                 <CloseRoundedIcon sx={{ fontSize: 16 }} />

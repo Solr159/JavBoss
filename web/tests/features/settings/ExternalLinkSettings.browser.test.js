@@ -202,6 +202,14 @@ test(
         `[...document.querySelectorAll('[data-link-group="${group}"] li')].map(li => li.dataset.referenceId)`
       )
     await command('Input.setInterceptDrags', { enabled: true })
+    await evaluate(`document.addEventListener('dragenter', event => {
+      const group = event.target.closest('[data-link-group]');
+      if (group) window.dragEntryFeedback = {
+        group: group.dataset.linkGroup,
+        accepted: event.defaultPrevented,
+        effect: event.dataTransfer.dropEffect,
+      };
+    })`)
     const drag = async (group, siteID, targetGroup, targetID, after = false, cancel = false) => {
       const points = await evaluate(`(() => {
       const handle = document.querySelector('[data-link-group="${group}"] [data-reference-id="${siteID}"] button[draggable]');
@@ -231,7 +239,12 @@ test(
         `document.querySelector('[data-link-group="${group}"] [data-reference-id="${siteID}"]').classList.contains('opacity-40')`
       )
       const data = { items: [{ mimeType: 'text/plain', data: siteID }], dragOperationsMask: 16 }
+      await evaluate('window.dragEntryFeedback = null')
       await command('Input.dispatchDragEvent', { type: 'dragEnter', ...points.to, data })
+      const entry = await evaluate('window.dragEntryFeedback')
+      assert.equal(entry?.group, targetGroup)
+      assert.equal(entry.accepted, group === targetGroup)
+      if (group === targetGroup) assert.equal(entry.effect, 'move')
       await command('Input.dispatchDragEvent', { type: 'dragOver', ...points.to, data })
       if (cancel) {
         await command('Input.dispatchKeyEvent', {
