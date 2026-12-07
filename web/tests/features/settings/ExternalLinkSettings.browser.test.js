@@ -14,6 +14,64 @@ async function addReference(evaluate, group, siteID) {
 }
 
 test(
+  'JavDB card links use configured URLs without handing navigation to the extension',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      plugins: [
+        {
+          name: 'record-javdb-assist',
+          transform(code, id) {
+            if (!id.endsWith('/src/utils/javdb.js')) return
+            return `export function openJavDBWithAssist(...args) {
+            (window.extensionOpenRequests ||= []).push(args);
+            return true;
+          }`
+          },
+        },
+      ],
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/externalLinkSettings.html` })
+    await waitFor(
+      `document.querySelector('[data-category="censored"] a[aria-label="Open in JavDB"]')`
+    )
+    await evaluate(`window.extensionOpenRequests = []; window.scriptOpenRequests = [];
+      window.open = (...args) => window.scriptOpenRequests.push(args);`)
+    for (const mirror of ['', 'https://mirror.example:8443']) {
+      await evaluate(`(async () => {
+        const {defaultExternalLinks} = await import('/src/features/jav/externalLinks.js');
+        const config = defaultExternalLinks();
+        config.sites.find(site => site.id === 'javdb').mirror = ${JSON.stringify(mirror)};
+        window.testStore.setState({config: {jav_external_links: JSON.stringify(config)}});
+      })()`)
+      const expected = `${mirror || 'https://javdb.com'}/search?q=ABC-123&f=all`
+      for (const category of ['censored', 'uncensored']) {
+        const selector = `[data-category="${category}"] a[aria-label="Open in JavDB"]`
+        await waitFor(`document.querySelector('${selector}').href === ${JSON.stringify(expected)}`)
+        const results = await evaluate(`(() => {
+          const link = document.querySelector('${selector}');
+          const href = link.getAttribute('href');
+          // Exercise React handlers without opening external network tabs.
+          link.removeAttribute('href');
+          const allowed = [{}, {ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {button: 1}].map(options => {
+            const event = new MouseEvent(options.button ? 'auxclick' : 'click', {
+              bubbles: true, cancelable: true, button: 0, ...options,
+            });
+            return link.dispatchEvent(event);
+          });
+          link.setAttribute('href', href);
+          return {allowed, target: link.target};
+        })()`)
+        assert.deepEqual(results.allowed, [true, true, true, true, true])
+        assert.equal(results.target, '_blank')
+      }
+    }
+    assert.deepEqual(await evaluate('window.extensionOpenRequests'), [])
+    assert.deepEqual(await evaluate('window.scriptOpenRequests'), [])
+  }
+)
+
+test(
   'SVG icons upload, render as images and persist while malformed and oversized files are rejected',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {

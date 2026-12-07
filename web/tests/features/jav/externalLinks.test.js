@@ -53,7 +53,6 @@ test('both categories resolve shared definitions, preserve reference order and a
   )
   assert.equal(links[1].href, `http://mirror.test:8080/${encodeURIComponent(code)}`)
   assert.equal(links[2].href, `https://db.test/search?q=${encodeURIComponent(code)}&f=all`)
-  assert.equal(links[2].assisted, false)
   assert.equal(
     links[0].href,
     `https://custom.test/${encodeURIComponent(code)}?q=${encodeURIComponent(code)}`

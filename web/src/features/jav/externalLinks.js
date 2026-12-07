@@ -217,8 +217,6 @@ export function buildExternalLinks(raw, item) {
               ? expandLinkTemplate(`${mirror}/cn/search/{code}`, code)
               : `/jav/avsox-redirect?code=${encodeURIComponent(code)}`
             : expandLinkTemplate(`${mirror || site.origin}${site.path}`, code),
-        // Explicit mirrors must not be replaced by the extension's own mirror selection.
-        assisted: site.builtin === 'javdb' && !mirror,
       },
     ]
   })

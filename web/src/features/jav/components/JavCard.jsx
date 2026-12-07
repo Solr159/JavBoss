@@ -362,7 +362,7 @@ export default function JavCard(props) {
                       rel="noopener noreferrer"
                       className={`flex ${coverSmallButtonSizeClassName} shrink-0 items-center justify-center rounded-full bg-black/70 shadow-lg shadow-black/60 transition hover:bg-black/85`}
                       aria-label={zh(`在 ${site.name} 中打开`, `Open in ${site.name}`)}
-                      onClick={(event) => handleExternalLinkClick(event, site)}
+                      onClick={handleExternalLinkClick}
                     >
                       <img
                         src={site.icon}
