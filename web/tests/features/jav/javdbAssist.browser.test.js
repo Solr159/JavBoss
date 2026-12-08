@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
+import { chromePath } from '../../helpers/chrome.js'
 
 for (const { invalidateBridge = false, slowResources = false } of [
   {},
@@ -77,12 +78,25 @@ for (const { invalidateBridge = false, slowResources = false } of [
           },
         ],
       })
-      await command('Page.navigate', {
-        url: 'chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/popup.html',
-      })
-      await waitFor(
-        `typeof JavBossSettings !== 'undefined' && !document.querySelector('#ownership-enabled').disabled`
-      )
+      const { result: browserVersion } = await command('Browser.getVersion')
+      try {
+        const navigation = await command('Page.navigate', {
+          url: 'chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/popup.html',
+        })
+        assert.ok(
+          !navigation.error && !navigation.result?.errorText,
+          `Could not open the extension popup: ${JSON.stringify(navigation)}`
+        )
+        await waitFor(
+          `typeof JavBossSettings !== 'undefined' && !document.querySelector('#ownership-enabled').disabled`
+        )
+      } catch (error) {
+        throw new Error(
+          `${error.message}\nBrowser: ${browserVersion.product}; executable: ${chromePath}. ` +
+            'Extension tests require Chrome for Testing or Chromium with --load-extension support; set CHROME_BIN accordingly.',
+          { cause: error }
+        )
+      }
       await evaluate(
         `chrome.storage.local.set({'javboss:metadata-mirrors': {javdb: 'https://extension.example'}})`
       )
