@@ -108,7 +108,10 @@ function createHarness(options = {}) {
     },
     permissions: {
       contains: async ({ origins }) =>
-        origins.every((origin) => mirrorPermissions.has(origin)),
+        origins.every(
+          (origin) =>
+            origin === "https://javdb.com/*" || mirrorPermissions.has(origin),
+        ),
       onAdded: {
         addListener: (listener) => (listeners.permissionsAdded = listener),
       },
@@ -119,6 +122,8 @@ function createHarness(options = {}) {
     scripting: {
       getRegisteredContentScripts: async () => [...registered.values()],
       async registerContentScripts(scripts) {
+        if (options.registrationFailure)
+          throw new Error("host permission revoked");
         for (const script of scripts) registered.set(script.id, script);
       },
       async updateContentScripts(scripts) {
@@ -1005,6 +1010,7 @@ test("configured mirrors receive authorized scripts and the same scrape routes a
     assert.deepEqual(plain(script.matches), [`${mirrors[id]}/*`]);
     assert.deepEqual(plain(script.js), [
       `content/${id}-parser.js`,
+      ...(id === "javdb" ? ["content/javdb-assist.js"] : []),
       "content/scrape-content.js",
       "content/jav-ownership.js",
     ]);
@@ -1173,4 +1179,145 @@ test("mirror changes retire old scripts and revocation restores official navigat
     plain(harness.settingsData.get("javboss:metadata-mirrors")),
     {},
   );
+});
+
+const PERMISSION_TAB = {
+  id: 10,
+  url: "chrome-extension://iikdjhkpjihfkehccfmkpkdmenmbaacn/assist-permission.html",
+};
+
+function appAssistMessage(origin) {
+  return {
+    type: "JAVBOSS_JAVDB_OPEN_ASSIST",
+    sessionId: SESSION_ID,
+    useAppURL: true,
+    url: `${origin}/search?q=ABC-123&f=all`,
+    fallbackUrl: `${origin}/search?q=ABC-123&f=all`,
+    request: { target: "movie", code: "ABC-123" },
+  };
+}
+
+test("app destinations override extension mirrors for assisted and ordinary navigation", async () => {
+  for (const origin of [
+    "https://javdb.com",
+    "https://app.example:8443",
+    "http://127.0.0.1:8765",
+  ]) {
+    const parsed = new URL(origin);
+    const pattern = `${parsed.protocol}//${parsed.hostname}/*`;
+    const mirrors = { javdb: "https://extension.example" };
+    const harness = createHarness({
+      mirrors,
+      mirrorPermissions: [pattern, "https://extension.example/*"],
+    });
+    const message = appAssistMessage(origin);
+    assert.equal((await harness.send(message, BRIDGE_TAB)).ok, true);
+    assert.equal(harness.updatedTabs.at(-1).properties.url, message.url);
+    assert.equal(harness.data.get(`${JAVDB_ASSIST_PREFIX}10`).origin, origin);
+    assert.deepEqual(
+      harness.settingsData.get("javboss:metadata-mirrors"),
+      mirrors,
+    );
+    const get = { type: "JAVBOSS_JAVDB_GET_ASSIST" };
+    assert.equal(
+      (await harness.send(get, { id: 10, url: message.url })).request.code,
+      "ABC-123",
+    );
+    assert.equal(
+      (await harness.send(get, { id: 11, url: message.url })).request,
+      null,
+    );
+    assert.equal(
+      (
+        await harness.send(get, {
+          id: 10,
+          url: "https://extension.example/v/one",
+        })
+      ).request,
+      null,
+    );
+    if (origin !== "https://javdb.com") {
+      const script = [...harness.registered.values()].find((script) =>
+        script.id.startsWith("javboss-javdb-assist-"),
+      );
+      assert.deepEqual(plain(script.matches), [pattern]);
+      assert.deepEqual(plain(script.js), [
+        "content/javdb-parser.js",
+        "content/javdb-assist.js",
+      ]);
+      assert.equal(script.persistAcrossSessions, false);
+      harness.mirrorPermissions.delete(pattern);
+      assert.equal(
+        (await harness.send(get, { id: 10, url: message.url })).request,
+        null,
+      );
+    }
+    harness.settingsData.set("javboss:javdb-settings", { autoRedirect: false });
+    assert.equal((await harness.send(message, BRIDGE_TAB)).ok, true);
+    assert.equal(harness.createdTabs.at(-1).url, message.fallbackUrl);
+  }
+});
+
+test("a new app destination requests permission and continues only its own pending tab", async () => {
+  for (const granted of [true, false]) {
+    const harness = createHarness();
+    const message = appAssistMessage("https://app.example:8443");
+    assert.equal((await harness.send(message, BRIDGE_TAB)).ok, true);
+    assert.equal(harness.updatedTabs.at(-1).properties.url, PERMISSION_TAB.url);
+    assert.equal(harness.data.has(`${JAVDB_ASSIST_PREFIX}10`), false);
+    const get = { type: "JAVBOSS_JAVDB_GET_PERMISSION_REQUEST" };
+    assert.deepEqual(plain(await harness.send(get, PERMISSION_TAB)), {
+      ok: true,
+      origin: "https://app.example:8443",
+      pattern: "https://app.example/*",
+    });
+    assert.equal(
+      (await harness.send(get, { ...PERMISSION_TAB, id: 11 })).ok,
+      false,
+    );
+    assert.equal(
+      (await harness.send(get, { id: 10, url: message.url })).ok,
+      false,
+    );
+    if (granted) harness.mirrorPermissions.add("https://app.example/*");
+    assert.equal(
+      (
+        await harness.send(
+          { type: "JAVBOSS_JAVDB_CONTINUE_PERMISSION_REQUEST", granted },
+          PERMISSION_TAB,
+        )
+      ).ok,
+      true,
+    );
+    assert.equal(harness.updatedTabs.at(-1).properties.url, message.url);
+    assert.equal(harness.data.has(`${JAVDB_ASSIST_PREFIX}10`), granted);
+    assert.equal((await harness.send(get, PERMISSION_TAB)).ok, false);
+  }
+});
+
+test("invalid or mismatched app destinations cannot create tabs", async () => {
+  for (const fallbackUrl of [
+    "javascript:alert(1)",
+    "file:///tmp/movie",
+    "https://user:pass@app.example/",
+    "https://different.example/search",
+  ]) {
+    const harness = createHarness();
+    const message = { ...appAssistMessage("https://app.example"), fallbackUrl };
+    // Both URLs must be valid when the app explicitly supplies a fallback.
+    const result = await harness.send(message, BRIDGE_TAB);
+    assert.equal(result.ok, false, fallbackUrl);
+    assert.equal(harness.createdTabs.length, 0);
+  }
+});
+
+test("failed assist script registration falls back to the configured search without stale state", async () => {
+  const harness = createHarness({
+    mirrorPermissions: ["https://app.example/*"],
+    registrationFailure: true,
+  });
+  const message = appAssistMessage("https://app.example");
+  assert.equal((await harness.send(message, BRIDGE_TAB)).ok, true);
+  assert.equal(harness.updatedTabs.at(-1).properties.url, message.fallbackUrl);
+  assert.equal(harness.data.has(`${JAVDB_ASSIST_PREFIX}10`), false);
 });

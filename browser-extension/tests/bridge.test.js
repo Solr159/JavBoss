@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "bridge.js"), "utf8");
 
-function createBridge() {
+function createBridge(sendRuntimeMessage) {
   const listeners = {};
   const runtimeMessages = [];
   const parentMessages = [];
@@ -29,9 +29,11 @@ function createBridge() {
           receiveRuntimeMessage = listener;
         },
       },
-      async sendMessage(message) {
+      sendMessage(message) {
         runtimeMessages.push(message);
-        return { ok: true };
+        return sendRuntimeMessage
+          ? sendRuntimeMessage(message)
+          : Promise.resolve({ ok: true });
       },
     },
   };
@@ -69,6 +71,41 @@ test("the bridge accepts HTTP and HTTPS pages regardless of hostname", () => {
     assert.equal(parentMessages[0].message.version, 1);
     assert.equal(parentMessages[0].message.sessionId, "test-session-1234");
     assert.equal(parentMessages[0].targetOrigin, origin);
+  }
+});
+
+test("invalidated contexts report synchronous failures without retrying dispatched requests", async () => {
+  for (const synchronous of [true, false]) {
+    const bridge = createBridge(() => {
+      const error = new Error("Extension context invalidated.");
+      if (synchronous) throw error;
+      return Promise.reject(error);
+    });
+    const sessionId = "test-session-1234";
+    const event = { source: bridge.parent, origin: "http://localhost:5173" };
+    bridge.listeners.message({
+      ...event,
+      data: { type: "JAVBOSS_EXTENSION_CONNECT", sessionId },
+    });
+    const request = {
+      type: "JAVBOSS_JAVDB_OPEN",
+      sessionId,
+      useAppURL: true,
+      url: "https://app.example/search?q=ABC-123&f=all",
+      fallbackUrl: "https://app.example/search?q=ABC-123&f=all",
+      request: { target: "movie", code: "ABC-123" },
+    };
+    assert.doesNotThrow(() =>
+      bridge.listeners.message({ ...event, data: request }),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    const response = bridge.parentMessages.at(-1).message;
+    assert.equal(response.type, "JAVBOSS_JAVDB_OPEN_STATUS");
+    assert.equal(response.ok, false);
+    assert.equal(response.error, "Extension context invalidated.");
+    assert.equal(response.contextInvalidated, true);
+    assert.deepEqual(response.retryRequest, synchronous ? request : undefined);
+    assert.equal(bridge.runtimeMessages.length, 1);
   }
 });
 

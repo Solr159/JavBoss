@@ -10,6 +10,7 @@ import { zh } from '@/utils/i18n'
 import { getJavDisplayTitle } from '@/utils/jav'
 import { normalizeJavTitleMaxRows } from '@/features/jav/presentation'
 import { buildExternalLinks } from '@/features/jav/externalLinks'
+import { openJavDBWithAssist } from '@/utils/javdb'
 import { updateJavItem } from '@/features/jav/api'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
@@ -127,11 +128,29 @@ export default function useJavItemActions({
     setFavoriteRating(itemFavoriteRating)
   }, [item?.id, itemFavoriteRating])
 
-  const handleExternalLinkClick = (event) => {
+  const handleExternalLinkClick = (event, site) => {
     event.stopPropagation()
+    site.onClick?.(event)
   }
 
-  const externalLinks = buildExternalLinks(externalLinkConfig, item)
+  const externalLinks = buildExternalLinks(externalLinkConfig, item).map((site) => ({
+    ...site,
+    onClick:
+      site.builtin === 'javdb'
+        ? (event) => {
+            if (
+              event.button !== 0 ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return
+            event.preventDefault()
+            openJavDBWithAssist(site.href, { target: 'movie', code }, { useAppURL: true })
+          }
+        : undefined,
+  }))
 
   const handleOpenFile = (event) => {
     event.stopPropagation()

@@ -14,7 +14,7 @@ async function addReference(evaluate, group, siteID) {
 }
 
 test(
-  'JavDB card links use configured URLs without handing navigation to the extension',
+  'JavDB card links assist ordinary clicks using the configured URL and preserve modified clicks',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t, {
@@ -62,12 +62,30 @@ test(
           link.setAttribute('href', href);
           return {allowed, target: link.target};
         })()`)
-        assert.deepEqual(results.allowed, [true, true, true, true, true])
+        assert.deepEqual(results.allowed, [false, true, true, true, true])
+        assert.deepEqual(await evaluate('window.extensionOpenRequests.at(-1)'), [
+          expected,
+          { target: 'movie', code: 'ABC-123' },
+          { useAppURL: true },
+        ])
         assert.equal(results.target, '_blank')
       }
     }
-    assert.deepEqual(await evaluate('window.extensionOpenRequests'), [])
+    assert.equal(await evaluate('window.extensionOpenRequests.length'), 4)
     assert.deepEqual(await evaluate('window.scriptOpenRequests'), [])
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/externalLinkSettings.html?detail`,
+    })
+    const detailLink = `document.querySelector('[aria-label="External links"] a[href*="javdb.com"]')`
+    await waitFor(detailLink)
+    await evaluate(`${detailLink}.click()`)
+    assert.deepEqual(await evaluate('window.extensionOpenRequests'), [
+      [
+        'https://javdb.com/search?q=ABC-123&f=all',
+        { target: 'movie', code: 'ABC-123' },
+        { useAppURL: true },
+      ],
+    ])
   }
 )
 

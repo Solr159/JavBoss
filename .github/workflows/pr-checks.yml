@@ -94,8 +94,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    env:
-      CHROME_BIN: /usr/bin/google-chrome
     defaults:
       run:
         working-directory: web
@@ -115,10 +113,20 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Frontend integration tests also load the real unpacked extension.
+      # Branded Chrome 137+ ignores --load-extension; use Chrome for Testing.
+      - name: Setup Chrome for frontend browser tests
+        id: frontend-chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: stable
+
       - name: Verify browser test prerequisites
+        env:
+          CHROME_BIN: ${{ steps.frontend-chrome.outputs.chrome-path }}
         run: |
           "$CHROME_BIN" --version
-          node --input-type=module -e "import assert from 'node:assert/strict'; assert.equal(typeof WebSocket, 'function');"
+          node --input-type=module -e "import assert from 'node:assert/strict'; import { existsSync } from 'node:fs'; assert.ok(existsSync(process.env.CHROME_BIN)); assert.equal(typeof WebSocket, 'function');"
 
       - name: Lint frontend
         if: matrix.shard == 1
@@ -130,6 +138,8 @@ jobs:
 
       - name: Test frontend, including browser tests
         # Run shards on separate runners; keep Chrome/Vite serial within each shard.
+        env:
+          CHROME_BIN: ${{ steps.frontend-chrome.outputs.chrome-path }}
         run: npm test -- --test-shard=${{ matrix.shard }}/2 --test-concurrency=1 --test-reporter=tap
 
       - name: Build frontend

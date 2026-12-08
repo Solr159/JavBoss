@@ -15,6 +15,7 @@ let mirrorChanges = Promise.resolve();
 const RELAY_KEY_PREFIX = "javboss:browser-relay:";
 const RELAY_SESSION_KEY_PREFIX = "javboss:browser-session:";
 const JAVDB_ASSIST_KEY_PREFIX = "javboss:javdb-assist:";
+const JAVDB_PENDING_KEY_PREFIX = "javboss:javdb-permission:";
 const LEGACY_RELAY_KEY_PREFIX = "javboss:javbus-relay:";
 const LEGACY_RELAY_SESSION_KEY_PREFIX = "javboss:javbus-session:";
 const MAGNET_DOWNLOAD_SETTINGS_KEY = "javboss:magnet-download-settings";
@@ -59,6 +60,109 @@ function validJavDBURL(value) {
   return url;
 }
 
+function validAppJavDBURL(value) {
+  const url = parseURL(String(value || ""));
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password)
+    return null;
+  url.hash = "";
+  return url;
+}
+
+function appJavDBHostPattern(origin) {
+  const url = new URL(origin);
+  // Host permissions cover all ports; the stored request still binds the exact origin.
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
+function hasAppJavDBAccess(origin) {
+  return chrome.permissions.contains({
+    origins: [appJavDBHostPattern(origin)],
+  });
+}
+
+async function ensureJavDBAssistScript(origin) {
+  if (origin === metadataSites.javdb.origin) return;
+  await queueMirrorChange(async () => {
+    const id = `javboss-javdb-assist-${encodeURIComponent(origin)}`;
+    const scripts = await chrome.scripting.getRegisteredContentScripts();
+    if (scripts.some((script) => script.id === id)) return;
+    // Only assistance is enabled here. The destination does not become a
+    // trusted scraping/ownership provider or change the extension's mirrors.
+    await chrome.scripting.registerContentScripts([
+      {
+        id,
+        matches: [appJavDBHostPattern(origin)],
+        js: ["content/javdb-parser.js", "content/javdb-assist.js"],
+        runAt: "document_start",
+        persistAcrossSessions: false,
+      },
+    ]);
+  });
+}
+
+async function startAppJavDBAssist(tabId, pending) {
+  try {
+    await ensureJavDBAssistScript(pending.origin);
+    await chrome.storage.session.set({
+      [javDBAssistKey(tabId)]: {
+        ...pending.request,
+        origin: pending.origin,
+        useAppURL: true,
+      },
+    });
+    await chrome.tabs.update(tabId, { url: pending.url });
+  } catch {
+    // A permission can be revoked between checking it and registering scripts.
+    // Keep navigation usable and never leave a blank loading tab behind.
+    await chrome.storage.session.remove(javDBAssistKey(tabId));
+    await chrome.tabs.update(tabId, { url: pending.fallbackUrl });
+  }
+}
+
+async function javDBPermissionRequest(sender) {
+  if (
+    sender.url !== chrome.runtime.getURL("assist-permission.html") ||
+    !Number.isInteger(sender.tab?.id) ||
+    (sender.frameId ?? 0) !== 0
+  )
+    return null;
+  const key = `${JAVDB_PENDING_KEY_PREFIX}${sender.tab.id}`;
+  const stored = await chrome.storage.session.get(key);
+  return stored[key] || null;
+}
+
+async function getJavDBPermissionRequest(_message, sender) {
+  const pending = await javDBPermissionRequest(sender);
+  return pending
+    ? {
+        ok: true,
+        origin: pending.origin,
+        pattern: appJavDBHostPattern(pending.origin),
+      }
+    : { ok: false, error: "JavDB 跳转请求已失效，请从 JavBoss 重新打开。" };
+}
+
+async function continueJavDBPermissionRequest(message, sender) {
+  const pending = await javDBPermissionRequest(sender);
+  if (!pending)
+    return {
+      ok: false,
+      error: "JavDB 跳转请求已失效，请从 JavBoss 重新打开。",
+    };
+  const tabId = sender.tab.id;
+  if (
+    message.granted === true &&
+    (await hasAppJavDBAccess(pending.origin)) &&
+    (await javDBAutoRedirectEnabled())
+  ) {
+    await startAppJavDBAssist(tabId, pending);
+  } else {
+    await chrome.tabs.update(tabId, { url: pending.fallbackUrl });
+  }
+  await chrome.storage.session.remove(`${JAVDB_PENDING_KEY_PREFIX}${tabId}`);
+  return { ok: true };
+}
+
 function senderMetadataOrigin(sender) {
   const url = parseURL(sender.url);
   return url?.protocol === "https:" ? url.origin : "";
@@ -101,6 +205,7 @@ async function syncMirrorScripts(mirrors) {
     matches: [hostPattern(origin)],
     js: [
       `content/${id}-parser.js`,
+      ...(id === "javdb" ? ["content/javdb-assist.js"] : []),
       "content/scrape-content.js",
       "content/jav-ownership.js",
     ],
@@ -116,7 +221,10 @@ async function syncMirrorScripts(mirrors) {
   );
   const changed = desired.filter((script) =>
     current.some(
-      ({ id, matches }) => id === script.id && matches[0] !== script.matches[0],
+      ({ id, matches, js }) =>
+        id === script.id &&
+        (matches[0] !== script.matches[0] ||
+          JSON.stringify(js) !== JSON.stringify(script.js)),
     ),
   );
   const removed = current.filter(
@@ -543,14 +651,28 @@ async function openRelayTab(message, sender) {
 async function openJavDBAssistTab(message, sender) {
   const request = validJavDBAssistRequest(message?.request);
   const sessionId = validSessionID(message?.sessionId);
-  const url = validJavDBURL(message?.url);
-  const fallbackUrl = validJavDBURL(message?.fallbackUrl) || url;
+  const useAppURL = message?.useAppURL === true;
+  const validateURL = useAppURL ? validAppJavDBURL : validJavDBURL;
+  const url = validateURL(message?.url);
+  const fallbackUrl = validateURL(message?.fallbackUrl) || url;
+  if (
+    useAppURL &&
+    ((message.url && !url) ||
+      (message.fallbackUrl && !validateURL(message.fallbackUrl)))
+  ) {
+    return { ok: false, error: "invalid JavDB destination" };
+  }
   if (!fallbackUrl || !sessionId || !isExtensionBridgeSender(sender)) {
     return { ok: false, error: "invalid JavDB assist request" };
   }
 
   await mirrorChanges;
-  const { javdb = metadataSites.javdb.origin } = await activeMirrors();
+  if (useAppURL && url && url.origin !== fallbackUrl.origin) {
+    return { ok: false, error: "JavDB destinations must use the same origin" };
+  }
+  const javdb = useAppURL
+    ? fallbackUrl.origin
+    : (await activeMirrors()).javdb || metadataSites.javdb.origin;
   if (!url || !request || !(await javDBAutoRedirectEnabled())) {
     const createProperties = {
       url: useMetadataOrigin(fallbackUrl, javdb),
@@ -575,6 +697,26 @@ async function openJavDBAssistTab(message, sender) {
     return { ok: false, error: "failed to create JavDB tab" };
   }
 
+  if (useAppURL) {
+    const pending = {
+      origin: javdb,
+      url: url.href,
+      fallbackUrl: fallbackUrl.href,
+      request,
+    };
+    if (!(await hasAppJavDBAccess(javdb))) {
+      await chrome.storage.session.set({
+        [`${JAVDB_PENDING_KEY_PREFIX}${assistTabId}`]: pending,
+      });
+      await chrome.tabs.update(assistTabId, {
+        url: chrome.runtime.getURL("assist-permission.html"),
+      });
+    } else {
+      await startAppJavDBAssist(assistTabId, pending);
+    }
+    return { ok: true };
+  }
+
   await chrome.storage.session.set({
     [javDBAssistKey(assistTabId)]: { ...request, origin: javdb },
   });
@@ -587,10 +729,12 @@ async function javDBAssistForSender(sender) {
   if (!Number.isInteger(tabId) || (sender.frameId ?? 0) !== 0) return null;
   const key = javDBAssistKey(tabId);
   const stored = await chrome.storage.session.get(key);
-  const origin = senderMetadataOrigin(sender);
+  const origin = validAppJavDBURL(sender.url)?.origin;
   if (
     stored[key]?.origin !== origin ||
-    (await metadataSiteForOrigin(origin)) !== "javdb"
+    (stored[key]?.useAppURL
+      ? !(await hasAppJavDBAccess(origin))
+      : (await metadataSiteForOrigin(origin)) !== "javdb")
   ) {
     return null;
   }
@@ -742,6 +886,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     operation = openJavDBAssistTab(message, sender);
   } else if (message?.type === "JAVBOSS_JAVDB_GET_ASSIST") {
     operation = getJavDBAssist(message, sender);
+  } else if (message?.type === "JAVBOSS_JAVDB_GET_PERMISSION_REQUEST") {
+    operation = getJavDBPermissionRequest(message, sender);
+  } else if (message?.type === "JAVBOSS_JAVDB_CONTINUE_PERMISSION_REQUEST") {
+    operation = continueJavDBPermissionRequest(message, sender);
   } else if (message?.type === "JAVBOSS_JAVDB_CLEAR_ASSIST") {
     operation = clearJavDBAssist(message, sender);
   } else if (message?.type === "JAVBOSS_JAVDB_COMPLETE_ASSIST") {
@@ -767,7 +915,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session
-    .remove([relayKey(tabId), javDBAssistKey(tabId)])
+    .remove([
+      relayKey(tabId),
+      javDBAssistKey(tabId),
+      `${JAVDB_PENDING_KEY_PREFIX}${tabId}`,
+    ])
     .catch(() => {});
 });
 
@@ -782,6 +934,7 @@ chrome.runtime.onInstalled.addListener(() => {
             key.startsWith(RELAY_KEY_PREFIX) ||
             key.startsWith(RELAY_SESSION_KEY_PREFIX) ||
             key.startsWith(JAVDB_ASSIST_KEY_PREFIX) ||
+            key.startsWith(JAVDB_PENDING_KEY_PREFIX) ||
             key.startsWith(LEGACY_RELAY_KEY_PREFIX) ||
             key.startsWith(LEGACY_RELAY_SESSION_KEY_PREFIX),
         ),

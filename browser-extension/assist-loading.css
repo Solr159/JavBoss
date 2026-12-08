@@ -9,3 +9,25 @@ body {
   margin: 0;
   background: #fff;
 }
+
+.permission-prompt {
+  max-width: 36rem;
+  margin: 12vh auto;
+  padding: 1.5rem;
+  color: #1f2937;
+  font:
+    1rem/1.6 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.permission-prompt h1 {
+  font-size: 1.4rem;
+}
+
+.permission-prompt button {
+  margin: 0.5rem 0.5rem 0 0;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  cursor: pointer;
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>打开 JavDB</title>
+    <link rel="stylesheet" href="assist-loading.css" />
+    <script src="assist-permission.js" defer></script>
+  </head>
+  <body>
+    <main class="permission-prompt">
+      <h1>允许在此网站自动跳转？</h1>
+      <p>这是 JavBoss 中配置的 JavDB 地址：</p>
+      <p id="destination"></p>
+      <p>允许访问后，助手将自动跳转到对应详情页。</p>
+      <button id="allow" type="button" disabled>允许并继续</button>
+      <button id="skip" type="button" disabled>直接打开搜索页</button>
+      <p id="status" role="status"></p>
+    </main>
+  </body>
+</html>

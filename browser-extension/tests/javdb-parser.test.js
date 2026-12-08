@@ -84,22 +84,26 @@ test("stored entity assistance starts with a clean code search URL", () => {
   assert.equal(result.hash, "");
 });
 
-test("stored assist state resolves the unique exact movie without a marker", () => {
+test("stored assist state resolves the unique exact movie with or without f=all", () => {
   const document = movieSearchDocument([
     movieResult("IPX-228", "/v/kKdRm"),
     movieResult("IPX-128", "/v/zKmWJ"),
   ]);
-  const sourceURL = "https://javdb.com/search?q=ipx-228&f=all";
   const request = {
     target: "series",
     code: "IPX-228",
     name: "中年オヤジ",
   };
 
-  assert.equal(
-    parser.findAssistedNavigationURL(document, sourceURL, request),
-    "https://javdb.com/v/kKdRm",
-  );
+  for (const sourceURL of [
+    "https://javdb.com/search?q=ipx-228&f=all",
+    "https://javdb.com/search?q=IPX-228",
+  ]) {
+    assert.equal(
+      parser.findAssistedNavigationURL(document, sourceURL, request),
+      "https://javdb.com/v/kKdRm",
+    );
+  }
 });
 
 test("code search leaves ambiguous exact movie results visible", () => {
