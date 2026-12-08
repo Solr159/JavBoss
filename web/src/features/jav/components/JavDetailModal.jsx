@@ -828,6 +828,7 @@ export default function JavDetailModal({
                     <a
                       key={site.key}
                       href={site.href}
+                      onClick={site.onClick}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:border-gray-300 hover:bg-gray-50 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary dark:hover:border-ui-faint dark:hover:bg-ui-hover"

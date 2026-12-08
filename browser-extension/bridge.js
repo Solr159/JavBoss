@@ -26,6 +26,32 @@
     );
   }
 
+  async function forwardToRuntime(runtimeMessage, statusType, request) {
+    let dispatched = false;
+    try {
+      // A stale extension context can throw before returning a Promise.
+      const responsePromise = chrome.runtime.sendMessage(runtimeMessage);
+      dispatched = true;
+      const response = await responsePromise;
+      postToParent({
+        type: statusType,
+        ok: Boolean(response?.ok),
+        error: String(response?.error || ""),
+      });
+    } catch (error) {
+      const detail = String(error?.message || error || "extension error");
+      const contextInvalidated = /Extension context invalidated/i.test(detail);
+      postToParent({
+        type: statusType,
+        ok: false,
+        error: detail,
+        ...(contextInvalidated ? { contextInvalidated: true } : {}),
+        // Only a synchronous failure guarantees the worker never received it.
+        ...(!dispatched && contextInvalidated ? { retryRequest: request } : {}),
+      });
+    }
+  }
+
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent) return;
     const message = event.data;
@@ -34,7 +60,11 @@
       if (!requestedSessionId || !isHttpOrigin(event.origin)) return;
       parentOrigin = event.origin;
       sessionId = requestedSessionId;
-      postToParent({ type: "JAVBOSS_EXTENSION_READY", supportsMirrors: true });
+      postToParent({
+        type: "JAVBOSS_EXTENSION_READY",
+        supportsMirrors: true,
+        supportsAppURL: true,
+      });
       return;
     }
     const openMessageTypes = new Set([
@@ -58,6 +88,7 @@
             url: String(message.url || ""),
             fallbackUrl: String(message.fallbackUrl || ""),
             request: message.request,
+            ...(message.useAppURL === true ? { useAppURL: true } : {}),
           }
         : {
             type: "JAVBOSS_SCRAPE_OPEN_RELAY",
@@ -68,22 +99,7 @@
       message.type === "JAVBOSS_JAVDB_OPEN"
         ? "JAVBOSS_JAVDB_OPEN_STATUS"
         : "JAVBOSS_SCRAPE_OPEN_STATUS";
-    chrome.runtime
-      .sendMessage(runtimeMessage)
-      .then((response) => {
-        postToParent({
-          type: statusType,
-          ok: Boolean(response?.ok),
-          error: String(response?.error || ""),
-        });
-      })
-      .catch((error) => {
-        postToParent({
-          type: statusType,
-          ok: false,
-          error: String(error?.message || error || "extension error"),
-        });
-      });
+    void forwardToRuntime(runtimeMessage, statusType, message);
   });
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

@@ -5,11 +5,11 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(
-  path.join(__dirname, "..", "content", "scrape-content.js"),
+  path.join(__dirname, "..", "content", "javdb-assist.js"),
   "utf8",
 );
 
-test("stored JavDB assistance navigates without changing the URL hash", async () => {
+test("stored JavDB assistance navigates on DOM readiness without waiting for window load", async () => {
   let replacedURL = "";
   let assistStyle = null;
   const windowListeners = new Map();
@@ -38,6 +38,9 @@ test("stored JavDB assistance navigates without changing the URL hash", async ()
     },
     document: {
       readyState: "loading",
+      addEventListener(type, listener) {
+        windowListeners.set(type, listener);
+      },
       createElement: () => ({
         remove() {
           this.removed = true;
@@ -99,9 +102,10 @@ test("stored JavDB assistance navigates without changing the URL hash", async ()
     timers.some((timer) => timer.delay === 15000),
     true,
   );
-  assert.equal(typeof windowListeners.get("load"), "function");
+  assert.equal(windowListeners.has("load"), false);
+  assert.equal(typeof windowListeners.get("DOMContentLoaded"), "function");
 
-  windowListeners.get("load")();
+  windowListeners.get("DOMContentLoaded")();
   assert.equal(replacedURL, "https://javdb.com/series/p32E");
   assert.notEqual(assistStyle.removed, true);
   assert.deepEqual(JSON.parse(JSON.stringify(receivedRequest)), assistRequest);
@@ -196,7 +200,7 @@ test("the final assisted JavDB page asks the worker to reveal its tab", async ()
   assert.equal(sessionData.has("javboss:javdb-assist-request"), false);
 });
 
-test("a stalled assisted JavDB page becomes visible after the timeout", async () => {
+test("an unparsed assisted JavDB page becomes visible after the timeout", async () => {
   const sentMessages = [];
   const timers = [];
   let assistStyle = null;
@@ -209,6 +213,9 @@ test("a stalled assisted JavDB page becomes visible after the timeout", async ()
     },
     document: {
       readyState: "loading",
+      addEventListener(type, listener) {
+        if (type === "DOMContentLoaded") context.domReadyListener = listener;
+      },
       createElement: () => ({
         remove() {
           this.removed = true;
@@ -270,7 +277,7 @@ test("a stalled assisted JavDB page becomes visible after the timeout", async ()
   const completionTimer = timers.find((timer) => timer.delay === 15000);
   assert.ok(completionTimer);
   completionTimer.callback();
-  context.loadListener();
+  context.domReadyListener();
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import ExternalLinkSettings from '@/features/settings/components/ExternalLinkSettings'
 import DisplaySettings from '@/features/settings/components/DisplaySettings'
 import JavCard from '@/features/jav/components/JavCard'
+import JavDetail from '@/features/jav/components/JavDetail'
 import { useStore } from '@/store'
 import '@/index.css'
 
@@ -27,6 +28,13 @@ window.fetch = async (input, init = {}) => {
 
 function SettingsFixture() {
   const [open, setOpen] = useState(true)
+  if (new URLSearchParams(location.search).has('detail'))
+    return (
+      <JavDetail
+        item={{ id: 3, code: 'ABC-123', title: 'Example' }}
+        detailView={{ onClose() {} }}
+      />
+    )
   if (!new URLSearchParams(location.search).has('display')) return <ExternalLinkSettings />
   return open ? <DisplaySettings initialTab="jav" onClose={() => setOpen(false)} /> : null
 }

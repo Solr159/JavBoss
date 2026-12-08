@@ -47,7 +47,11 @@
       "matches": ["https://javdb.com/*"],
       "all_frames": true,
       "run_at": "document_start",
-      "js": ["content/javdb-parser.js", "content/scrape-content.js"]
+      "js": [
+        "content/javdb-parser.js",
+        "content/javdb-assist.js",
+        "content/scrape-content.js"
+      ]
     },
     {
       "matches": ["https://avsox.shop/*"],
