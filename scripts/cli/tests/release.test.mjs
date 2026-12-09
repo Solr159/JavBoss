@@ -53,7 +53,7 @@ function releaseContext(t, goos, goarch = "amd64") {
   return context;
 }
 
-test("extension release includes private storage and loads it before the popup", { skip: !hasZip }, async (t) => {
+test("extension release includes all runtime assets and loads popup dependencies in order", { skip: !hasZip }, async (t) => {
   const ctx = releaseContext(t, "linux");
   const root = vm.runInContext("ROOT_DIR", ctx);
   await fsp.cp(new URL("../../../browser-extension", import.meta.url), path.join(root, "browser-extension"), { recursive: true });
@@ -66,9 +66,29 @@ test("extension release includes private storage and loads it before the popup",
   const archive = path.join(root, "release", `${name}.zip`);
   const entries = spawnSync("unzip", ["-Z1", archive], { encoding: "utf8" });
   assert.equal(entries.status, 0, entries.stderr);
-  assert.ok(entries.stdout.split("\n").includes(`${name}/settings-storage.js`));
+  const archivedFiles = new Set(entries.stdout.trim().split("\n"));
+  const sourceDir = path.join(root, "browser-extension");
+  // Check the actual ZIP against the runtime asset inventory, independently of
+  // the release copy list. New worker, popup and permission-page dependencies
+  // must not work only in the unpacked source extension.
+  async function checkRuntimeAssets(directory, relative = "") {
+    for (const entry of await fsp.readdir(directory, { withFileTypes: true })) {
+      if (entry.name === "tests" || entry.name.endsWith(".md")) continue;
+      const asset = path.posix.join(relative, entry.name);
+      if (entry.isDirectory()) {
+        await checkRuntimeAssets(path.join(directory, entry.name), asset);
+        continue;
+      }
+      assert.ok(archivedFiles.has(`${name}/${asset}`), `Missing runtime asset: ${asset}`);
+      const packaged = spawnSync("unzip", ["-p", archive, `${name}/${asset}`]);
+      assert.equal(packaged.status, 0);
+      assert.deepEqual(packaged.stdout, await fsp.readFile(path.join(directory, entry.name)), asset);
+    }
+  }
+  await checkRuntimeAssets(sourceDir);
   const popup = spawnSync("unzip", ["-p", archive, `${name}/popup.html`], { encoding: "utf8" });
   assert.match(popup.stdout, /settings-storage\.js[\s\S]*popup\.js/);
+  assert.match(popup.stdout, /metadata-sites\.js[\s\S]*mirror-settings\.js/);
   assert.ok(!entries.stdout.includes("/tests/"));
 });
 
