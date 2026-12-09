@@ -204,7 +204,7 @@ docker compose up -d
 2. 点击浏览器工具栏中的“JavBoss 助手”，在“连接设置”中填写 JavBoss 访问地址和 API 令牌，点击“测试连接”确认可用。
 3. 按需开启功能，设置修改后自动保存。
 
-扩展不是必须的，有以上需要的可[点击此处](https://github.com/Solr159/JavBoss/releases/download/v2.1.8/javboss-browser-extension-v0.15.0.zip)下载。
+扩展不是必须的，有以上需要的可[点击此处](https://github.com/Solr159/JavBoss/releases/download/browser-extension-v0.15.1/javboss-browser-extension-v0.15.1.zip)下载。
 
 
 ## Client 模式
