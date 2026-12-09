@@ -607,11 +607,15 @@ async function runBrowserExtensionRelease() {
     "bridge.js",
     "assist-loading.html",
     "assist-loading.css",
+    "assist-permission.html",
+    "assist-permission.js",
     "popup.html",
     "popup.css",
     "popup.js",
     "service-worker.js",
     "settings-storage.js",
+    "metadata-sites.js",
+    "mirror-settings.js",
     "README.md",
   ]) {
     await fsp.copyFile(path.join(sourceDir, name), path.join(outDir, name));
