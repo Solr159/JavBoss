@@ -182,6 +182,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/jav/idols/merge", mergeJavIdols)
 	router.PATCH("/jav/idols/:id", updateJavIdol)
 	router.GET("/jav/idols/:id/cover-options", listJavIdolCoverOptions)
+	router.GET("/jav/idols/:id/avatar", getJavIdolAvatar)
 	router.PUT("/jav/idols/:id/cover", updateJavIdolCover)
 	router.GET("/jav/idols/:id", getJavIdol)
 }

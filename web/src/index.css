@@ -70,6 +70,61 @@ body {
   background: var(--theme-navigation, #fff);
 }
 
+.jav-list-layout {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: start;
+  margin-inline-start: calc(-1 * var(--page-left-padding));
+}
+
+.jav-idol-sidebar {
+  position: sticky;
+  top: var(--topbar-height);
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - var(--topbar-height));
+  min-inline-size: 0;
+}
+
+.jav-list-content .sticky-pagination {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.jav-list-content .pagination-waterfall {
+  position: static;
+  transform: none;
+}
+
+@media (max-width: 900px) {
+  .jav-list-layout {
+    grid-template-columns: 7rem minmax(0, 1fr);
+  }
+
+  .jav-idol-sidebar-item {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .jav-list-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jav-idol-sidebar {
+    position: static;
+    block-size: auto;
+    max-block-size: 14rem;
+  }
+
+  .jav-idol-sidebar-item {
+    flex-direction: row;
+    text-align: start;
+  }
+}
+
 body.has-page-scroll .sticky-pagination {
   box-shadow: 0 8px 18px -13px rgba(15, 23, 42, 0.38);
 }

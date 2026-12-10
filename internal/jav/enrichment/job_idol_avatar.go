@@ -73,7 +73,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 		if job.now().Before(job.retryAt[idol.ID]) {
 			continue
 		}
-		if _, ok := findIdolAvatarPath(job.dir, idol.ID); ok {
+		if _, ok := FindIdolAvatarPath(job.dir, idol.ID); ok {
 			delete(job.retryAt, idol.ID)
 			continue
 		}

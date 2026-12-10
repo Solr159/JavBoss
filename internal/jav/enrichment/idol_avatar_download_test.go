@@ -149,7 +149,7 @@ func TestDownloadIdolAvatarUsesActualFormatAndKeepsExistingPortrait(t *testing.T
 				if err != nil || got != want {
 					t.Fatalf("download = %q, %v; want %q", got, err, want)
 				}
-				if found, ok := findIdolAvatarPath(dir, 123); !ok || found != want {
+				if found, ok := FindIdolAvatarPath(dir, 123); !ok || found != want {
 					t.Fatalf("find = %q, %v", found, ok)
 				}
 				stored, err := os.ReadFile(got)

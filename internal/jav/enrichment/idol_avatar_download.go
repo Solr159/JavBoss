@@ -23,8 +23,8 @@ const (
 	maxAvatarPixels = 25_000_000
 )
 
-// findIdolAvatarPath finds a readable portrait with an extension matching its image format.
-func findIdolAvatarPath(dir string, idolID int64) (string, bool) {
+// FindIdolAvatarPath finds a readable portrait with an extension matching its image format.
+func FindIdolAvatarPath(dir string, idolID int64) (string, bool) {
 	if strings.TrimSpace(dir) == "" || idolID <= 0 {
 		return "", false
 	}
@@ -53,7 +53,7 @@ func downloadIdolAvatar(ctx context.Context, client *http.Client, dir string, id
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if existing, ok := findIdolAvatarPath(dir, idolID); ok {
+	if existing, ok := FindIdolAvatarPath(dir, idolID); ok {
 		return existing, nil
 	}
 	var selected *downloadedAvatar

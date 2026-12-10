@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { browserUnavailable, openBrowser } from '../helpers/browser.js'
+
+test(
+  'idol sidebar filters JAVs and restores history without changing other filters',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-test',
+    })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor('window.testStore?.getState().navigationReady')
+    await evaluate(`(() => {
+    const originalFetch = window.fetch;
+    window.sidebarRequests = [];
+    window.fetch = async (input, init) => {
+      const url = new URL(input, location.origin);
+      if (url.pathname !== '/jav/idols/options') return originalFetch(input, init);
+      window.sidebarRequests.push(url.search);
+      const search = url.searchParams.get('search') || '';
+      if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
+      if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
+      const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1) }));
+      const matches = search ? all.filter(item => item.name === search) : all;
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      return Response.json({ items: matches.slice(offset, offset + limit), total: matches.length });
+    };
+    window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
+  })()`)
+    const sidebar = 'document.querySelector(".jav-idol-sidebar")'
+    const item = (id) => `${sidebar}.querySelector('a[title="Idol ${id}"]')`
+    await waitFor(`${item(1)}`)
+    assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 60)
+    assert.equal(
+      await evaluate(`(() => {
+    const side = ${sidebar}.getBoundingClientRect();
+    const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+    const navigation = document.querySelector('.side-tabs').getBoundingClientRect();
+    return Math.abs(side.left - navigation.right) < 1 &&
+      Math.abs(side.top - navigation.top) < 1 &&
+      Math.abs(side.right - content.left) < 1 &&
+      Math.abs(side.bottom - innerHeight) < 1;
+  })()`),
+      true
+    )
+    const href = await evaluate(`${item(2)}.href`)
+    await evaluate(`${item(2)}.click()`)
+    await waitFor(
+      `window.testStore.getState().javIdolIds[0] === 2 && ${item(2)}.getAttribute('aria-current') === 'true'`
+    )
+    assert.equal(await evaluate('location.href'), href)
+    assert.deepEqual(
+      await evaluate(
+        `(() => { const s = window.testStore.getState(); return [s.javPage, s.javTags, s.javMovieType] })()`
+      ),
+      [1, [7], 'censored']
+    )
+    await waitFor(
+      `window.requests.some(r => r.url.startsWith('/jav?') && new URL(r.url, location.origin).searchParams.get('idol_ids') === '2')`
+    )
+    await evaluate(`${item(3)}.click()`)
+    await waitFor('window.testStore.getState().javIdolIds[0] === 3')
+    await evaluate('history.back()')
+    await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
+    await evaluate('history.forward()')
+    await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
+    const clickButton = (label) =>
+      evaluate(
+        `[...${sidebar}.querySelectorAll('button')].find(b => b.textContent.trim() === '${label}').click()`
+      )
+    await clickButton('Clear')
+    await waitFor('window.testStore.getState().javIdolIds.length === 0')
+    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
+    await clickButton('Load more')
+    await waitFor(`${sidebar}.querySelectorAll('li').length === 65`)
+    assert.equal(await evaluate('window.testStore.getState().idolPage'), 1)
+
+    const search = async (value) => {
+      await evaluate(`(() => {
+      const input = ${sidebar}.querySelector('input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+      await evaluate(`${sidebar}.querySelector('form').requestSubmit()`)
+    }
+    await search('slow')
+    await waitFor('window.releaseSlowIdols')
+    await search('Idol 65')
+    await waitFor(`${item(65)} && ${sidebar}.querySelectorAll('li').length === 1`)
+    await evaluate('window.releaseSlowIdols()')
+    await waitFor(`${item(65)}`)
+    await search('error')
+    await waitFor(`${sidebar}.querySelector('[role="alert"]')?.textContent === 'Cannot load idols'`)
+    const failedRequests = await evaluate(
+      `window.sidebarRequests.filter(query => query.includes('search=error')).length`
+    )
+    await clickButton('Retry')
+    await waitFor(
+      `window.sidebarRequests.filter(query => query.includes('search=error')).length > ${failedRequests}`
+    )
+    await search('missing')
+    await waitFor(`${sidebar}.textContent.includes('No idol data')`)
+    await search('Idol 65')
+    await waitFor(`${item(65)}`)
+    await evaluate(
+      `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
+    )
+    await waitFor(`${sidebar}.querySelector('a[title="Chinese 65"]')`)
+    await waitFor(`${sidebar}.querySelector('.MuiAvatar-root').textContent === 'C'`)
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    assert.equal(
+      await evaluate(`(() => {
+    const side = ${sidebar}.getBoundingClientRect();
+    const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+    return side.bottom <= content.top && content.right <= innerWidth;
+  })()`),
+      true
+    )
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)
