@@ -9,12 +9,10 @@ import { getErrorMessage } from '@/utils/errors'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { zh } from '@/utils/i18n'
 
-const PAGE_SIZE = 60
+const PAGE_SIZE = 200
 
 function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseName }) {
   const [items, setItems] = useState([])
-  const [total, setTotal] = useState(0)
-  const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -23,16 +21,38 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    fetchJavIdolOptions({ search, offset, limit: PAGE_SIZE, signal: controller.signal })
-      .then((data) => {
-        if (controller.signal.aborted) return
-        setItems((current) => {
-          const merged = new Map((offset ? current : []).map((item) => [item.id, item]))
-          for (const item of data.items || []) merged.set(item.id, item)
-          return [...merged.values()]
+    const loadAll = async () => {
+      const idols = new Map()
+      let offset = 0
+      // The options API is paginated; collect every page before sorting the complete list.
+      for (;;) {
+        const data = await fetchJavIdolOptions({
+          search,
+          offset,
+          limit: PAGE_SIZE,
+          signal: controller.signal,
         })
-        setTotal(data.total || 0)
-      })
+        if (controller.signal.aborted) return
+        const batch = data.items || []
+        for (const item of batch) idols.set(item.id, item)
+        offset += batch.length
+        if (offset >= (data.total || 0)) break
+        if (!batch.length) {
+          throw new Error(
+            zh('女优列表加载不完整，请重试', 'The idol list is incomplete. Please retry.')
+          )
+        }
+      }
+      setItems(
+        [...idols.values()].sort(
+          (a, b) =>
+            (Number(b.work_count) || 0) - (Number(a.work_count) || 0) ||
+            String(a.name || '').localeCompare(String(b.name || '')) ||
+            Number(a.id) - Number(b.id)
+        )
+      )
+    }
+    loadAll()
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
       })
@@ -40,10 +60,14 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [search, offset, retry])
+  }, [search, retry])
 
+  // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1" aria-busy={loading}>
+    <div
+      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
+      aria-busy={loading}
+    >
       <ul className="space-y-1">
         {items.map((item) => {
           const name = getIdolDisplayName(item, preferChineseName)
@@ -113,11 +137,6 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
         <p className="p-3 text-center text-xs text-gray-500">
           {zh('暂无女优数据', 'No idol data')}
         </p>
-      )}
-      {!loading && !error && offset + PAGE_SIZE < total && (
-        <Button fullWidth size="small" onClick={() => setOffset((value) => value + PAGE_SIZE)}>
-          {zh('加载更多', 'Load more')}
-        </Button>
       )}
     </div>
   )

@@ -33,7 +33,7 @@ test(
       const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
       const matches = search ? all.filter(item => item.name === search) : all;
       const offset = Number(url.searchParams.get('offset'));
-      const limit = Number(url.searchParams.get('limit'));
+      const limit = Math.min(30, Number(url.searchParams.get('limit')));
       return Response.json({ items: matches.slice(offset, offset + limit), total: matches.length });
     };
     window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
@@ -79,7 +79,12 @@ test(
       )
     }
     await waitFor(`${item(1)}`)
-    assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 60)
+    assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 65)
+    assert.deepEqual(
+      await evaluate(`[...${sidebar}.querySelectorAll('li a')].map(link => link.title)`),
+      Array.from({ length: 65 }, (_, index) => `Idol ${65 - index}`)
+    )
+    assert.equal(await evaluate(`${sidebar}.textContent.includes('Load more')`), false)
     assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
     assert.equal(
       await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
@@ -91,6 +96,51 @@ test(
     )
     await assertContentPadding()
     await assertToolbarLayout()
+    assert.equal(
+      await evaluate('document.documentElement.scrollHeight <= innerHeight + 1'),
+      true,
+      'the long idol list must not create page overflow when JAV content fits the viewport'
+    )
+    const list = `${sidebar}.querySelector('[aria-busy]')`
+    const sidebarTop = await evaluate(`${sidebar}.getBoundingClientRect().top`)
+    await evaluate(`(() => {
+      window.sidebarOriginalItems = window.testStore.getState().javItems;
+      window.testStore.setState({ javItems: Array.from({ length: 40 }, (_, i) => ({
+        id: i + 1, code: 'SCROLL-' + (i + 1), title: 'Scroll test', videos: [], tags: [], idols: [],
+      })) });
+    })()`)
+    await waitFor(`document.querySelectorAll('.jav-card').length === 40`)
+    await evaluate('window.scrollTo(0, 500)')
+    await waitFor('window.scrollY === 500')
+    assert.equal(await evaluate(`${list}.scrollTop`), 0)
+    const sidebarX = await evaluate(`${sidebar}.getBoundingClientRect().left + 40`)
+    await command('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x: sidebarX,
+      y: sidebarTop + 200,
+      deltaY: 240,
+      deltaX: 0,
+    })
+    await waitFor(`${list}.scrollTop > 0`)
+    assert.equal(
+      await evaluate('window.scrollY'),
+      500,
+      'sidebar scrolling leaves the page in place'
+    )
+    await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+    await waitFor(
+      'Math.abs(window.scrollY + innerHeight - document.documentElement.scrollHeight) < 1'
+    )
+    assert.equal(
+      await evaluate(`Math.abs(${sidebar}.getBoundingClientRect().top - ${sidebarTop}) < 1 &&
+        Math.abs(document.querySelector('.jav-list-content').getBoundingClientRect().bottom - innerHeight) < 1`),
+      true,
+      'page scrolling ends at the JAV content and keeps the idol sidebar visible'
+    )
+    await evaluate(
+      `window.testStore.setState({ javItems: window.sidebarOriginalItems }); ${list}.scrollTop = 0; window.scrollTo(0, 0)`
+    )
+    await waitFor(`document.querySelectorAll('.jav-card').length === 1 && window.scrollY === 0`)
     assert.equal(
       await evaluate(`(() => {
     const side = ${sidebar}.getBoundingClientRect();
@@ -131,8 +181,6 @@ test(
     await clickButton('Clear')
     await waitFor('window.testStore.getState().javIdolIds.length === 0')
     assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
-    await clickButton('Load more')
-    await waitFor(`${sidebar}.querySelectorAll('li').length === 65`)
     assert.equal(await evaluate('window.testStore.getState().idolPage'), 1)
 
     const search = async (value) => {
