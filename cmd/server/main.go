@@ -261,6 +261,7 @@ func run() int {
 			enrichment.StartUncensoredSeriesEnrichment(ctx, time.Minute)
 			enrichment.StartUncensoredIdolEnrichment(ctx, time.Minute)
 			enrichment.StartIdolProfileEnrichment(ctx, time.Minute)
+			enrichment.StartIdolAvatarEnrichment(ctx, filepath.Join(dataDir, "avatars"), time.Minute)
 		}
 	}()
 
