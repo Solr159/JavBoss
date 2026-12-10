@@ -66,7 +66,7 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
                   event.preventDefault()
                   onSelect([item.id])
                 }}
-                className={`jav-idol-sidebar-item flex min-w-0 items-center gap-2 rounded-lg p-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                className={`jav-idol-sidebar-item flex min-w-0 items-center gap-1.5 rounded-lg p-1.5 text-[13px] focus-visible:ring-2 focus-visible:ring-blue-500 ${
                   active
                     ? 'bg-blue-50 font-semibold text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
                     : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
@@ -76,7 +76,7 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
                   src={`/jav/idols/${item.id}/avatar`}
                   alt=""
                   slotProps={{ img: { loading: 'lazy', decoding: 'async' } }}
-                  sx={{ width: 40, height: 40, flexShrink: 0, fontSize: 16 }}
+                  sx={{ width: 32, height: 32, flexShrink: 0, fontSize: 14 }}
                 >
                   <span aria-hidden="true">{Array.from(name)[0]}</span>
                 </Avatar>

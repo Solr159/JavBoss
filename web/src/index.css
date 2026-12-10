@@ -72,9 +72,10 @@ body {
 
 .jav-list-layout {
   display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr);
+  grid-template-columns: 10rem minmax(0, 1fr);
   align-items: start;
   margin-inline-start: calc(-1 * var(--page-left-padding));
+  margin-inline-end: calc(-1 * var(--page-right-padding));
 }
 
 .jav-idol-sidebar {
@@ -86,15 +87,53 @@ body {
   min-inline-size: 0;
 }
 
+.jav-list-content {
+  container: jav-content / inline-size;
+  padding-inline: var(--page-left-padding);
+}
+
 .jav-list-content .sticky-pagination {
-  width: 100%;
-  margin-inline: 0;
-  padding-inline: 0;
+  width: calc(100% + var(--page-left-padding) * 2);
+  margin-inline: calc(-1 * var(--page-left-padding));
+  padding-inline: var(--page-left-padding);
 }
 
 .jav-list-content .pagination-waterfall {
   position: static;
   transform: none;
+}
+
+.jav-pagination-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 10.8px;
+  min-block-size: 29px;
+  padding-block: 3.6px;
+}
+
+/* Let the leading actions and page controls share the toolbar's grid with sorting. */
+.jav-pagination-toolbar .pagination-root {
+  display: contents;
+}
+
+.jav-pagination-toolbar .pagination-controls {
+  justify-self: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.jav-pagination-toolbar .pagination-button {
+  flex-shrink: 0;
+}
+
+@container jav-content (min-width: 40rem) {
+  .jav-pagination-toolbar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  }
 }
 
 @media (max-width: 900px) {

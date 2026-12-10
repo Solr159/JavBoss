@@ -97,43 +97,40 @@ export default function JavView({
     <div className="jav-list-layout">
       <JavIdolSidebar buildJavUrl={buildJavUrl} />
       <div className="jav-list-content min-w-0">
-        <div className="sticky-pagination pagination-toolbar-grid mb-4 grid md:grid-cols-[1fr_auto_1fr] md:items-center">
-          <div className="hidden md:block" />
-          <div className="flex justify-center overflow-x-auto">
-            <Pagination
-              page={javRandomMode ? 1 : javPage}
-              lastPage={javRandomMode ? 1 : javLastPage}
-              totalItems={javRandomMode ? javItems.length : javTotal}
-              hasPrev={!javRandomMode && javHasPrev}
-              hasNext={!javRandomMode && javHasNext}
-              loading={javLoading}
-              buildPageUrl={({ page: targetPage }) =>
-                buildJavUrl({ page: targetPage, random: false })
-              }
-              onFirst={() => setJavPage(1)}
-              onPrev={() => {
-                if (javHasPrev) setJavPage(javPage - 1)
-              }}
-              onGoToPage={(p) => setJavPage(p)}
-              onNext={() => {
-                if (javHasNext) setJavPage(javPage + 1)
-              }}
-              onLast={() => setJavPage(javLastPage)}
-              waterfallMode={waterfallMode}
-              onWaterfallModeChange={onWaterfallModeChange}
-              totalItemsAction={
-                <BulkPlaybackMenu
-                  label={zh('批量播放', 'Bulk playback')}
-                  hasItems={Number(javRandomMode ? javItems.length : javTotal) > 0}
-                  pageSelectable={javItems.some((item) => Number(item?.id) > 0)}
-                  busy={bulkActionBusy || javLoading}
-                  bulkPlaybackEnabled={bulkPlaybackEnabled}
-                  onPlayPage={onPlayPage}
-                  onPlayAll={onPlayAll}
-                />
-              }
-            />
-          </div>
+        <div className="jav-pagination-toolbar sticky-pagination mb-4">
+          <Pagination
+            page={javRandomMode ? 1 : javPage}
+            lastPage={javRandomMode ? 1 : javLastPage}
+            totalItems={javRandomMode ? javItems.length : javTotal}
+            hasPrev={!javRandomMode && javHasPrev}
+            hasNext={!javRandomMode && javHasNext}
+            loading={javLoading}
+            buildPageUrl={({ page: targetPage }) =>
+              buildJavUrl({ page: targetPage, random: false })
+            }
+            onFirst={() => setJavPage(1)}
+            onPrev={() => {
+              if (javHasPrev) setJavPage(javPage - 1)
+            }}
+            onGoToPage={(p) => setJavPage(p)}
+            onNext={() => {
+              if (javHasNext) setJavPage(javPage + 1)
+            }}
+            onLast={() => setJavPage(javLastPage)}
+            waterfallMode={waterfallMode}
+            onWaterfallModeChange={onWaterfallModeChange}
+            totalItemsAction={
+              <BulkPlaybackMenu
+                label={zh('批量播放', 'Bulk playback')}
+                hasItems={Number(javRandomMode ? javItems.length : javTotal) > 0}
+                pageSelectable={javItems.some((item) => Number(item?.id) > 0)}
+                busy={bulkActionBusy || javLoading}
+                bulkPlaybackEnabled={bulkPlaybackEnabled}
+                onPlayPage={onPlayPage}
+                onPlayAll={onPlayAll}
+              />
+            }
+          />
           <div className="flex justify-end">
             {!javRandomMode && (
               <div className="pagination-sort-group flex items-center">

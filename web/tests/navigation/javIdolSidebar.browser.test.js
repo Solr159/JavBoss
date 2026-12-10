@@ -40,8 +40,48 @@ test(
   })()`)
     const sidebar = 'document.querySelector(".jav-idol-sidebar")'
     const item = (id) => `${sidebar}.querySelector('a[title="Idol ${id}"]')`
+    const assertContentPadding = async () => {
+      await waitFor(`document.querySelector('.jav-list-content .jav-card')`)
+      assert.equal(
+        await evaluate(`(() => {
+          const main = document.querySelector('main').getBoundingClientRect();
+          const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+          const toolbar = document.querySelector('.jav-list-content .sticky-pagination').getBoundingClientRect();
+          const grid = document.querySelector('.jav-list-content .jav-card').parentElement.getBoundingClientRect();
+          const leading = document.querySelector('.jav-pagination-toolbar .pagination-waterfall').getBoundingClientRect();
+          const sort = document.querySelector('.jav-pagination-toolbar .pagination-sort-group').getBoundingClientRect();
+          const left = grid.left - content.left;
+          const right = main.right - grid.right;
+          return left > 0 && Math.abs(left - right) < 1 &&
+            Math.abs(toolbar.left - content.left) < 1 &&
+            Math.abs(toolbar.right - main.right) < 1 &&
+            Math.abs(leading.left - grid.left) < 1 &&
+            Math.abs(sort.right - grid.right) < 1;
+        })()`),
+        true,
+        'pagination fills the width while its controls align with the padded JAV cards'
+      )
+    }
+    const assertToolbarLayout = async () => {
+      assert.equal(
+        await evaluate(`(() => {
+          const toolbar = document.querySelector('.jav-pagination-toolbar');
+          const leading = toolbar.querySelector('.pagination-waterfall').getBoundingClientRect();
+          const pages = toolbar.querySelector('.pagination-controls').getBoundingClientRect();
+          const sort = toolbar.querySelector('.pagination-sort-group').getBoundingClientRect();
+          const centerY = rect => (rect.top + rect.bottom) / 2;
+          return leading.right <= pages.left && pages.right <= sort.left &&
+            Math.abs(centerY(leading) - centerY(pages)) < 1 &&
+            Math.abs(centerY(pages) - centerY(sort)) < 1;
+        })()`),
+        true,
+        'leading actions, page controls and sorting share one row without overlap'
+      )
+    }
     await waitFor(`${item(1)}`)
     assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 60)
+    await assertContentPadding()
+    await assertToolbarLayout()
     assert.equal(
       await evaluate(`(() => {
     const side = ${sidebar}.getBoundingClientRect();
@@ -118,6 +158,18 @@ test(
     )
     await waitFor(`${sidebar}.querySelector('a[title="Chinese 65"]')`)
     await waitFor(`${sidebar}.querySelector('.MuiAvatar-root').textContent === 'C'`)
+    await evaluate('window.testStore.setState({ javTotal: 2400 })')
+    await waitFor(
+      `document.querySelectorAll('.jav-pagination-toolbar .pagination-page-button').length === 11`
+    )
+    await assertToolbarLayout()
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1024,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await assertToolbarLayout()
     await command('Emulation.setDeviceMetricsOverride', {
       width: 390,
       height: 844,
@@ -133,5 +185,6 @@ test(
       true
     )
     assert.deepEqual(await evaluate('window.appErrors'), [])
+    await assertContentPadding()
   }
 )
