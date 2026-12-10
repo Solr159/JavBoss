@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -37,12 +38,12 @@ func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *tes
 		dir: dir, now: func() time.Time { return now }, retryAt: make(map[int64]time.Time),
 		loadIndex: func(context.Context) (gfriends.Index, error) {
 			loads++
-			return gfriends.Index{"existing": "existing", "download": "download"}, nil
+			return gfriends.Index{"existing": {"existing"}, "download": {"fallback", "download"}}, nil
 		},
-		download: func(_ context.Context, id int64, url string) (string, error) {
+		download: func(_ context.Context, id int64, urls ...string) (string, error) {
 			downloads++
-			if id != 2 || url != "download" {
-				t.Errorf("unexpected download id=%d url=%q", id, url)
+			if id != 2 || !slices.Equal(urls, []string{"download", "fallback"}) {
+				t.Errorf("unexpected download id=%d urls=%v", id, urls)
 			}
 			return "", errors.New("network failure")
 		},
@@ -88,9 +89,9 @@ func TestIdolAvatarJobBoundsConcurrencyAndCancelsQueuedDownloads(t *testing.T) {
 	job := &idolAvatarJob{
 		dir: t.TempDir(), now: time.Now, retryAt: make(map[int64]time.Time),
 		loadIndex: func(context.Context) (gfriends.Index, error) {
-			return gfriends.Index{"one": "url", "two": "url", "three": "url", "four": "url"}, nil
+			return gfriends.Index{"one": {"url"}, "two": {"url"}, "three": {"url"}, "four": {"url"}}, nil
 		},
-		download: func(ctx context.Context, _ int64, _ string) (string, error) {
+		download: func(ctx context.Context, _ int64, _ ...string) (string, error) {
 			calls.Add(1)
 			started <- struct{}{}
 			<-ctx.Done()

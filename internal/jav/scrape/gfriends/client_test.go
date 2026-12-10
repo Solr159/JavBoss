@@ -3,6 +3,7 @@ package gfriends
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,13 +20,22 @@ func TestIndexUsesValueFilenameQualityOrderAndExactAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "https://example.com/Content/A%20high/Actual%20Portrait.jpg?t=42"
-	for _, names := range [][]string{{" Actor "}, {"missing", "OLD NAME"}} {
-		if got, ok := index.Lookup(names...); !ok || got != want {
-			t.Fatalf("lookup %v = %q, %v; want %q", names, got, ok, want)
-		}
+	if got, ok := index.Lookup(" Actor ", "Old Name"); !ok || !slices.Equal(got, []string{want, "https://example.com/Content/Z%20low/wrong.jpg"}) {
+		t.Fatalf("lookup lost source priority or candidates: %v, %v", got, ok)
+	}
+	if got, ok := index.Lookup("missing", "OLD NAME"); !ok || !slices.Equal(got, []string{want}) {
+		t.Fatalf("alias lookup = %v, %v", got, ok)
 	}
 	if _, ok := index.Lookup("Act"); ok {
 		t.Fatal("partial name should not match another actress")
+	}
+}
+
+func TestLookupDeduplicatesURLsAndKeepsNamePriority(t *testing.T) {
+	index := Index{"primary": {"low", "high", "high"}, "alias": {"other"}}
+	got, ok := index.Lookup("PRIMARY", "alias")
+	if !ok || !slices.Equal(got, []string{"high", "low"}) {
+		t.Fatalf("lookup = %v, %v", got, ok)
 	}
 }
 

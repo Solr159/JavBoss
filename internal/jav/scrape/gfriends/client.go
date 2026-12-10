@@ -19,16 +19,29 @@ import (
 
 const baseURL = "https://raw.githubusercontent.com/gfriends/gfriends/master/"
 
-// Index maps exact actress names (including upstream aliases) to portrait URLs.
-type Index map[string]string
+// Index maps exact actress names (including upstream aliases) to portrait URLs
+// in increasing source quality order, as supplied by Gfriends.
+type Index map[string][]string
 
-func (index Index) Lookup(names ...string) (string, bool) {
+// Lookup preserves name priority and returns distinct candidates for the first
+// matching name, with higher-quality sources first. Image shape is checked later.
+func (index Index) Lookup(names ...string) ([]string, bool) {
 	for _, name := range names {
-		if imageURL := index[strings.ToLower(strings.TrimSpace(name))]; imageURL != "" {
-			return imageURL, true
+		if images := index[strings.ToLower(strings.TrimSpace(name))]; len(images) > 0 {
+			seen := make(map[string]bool)
+			candidates := make([]string, 0, len(images))
+			for i := len(images) - 1; i >= 0; i-- {
+				if images[i] != "" && !seen[images[i]] {
+					candidates = append(candidates, images[i])
+					seen[images[i]] = true
+				}
+			}
+			if len(candidates) > 0 {
+				return candidates, true
+			}
 		}
 	}
-	return "", false
+	return nil, false
 }
 
 type Client struct {
@@ -88,7 +101,7 @@ func parseIndex(raw []byte, base string) (Index, error) {
 		return nil, err
 	}
 	// Gfriends orders source folders by increasing quality. Decode in wire order
-	// instead of ranging over a Go map, so later sources reliably win.
+	// instead of ranging over a Go map, preserving priority for image selection.
 	decoder := json.NewDecoder(bytes.NewReader(tree.Content))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
 		return nil, errors.New("missing gfriends content object")
@@ -126,7 +139,7 @@ func parseIndex(raw []byte, base string) (Index, error) {
 			if query != "" {
 				imageURL += "?" + query
 			}
-			index[name] = imageURL
+			index[name] = append(index[name], imageURL)
 		}
 	}
 	if _, err := decoder.Token(); err != nil {

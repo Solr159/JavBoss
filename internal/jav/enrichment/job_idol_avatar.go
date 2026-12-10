@@ -7,7 +7,6 @@ import (
 
 	"javboss/internal/common/logging"
 	"javboss/internal/db"
-	"javboss/internal/jav/avatar"
 	"javboss/internal/jav/scrape/gfriends"
 	"javboss/internal/util"
 )
@@ -21,7 +20,7 @@ const (
 type idolAvatarJob struct {
 	dir           string
 	loadIndex     func(context.Context) (gfriends.Index, error)
-	download      func(context.Context, int64, string) (string, error)
+	download      func(context.Context, int64, ...string) (string, error)
 	now           func() time.Time
 	mu            sync.Mutex
 	retryAt       map[int64]time.Time
@@ -35,8 +34,8 @@ func StartIdolAvatarEnrichment(ctx context.Context, dir string, interval time.Du
 	job := &idolAvatarJob{
 		dir:       dir,
 		loadIndex: gfriends.NewClient(client).Load,
-		download: func(ctx context.Context, id int64, imageURL string) (string, error) {
-			return avatar.Download(ctx, client, dir, id, imageURL)
+		download: func(ctx context.Context, id int64, imageURLs ...string) (string, error) {
+			return downloadIdolAvatar(ctx, client, dir, id, imageURLs...)
 		},
 		now:     time.Now,
 		retryAt: make(map[int64]time.Time),
@@ -65,7 +64,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 		if job.now().Before(job.retryAt[idol.ID]) {
 			continue
 		}
-		if _, ok := avatar.FindPath(job.dir, idol.ID); ok {
+		if _, ok := findIdolAvatarPath(job.dir, idol.ID); ok {
 			delete(job.retryAt, idol.ID)
 			continue
 		}
@@ -100,13 +99,13 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 					return
 				}
 				idol := pending[i]
-				imageURL, ok := index.Lookup(idol.Names...)
+				imageURLs, ok := index.Lookup(idol.Names...)
 				if !ok {
 					retries[i] = job.now().Add(idolAvatarMissDelay)
 					continue
 				}
-				taskCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				_, err := job.download(taskCtx, idol.ID, imageURL)
+				taskCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+				_, err := job.download(taskCtx, idol.ID, imageURLs...)
 				cancel()
 				if ctx.Err() != nil {
 					return
