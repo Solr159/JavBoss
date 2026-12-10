@@ -1,0 +1,51 @@
+package db
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"javboss/internal/models"
+)
+
+// JavIdolAvatarCandidate supplies names for an independent portrait lookup.
+type JavIdolAvatarCandidate struct {
+	ID    int64
+	Names []string
+}
+
+// ListIdolAvatarCandidates includes all idols, regardless of profile completeness
+// or associated works. Local image availability is checked by the caller.
+func (store *Store) ListIdolAvatarCandidates(ctx context.Context) ([]JavIdolAvatarCandidate, error) {
+	var idols []models.JavIdol
+	if err := store.conn.WithContext(ctx).
+		Select("id", "name", "japanese_name", "chinese_name", "roman_name").
+		Order("id").Find(&idols).Error; err != nil {
+		return nil, fmt.Errorf("list idol avatar candidates: %w", err)
+	}
+	var aliases []models.JavIdolAlias
+	if err := store.conn.WithContext(ctx).Select("jav_idol_id", "alias").Order("id").Find(&aliases).Error; err != nil {
+		return nil, fmt.Errorf("list idol avatar aliases: %w", err)
+	}
+	byID := make(map[int64][]string)
+	for _, alias := range aliases {
+		byID[alias.JavIdolID] = append(byID[alias.JavIdolID], alias.Alias)
+	}
+	items := make([]JavIdolAvatarCandidate, 0, len(idols))
+	for _, idol := range idols {
+		names := append([]string{idol.JapaneseName, idol.Name}, byID[idol.ID]...)
+		names = append(names, idol.ChineseName, idol.RomanName)
+		item := JavIdolAvatarCandidate{ID: idol.ID}
+		seen := make(map[string]bool)
+		for _, name := range names {
+			name = strings.TrimSpace(name)
+			key := strings.ToLower(name)
+			if name != "" && !seen[key] {
+				item.Names = append(item.Names, name)
+				seen[key] = true
+			}
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
