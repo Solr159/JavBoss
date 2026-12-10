@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { Avatar, Button, IconButton, InputAdornment, TextField } from '@mui/material'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolOptions } from '@/features/jav/api'
 import { directoryScopeKey } from '@/query/listQueries'
+import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
 import { getErrorMessage } from '@/utils/errors'
@@ -11,7 +12,69 @@ import { zh } from '@/utils/i18n'
 
 const PAGE_SIZE = 200
 
-function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseName }) {
+// linkContext invalidates memoized rows when the live URL builder's other filters change.
+const IdolSidebarItem = memo(function IdolSidebarItem({
+  item,
+  active,
+  buildJavUrl,
+  onSelect,
+  preferChineseName,
+}) {
+  const name = getIdolDisplayName(item, preferChineseName)
+  const workCount = Number(item.work_count) || 0
+  return (
+    <li>
+      <a
+        href={buildJavUrl({ idolIds: [item.id], page: 1, random: false, tempSort: '' })}
+        aria-current={active ? 'true' : undefined}
+        title={name}
+        onClick={(event) => {
+          if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return
+          event.preventDefault()
+          onSelect([item.id])
+        }}
+        className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          active
+            ? 'bg-blue-50 font-semibold text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
+            : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
+        }`}
+      >
+        <Avatar
+          src={`/jav/idols/${item.id}/avatar`}
+          alt=""
+          slotProps={{ img: { loading: 'lazy', decoding: 'async' } }}
+          sx={{ width: 28, height: 28, flexShrink: 0, fontSize: 12 }}
+        >
+          <span aria-hidden="true">{Array.from(name)[0]}</span>
+        </Avatar>
+        <span className="min-w-0 truncate">{name}</span>
+        <span
+          className="jav-idol-sidebar-count whitespace-nowrap text-[11px] font-normal tabular-nums text-gray-500 dark:text-ui-faint"
+          title={zh(`${workCount} 部作品`, `${workCount} works`)}
+        >
+          {workCount}
+          <span className="sr-only">{zh(' 部作品', ' works')}</span>
+        </span>
+      </a>
+    </li>
+  )
+})
+
+const IdolList = memo(function IdolList({
+  search,
+  buildJavUrl,
+  linkContext,
+  selectedIds,
+  onSelect,
+  preferChineseName,
+}) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -69,54 +132,17 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
       aria-busy={loading}
     >
       <ul className="space-y-1">
-        {items.map((item) => {
-          const name = getIdolDisplayName(item, preferChineseName)
-          const active = selectedIds.includes(Number(item.id))
-          const workCount = Number(item.work_count) || 0
-          return (
-            <li key={item.id}>
-              <a
-                href={buildJavUrl({ idolIds: [item.id], page: 1, random: false, tempSort: '' })}
-                aria-current={active ? 'true' : undefined}
-                title={name}
-                onClick={(event) => {
-                  if (
-                    event.button !== 0 ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return
-                  event.preventDefault()
-                  onSelect([item.id])
-                }}
-                className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                  active
-                    ? 'bg-blue-50 font-semibold text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
-                    : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
-                }`}
-              >
-                <Avatar
-                  src={`/jav/idols/${item.id}/avatar`}
-                  alt=""
-                  slotProps={{ img: { loading: 'lazy', decoding: 'async' } }}
-                  sx={{ width: 28, height: 28, flexShrink: 0, fontSize: 12 }}
-                >
-                  <span aria-hidden="true">{Array.from(name)[0]}</span>
-                </Avatar>
-                <span className="min-w-0 truncate">{name}</span>
-                <span
-                  className="jav-idol-sidebar-count whitespace-nowrap text-[11px] font-normal tabular-nums text-gray-500 dark:text-ui-faint"
-                  title={zh(`${workCount} 部作品`, `${workCount} works`)}
-                >
-                  {workCount}
-                  <span className="sr-only">{zh(' 部作品', ' works')}</span>
-                </span>
-              </a>
-            </li>
-          )
-        })}
+        {items.map((item) => (
+          <IdolSidebarItem
+            key={item.id}
+            item={item}
+            active={selectedIds.includes(Number(item.id))}
+            buildJavUrl={buildJavUrl}
+            linkContext={linkContext}
+            onSelect={onSelect}
+            preferChineseName={preferChineseName}
+          />
+        ))}
       </ul>
       {loading && (
         <p role="status" className="p-3 text-center text-xs text-gray-500">
@@ -140,23 +166,30 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
       )}
     </div>
   )
-}
+})
 
 export default function JavIdolSidebar({ buildJavUrl }) {
   const selectedIds = useStore((state) => state.javIdolIds)
   const scopeKey = useStore(directoryScopeKey)
+  // Ignore fields that every sidebar click replaces; preserve all other filters and pins.
+  const linkContext = useStore((state) =>
+    buildJavQueryLink(state, { idolIds: [], page: 1, random: false, tempSort: '' })
+  )
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )
   const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
-  const select = (ids) =>
-    useStore.getState().updateQuery({
-      javIdolIds: ids,
-      javPage: 1,
-      javRandomMode: false,
-      javTempSort: '',
-    })
+  const select = useCallback(
+    (ids) =>
+      useStore.getState().updateQuery({
+        javIdolIds: ids,
+        javPage: 1,
+        javRandomMode: false,
+        javTempSort: '',
+      }),
+    []
+  )
 
   return (
     <aside
@@ -209,6 +242,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
         key={JSON.stringify([search, scopeKey])}
         search={search}
         buildJavUrl={buildJavUrl}
+        linkContext={linkContext}
         selectedIds={selectedIds}
         onSelect={select}
         preferChineseName={preferChineseName}
