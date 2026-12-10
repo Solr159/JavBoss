@@ -30,7 +30,7 @@ test(
       const search = url.searchParams.get('search') || '';
       if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
       if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
-      const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1) }));
+      const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
       const matches = search ? all.filter(item => item.name === search) : all;
       const offset = Number(url.searchParams.get('offset'));
       const limit = Number(url.searchParams.get('limit'));
@@ -80,6 +80,15 @@ test(
     }
     await waitFor(`${item(1)}`)
     assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 60)
+    assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
+    assert.equal(
+      await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '0 works'
+    )
+    assert.equal(
+      await evaluate(`${item(2)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '17 works'
+    )
     await assertContentPadding()
     await assertToolbarLayout()
     assert.equal(

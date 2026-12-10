@@ -140,11 +140,6 @@ body {
   .jav-list-layout {
     grid-template-columns: 7rem minmax(0, 1fr);
   }
-
-  .jav-idol-sidebar-item {
-    flex-direction: column;
-    text-align: center;
-  }
 }
 
 @media (max-width: 640px) {
@@ -156,11 +151,6 @@ body {
     position: static;
     block-size: auto;
     max-block-size: 14rem;
-  }
-
-  .jav-idol-sidebar-item {
-    flex-direction: row;
-    text-align: start;
   }
 }
 

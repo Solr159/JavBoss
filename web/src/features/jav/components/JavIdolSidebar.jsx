@@ -48,6 +48,7 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
         {items.map((item) => {
           const name = getIdolDisplayName(item, preferChineseName)
           const active = selectedIds.includes(Number(item.id))
+          const workCount = Number(item.work_count) || 0
           return (
             <li key={item.id}>
               <a
@@ -66,7 +67,7 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
                   event.preventDefault()
                   onSelect([item.id])
                 }}
-                className={`jav-idol-sidebar-item flex min-w-0 items-center gap-1.5 rounded-lg p-1.5 text-[13px] focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
                   active
                     ? 'bg-blue-50 font-semibold text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
                     : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
@@ -76,11 +77,18 @@ function IdolList({ search, buildJavUrl, selectedIds, onSelect, preferChineseNam
                   src={`/jav/idols/${item.id}/avatar`}
                   alt=""
                   slotProps={{ img: { loading: 'lazy', decoding: 'async' } }}
-                  sx={{ width: 32, height: 32, flexShrink: 0, fontSize: 14 }}
+                  sx={{ width: 28, height: 28, flexShrink: 0, fontSize: 12 }}
                 >
                   <span aria-hidden="true">{Array.from(name)[0]}</span>
                 </Avatar>
-                <span className="min-w-0 break-words">{name}</span>
+                <span className="min-w-0 truncate">{name}</span>
+                <span
+                  className="jav-idol-sidebar-count whitespace-nowrap text-[11px] font-normal tabular-nums text-gray-500 dark:text-ui-faint"
+                  title={zh(`${workCount} 部作品`, `${workCount} works`)}
+                >
+                  {workCount}
+                  <span className="sr-only">{zh(' 部作品', ' works')}</span>
+                </span>
               </a>
             </li>
           )
