@@ -115,7 +115,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 					retries[i] = job.now().Add(idolAvatarRetryDelay)
 					logging.Error("download idol avatar failed idol=%d err=%v", idol.ID, err)
 				} else {
-					logging.Info("idol avatar saved idol=%d", idol.ID)
+					logging.Info("idol avatar saved idol=%d name=%q", idol.ID, idol.Names[0])
 				}
 			}
 		}()
