@@ -2,9 +2,11 @@ package enrichment
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"javboss/internal/common"
 	"javboss/internal/common/logging"
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape/gfriends"
@@ -28,8 +30,15 @@ type idolAvatarJob struct {
 }
 
 // StartIdolAvatarEnrichment downloads missing portraits independently of profile
-// enrichment. Retries are in memory; restarting the server permits another try.
-func StartIdolAvatarEnrichment(ctx context.Context, dir string, interval time.Duration) {
+// enrichment into the avatars directory beside the configured database.
+// Retries are in memory; restarting the server permits another try.
+func StartIdolAvatarEnrichment(ctx context.Context, interval time.Duration) {
+	cfg := common.CurrentConfig()
+	if cfg == nil || cfg.DatabasePath == "" {
+		logging.Error("start idol avatar enrichment: database path is not configured")
+		return
+	}
+	dir := filepath.Join(filepath.Dir(cfg.DatabasePath), "avatars")
 	client := util.NewHTTPClient(30 * time.Second)
 	job := &idolAvatarJob{
 		dir:       dir,
