@@ -5,7 +5,6 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolOptions } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
-import Tooltip from '@/shared/ui/Tooltip'
 import { directoryScopeKey } from '@/query/listQueries'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
@@ -227,25 +226,24 @@ export default function JavIdolSidebar({ buildJavUrl }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-1 p-1">
         {!collapsed && <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>}
-        <Tooltip title={toggleLabel}>
-          <IconButton
-            size="small"
-            aria-label={toggleLabel}
-            aria-expanded={!collapsed}
-            aria-controls={panelId}
-            onClick={toggleCollapsed}
-            onKeyDown={(event) => {
-              // Keep native activation from triggering page-wide shortcuts.
-              if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
-            }}
-          >
-            {collapsed ? (
-              <ChevronRightRoundedIcon fontSize="small" />
-            ) : (
-              <ChevronLeftRoundedIcon fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
+        <IconButton
+          size="small"
+          title={toggleLabel}
+          aria-label={toggleLabel}
+          aria-expanded={!collapsed}
+          aria-controls={panelId}
+          onClick={toggleCollapsed}
+          onKeyDown={(event) => {
+            // Keep native activation from triggering page-wide shortcuts.
+            if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+          }}
+        >
+          {collapsed ? (
+            <ChevronRightRoundedIcon fontSize="small" />
+          ) : (
+            <ChevronLeftRoundedIcon fontSize="small" />
+          )}
+        </IconButton>
       </div>
       <div
         id={panelId}
