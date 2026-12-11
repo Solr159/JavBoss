@@ -26,16 +26,14 @@ test(
     window.sidebarRequests = [];
     window.fetch = async (input, init) => {
       const url = new URL(input, location.origin);
-      if (url.pathname !== '/jav/idols/options') return originalFetch(input, init);
+      if (url.pathname !== '/jav/idols/sidebar') return originalFetch(input, init);
       window.sidebarRequests.push(url.search);
       const search = url.searchParams.get('search') || '';
       if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
       if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
       const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
       const matches = search ? all.filter(item => item.name === search) : all;
-      const offset = Number(url.searchParams.get('offset'));
-      const limit = Math.min(30, Number(url.searchParams.get('limit')));
-      return Response.json({ items: matches.slice(offset, offset + limit), total: matches.length });
+      return Response.json({ items: matches.sort((a, b) => b.work_count - a.work_count) });
     };
     window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
   })()`)
@@ -80,6 +78,11 @@ test(
       )
     }
     await waitFor(`${item(1)}`)
+    assert.equal(
+      await evaluate(`window.sidebarRequests.every(query => !/limit=|offset=/.test(query))`),
+      true,
+      'sidebar fetches all compact rows without pagination'
+    )
     assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 65)
     assert.deepEqual(
       await evaluate(`[...${sidebar}.querySelectorAll('li a')].map(link => link.title)`),

@@ -13,7 +13,8 @@ const items = Array.from({ length: 120 }, (_, index) => ({
   chinese_name: `Chinese ${index + 1}`,
   work_count: 120 - index,
 }))
-window.fetch = async () => Response.json({ items, total: items.length })
+window.fetch = async (input) =>
+  Response.json(new URL(input, location.origin).pathname === '/jav/idols/sidebar' ? { items } : {})
 useStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javIdolIds: [1] })
 
 const buildJavUrl = (options) => {

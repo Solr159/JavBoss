@@ -3,7 +3,7 @@ import { Button, IconButton, InputAdornment, TextField } from '@mui/material'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import { fetchJavIdolOptions } from '@/features/jav/api'
+import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
 import { directoryScopeKey } from '@/query/listQueries'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
@@ -12,8 +12,6 @@ import { configFlag } from '@/utils/config'
 import { getErrorMessage } from '@/utils/errors'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { zh } from '@/utils/i18n'
-
-const PAGE_SIZE = 200
 
 function IdolSidebarAvatar({ id, name }) {
   const [status, setStatus] = useState('loading')
@@ -106,38 +104,10 @@ const IdolList = memo(function IdolList({
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    const loadAll = async () => {
-      const idols = new Map()
-      let offset = 0
-      // The options API is paginated; collect every page before sorting the complete list.
-      for (;;) {
-        const data = await fetchJavIdolOptions({
-          search,
-          offset,
-          limit: PAGE_SIZE,
-          signal: controller.signal,
-        })
-        if (controller.signal.aborted) return
-        const batch = data.items || []
-        for (const item of batch) idols.set(item.id, item)
-        offset += batch.length
-        if (offset >= (data.total || 0)) break
-        if (!batch.length) {
-          throw new Error(
-            zh('女优列表加载不完整，请重试', 'The idol list is incomplete. Please retry.')
-          )
-        }
-      }
-      setItems(
-        [...idols.values()].sort(
-          (a, b) =>
-            (Number(b.work_count) || 0) - (Number(a.work_count) || 0) ||
-            String(a.name || '').localeCompare(String(b.name || '')) ||
-            Number(a.id) - Number(b.id)
-        )
-      )
-    }
-    loadAll()
+    fetchJavIdolSidebar({ search, signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setItems(data.items || [])
+      })
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
       })

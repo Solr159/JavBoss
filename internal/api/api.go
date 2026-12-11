@@ -177,6 +177,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/jav/idols", listJavIdols)
 	router.POST("/jav/idols", createJavIdol)
 	router.GET("/jav/idols/options", listJavIdolOptions)
+	router.GET("/jav/idols/sidebar", listJavIdolSidebar)
 	router.GET("/jav/idols/resolve", resolveJavIdols)
 	router.GET("/jav/idols/javdb-url", getJavIdolJavDBURL)
 	router.POST("/jav/idols/merge", mergeJavIdols)

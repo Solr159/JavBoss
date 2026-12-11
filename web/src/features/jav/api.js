@@ -595,6 +595,15 @@ export async function createJavIdol(name) {
   return res.json()
 }
 
+export async function fetchJavIdolSidebar({ search = '', signal } = {}) {
+  const params = new URLSearchParams()
+  if (search) params.set('search', search)
+  const query = params.size ? `?${params.toString()}` : ''
+  const res = await apiFetch(`/jav/idols/sidebar${query}`, { signal })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function fetchJavIdolOptions({ limit = 25, offset = 0, search = '', signal } = {}) {
   const params = new URLSearchParams()
   params.set('limit', String(limit))
