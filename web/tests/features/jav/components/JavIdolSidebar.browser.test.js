@@ -3,6 +3,97 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
 test(
+  'virtual sidebar bounds mounted rows and preserves keyboard navigation and search',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-virtual-test',
+    })
+    await command('Page.bringToFront')
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/javIdolSidebarRendering.html?count=3000`,
+    })
+    const list = `document.querySelector('.jav-idol-sidebar [aria-busy]')`
+    const row = (id) => `document.querySelector('a[title="Idol ${id}"]')`
+    const focused = (id) => `document.activeElement === ${row(id)}`
+    const key = async (value, code, keyCode, modifiers = 0) => {
+      await command('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: value,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        modifiers,
+      })
+      await command('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: value,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        modifiers,
+      })
+    }
+    const assertBounded = async () => {
+      const count = await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length`)
+      assert.ok(count > 0 && count < 60, `mounted ${count} of 3000 rows`)
+    }
+    await waitFor(`${row(1)} && document.querySelector('li[aria-setsize="3000"]')`)
+    await assertBounded()
+    const requests = await evaluate('window.sidebarRequests.length')
+    await evaluate(`${row(1)}.focus()`)
+    await waitFor(focused(1))
+    await evaluate(`${list}.scrollTop = ${list}.scrollHeight`)
+    await waitFor(`${row(3000)}`)
+    assert.equal(await evaluate(focused(1)), true, 'wheel scrolling retains the focused row')
+    await assertBounded()
+    await key('ArrowDown', 'ArrowDown', 40)
+    await waitFor(focused(2))
+    assert.ok(await evaluate(`${list}.scrollTop < 100`))
+
+    // Tab across the last mounted row must render the next item, not leave the list.
+    const lastMounted = await evaluate(`(() => {
+      const last = ${list}.querySelector('li:last-child');
+      last.querySelector('a').focus({ preventScroll: true });
+      return Number(last.dataset.index) + 1;
+    })()`)
+    await key('Tab', 'Tab', 9)
+    await waitFor(focused(lastMounted + 1))
+    await key('Tab', 'Tab', 9, 8)
+    await waitFor(focused(lastMounted))
+    await key('End', 'End', 35)
+    await waitFor(focused(3000))
+    await assertBounded()
+    await key('Home', 'Home', 36)
+    await waitFor(focused(1))
+    await key('Tab', 'Tab', 9, 8)
+    await waitFor(`document.activeElement?.getAttribute('aria-label') === 'Search idols'`)
+    assert.equal(await evaluate('window.scrollY'), 0)
+    assert.equal(await evaluate('window.sidebarRequests.length'), requests)
+
+    await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [2900] })`)
+    await waitFor(`${row(2900)}?.getAttribute('aria-current') === 'true'`)
+    assert.ok(
+      await evaluate(`${list}.scrollTop > 120000`),
+      'external selection is brought into view'
+    )
+    await evaluate(`(() => {
+      const input = document.querySelector('input[type="search"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Idol 1500');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await evaluate(`document.querySelector('form').requestSubmit()`)
+    await waitFor(`${row(1500)} && document.querySelector('li[aria-setsize="1"]')`)
+    assert.equal(await evaluate(`${list}.scrollTop`), 0)
+    assert.equal(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length`), 1)
+  }
+)
+
+test(
   'sidebar preference survives reloads and synchronizes browser windows',
   {
     skip: browserUnavailable,
@@ -96,7 +187,8 @@ test(
       mobile: false,
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/javIdolSidebarRendering.html` })
-    await waitFor(`document.querySelectorAll('.jav-idol-sidebar-item').length === 120`)
+    await waitFor(`document.querySelector('li[aria-setsize="120"]')`)
+    assert.ok(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length < 60`))
     await waitFor(`document.querySelector('a[title="Idol 1"] img')?.naturalWidth > 0`)
     await waitFor(
       `document.querySelector('a[title="Idol 2"] .jav-idol-sidebar-avatar').textContent === 'I'`
@@ -131,7 +223,7 @@ test(
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/javIdolSidebarRendering.html` })
     const row = (id) => `document.querySelector('a[title="Idol ${id}"]')`
-    await waitFor(`document.querySelectorAll('.jav-idol-sidebar-item').length === 120`)
+    await waitFor(`document.querySelector('li[aria-setsize="120"]') && ${row(3)}`)
     await evaluate('window.sidebarLinkBuilds = []')
     await evaluate(`${row(2)}.click()`)
     await waitFor(`${row(2)}.getAttribute('aria-current') === 'true'`)
@@ -184,6 +276,6 @@ test(
       `window.testStore.setState({ config: { jav_idol_prefer_chinese_name: 'true' } })`
     )
     await waitFor(`document.querySelector('a[title="Chinese 3"]')`)
-    assert.equal(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length`), 120)
+    assert.ok(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length < 60`))
   }
 )

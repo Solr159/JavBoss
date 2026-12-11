@@ -5,6 +5,7 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
+import useVirtualIdolList from '@/features/jav/hooks/useVirtualIdolList'
 import { directoryScopeKey } from '@/query/listQueries'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
@@ -50,40 +51,32 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
   const name = getIdolDisplayName(item, preferChineseName)
   const workCount = Number(item.work_count) || 0
   return (
-    <li>
-      <a
-        href={buildJavUrl({ idolIds: [item.id], page: 1, random: false, tempSort: '' })}
-        aria-current={active ? 'true' : undefined}
-        title={name}
-        onClick={(event) => {
-          if (
-            event.button !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          )
-            return
-          event.preventDefault()
-          onSelect([item.id])
-        }}
-        className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
-          active
-            ? 'bg-blue-50 font-semibold text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
-            : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
-        }`}
+    <a
+      href={buildJavUrl({ idolIds: [item.id], page: 1, random: false, tempSort: '' })}
+      aria-current={active ? 'true' : undefined}
+      title={name}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return
+        event.preventDefault()
+        onSelect([item.id])
+      }}
+      className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        active
+          ? 'bg-blue-50 font-semibold text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
+          : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
+      }`}
+    >
+      <IdolSidebarAvatar id={item.id} name={name} />
+      <span className="min-w-0 truncate">{name}</span>
+      <span
+        className="jav-idol-sidebar-count whitespace-nowrap text-[11px] font-normal tabular-nums text-gray-500 dark:text-ui-faint"
+        title={zh(`${workCount} 部作品`, `${workCount} works`)}
       >
-        <IdolSidebarAvatar id={item.id} name={name} />
-        <span className="min-w-0 truncate">{name}</span>
-        <span
-          className="jav-idol-sidebar-count whitespace-nowrap text-[11px] font-normal tabular-nums text-gray-500 dark:text-ui-faint"
-          title={zh(`${workCount} 部作品`, `${workCount} works`)}
-        >
-          {workCount}
-          <span className="sr-only">{zh(' 部作品', ' works')}</span>
-        </span>
-      </a>
-    </li>
+        {workCount}
+        <span className="sr-only">{zh(' 部作品', ' works')}</span>
+      </span>
+    </a>
   )
 })
 
@@ -99,6 +92,7 @@ const IdolList = memo(function IdolList({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const { scrollRef, virtualizer, ...listEvents } = useVirtualIdolList(items, selectedIds[0])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -120,21 +114,35 @@ const IdolList = memo(function IdolList({
   // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
     <div
+      ref={scrollRef}
+      {...listEvents}
       className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
       aria-busy={loading}
     >
-      <ul className="space-y-1">
-        {items.map((item) => (
-          <IdolSidebarItem
-            key={item.id}
-            item={item}
-            active={selectedIds.includes(Number(item.id))}
-            buildJavUrl={buildJavUrl}
-            linkContext={linkContext}
-            onSelect={onSelect}
-            preferChineseName={preferChineseName}
-          />
-        ))}
+      <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((row) => {
+          const item = items[row.index]
+          return (
+            <li
+              key={row.key}
+              ref={virtualizer.measureElement}
+              data-index={row.index}
+              aria-posinset={row.index + 1}
+              aria-setsize={items.length}
+              className="absolute left-0 top-0 w-full"
+              style={{ transform: `translateY(${row.start}px)` }}
+            >
+              <IdolSidebarItem
+                item={item}
+                active={selectedIds.includes(Number(item.id))}
+                buildJavUrl={buildJavUrl}
+                linkContext={linkContext}
+                onSelect={onSelect}
+                preferChineseName={preferChineseName}
+              />
+            </li>
+          )
+        })}
       </ul>
       {loading && (
         <p role="status" className="p-3 text-center text-xs text-gray-500">

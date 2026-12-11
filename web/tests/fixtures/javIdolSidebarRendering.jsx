@@ -7,14 +7,21 @@ import '@/index.css'
 
 window.testStore = useStore
 window.sidebarLinkBuilds = []
-const items = Array.from({ length: 120 }, (_, index) => ({
+window.sidebarRequests = []
+const count = Number(new URLSearchParams(location.search).get('count')) || 120
+const items = Array.from({ length: count }, (_, index) => ({
   id: index + 1,
   name: `Idol ${index + 1}`,
   chinese_name: `Chinese ${index + 1}`,
-  work_count: 120 - index,
+  work_count: count - index,
 }))
-window.fetch = async (input) =>
-  Response.json(new URL(input, location.origin).pathname === '/jav/idols/sidebar' ? { items } : {})
+window.fetch = async (input) => {
+  const url = new URL(input, location.origin)
+  if (url.pathname !== '/jav/idols/sidebar') return Response.json({})
+  window.sidebarRequests.push(url.search)
+  const search = url.searchParams.get('search')
+  return Response.json({ items: search ? items.filter((item) => item.name === search) : items })
+}
 useStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javIdolIds: [1] })
 
 const buildJavUrl = (options) => {

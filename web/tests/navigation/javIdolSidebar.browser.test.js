@@ -39,6 +39,7 @@ test(
   })()`)
     const sidebar = 'document.querySelector(".jav-idol-sidebar")'
     const item = (id) => `${sidebar}.querySelector('a[title="Idol ${id}"]')`
+    const list = `${sidebar}.querySelector('[aria-busy]')`
     const assertContentPadding = async () => {
       await waitFor(`document.querySelector('.jav-list-content .jav-card')`)
       assert.equal(
@@ -77,26 +78,31 @@ test(
         'leading actions, page controls and sorting share one row without overlap'
       )
     }
-    await waitFor(`${item(1)}`)
+    await waitFor(`${item(65)}`)
     assert.equal(
       await evaluate(`window.sidebarRequests.every(query => !/limit=|offset=/.test(query))`),
       true,
       'sidebar fetches all compact rows without pagination'
     )
-    assert.equal(await evaluate(`${sidebar}.querySelectorAll('li').length`), 65)
+    const renderedCount = await evaluate(`${sidebar}.querySelectorAll('li').length`)
+    assert.ok(renderedCount > 0 && renderedCount < 65)
+    assert.equal(
+      await evaluate(`${sidebar}.querySelector('li').getAttribute('aria-setsize')`),
+      '65'
+    )
     assert.deepEqual(
       await evaluate(`[...${sidebar}.querySelectorAll('li a')].map(link => link.title)`),
-      Array.from({ length: 65 }, (_, index) => `Idol ${65 - index}`)
+      Array.from({ length: renderedCount }, (_, index) => `Idol ${65 - index}`)
     )
     assert.equal(await evaluate(`${sidebar}.textContent.includes('Load more')`), false)
     assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
     assert.equal(
-      await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
-      '0 works'
+      await evaluate(`${item(65)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '1088 works'
     )
     assert.equal(
-      await evaluate(`${item(2)}.querySelector('.jav-idol-sidebar-count').textContent`),
-      '17 works'
+      await evaluate(`${item(64)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '1071 works'
     )
     await assertContentPadding()
     await assertToolbarLayout()
@@ -105,7 +111,6 @@ test(
       true,
       'the long idol list must not create page overflow when JAV content fits the viewport'
     )
-    const list = `${sidebar}.querySelector('[aria-busy]')`
     const sidebarTop = await evaluate(`${sidebar}.getBoundingClientRect().top`)
     await evaluate(`(() => {
       window.sidebarOriginalItems = window.testStore.getState().javItems;
@@ -156,6 +161,12 @@ test(
       Math.abs(side.bottom - innerHeight) < 1;
   })()`),
       true
+    )
+    await evaluate(`${list}.scrollTop = ${list}.scrollHeight`)
+    await waitFor(`${item(2)}`)
+    assert.equal(
+      await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '0 works'
     )
     const href = await evaluate(`${item(2)}.href`)
     await evaluate(`${item(2)}.click()`)
