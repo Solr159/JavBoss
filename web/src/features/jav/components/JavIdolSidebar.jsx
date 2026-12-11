@@ -82,6 +82,7 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
 
 const IdolList = memo(function IdolList({
   search,
+  visible,
   buildJavUrl,
   linkContext,
   selectedIds,
@@ -92,7 +93,12 @@ const IdolList = memo(function IdolList({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const { scrollRef, virtualizer, ...listEvents } = useVirtualIdolList(items, selectedIds[0])
+  const revision = useStore((state) => state.javIdolSidebarRevision)
+  const { scrollRef, virtualizer, ...listEvents } = useVirtualIdolList(
+    items,
+    selectedIds[0],
+    visible
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -109,7 +115,7 @@ const IdolList = memo(function IdolList({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [search, retry])
+  }, [search, retry, revision])
 
   // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
@@ -273,6 +279,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
         <IdolList
           key={JSON.stringify([search, scopeKey])}
           search={search}
+          visible={!collapsed}
           buildJavUrl={buildJavUrl}
           linkContext={linkContext}
           selectedIds={selectedIds}

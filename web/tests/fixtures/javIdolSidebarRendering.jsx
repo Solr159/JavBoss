@@ -15,12 +15,25 @@ const items = Array.from({ length: count }, (_, index) => ({
   chinese_name: `Chinese ${index + 1}`,
   work_count: count - index,
 }))
-window.fetch = async (input) => {
+window.sidebarItems = items
+window.pendingSidebarRequests = []
+window.fetch = async (input, init) => {
   const url = new URL(input, location.origin)
   if (url.pathname !== '/jav/idols/sidebar') return Response.json({})
   window.sidebarRequests.push(url.search)
   const search = url.searchParams.get('search')
-  return Response.json({ items: search ? items.filter((item) => item.name === search) : items })
+  const response = Response.json({
+    items: search
+      ? window.sidebarItems.filter((item) => item.name === search)
+      : window.sidebarItems,
+  })
+  if (window.deferSidebarRequests) {
+    // Deliberately allow aborted responses to finish to test stale-response rejection.
+    await new Promise((resolve) =>
+      window.pendingSidebarRequests.push({ resolve, signal: init.signal })
+    )
+  }
+  return response
 }
 useStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javIdolIds: [1] })
 

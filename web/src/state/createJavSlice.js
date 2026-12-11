@@ -13,10 +13,14 @@ import { normalizeJavSort } from '@/constants/jav'
 
 export function createJavSlice({ set, get, lists }) {
   return {
+    javIdolSidebarRevision: 0,
+    invalidateJavIdolSidebar: () =>
+      set((state) => ({ javIdolSidebarRevision: state.javIdolSidebarRevision + 1 })),
     javVideoDeletions: {},
     removeJavVideos: (id, videoIds) => {
       const removedVideos = new Set(videoIds.map(Number))
       get().invalidateFavoriteRequests()
+      get().invalidateJavIdolSidebar()
       set((state) => {
         const selectedVideoIds = new Set(state.selectedVideoIds)
         const selectedVideoMeta = { ...state.selectedVideoMeta }

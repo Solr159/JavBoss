@@ -3,6 +3,126 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
 test(
+  'sidebar refreshes counts and ordering after library deletions and rejects stale responses',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-invalidation-test',
+    })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/javIdolSidebarRendering.html`,
+    })
+    const list = `document.querySelector('.jav-idol-sidebar [aria-busy]')`
+    const firstRow = `${list}.querySelector('li:first-child a')`
+    const count = `${firstRow}.querySelector('.jav-idol-sidebar-count').firstChild.textContent`
+    await waitFor(`${list}?.getAttribute('aria-busy') === 'false'`)
+    assert.equal(await evaluate(count), '120')
+    await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [] })`)
+    const initialRequests = await evaluate('window.sidebarRequests.length')
+    for (const [index, action] of [
+      'removeJavVideos(1, [1])',
+      "removeVideoLocations(['loc:2'])",
+    ].entries()) {
+      await evaluate(`(() => {
+        window.sidebarItems = [
+          { id: 2, name: 'Idol 2', work_count: ${130 + index} },
+          { id: 1, name: 'Idol 1', work_count: 0 },
+        ];
+        return window.testStore.getState().${action};
+      })()`)
+      await waitFor(`${count} === '${130 + index}'`)
+      assert.equal(await evaluate(`${firstRow}.title`), 'Idol 2')
+      assert.equal(
+        await evaluate(
+          `document.querySelector('a[title="Idol 1"] .jav-idol-sidebar-count').firstChild.textContent`
+        ),
+        '0'
+      )
+      assert.equal(await evaluate('window.sidebarRequests.length'), initialRequests + index + 1)
+    }
+
+    await evaluate(`window.deferSidebarRequests = true;
+      window.testStore.getState().removeJavVideos(3, [3])`)
+    await waitFor('window.pendingSidebarRequests.length === 1')
+    await evaluate(`window.sidebarItems = [{ id: 1, name: 'Idol 1', work_count: 5 }];
+      window.testStore.getState().removeJavVideos(4, [4])`)
+    await waitFor('window.pendingSidebarRequests.length === 2')
+    assert.equal(await evaluate('window.pendingSidebarRequests[0].signal.aborted'), true)
+    await evaluate('window.pendingSidebarRequests[1].resolve()')
+    await waitFor(`${firstRow}.title === 'Idol 1' && ${count} === '5'`)
+    await evaluate('window.pendingSidebarRequests[0].resolve()')
+    await waitFor(`${list}.getAttribute('aria-busy') === 'false'`)
+    assert.equal(await evaluate(`${firstRow}.title`), 'Idol 1')
+    assert.equal(await evaluate(count), '5')
+  }
+)
+
+test(
+  'sidebar keeps visible selections in place and centers offscreen selections',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-expand-test',
+    })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/javIdolSidebarRendering.html?count=3000`,
+    })
+    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const list = `document.querySelector('.jav-idol-sidebar [aria-busy]')`
+    await waitFor(`document.querySelector('li[aria-setsize="3000"]')`)
+    const requests = await evaluate('window.sidebarRequests.length')
+    const assertPosition = async (id, centered = false) => {
+      await waitFor(`(() => {
+        const row = document.querySelector('a[title="Idol ${id}"][aria-current="true"]');
+        if (!row || !${list}.clientHeight) return false;
+        const bounds = row.getBoundingClientRect();
+        const viewport = ${list}.getBoundingClientRect();
+        const fullyVisible = bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+        // Allow the list's 4px inset and integer scroll-offset rounding.
+        const aligned = !${centered} || Math.abs((bounds.top + bounds.bottom - viewport.top - viewport.bottom) / 2) <= 5;
+        return fullyVisible && aligned;
+      })()`)
+      assert.equal(await evaluate('window.scrollY'), 0)
+    }
+    const clickWithoutScrolling = async (id) => {
+      const row = `document.querySelector('a[title="Idol ${id}"]')`
+      const before = await evaluate(`[${list}.scrollTop, ${row}.getBoundingClientRect().top]`)
+      await evaluate(`${row}.click()`)
+      await assertPosition(id)
+      assert.deepEqual(
+        await evaluate(`[${list}.scrollTop, ${row}.getBoundingClientRect().top]`),
+        before,
+        'clicking a visible row must preserve both scroll offset and row position'
+      )
+    }
+    for (const id of [10, 5, 12]) await clickWithoutScrolling(id)
+    await evaluate(`${list}.scrollTop = 20000`)
+    await waitFor(`document.querySelector('a[title="Idol 460"]')`)
+    for (const id of [460, 463, 466]) await clickWithoutScrolling(id)
+    await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [1500] })`)
+    await assertPosition(1500, true)
+    await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [700] })`)
+    await assertPosition(700, true)
+    for (const id of [2900, 1500, 1, 3000]) {
+      await evaluate(`${toggle}.click()`)
+      await waitFor(`${list}.clientHeight === 0`)
+      await evaluate(`window.testStore.getState().updateQuery({ javIdolIds: [${id}] })`)
+      await waitFor(`window.testStore.getState().javIdolIds[0] === ${id}`)
+      await evaluate(`${toggle}.click()`)
+      // At the first/last item, centering is clamped by the available scroll range.
+      await assertPosition(id, id !== 1 && id !== 3000)
+    }
+    assert.equal(await evaluate('window.sidebarRequests.length'), requests)
+  }
+)
+
+test(
   'virtual sidebar bounds mounted rows and preserves keyboard navigation and search',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
