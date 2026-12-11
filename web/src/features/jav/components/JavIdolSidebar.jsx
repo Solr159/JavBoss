@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
-import { Avatar, Button, IconButton, InputAdornment, TextField } from '@mui/material'
+import { Button, IconButton, InputAdornment, TextField } from '@mui/material'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolOptions } from '@/features/jav/api'
 import { directoryScopeKey } from '@/query/listQueries'
@@ -11,6 +11,32 @@ import { getIdolDisplayName } from '@/utils/javIdol'
 import { zh } from '@/utils/i18n'
 
 const PAGE_SIZE = 200
+
+function IdolSidebarAvatar({ id, name }) {
+  const [status, setStatus] = useState('loading')
+  return (
+    <span
+      aria-hidden="true"
+      className="jav-idol-sidebar-avatar relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-400 text-xs font-normal text-white dark:bg-gray-600"
+    >
+      {status !== 'loaded' && Array.from(name)[0]}
+      {status !== 'error' && (
+        // MUI Avatar preloads src independently, bypassing native lazy loading.
+        <img
+          src={`/jav/idols/${id}/avatar?thumbnail=1`}
+          alt=""
+          width={28}
+          height={28}
+          loading="lazy"
+          decoding="async"
+          className={`absolute inset-0 h-full w-full object-cover ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+          onLoad={() => setStatus('loaded')}
+          onError={() => setStatus('error')}
+        />
+      )}
+    </span>
+  )
+}
 
 // linkContext invalidates memoized rows when the live URL builder's other filters change.
 const IdolSidebarItem = memo(function IdolSidebarItem({
@@ -46,14 +72,7 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
             : 'text-gray-700 hover:bg-gray-100 dark:text-ui-secondary dark:hover:bg-ui-hover'
         }`}
       >
-        <Avatar
-          src={`/jav/idols/${item.id}/avatar`}
-          alt=""
-          slotProps={{ img: { loading: 'lazy', decoding: 'async' } }}
-          sx={{ width: 28, height: 28, flexShrink: 0, fontSize: 12 }}
-        >
-          <span aria-hidden="true">{Array.from(name)[0]}</span>
-        </Avatar>
+        <IdolSidebarAvatar id={item.id} name={name} />
         <span className="min-w-0 truncate">{name}</span>
         <span
           className="jav-idol-sidebar-count whitespace-nowrap text-[11px] font-normal tabular-nums text-gray-500 dark:text-ui-faint"

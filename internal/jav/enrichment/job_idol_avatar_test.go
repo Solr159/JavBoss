@@ -56,6 +56,9 @@ func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *tes
 	if loads != 1 || downloads != 1 || !job.retryAt[2].Equal(now.Add(time.Hour)) || !job.retryAt[3].Equal(now.Add(24*time.Hour)) {
 		t.Fatalf("unexpected retry state loads=%d downloads=%d retry=%v", loads, downloads, job.retryAt)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "thumbnails", "64-v1", "1.png.png")); err != nil {
+		t.Fatalf("existing portrait thumbnail was not prepared: %v", err)
+	}
 	now = now.Add(time.Hour)
 	if err := job.run(t.Context()); err != nil {
 		t.Fatal(err)
@@ -72,6 +75,56 @@ func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *tes
 	}
 	if err := job.run(t.Context()); err != nil {
 		t.Fatalf("should defer failed index refresh: %v", err)
+	}
+}
+
+func TestIdolAvatarJobRetriesThumbnailsWithoutSourceIndex(t *testing.T) {
+	deps := newTestDependencies()
+	database := openEnrichmentTestDB(deps, t)
+	if err := database.Create(&models.JavIdol{Name: "existing"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "1.png"), testAvatarImage(t, "png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(dir, "thumbnails")
+	if err := os.WriteFile(blocked, []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	job := &idolAvatarJob{
+		dir: dir, now: func() time.Time { return now }, retryAt: make(map[int64]time.Time),
+		sourceRetryAt: now.Add(24 * time.Hour),
+		loadIndex: func(context.Context) (gfriends.Index, error) {
+			t.Fatal("local thumbnails should not need the source index")
+			return nil, nil
+		},
+	}
+	if err := job.run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !job.retryAt[1].Equal(now.Add(idolAvatarRetryDelay)) {
+		t.Fatalf("thumbnail failure was not scheduled for retry: %v", job.retryAt)
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if err := job.run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(blocked); !os.IsNotExist(err) {
+		t.Fatal("thumbnail generation ignored retry backoff")
+	}
+	now = now.Add(idolAvatarRetryDelay)
+	if err := job.run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(blocked, "64-v1", "1.png.png")); err != nil {
+		t.Fatalf("thumbnail retry failed: %v", err)
+	}
+	if len(job.retryAt) != 0 {
+		t.Fatalf("successful retry was not cleared: %v", job.retryAt)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 )
 
 // getJavIdolAvatar serves portraits downloaded by the independent avatar job.
+// thumbnail=1 serves a cached 64px square thumbnail; omission returns the original.
 func getJavIdolAvatar(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -27,6 +28,13 @@ func getJavIdolAvatar(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache, must-revalidate")
 	dir := filepath.Join(filepath.Dir(cfg.DatabasePath), "avatars")
 	if path, ok := enrichment.FindIdolAvatarPath(dir, id); ok {
+		if c.Query("thumbnail") == "1" {
+			path, err = enrichment.IdolAvatarThumbnail(c.Request.Context(), path)
+			if err != nil {
+				respondLocalizedError(c, http.StatusInternalServerError, "生成女优头像缩略图失败", "Failed to generate idol avatar thumbnail")
+				return
+			}
+		}
 		c.File(path)
 		return
 	}

@@ -63,4 +63,23 @@ func TestGetJavIdolAvatar(t *testing.T) {
 			}
 		})
 	}
+	t.Run("thumbnail and conditional request", func(t *testing.T) {
+		url := "/jav/idols/1/avatar?thumbnail=1"
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, url, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("status = %d", response.Code)
+		}
+		cfg, format, err := image.DecodeConfig(response.Body)
+		if err != nil || cfg.Width != 64 || cfg.Height != 64 || format != "png" {
+			t.Fatalf("thumbnail = %+v, %s, %v", cfg, format, err)
+		}
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		req.Header.Set("If-Modified-Since", response.Header().Get("Last-Modified"))
+		cached := httptest.NewRecorder()
+		router.ServeHTTP(cached, req)
+		if cached.Code != http.StatusNotModified {
+			t.Fatalf("cached status = %d", cached.Code)
+		}
+	})
 }

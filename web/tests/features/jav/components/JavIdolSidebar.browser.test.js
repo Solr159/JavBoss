@@ -3,6 +3,72 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
 test(
+  'sidebar only requests nearby thumbnails and loads more on its own scroll',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const requested = new Set()
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-lazy-test',
+      plugins: [
+        {
+          name: 'avatar-thumbnails',
+          configureServer(server) {
+            server.middlewares.use((request, response, next) => {
+              const url = new URL(request.url, 'http://localhost')
+              if (!/^\/jav\/idols\/\d+\/avatar$/.test(url.pathname)) return next()
+              requested.add(url.pathname + url.search)
+              const missing = url.pathname.includes('/2/')
+              response.writeHead(missing ? 404 : 200, {
+                'Content-Type': 'image/png',
+                'Cache-Control': 'no-store',
+              })
+              response.end(
+                missing
+                  ? ''
+                  : Buffer.from(
+                      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZWQAAAAASUVORK5CYII=',
+                      'base64'
+                    )
+              )
+            })
+          },
+        },
+      ],
+    })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/javIdolSidebarRendering.html` })
+    await waitFor(`document.querySelectorAll('.jav-idol-sidebar-item').length === 120`)
+    await waitFor(`document.querySelector('a[title="Idol 1"] img')?.naturalWidth > 0`)
+    await waitFor(
+      `document.querySelector('a[title="Idol 2"] .jav-idol-sidebar-avatar').textContent === 'I'`
+    )
+    assert.ok(requested.size < 120, `loaded ${requested.size} of 120 thumbnails initially`)
+    assert.ok(
+      !requested.has('/jav/idols/120/avatar?thumbnail=1'),
+      'distant avatars must not be preloaded'
+    )
+    const initialRequests = requested.size
+    await evaluate(`(() => {
+    const list = document.querySelector('.jav-idol-sidebar [aria-busy]');
+    list.scrollTop = list.scrollHeight;
+  })()`)
+    await waitFor(`document.querySelector('a[title="Idol 120"] img')?.naturalWidth > 0`)
+    assert.ok(requested.has('/jav/idols/120/avatar?thumbnail=1'))
+    assert.ok(requested.size > initialRequests)
+    assert.ok([...requested].every((url) => url.endsWith('?thumbnail=1')))
+    assert.equal(await evaluate('window.scrollY'), 0)
+  }
+)
+
+test(
   'sidebar reuses unchanged rows while keeping links and names current',
   {
     skip: browserUnavailable,

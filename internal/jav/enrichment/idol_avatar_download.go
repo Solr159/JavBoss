@@ -45,7 +45,8 @@ func FindIdolAvatarPath(dir string, idolID int64) (string, bool) {
 
 // downloadIdolAvatar prefers the first near-square portrait (short/long side >= 90%),
 // falling back to the first valid image in source priority order. Existing
-// portraits are kept. The caller serializes downloads for the same ID.
+// portraits are kept. A successful return also guarantees a cached thumbnail.
+// The caller serializes downloads for the same ID.
 func downloadIdolAvatar(ctx context.Context, client *http.Client, dir string, idolID int64, imageURLs ...string) (string, error) {
 	if strings.TrimSpace(dir) == "" || idolID <= 0 {
 		return "", errors.New("avatar directory and positive idol id are required")
@@ -54,6 +55,9 @@ func downloadIdolAvatar(ctx context.Context, client *http.Client, dir string, id
 		return "", err
 	}
 	if existing, ok := FindIdolAvatarPath(dir, idolID); ok {
+		if _, err := IdolAvatarThumbnail(ctx, existing); err != nil {
+			return existing, fmt.Errorf("prepare avatar thumbnail: %w", err)
+		}
 		return existing, nil
 	}
 	var selected *downloadedAvatar
@@ -100,6 +104,9 @@ func downloadIdolAvatar(ctx context.Context, client *http.Client, dir string, id
 	target := filepath.Join(dir, strconv.FormatInt(idolID, 10)+selected.ext)
 	if err := os.Rename(selected.path, target); err != nil {
 		return "", fmt.Errorf("save avatar: %w", err)
+	}
+	if _, err := IdolAvatarThumbnail(ctx, target); err != nil {
+		return target, fmt.Errorf("prepare avatar thumbnail: %w", err)
 	}
 	return target, nil
 }

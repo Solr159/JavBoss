@@ -99,7 +99,7 @@ func TestDownloadIdolAvatarPrefersSquareAndFallsBackInSourceOrder(t *testing.T) 
 				t.Fatalf("requests = %v, want %v", requests, tc.requests)
 			}
 			files, err := os.ReadDir(dir)
-			if err != nil || len(files) != 1 || files[0].Name() != "123.png" {
+			if err != nil || len(files) != 2 || files[0].Name() != "123.png" || files[1].Name() != "thumbnails" {
 				t.Fatalf("unexpected files left after selection: %v, %v", files, err)
 			}
 		})
@@ -143,7 +143,7 @@ func TestDownloadIdolAvatarUsesActualFormatAndKeepsExistingPortrait(t *testing.T
 			}))
 			defer server.Close()
 			dir := filepath.Join(t.TempDir(), "avatars")
-			for range 2 {
+			for attempt := range 2 {
 				got, err := downloadIdolAvatar(t.Context(), server.Client(), dir, 123, server.URL+"/wrong.webp")
 				want := filepath.Join(dir, "123"+avatarImageExtension(format))
 				if err != nil || got != want {
@@ -156,12 +156,57 @@ func TestDownloadIdolAvatarUsesActualFormatAndKeepsExistingPortrait(t *testing.T
 				if err != nil || !bytes.Equal(stored, data) {
 					t.Fatal("saved bytes differ from source")
 				}
+				thumbnail := filepath.Join(dir, "thumbnails", "64-v1", filepath.Base(got)+".png")
+				cached, err := os.ReadFile(thumbnail)
+				if err != nil {
+					t.Fatalf("thumbnail was not prepared: %v", err)
+				}
+				cfg, format, err := image.DecodeConfig(bytes.NewReader(cached))
+				if err != nil || format != "png" || cfg.Width != 64 || cfg.Height != 64 {
+					t.Fatalf("invalid prepared thumbnail: %+v, %s, %v", cfg, format, err)
+				}
+				if attempt == 0 {
+					// An existing original must also repair a missing thumbnail.
+					if err := os.Remove(thumbnail); err != nil {
+						t.Fatal(err)
+					}
+				}
 			}
 			files, _ := os.ReadDir(dir)
-			if requests != 1 || len(files) != 1 {
+			if requests != 1 || len(files) != 2 {
 				t.Fatalf("requests=%d files=%v", requests, files)
 			}
 		})
+	}
+}
+
+func TestDownloadIdolAvatarThumbnailFailurePreservesOriginalForRetry(t *testing.T) {
+	data := testAvatarImage(t, "png")
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.Write(data)
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	blocked := filepath.Join(dir, "thumbnails")
+	if err := os.WriteFile(blocked, []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := downloadIdolAvatar(t.Context(), server.Client(), dir, 1, server.URL); err == nil {
+		t.Fatal("expected thumbnail generation failure")
+	}
+	if _, ok := FindIdolAvatarPath(dir, 1); !ok {
+		t.Fatal("thumbnail failure lost the original")
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := downloadIdolAvatar(t.Context(), server.Client(), dir, 1, server.URL); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 1 {
+		t.Fatalf("retry downloaded the original again: requests=%d", requests)
 	}
 }
 

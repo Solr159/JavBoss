@@ -214,7 +214,7 @@ test(
       `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
     )
     await waitFor(`${sidebar}.querySelector('a[title="Chinese 65"]')`)
-    await waitFor(`${sidebar}.querySelector('.MuiAvatar-root').textContent === 'C'`)
+    await waitFor(`${sidebar}.querySelector('.jav-idol-sidebar-avatar').textContent === 'C'`)
     await evaluate('window.testStore.setState({ javTotal: 2400 })')
     await waitFor(
       `document.querySelectorAll('.jav-pagination-toolbar .pagination-page-button').length === 11`
