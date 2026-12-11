@@ -226,14 +226,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
       data-collapsed={collapsed}
     >
       <div className="flex flex-wrap items-center justify-between gap-1 p-1">
-        {!collapsed && (
-          <>
-            <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>
-            <Button size="small" disabled={!selectedIds.length} onClick={() => select([])}>
-              {zh('清除', 'Clear')}
-            </Button>
-          </>
-        )}
+        {!collapsed && <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>}
         <Tooltip title={toggleLabel}>
           <IconButton
             size="small"
@@ -279,14 +272,21 @@ export default function JavIdolSidebar({ buildJavUrl }) {
             slotProps={{
               htmlInput: { 'aria-label': zh('搜索女优', 'Search idols') },
               input: {
+                sx: {
+                  height: 30,
+                  fontSize: 12,
+                  pr: 0.5,
+                  '& input': { px: 1, py: 0.5 },
+                },
                 endAdornment: (
-                  <InputAdornment position="end">
+                  <InputAdornment position="end" sx={{ ml: 0 }}>
                     <IconButton
                       size="small"
                       type="submit"
                       aria-label={zh('搜索女优', 'Search idols')}
+                      sx={{ p: 0.5 }}
                     >
-                      <SearchRoundedIcon fontSize="small" />
+                      <SearchRoundedIcon sx={{ fontSize: 18 }} />
                     </IconButton>
                   </InputAdornment>
                 ),

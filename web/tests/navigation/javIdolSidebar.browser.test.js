@@ -215,8 +215,12 @@ test(
       evaluate(
         `[...${sidebar}.querySelectorAll('button')].find(b => b.textContent.trim() === '${label}').click()`
       )
-    await clickButton('Clear')
-    await waitFor('window.testStore.getState().javIdolIds.length === 0')
+    assert.equal(
+      await evaluate(
+        `[...${sidebar}.querySelectorAll('button')].some(b => b.textContent.trim() === 'Clear')`
+      ),
+      false
+    )
     assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
     assert.equal(await evaluate('window.testStore.getState().idolPage'), 1)
 
