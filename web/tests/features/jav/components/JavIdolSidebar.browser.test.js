@@ -3,6 +3,57 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
 test(
+  'sidebar preference survives reloads and synchronizes browser windows',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const { origin, command, evaluate, waitFor, reloadPage } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-preference-test',
+    })
+    const url = `${origin}/tests/fixtures/javIdolSidebarRendering.html`
+    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const key = 'javboss.jav.idolSidebarCollapsed'
+    await command('Page.navigate', { url })
+    await waitFor(`${toggle}?.getAttribute('aria-expanded') === 'true'`)
+    await evaluate(`${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'false'`)
+    assert.equal(await evaluate(`localStorage.getItem('${key}')`), 'true')
+    await reloadPage()
+    await waitFor(`${toggle}?.getAttribute('aria-expanded') === 'false'`)
+
+    // A second same-origin document uses the browser's real storage events.
+    await evaluate(`(() => {
+    const frame = document.createElement('iframe');
+    frame.id = 'other-window';
+    frame.hidden = true;
+    frame.src = ${JSON.stringify(url)};
+    document.body.append(frame);
+  })()`)
+    const other = `document.getElementById('other-window').contentWindow`
+    const otherToggle = `${other}.document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    await waitFor(`${otherToggle}?.getAttribute('aria-expanded') === 'false'`)
+    await evaluate(`${otherToggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
+    await evaluate(`${toggle}.click()`)
+    await waitFor(`${otherToggle}.getAttribute('aria-expanded') === 'false'`)
+    assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [1])
+    await evaluate(`${other}.localStorage.removeItem('${key}')`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
+    await evaluate(`document.getElementById('other-window').remove()`)
+
+    await evaluate(`(() => {
+    window.originalStorageSet = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error('Storage blocked'); };
+    ${toggle}.click();
+  })()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'false'`)
+    await evaluate('Storage.prototype.setItem = window.originalStorageSet')
+  }
+)
+
+test(
   'sidebar only requests nearby thumbnails and loads more on its own scroll',
   {
     skip: browserUnavailable,

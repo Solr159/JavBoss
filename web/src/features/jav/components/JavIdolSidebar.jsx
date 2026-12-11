@@ -1,7 +1,11 @@
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useState } from 'react'
 import { Button, IconButton, InputAdornment, TextField } from '@mui/material'
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolOptions } from '@/features/jav/api'
+import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
+import Tooltip from '@/shared/ui/Tooltip'
 import { directoryScopeKey } from '@/query/listQueries'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
@@ -188,6 +192,11 @@ const IdolList = memo(function IdolList({
 })
 
 export default function JavIdolSidebar({ buildJavUrl }) {
+  const [collapsed, toggleCollapsed] = useIdolSidebarPreference()
+  const panelId = useId()
+  const toggleLabel = collapsed
+    ? zh('展开女优侧边栏', 'Expand idol sidebar')
+    : zh('收起女优侧边栏', 'Collapse idol sidebar')
   const selectedIds = useStore((state) => state.javIdolIds)
   const scopeKey = useStore(directoryScopeKey)
   // Ignore fields that every sidebar click replaces; preserve all other filters and pins.
@@ -214,15 +223,44 @@ export default function JavIdolSidebar({ buildJavUrl }) {
     <aside
       className="jav-idol-sidebar bg-white dark:bg-ui-surface"
       aria-label={zh('女优筛选', 'Idol filter')}
+      data-collapsed={collapsed}
     >
-      <div className="border-b border-gray-200 p-2 dark:border-ui-border">
-        <div className="flex flex-wrap items-center justify-between gap-1">
-          <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>
-          <Button size="small" disabled={!selectedIds.length} onClick={() => select([])}>
-            {zh('清除', 'Clear')}
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-1 p-1">
+        {!collapsed && (
+          <>
+            <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>
+            <Button size="small" disabled={!selectedIds.length} onClick={() => select([])}>
+              {zh('清除', 'Clear')}
+            </Button>
+          </>
+        )}
+        <Tooltip title={toggleLabel}>
+          <IconButton
+            size="small"
+            aria-label={toggleLabel}
+            aria-expanded={!collapsed}
+            aria-controls={panelId}
+            onClick={toggleCollapsed}
+            onKeyDown={(event) => {
+              // Keep native activation from triggering page-wide shortcuts.
+              if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+            }}
+          >
+            {collapsed ? (
+              <ChevronRightRoundedIcon fontSize="small" />
+            ) : (
+              <ChevronLeftRoundedIcon fontSize="small" />
+            )}
+          </IconButton>
+        </Tooltip>
+      </div>
+      <div
+        id={panelId}
+        hidden={collapsed}
+        className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
+      >
         <form
+          className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border"
           onSubmit={(event) => {
             event.preventDefault()
             setSearch(draft.trim())
@@ -256,16 +294,16 @@ export default function JavIdolSidebar({ buildJavUrl }) {
             }}
           />
         </form>
+        <IdolList
+          key={JSON.stringify([search, scopeKey])}
+          search={search}
+          buildJavUrl={buildJavUrl}
+          linkContext={linkContext}
+          selectedIds={selectedIds}
+          onSelect={select}
+          preferChineseName={preferChineseName}
+        />
       </div>
-      <IdolList
-        key={JSON.stringify([search, scopeKey])}
-        search={search}
-        buildJavUrl={buildJavUrl}
-        linkContext={linkContext}
-        selectedIds={selectedIds}
-        onSelect={select}
-        preferChineseName={preferChineseName}
-      />
     </aside>
   )
 }

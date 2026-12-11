@@ -12,6 +12,7 @@ test(
     const { origin, command, evaluate, waitFor } = await openBrowser(t, {
       cacheDir: 'node_modules/.vite-idol-sidebar-test',
     })
+    await command('Page.bringToFront')
     await command('Emulation.setDeviceMetricsOverride', {
       width: 1440,
       height: 900,
@@ -174,6 +175,42 @@ test(
     await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
     await evaluate('history.forward()')
     await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
+    const toggle = `${sidebar}.querySelector('button[aria-expanded]')`
+    const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
+    const widthBeforeToggle = await evaluate(
+      `document.querySelector('.jav-list-content').getBoundingClientRect().width`
+    )
+    await evaluate(`${list}.scrollTop = 240; ${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'false'`)
+    assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 40)
+    assert.equal(
+      await evaluate(`document.getElementById(${toggle}.getAttribute('aria-controls')).hidden`),
+      true
+    )
+    assert.equal(
+      await evaluate(`document.querySelector('.jav-list-content').getBoundingClientRect().width`),
+      widthBeforeToggle + 120
+    )
+    assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
+    await assertContentPadding()
+    await assertToolbarLayout()
+    await evaluate(`${toggle}.focus()`)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+    })
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+    })
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
+    assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
+    assert.equal(await evaluate(`${list}.scrollTop`), 240)
+    assert.equal(await evaluate('window.sidebarRequests.length'), requestsBeforeToggle)
     const clickButton = (label) =>
       evaluate(
         `[...${sidebar}.querySelectorAll('button')].find(b => b.textContent.trim() === '${label}').click()`
@@ -242,6 +279,20 @@ test(
       true
     )
     assert.deepEqual(await evaluate('window.appErrors'), [])
+    await assertContentPadding()
+    await evaluate(`${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'false'`)
+    assert.equal(
+      await evaluate(`(() => {
+        const side = ${sidebar}.getBoundingClientRect();
+        const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+        return side.height < 60 && side.bottom <= content.top && content.right <= innerWidth;
+      })()`),
+      true,
+      'collapsed mobile sidebar becomes a compact row above the content'
+    )
+    await evaluate(`${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
     await assertContentPadding()
   }
 )
