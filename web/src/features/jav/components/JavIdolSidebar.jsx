@@ -1,9 +1,19 @@
 import { memo, useCallback, useEffect, useId, useState } from 'react'
-import { Button, IconButton, InputAdornment, Menu, MenuItem, TextField } from '@mui/material'
+import {
+  Button,
+  Divider,
+  IconButton,
+  InputAdornment,
+  Menu,
+  MenuItem,
+  TextField,
+} from '@mui/material'
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import FolderSpecialRoundedIcon from '@mui/icons-material/FolderSpecialRounded'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
+import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
@@ -239,19 +249,47 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
         disableScrollLock
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         slotProps={{
-          list: { dense: true, 'aria-label': label },
-          paper: { sx: { minWidth: 150, maxWidth: 300, maxHeight: 360 } },
+          list: {
+            dense: true,
+            'aria-label': label,
+            sx: {
+              p: 0.75,
+              '& .MuiMenuItem-root': {
+                minHeight: 36,
+                px: 1.25,
+                gap: 1,
+                borderRadius: 2,
+                fontSize: 13,
+                '&.Mui-selected': { color: 'var(--theme-blue-text, #1d4ed8)', fontWeight: 600 },
+                '&:not(.Mui-selected) svg': { color: 'text.secondary' },
+              },
+            },
+          },
+          paper: {
+            sx: {
+              mt: 0.5,
+              minWidth: 188,
+              maxWidth: 'min(300px, 100vw - 32px)',
+              maxHeight: 'min(360px, 100dvh - 32px)',
+              borderRadius: 3,
+              border: 1,
+              borderColor: 'divider',
+              boxShadow: '0 8px 24px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 6%)',
+            },
+          },
         }}
       >
         <MenuItem
           role="menuitemradio"
           aria-checked={!favoriteGroup}
           selected={!favoriteGroup}
-          divider
           onClick={() => choose(null)}
         >
-          {zh('全部女优', 'All idols')}
+          <PeopleAltOutlinedIcon sx={{ fontSize: 18 }} />
+          <span className="flex-1">{zh('全部女优', 'All idols')}</span>
+          {!favoriteGroup && <CheckRoundedIcon sx={{ fontSize: 18 }} />}
         </MenuItem>
+        <Divider component="li" sx={{ mx: 1 }} />
         {groups.map((group) => (
           <MenuItem
             key={group.id}
@@ -260,9 +298,11 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
             selected={group.id === favoriteGroup?.id}
             onClick={() => choose(group.id)}
           >
-            <span className="truncate" title={group.name}>
+            <FolderSpecialOutlinedIcon sx={{ fontSize: 18 }} />
+            <span className="flex-1 truncate" title={group.name}>
               {group.name}
             </span>
+            {group.id === favoriteGroup?.id && <CheckRoundedIcon sx={{ fontSize: 18 }} />}
           </MenuItem>
         ))}
         {error ? (
