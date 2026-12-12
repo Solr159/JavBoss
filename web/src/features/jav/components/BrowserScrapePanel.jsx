@@ -269,7 +269,7 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
       {(!editing || ready) && (
         <div className="mt-3 rounded border border-dashed border-blue-200 bg-blue-50/60 p-3 dark:border-ui-border dark:bg-ui-surface">
           <div className="text-xs font-medium text-gray-700 dark:text-ui-secondary">
-            {zh('浏览器扩展辅助刮削', 'Browser extension-assisted scrape')}
+            {zh('使用 JavBoss 助手快速填写', 'Quick fill with JavBoss Assistant')}
           </div>
           <div className="mt-1 text-[11px] leading-4 text-gray-500 dark:text-ui-faint">
             {ready
