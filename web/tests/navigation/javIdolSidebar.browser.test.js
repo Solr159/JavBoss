@@ -174,7 +174,14 @@ test(
       '0 works'
     )
     const href = await evaluate(`${item(2)}.href`)
-    await evaluate(`${item(2)}.click()`)
+    const idolChip = `[...document.querySelectorAll('.filter-chip__label')]
+      .find(node => node.textContent.startsWith('Idol:'))?.textContent`
+    const firstLabel = await evaluate(`(async () => {
+      ${item(2)}.click()
+      await Promise.resolve()
+      return ${idolChip}
+    })()`)
+    assert.equal(firstLabel, 'Idol: Idol 2')
     await waitFor(
       `window.testStore.getState().javIdolIds[0] === 2 && ${item(2)}.getAttribute('aria-current') === 'true'`
     )
@@ -192,8 +199,14 @@ test(
     await waitFor('window.testStore.getState().javIdolIds[0] === 3')
     await evaluate('history.back()')
     await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
+    assert.equal(await evaluate(idolChip), 'Idol: Idol 2')
     await evaluate('history.forward()')
     await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
+    assert.equal(await evaluate(idolChip), 'Idol: Idol 3')
+    assert.equal(
+      await evaluate(`window.requests.some(r => r.url.startsWith('/jav/idols/resolve?'))`),
+      false
+    )
     const toggle = `${sidebar}.querySelector('button[aria-expanded]:not([aria-haspopup])')`
     const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
     const widthBeforeToggle = await evaluate(
@@ -329,6 +342,7 @@ test(
       `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
     )
     await waitFor(`${sidebar}.querySelector('a[title="Chinese 65"]')`)
+    assert.equal(await evaluate(idolChip), 'Idol: Chinese 3')
     await waitFor(`${sidebar}.querySelector('.jav-idol-sidebar-avatar').textContent === 'C'`)
     await evaluate('window.testStore.setState({ javTotal: 2400 })')
     await waitFor(

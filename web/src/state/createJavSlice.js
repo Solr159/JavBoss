@@ -52,7 +52,15 @@ export function createJavSlice({ set, get, lists }) {
     patchJavItem: (updated) =>
       set((state) => ({ javItems: mergeJavItem(state.javItems, updated) })),
     patchJavIdol: (updated) =>
-      set((state) => ({ javItems: mergeJavIdol(state.javItems, updated) })),
+      set((state) => ({
+        javItems: mergeJavIdol(state.javItems, updated),
+        javResolvedIdols: state.javResolvedIdols[updated?.id]
+          ? {
+              ...state.javResolvedIdols,
+              [updated.id]: { ...state.javResolvedIdols[updated.id], ...updated },
+            }
+          : state.javResolvedIdols,
+      })),
     setJavError: (message) => set({ javError: message }),
     videoHideJav: false,
     javSort: 'recent',
@@ -97,6 +105,15 @@ export function createJavSlice({ set, get, lists }) {
     javLoading: false,
     javLoadingMore: false,
     javError: null,
+    javResolvedIdols: {},
+    selectJavSidebarIdol: ({ id, name, chinese_name }) =>
+      set((state) => ({
+        javResolvedIdols: { ...state.javResolvedIdols, [id]: { id, name, chinese_name } },
+        javIdolIds: [id],
+        javPage: 1,
+        javRandomMode: false,
+        javTempSort: '',
+      })),
     selectJavIdol: (id) =>
       set({
         viewMode: 'jav',

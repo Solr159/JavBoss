@@ -1,13 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   Divider,
@@ -90,7 +81,7 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return
         event.preventDefault()
-        onSelect([item.id])
+        onSelect(item)
       }}
       className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
         active
@@ -375,16 +366,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
   // A refreshed group also refreshes its members. Deleted groups fall back to all idols.
   const favoriteGroup = groups.find((group) => group.id === groupId)
 
-  const select = useCallback(
-    (ids) =>
-      useStore.getState().updateQuery({
-        javIdolIds: ids,
-        javPage: 1,
-        javRandomMode: false,
-        javTempSort: '',
-      }),
-    []
-  )
+  const select = useStore((state) => state.selectJavSidebarIdol)
 
   return (
     <aside
