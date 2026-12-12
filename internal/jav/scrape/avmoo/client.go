@@ -36,7 +36,7 @@ const (
 )
 
 // LookupJavByCode fetches metadata for a given code.
-func (p *AvmooClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *AvmooClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, metadata.ErrNotFound
@@ -45,7 +45,7 @@ func (p *AvmooClient) LookupJavByCode(ctx context.Context, code string) (*metada
 	ctx, cancel := context.WithTimeout(ctx, avmooLookupTimeout)
 	defer cancel()
 
-	movie, err := p.fetchAvmooMovieByCode(ctx, code)
+	movie, err := p.fetchAvmooMovieByCode(ctx, code, releaseUnix...)
 	if err != nil {
 		return nil, err
 	}

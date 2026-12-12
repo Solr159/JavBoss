@@ -122,7 +122,7 @@ func (p *JavDBClient) LookupStudioURLByCode(ctx context.Context, code string) (s
 }
 
 // LookupJavByCode fetches metadata for a given code.
-func (p *JavDBClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *JavDBClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, metadata.ErrNotFound
@@ -145,6 +145,9 @@ func (p *JavDBClient) LookupJavByCode(ctx context.Context, code string) (*metada
 	}
 	info.CoverURL = parseJavDBCoverURL(doc, detailURL)
 	info.SampleImages = parseutil.ParseSampleImages(doc, detailURL)
+	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+		return nil, metadata.ErrNotFound
+	}
 	return info, nil
 }
 

@@ -15,6 +15,75 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestGetJavCoverMetadata(t *testing.T) {
+	gdb := openTestDB(newTestDependencies(), t)
+	store := NewStore(gdb)
+	yes, no := true, false
+	for _, item := range []metadata.JavInfo{
+		{Code: "IPX-633", IsUncensored: &no, ReleaseUnix: 1704067200},
+		{Code: "n0646", IsUncensored: &yes},
+		{Code: "GANA-1688", ReleaseUnix: 1522713600},
+	} {
+		if _, err := store.SaveJavInfo(t.Context(), &item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		code        string
+		want        *bool
+		releaseUnix int64
+	}{
+		{"ipx-633", &no, 1704067200},
+		{"N0646", &yes, 0},
+		{" n0646 ", &yes, 0},
+		{"gana-1688", nil, 1522713600},
+		{"unknown-001", nil, 0},
+	} {
+		got, releaseUnix, err := store.GetJavCoverMetadata(t.Context(), tc.code)
+		if err != nil || !reflect.DeepEqual(got, tc.want) || releaseUnix != tc.releaseUnix {
+			t.Fatalf("code=%s got=(%v, %d) err=%v want=(%v, %d)", tc.code, got, releaseUnix, err, tc.want, tc.releaseUnix)
+		}
+	}
+}
+
+func TestSaveJavInfoNormalizesCodeBeforeLookup(t *testing.T) {
+	store := NewStore(openTestDB(newTestDependencies(), t))
+	for _, tc := range []struct{ input, want string }{
+		{" n0646 ", "N0646"},
+		{"hEyZo-0945", "HEYZO-0945"},
+		{"fc2_ppv_0012345", "FC2_PPV_0012345"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			first, err := store.SaveJavInfo(t.Context(), &metadata.JavInfo{Code: tc.input, Provider: metadata.ProviderJavBus})
+			if err != nil || first == nil || first.Code != tc.want {
+				t.Fatalf("initial save = %+v, err = %v", first, err)
+			}
+			second, err := store.SaveJavInfo(t.Context(), &metadata.JavInfo{Code: strings.ToLower(tc.want), Title: "Updated", Provider: metadata.ProviderAvsox})
+			if err != nil || second == nil || second.ID != first.ID || second.Code != tc.want {
+				t.Fatalf("second save = %+v, err = %v, want ID %d", second, err, first.ID)
+			}
+			got, err := store.GetJavByCode(t.Context(), tc.input)
+			if err != nil || got == nil || got.ID != first.ID || got.Code != tc.want || got.Title != "Updated" {
+				t.Fatalf("lookup = %+v, err = %v", got, err)
+			}
+		})
+	}
+}
+
+func TestJavCoverMetadataUsesCodeIndex(t *testing.T) {
+	gdb := openTestDB(newTestDependencies(), t)
+	var id, parent, unused int
+	var detail string
+	err := gdb.Raw(`EXPLAIN QUERY PLAN SELECT is_uncensored, release_unix FROM jav
+		WHERE code = ? LIMIT 1`, "IPX-633").Row().Scan(&id, &parent, &unused, &detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(detail, "SEARCH") || !strings.Contains(detail, "idx_jav_code (code=?)") {
+		t.Fatalf("expected indexed cover lookup, got %s", detail)
+	}
+}
+
 func TestListJavsForDirectoryProcessingLoadsMetadataAndLocations(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openTestDB(deps, t)
@@ -1649,18 +1718,22 @@ func TestSaveJavInfoAppendsIdolsOnlyWhenMappingMissing(t *testing.T) {
 	})
 }
 
+func enrichmentItem(row models.Jav) JavEnrichmentItem {
+	return JavEnrichmentItem{ID: row.ID, Code: row.Code, ReleaseUnix: row.ReleaseUnix, StudioID: row.StudioID}
+}
+
 func TestAppendJavIdolsIfMissingForProvider(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openTestDB(deps, t)
 	ctx := context.Background()
 	now := time.Unix(1710000000, 0).UTC()
 
-	javRec := models.Jav{Code: "AVS-001", Title: "Kept Title", FetchedAt: now}
+	javRec := models.Jav{Code: "AVS-001", ReleaseUnix: now.Unix(), Title: "Kept Title", FetchedAt: now}
 	if err := gdb.Create(&javRec).Error; err != nil {
 		t.Fatalf("create jav: %v", err)
 	}
 
-	updated, err := deps.store.AppendJavIdolsIfMissingForProvider(ctx, javRec.ID, []string{"小橋りえこ", "小橋りえこ"}, metadata.ProviderAvsox)
+	updated, err := deps.store.AppendJavIdolsIfMissingForProvider(ctx, enrichmentItem(javRec), []string{"小橋りえこ", "小橋りえこ"}, metadata.ProviderAvsox)
 	if err != nil {
 		t.Fatalf("AppendJavIdolsIfMissingForProvider: %v", err)
 	}
@@ -1672,7 +1745,7 @@ func TestAppendJavIdolsIfMissingForProvider(t *testing.T) {
 	})
 	assertJavTitle(t, gdb, "AVS-001", "Kept Title")
 
-	updated, err = deps.store.AppendJavIdolsIfMissingForProvider(ctx, javRec.ID, []string{"別の女優"}, metadata.ProviderAvsox)
+	updated, err = deps.store.AppendJavIdolsIfMissingForProvider(ctx, enrichmentItem(javRec), []string{"別の女優"}, metadata.ProviderAvsox)
 	if err != nil {
 		t.Fatalf("AppendJavIdolsIfMissingForProvider second call: %v", err)
 	}
@@ -2321,6 +2394,7 @@ func TestJavTagsFilterOutEnglishProviders(t *testing.T) {
 		{Name: "Avmoo Only"},
 		{Name: "Avsox Only"},
 		{Name: "JavMenu Only"},
+		{Name: "JPHoo Only"},
 		{Name: "Manual Only"},
 		{Name: "English Only"},
 		{Name: "TPDB Only"},
@@ -2341,6 +2415,7 @@ func TestJavTagsFilterOutEnglishProviders(t *testing.T) {
 		{JavID: javRec.ID, JavTagID: byName["Avmoo Only"].ID, Provider: int(metadata.ProviderAvmoo), CreatedAt: now},
 		{JavID: javRec.ID, JavTagID: byName["Avsox Only"].ID, Provider: int(metadata.ProviderAvsox), CreatedAt: now},
 		{JavID: javRec.ID, JavTagID: byName["JavMenu Only"].ID, Provider: int(metadata.ProviderJavMenu), CreatedAt: now},
+		{JavID: javRec.ID, JavTagID: byName["JPHoo Only"].ID, Provider: int(metadata.ProviderJPHoo), CreatedAt: now},
 		{JavID: javRec.ID, JavTagID: byName["Manual Only"].ID, Provider: int(metadata.ProviderManualScrape), CreatedAt: now},
 		{JavID: javRec.ID, JavTagID: byName["English Only"].ID, Provider: int(metadata.ProviderJavDatabase), CreatedAt: now},
 		{JavID: javRec.ID, JavTagID: byName["TPDB Only"].ID, Provider: int(metadata.ProviderThePornDB), CreatedAt: now},
@@ -2355,7 +2430,7 @@ func TestJavTagsFilterOutEnglishProviders(t *testing.T) {
 		t.Fatalf("ListJavTags zh: %v", err)
 	}
 	assertJavTagProviderNames(t, zhTags, map[int][]string{
-		int(metadata.ProviderJavBus): {"Avmoo Only", "Avsox Only", "JavDB API Only", "JavDB Only", "JavMenu Only", "Manual Only", "Shared"},
+		int(metadata.ProviderJavBus): {"Avmoo Only", "Avsox Only", "JPHoo Only", "JavDB API Only", "JavDB Only", "JavMenu Only", "Manual Only", "Shared"},
 		int(metadata.ProviderUser):   {"User Only"},
 	})
 	assertJavTagCounts(t, zhTags, map[string]int64{
@@ -2365,6 +2440,7 @@ func TestJavTagsFilterOutEnglishProviders(t *testing.T) {
 		"Avmoo Only":     1,
 		"Avsox Only":     1,
 		"JavMenu Only":   1,
+		"JPHoo Only":     1,
 		"Manual Only":    1,
 		"User Only":      1,
 	})
@@ -2372,7 +2448,7 @@ func TestJavTagsFilterOutEnglishProviders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchJav zh tag: %v", err)
 	}
-	if total != 1 || len(items) != 1 || len(items[0].Tags) != 8 {
+	if total != 1 || len(items) != 1 || len(items[0].Tags) != 9 {
 		t.Fatalf("unexpected zh search result: total=%d items=%#v", total, items)
 	}
 
@@ -2436,7 +2512,7 @@ func TestMissingOnlyJavMetadataUpdatesDoNotOverwriteExistingValues(t *testing.T)
 	}
 
 	existing := models.Jav{
-		Code:      "MISSUP-001",
+		Code: "MISSUP-001", ReleaseUnix: now.Unix(),
 		Title:     "Existing Title",
 		StudioID:  &studio.ID,
 		SeriesID:  &series.ID,
@@ -2453,7 +2529,7 @@ func TestMissingOnlyJavMetadataUpdatesDoNotOverwriteExistingValues(t *testing.T)
 	if updated {
 		t.Fatal("UpdateJavStudioIfMissing should not update an existing studio")
 	}
-	updated, err = deps.store.UpdateJavSeriesIfMissing(ctx, existing.ID, "Replacement Series")
+	updated, err = deps.store.UpdateJavSeriesIfMissing(ctx, enrichmentItem(existing), "Replacement Series")
 	if err != nil {
 		t.Fatalf("update missing series: %v", err)
 	}
@@ -2489,7 +2565,7 @@ func TestMissingOnlyJavMetadataUpdatesFillEmptyValues(t *testing.T) {
 	ctx := context.Background()
 	now := time.Unix(1710000000, 0).UTC()
 
-	item := models.Jav{Code: "MISSUP-002", FetchedAt: now}
+	item := models.Jav{Code: "MISSUP-002", ReleaseUnix: now.Unix(), FetchedAt: now}
 	if err := gdb.Create(&item).Error; err != nil {
 		t.Fatalf("create jav: %v", err)
 	}
@@ -2501,7 +2577,7 @@ func TestMissingOnlyJavMetadataUpdatesFillEmptyValues(t *testing.T) {
 	if !updated {
 		t.Fatal("UpdateJavStudioIfMissing should fill an empty studio")
 	}
-	updated, err = deps.store.UpdateJavSeriesIfMissing(ctx, item.ID, "Filled Series")
+	updated, err = deps.store.UpdateJavSeriesIfMissing(ctx, enrichmentItem(item), "Filled Series")
 	if err != nil {
 		t.Fatalf("update missing series: %v", err)
 	}
@@ -2537,6 +2613,10 @@ func TestListJavsNeedingStudioNames(t *testing.T) {
 		{Code: ""},
 		{Code: "   "},
 	}
+	for i := range rows {
+		rows[i].ReleaseUnix = 1704067200
+	}
+	rows = append(rows, models.Jav{Code: "NO-DATE"})
 	if err := gdb.Create(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -2580,6 +2660,10 @@ func TestListJavsMissingEnrichmentFields(t *testing.T) {
 		{Code: "   ", IsUncensored: &uncensored, CreatedAt: now.Add(7 * time.Second)},
 		{Code: "", IsUncensored: &uncensored, FetchedAt: now.Add(6 * time.Second), CreatedAt: now.Add(6 * time.Second)},
 	}
+	for i := range rows {
+		rows[i].ReleaseUnix = 1704067200
+	}
+	rows = append(rows, models.Jav{Code: "NO-DATE"})
 	if err := gdb.Create(&rows).Error; err != nil {
 		t.Fatalf("create jav rows: %v", err)
 	}
@@ -4250,6 +4334,46 @@ func assertJavIdolSummaries(t *testing.T, items []JavIdolSummary, total int64, w
 	for i, name := range want {
 		if items[i].Name != name {
 			t.Fatalf("unexpected idol at %d: got %q want %q", i, items[i].Name, name)
+		}
+	}
+}
+
+func TestEnrichmentDiscardsResultsAfterMovieEdit(t *testing.T) {
+	deps := newTestDependencies()
+	gdb := openTestDB(deps, t)
+	ctx := t.Context()
+	row := models.Jav{Code: "EDIT-001", ReleaseUnix: 1704067200}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []struct {
+		column string
+		value  any
+	}{
+		{"release_unix", row.ReleaseUnix + 86400},
+		{"code", "EDIT-002"},
+		{"release_unix", int64(0)},
+	} {
+		t.Run(change.column, func(t *testing.T) {
+			item := enrichmentItem(row)
+			if err := gdb.Model(&row).Update(change.column, change.value).Error; err != nil {
+				t.Fatal(err)
+			}
+			if updated, err := deps.store.UpdateJavSeriesIfMissing(ctx, item, "Old Series"); err != nil || updated {
+				t.Fatalf("series updated=%t err=%v", updated, err)
+			}
+			if updated, err := deps.store.AppendJavIdolsIfMissingForProvider(ctx, item, []string{"Old Idol"}, metadata.ProviderJPHoo); err != nil || updated {
+				t.Fatalf("idols updated=%t err=%v", updated, err)
+			}
+			if updated, err := deps.store.ReconcileJavStudioNames(ctx, item, []string{"Old Studio"}); err != nil || updated {
+				t.Fatalf("studio updated=%t err=%v", updated, err)
+			}
+		})
+	}
+	for _, model := range []any{&models.JavSeries{}, &models.JavIdol{}, &models.JavStudio{}} {
+		var count int64
+		if err := gdb.Model(model).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("created stale %T count=%d err=%v", model, count, err)
 		}
 	}
 }

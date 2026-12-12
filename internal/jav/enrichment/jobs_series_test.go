@@ -41,13 +41,13 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 				wantSeries, wantIdol            string
 				lookup                          bool
 			}{
-				{code: "UNKNOWN-001", info: &scrape.JavInfo{Series: " API Series ", Actors: []string{"API Idol", "API Idol"}}, wantSeries: "API Series", wantIdol: "API Idol", lookup: true},
-				{code: "CENSORED-001", state: &censored, hasIdols: true, info: &scrape.JavInfo{Series: "API Series", Actors: []string{"Replacement Idol"}}, wantSeries: "API Series", wantIdol: "Existing Idol", lookup: true},
-				{code: "UNCENSORED-001", state: &uncensored, hasSeries: true, info: &scrape.JavInfo{Series: "Replacement Series", Actors: []string{"API Idol"}}, wantSeries: "Existing Series", wantIdol: "API Idol", lookup: true},
-				{code: "ENGLISH-001", hasEnglish: true, info: &scrape.JavInfo{Series: "API Series", Actors: []string{"API Idol"}}, wantSeries: "API Series", wantIdol: "API Idol", lookup: true},
-				{code: "UNCENSORED-API-001", state: &uncensored, info: &scrape.JavInfo{Series: "API Series", Actors: []string{"API Idol"}}, wantSeries: "API Series", wantIdol: "API Idol", lookup: true},
+				{code: "UNKNOWN-001", info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: " API Series ", Actors: []string{"API Idol", "API Idol"}}, wantSeries: "API Series", wantIdol: "API Idol", lookup: true},
+				{code: "CENSORED-001", state: &censored, hasIdols: true, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "API Series", Actors: []string{"Replacement Idol"}}, wantSeries: "API Series", wantIdol: "Existing Idol", lookup: true},
+				{code: "UNCENSORED-001", state: &uncensored, hasSeries: true, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "Replacement Series", Actors: []string{"API Idol"}}, wantSeries: "Existing Series", wantIdol: "API Idol", lookup: true},
+				{code: "ENGLISH-001", hasEnglish: true, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "API Series", Actors: []string{"API Idol"}}, wantSeries: "API Series", wantIdol: "API Idol", lookup: true},
+				{code: "UNCENSORED-API-001", state: &uncensored, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "API Series", Actors: []string{"API Idol"}}, wantSeries: "API Series", wantIdol: "API Idol", lookup: true},
 				{code: "COMPLETE-001", hasSeries: true, hasIdols: true, wantSeries: "Existing Series", wantIdol: "Existing Idol"},
-				{code: "EMPTY-001", info: &scrape.JavInfo{Series: "  "}, lookup: true},
+				{code: "EMPTY-001", info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, lookup: true},
 				{code: "NOTFOUND-001", lookup: true},
 				{code: ""},
 				{code: "   "},
@@ -57,7 +57,7 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 			var rows []models.Jav
 			for _, tc := range cases {
 				eligible := (tc.state != nil && *tc.state) == task.uncensored
-				row := models.Jav{Code: tc.code, Title: "Original title", ZhTitle: "Original Chinese title", StudioID: &studio.ID, IsUncensored: tc.state}
+				row := models.Jav{ReleaseUnix: testReleaseUnix, Code: tc.code, Title: "Original title", ZhTitle: "Original Chinese title", StudioID: &studio.ID, IsUncensored: tc.state}
 				if tc.hasSeries {
 					row.SeriesID = &series.ID
 				}
@@ -84,11 +84,7 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				prefix := "v2:jav:javmenu:lookup_jav:"
-				if task.uncensored {
-					prefix = "v4:jav:avsox:lookup_jav:"
-				}
-				key := prefix + tc.code
+				key := testReleaseKey + "v3:jav:jphoo:lookup_jav:" + tc.code
 				if eligible && tc.lookup && !tc.hasSeries {
 					wantKeys = append(wantKeys, key)
 				}
@@ -98,8 +94,14 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 					cache.values[key] = info
 				}
 			}
+			var retryKeys []string
 			if !task.uncensored {
-				wantKeys = append(wantKeys, "v4:jav:javdatabase:lookup_jav:EMPTY-001", "v4:jav:javdatabase:lookup_jav:NOTFOUND-001")
+				for _, code := range []string{"EMPTY-001", "NOTFOUND-001"} {
+					menu := testReleaseKey + "v3:jav:javmenu:lookup_jav:" + code
+					probe := testReleaseKey + "v4:jav:javdatabase:lookup_jav:" + code
+					wantKeys = append(wantKeys, menu, probe)
+					retryKeys = append(retryKeys, testReleaseKey+"v3:jav:jphoo:lookup_jav:"+code, menu, probe)
+				}
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
@@ -141,12 +143,9 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 				t.Fatal(err)
 			}
 			sort.Strings(cache.keys)
-			var want []string
-			if !task.uncensored {
-				want = []string{"v2:jav:javmenu:lookup_jav:EMPTY-001", "v2:jav:javmenu:lookup_jav:NOTFOUND-001", "v4:jav:javdatabase:lookup_jav:EMPTY-001", "v4:jav:javdatabase:lookup_jav:NOTFOUND-001"}
-			}
-			if !reflect.DeepEqual(cache.keys, want) {
-				t.Fatalf("second scan lookups=%v, want %v", cache.keys, want)
+			sort.Strings(retryKeys)
+			if !reflect.DeepEqual(cache.keys, retryKeys) {
+				t.Fatalf("second scan lookups=%v, want %v", cache.keys, retryKeys)
 			}
 
 		})

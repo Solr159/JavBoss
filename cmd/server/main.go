@@ -242,7 +242,7 @@ func run() int {
 
 	screenshot.Start(ctx, dataDir)
 	preview.Start(ctx, filepath.Join(dataDir, "cache", "previews"))
-	cover.Start(ctx, cfg.JavCoverDir)
+	cover.Start(ctx, cfg.JavCoverDir, store.GetJavCoverMetadata)
 	stream.Start(ctx, filepath.Join(dataDir, "cache", "streams"))
 	go func() {
 		timer := time.NewTimer(5 * time.Second)

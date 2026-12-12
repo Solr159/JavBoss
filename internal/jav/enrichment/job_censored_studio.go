@@ -16,10 +16,10 @@ func StartCensoredStudioEnrichment(ctx context.Context, interval time.Duration) 
 // EnrichCensoredStudios reconciles studio names, preferring English canonical names.
 // Unknown censor states are treated as censored.
 func EnrichCensoredStudios(ctx context.Context) error {
-	return enrichCensoredStudios(ctx, scrape.LookupJavByCode)
+	return enrichCensoredStudios(ctx, scrape.LookupJavByCodeAndDate)
 }
 
-func enrichCensoredStudios(ctx context.Context, lookup func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)) error {
+func enrichCensoredStudios(ctx context.Context, lookup movieLookup) error {
 	items, err := db.Default().ListJavsNeedingStudioNames(ctx)
 	if err != nil {
 		return err

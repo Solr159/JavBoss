@@ -8,7 +8,7 @@ import (
 
 type movieLookupFunc func(context.Context, string) (*JavInfo, error)
 
-func (f movieLookupFunc) LookupJavByCode(ctx context.Context, code string) (*JavInfo, error) {
+func (f movieLookupFunc) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*JavInfo, error) {
 	return f(ctx, code)
 }
 

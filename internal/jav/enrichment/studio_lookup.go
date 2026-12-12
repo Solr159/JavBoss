@@ -11,7 +11,7 @@ import (
 	"javboss/internal/jav/scrape"
 )
 
-func enrichJavStudio(ctx context.Context, item db.JavEnrichmentItem, providers []scrape.Provider, lookup func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)) error {
+func enrichJavStudio(ctx context.Context, item db.JavEnrichmentItem, providers []scrape.Provider, lookup movieLookup) error {
 	code := strings.TrimSpace(item.Code)
 	if code == "" {
 		return nil
@@ -27,7 +27,7 @@ func enrichJavStudio(ctx context.Context, item db.JavEnrichmentItem, providers [
 		pending.Add(1)
 		go func() {
 			defer pending.Done()
-			info, err := lookup(ctx, code, provider)
+			info, err := lookup(ctx, code, provider, item.ReleaseUnix)
 			if err != nil {
 				if ctx.Err() == nil && !errors.Is(err, scrape.ErrNotFound) {
 					logging.Error("lookup jav studio failed provider=%s id=%d code=%s err=%v", provider, item.ID, code, err)
@@ -43,7 +43,7 @@ func enrichJavStudio(ctx context.Context, item db.JavEnrichmentItem, providers [
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if updated, err := db.Default().ReconcileJavStudioNames(ctx, item.ID, item.StudioID, names); err != nil {
+	if updated, err := db.Default().ReconcileJavStudioNames(ctx, item, names); err != nil {
 		return err
 	} else if updated {
 		logging.Info("jav studio names reconciled id=%d code=%s names=%q", item.ID, code, names)

@@ -1088,7 +1088,7 @@ func parsePositiveVideoID(c *gin.Context) (int64, bool) {
 }
 
 func manualScrapeRequestToJavInfo(req videoJavManualScrapeRequest) (*scrape.JavInfo, error) {
-	code := strings.ToUpper(strings.TrimSpace(req.Code))
+	code := util.NormalizeJavCode(req.Code)
 	if code == "" {
 		return nil, errors.New("code is required")
 	}
@@ -1202,7 +1202,7 @@ func normalizeVideoJavScrapeOverride(req videoJavScrapeSettingsRequest) (string,
 }
 
 func normalizeForcedJavScrapeCode(raw string) (string, bool) {
-	code := strings.ToUpper(strings.TrimSpace(raw))
+	code := util.NormalizeJavCode(raw)
 	if code == "" || len(code) > 64 {
 		return "", false
 	}

@@ -13,6 +13,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	testReleaseUnix = 1704067200 // 2024-01-01 UTC
+	testReleaseKey  = "release:2024-01-01:"
+)
+
 type metadataLookupCache struct {
 	mu        sync.Mutex
 	beforeGet func(string)

@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"javboss/internal/jav/scrape/internal/ratelimit"
@@ -106,6 +107,7 @@ func TestLookupErrors(t *testing.T) {
 		notFound                   bool
 	}{
 		{"no matches", searchPage(""), "", 200, 200, true},
+		{"throttle text in translations", searchPage(`<script>{"throttledTitle":"{what}訪問過於頻繁","throttled":"{subject}暫時無法訪問"}</script>`), "", 200, 200, true},
 		{"similar number", searchPage(resultLink("1", "MUM-0470")), "", 200, 200, true},
 		{"missing detail", searchPage(resultLink("1", "MUM-047")), "", 200, 404, true},
 		{"wrong detail", searchPage(resultLink("1", "MUM-047")), strings.ReplaceAll(fixture(t), "MUM-047", "MUM-048"), 200, 200, true},
@@ -132,6 +134,92 @@ func TestLookupErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLookupDetectsRateLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, body string
+		status           int
+	}{
+		{"http 429", "/zh-TW/basic-search", "", http.StatusTooManyRequests},
+		{"search with form", "/zh-TW/basic-search", searchPage(`<p>搜尋訪問過於頻繁</p><p>請稍後再試。</p>`), http.StatusOK},
+		{"work detail", "/zh-TW/works/123", `<title>作品暫時無法訪問 — jphoo</title>`, http.StatusOK},
+		{"english cast", "/en/works/123", `<title>Title temporarily inaccessible — jphoo</title>`, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testClient(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == tc.path {
+					return response(req, tc.body, tc.status), nil
+				}
+				switch req.URL.Path {
+				case "/zh-TW/basic-search":
+					return response(req, searchPage(resultLink("123", "MUM-047")), http.StatusOK), nil
+				case "/zh-TW/works/123":
+					return response(req, fixture(t), http.StatusOK), nil
+				default:
+					t.Fatalf("unexpected request: %s", req.URL)
+					return nil, nil
+				}
+			})
+			info, err := p.LookupJavByCode(t.Context(), "MUM-047")
+			if info != nil || !errors.Is(err, ErrRateLimited) || errors.Is(err, ErrCooldown) || errors.Is(err, metadata.ErrNotFound) {
+				t.Fatalf("info=%+v err=%v, want rate limit", info, err)
+			}
+			if !p.InCooldown() {
+				t.Fatal("rate limit did not start a cooldown")
+			}
+		})
+	}
+}
+
+func TestCooldownExpiresWithoutExtendingOnSkippedLookups(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		requests := 0
+		p := testClient(func(req *http.Request) (*http.Response, error) {
+			requests++
+			if requests == 1 {
+				return response(req, "", http.StatusTooManyRequests), nil
+			}
+			return response(req, searchPage(""), http.StatusOK), nil
+		})
+		if _, err := p.LookupJavByCode(t.Context(), "120326_100"); !errors.Is(err, ErrRateLimited) {
+			t.Fatalf("initial error = %v", err)
+		}
+		want := "jphoo: cooldown active until " + time.Now().Add(30*time.Minute).Format(time.RFC3339)
+		time.Sleep(30*time.Minute - time.Second)
+		_, err := p.LookupMovieURLByCode(t.Context(), "FC2-PPV-123")
+		if !errors.Is(err, ErrCooldown) || errors.Is(err, ErrRateLimited) || err.Error() != want || requests != 1 {
+			t.Fatalf("during cooldown: err=%v requests=%d", err, requests)
+		}
+		time.Sleep(time.Second)
+		if _, err := p.LookupJavByCode(t.Context(), "120326_100"); !errors.Is(err, metadata.ErrNotFound) || requests != 2 || p.InCooldown() {
+			t.Fatalf("after cooldown: err=%v requests=%d", err, requests)
+		}
+	})
+}
+
+func TestQueuedRequestChecksCooldownAfterWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		requests := 0
+		p := testClient(func(req *http.Request) (*http.Response, error) {
+			requests++
+			return response(req, "", http.StatusTooManyRequests), nil
+		})
+		p.limiter = ratelimit.New(time.Second)
+		if err := p.limiter.Wait(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := p.LookupJavByCode(t.Context(), "120326_100")
+			done <- err
+		}()
+		synctest.Wait()
+		p.startCooldown()
+		if err := <-done; !errors.Is(err, ErrCooldown) || requests != 0 {
+			t.Fatalf("queued lookup: err=%v requests=%d", err, requests)
+		}
+	})
 }
 
 func TestLookupCancellationAndTransportError(t *testing.T) {
@@ -221,5 +309,40 @@ func TestDurationMinutes(t *testing.T) {
 		if got := durationMinutes(tc.input); got != tc.want {
 			t.Errorf("durationMinutes(%q)=%d want %d", tc.input, got, tc.want)
 		}
+	}
+}
+
+func TestLookupJavByCodeFiltersDatesBeforeResolvingCast(t *testing.T) {
+	const code = "MUM-047"
+	release := time.Date(2012, 11, 29, 0, 0, 0, 0, time.UTC).Unix()
+	var paths []string
+	p := testClient(func(req *http.Request) (*http.Response, error) {
+		paths = append(paths, req.URL.Path)
+		switch req.URL.Path {
+		case "/zh-TW/basic-search":
+			return response(req, searchPage(resultLink("1", code)+resultLink("2", code)+resultLink("3", code)), 200), nil
+		case "/zh-TW/works/1":
+			return response(req, strings.Replace(fixture(t), "2012-11-29", "2012-11-28", 1), 200), nil
+		case "/zh-TW/works/2":
+			return response(req, strings.Replace(fixture(t), "2012-11-29", "", 1), 200), nil
+		case "/zh-TW/works/3":
+			return response(req, fixture(t), 200), nil
+		case "/en/works/3":
+			return response(req, readFixture(t, "movie-en.html"), 200), nil
+		default:
+			t.Fatalf("unexpected request: %s", req.URL)
+			return nil, metadata.ErrNotFound
+		}
+	})
+	info, err := p.LookupJavByCode(t.Context(), code, release)
+	if err != nil || info == nil || info.ReleaseUnix != release || len(info.Actors) != 1 {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+	want := []string{"/zh-TW/basic-search", "/zh-TW/works/1", "/zh-TW/works/2", "/zh-TW/works/3", "/en/works/3"}
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("paths=%v want=%v", paths, want)
+	}
+	if info, err := p.LookupJavByCode(t.Context(), code, release+86400); info != nil || !errors.Is(err, metadata.ErrNotFound) {
+		t.Fatalf("wrong date: info=%+v err=%v", info, err)
 	}
 }

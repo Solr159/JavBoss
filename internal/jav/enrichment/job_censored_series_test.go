@@ -10,20 +10,23 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
+func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
 		name     string
 		state    *bool
+		jphoo    *scrape.JavInfo
 		existing bool
 		want     string
 		wantKeys []string
 	}{
-		{"censored", &censored, false, "Menu Series", []string{"v2:jav:javmenu:lookup_jav:SER-001"}},
-		{"unknown censor state", nil, false, "Menu Series", []string{"v2:jav:javmenu:lookup_jav:SER-001"}},
-		{"uncensored excluded", &uncensored, false, "", nil},
-		{"existing series preserved", &censored, true, "Existing Series", nil},
+		{"JPHoo not found", &censored, nil, false, "Menu Series", []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"JPHoo series empty", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, false, "Menu Series", []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"JPHoo preferred", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "JPHoo Series"}, false, "JPHoo Series", []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:SER-001"}},
+		{"unknown censor state", nil, nil, false, "Menu Series", []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"uncensored excluded", &uncensored, nil, false, "", nil},
+		{"existing series preserved", &censored, nil, true, "Existing Series", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
@@ -31,7 +34,7 @@ func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
 			if err := gdb.Create(&studio).Error; err != nil {
 				t.Fatal(err)
 			}
-			row := models.Jav{Code: "SER-001", Title: "Original", StudioID: &studio.ID, IsUncensored: tc.state}
+			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001", Title: "Original", StudioID: &studio.ID, IsUncensored: tc.state}
 			if tc.existing {
 				series := models.JavSeries{Name: "Existing Series"}
 				if err := gdb.Create(&series).Error; err != nil {
@@ -43,8 +46,11 @@ func TestEnrichCensoredSeriesUsesJavMenu(t *testing.T) {
 				t.Fatal(err)
 			}
 			cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
-				"v2:jav:javmenu:lookup_jav:SER-001": {Series: " Menu Series ", Studio: "Unwanted Studio", Title: "Unwanted", Actors: []string{"Unwanted Idol"}},
+				testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001": {ReleaseUnix: testReleaseUnix, Series: " Menu Series ", Studio: "Unwanted Studio", Title: "Unwanted", Actors: []string{"Unwanted Idol"}},
 			}}
+			if tc.jphoo != nil {
+				cache.values[testReleaseKey+"v3:jav:jphoo:lookup_jav:SER-001"] = *tc.jphoo
+			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
 			if err := EnrichCensoredSeries(context.Background()); err != nil {
@@ -80,29 +86,31 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 		wantSeries string
 		wantCalls  int
 	}{
-		{name: "menu series empty", wantSeries: "Avmoo Series", wantCalls: 3},
-		{name: "menu preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavMenu: {Series: "Menu Series"}}, wantSeries: "Menu Series", wantCalls: 1},
-		{name: "menu not found", errs: map[scrape.Provider]error{scrape.ProviderJavMenu: scrape.ErrNotFound}, wantSeries: "Avmoo Series", wantCalls: 3},
-		{name: "menu failed", errs: map[scrape.Provider]error{scrape.ProviderJavMenu: errors.New("request failed")}, wantSeries: "Avmoo Series", wantCalls: 3},
-		{name: "menu returned nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavMenu: nil}, wantSeries: "Avmoo Series", wantCalls: 3},
-		{name: "probe series empty", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavDatabase: {Series: "  "}}, wantCalls: 2},
-		{name: "probe nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavDatabase: nil}, wantCalls: 2},
-		{name: "probe not found", errs: map[scrape.Provider]error{scrape.ProviderJavDatabase: scrape.ErrNotFound}, wantCalls: 2},
-		{name: "probe failed", errs: map[scrape.Provider]error{scrape.ProviderJavDatabase: errors.New("request failed")}, wantCalls: 2},
-		{name: "Avmoo series empty", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAvmoo: {Series: "  "}}, wantCalls: 3},
-		{name: "Avmoo nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAvmoo: nil}, wantCalls: 3},
-		{name: "Avmoo not found", errs: map[scrape.Provider]error{scrape.ProviderAvmoo: scrape.ErrNotFound}, wantCalls: 3},
-		{name: "Avmoo failed", errs: map[scrape.Provider]error{scrape.ProviderAvmoo: errors.New("request failed")}, wantCalls: 3},
+		{name: "both series empty", wantSeries: "Avmoo Series", wantCalls: 4},
+		{name: "JPHoo preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJPHoo: {Series: "JPHoo Series"}}, wantSeries: "JPHoo Series", wantCalls: 1},
+		{name: "menu preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavMenu: {Series: "Menu Series"}}, wantSeries: "Menu Series", wantCalls: 2},
+		{name: "both not found", errs: map[scrape.Provider]error{scrape.ProviderJPHoo: scrape.ErrNotFound, scrape.ProviderJavMenu: scrape.ErrNotFound}, wantSeries: "Avmoo Series", wantCalls: 4},
+		{name: "JPHoo failed", errs: map[scrape.Provider]error{scrape.ProviderJPHoo: errors.New("request failed")}, wantSeries: "Avmoo Series", wantCalls: 4},
+		{name: "menu failed", errs: map[scrape.Provider]error{scrape.ProviderJavMenu: errors.New("request failed")}, wantSeries: "Avmoo Series", wantCalls: 4},
+		{name: "both returned nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJPHoo: nil, scrape.ProviderJavMenu: nil}, wantSeries: "Avmoo Series", wantCalls: 4},
+		{name: "probe series empty", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavDatabase: {Series: "  "}}, wantCalls: 3},
+		{name: "probe nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavDatabase: nil}, wantCalls: 3},
+		{name: "probe not found", errs: map[scrape.Provider]error{scrape.ProviderJavDatabase: scrape.ErrNotFound}, wantCalls: 3},
+		{name: "probe failed", errs: map[scrape.Provider]error{scrape.ProviderJavDatabase: errors.New("request failed")}, wantCalls: 3},
+		{name: "Avmoo series empty", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAvmoo: {Series: "  "}}, wantCalls: 4},
+		{name: "Avmoo nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAvmoo: nil}, wantCalls: 4},
+		{name: "Avmoo not found", errs: map[scrape.Provider]error{scrape.ProviderAvmoo: scrape.ErrNotFound}, wantCalls: 4},
+		{name: "Avmoo failed", errs: map[scrape.Provider]error{scrape.ProviderAvmoo: errors.New("request failed")}, wantCalls: 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
 			censored := false
-			row := models.Jav{Code: "SER-001", Title: "Original", IsUncensored: &censored}
+			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001", Title: "Original", IsUncensored: &censored}
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
 			results := map[scrape.Provider]*scrape.JavInfo{
-
+				scrape.ProviderJPHoo:       {},
 				scrape.ProviderJavMenu:     {Series: "  "},
 				scrape.ProviderJavDatabase: {Series: "English Probe Series"},
 				scrape.ProviderAvmoo:       {Series: " Avmoo Series ", Studio: "Unwanted Studio", Title: "Unwanted Title", Actors: []string{"Unwanted Idol"}},
@@ -111,7 +119,7 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 				results[provider] = info
 			}
 			var calls []scrape.Provider
-			err := enrichCensoredSeries(context.Background(), func(_ context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+			err := enrichCensoredSeries(context.Background(), func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				if code != row.Code {
 					t.Fatalf("code=%s, want %s", code, row.Code)
 				}
@@ -125,7 +133,7 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantProviders := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavDatabase, scrape.ProviderAvmoo}
+			wantProviders := []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderJavMenu, scrape.ProviderJavDatabase, scrape.ProviderAvmoo}
 			if !reflect.DeepEqual(calls, wantProviders[:tc.wantCalls]) {
 				t.Fatalf("providers=%v, want %v", calls, wantProviders[:tc.wantCalls])
 			}
@@ -157,25 +165,25 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 func TestEnrichCensoredSeriesStopsAfterCanceledProbe(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openEnrichmentTestDB(deps, t)
-	row := models.Jav{Code: "SER-001"}
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001"}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls []scrape.Provider
-	err := enrichCensoredSeries(ctx, func(_ context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
+	err := enrichCensoredSeries(ctx, func(_ context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		calls = append(calls, provider)
 		if provider == scrape.ProviderJavDatabase {
 			cancel()
-			return &scrape.JavInfo{Series: "English Probe Series"}, nil
+			return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "English Probe Series"}, nil
 		}
 		return nil, scrape.ErrNotFound
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v, want cancellation", err)
 	}
-	if !reflect.DeepEqual(calls, []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavDatabase}) {
+	if !reflect.DeepEqual(calls, []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderJavMenu, scrape.ProviderJavDatabase}) {
 		t.Fatalf("unexpected calls after cancellation: %v", calls)
 	}
 }

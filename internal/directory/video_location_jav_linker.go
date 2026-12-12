@@ -121,13 +121,12 @@ func processVideoLocationJavLink(ctx context.Context, locationID int64) error {
 		return err
 	}
 
-	override := normalizeJavScrapeOverride(v.JavScrapeOverride)
-	if override == models.JavScrapeOverrideSkip {
+	if strings.EqualFold(strings.TrimSpace(v.JavScrapeOverride), models.JavScrapeOverrideSkip) {
 		return nil
 	}
 
 	filename := filepath.Base(filepath.FromSlash(v.Filename))
-	forcedCode := forcedJavScrapeCode(override)
+	forcedCode := forcedJavScrapeCode(v.JavScrapeOverride)
 	if forcedCode == "" {
 		if v.JavID != nil {
 			return nil
@@ -136,7 +135,7 @@ func processVideoLocationJavLink(ctx context.Context, locationID int64) error {
 			return nil
 		}
 	} else if v.JavID != nil {
-		if strings.EqualFold(strings.TrimSpace(v.JavCode), forcedCode) {
+		if matchesForcedJavCode(v.JavCode, forcedCode) {
 			return nil
 		}
 		if err := db.Default().ClearVideoLocationJavIDForVideo(ctx, v.LocationID, v.VideoID, v.UpdatedAt); err != nil {
@@ -147,20 +146,20 @@ func processVideoLocationJavLink(ctx context.Context, locationID int64) error {
 		v.JavCode = ""
 	}
 
-	possibleCodes := javScrapeCodesForVideo(filename, forcedCode)
-	if len(possibleCodes) == 0 {
+	candidates := javScrapeCodesForVideo(filename, forcedCode)
+	localCodes := candidates.All()
+	if len(localCodes) == 0 {
+		return nil
+	}
+	// Manual records retain the entered spelling even when the provider uses a canonical code.
+	if forcedCode != "" && forcedCode != localCodes[0] {
+		localCodes = append([]string{forcedCode}, localCodes...)
+	}
+	if linked := linkExistingJav(ctx, v, localCodes); linked {
 		return nil
 	}
 
-	if linked := linkExistingJav(ctx, v, possibleCodes); linked {
-		return nil
-	}
-
-	uncensoredPossibleCodes := util.ExtractUncensoredCodesFromName(filename)
-	if forcedCode != "" {
-		uncensoredPossibleCodes = possibleCodes
-	}
-	info, err := scrape.ResolveJavByCodes(ctx, possibleCodes, uncensoredPossibleCodes)
+	info, err := scrape.ResolveJavByCodes(ctx, candidates)
 	if errors.Is(err, scrape.ErrNotFound) {
 		return nil
 	}
@@ -196,38 +195,35 @@ func linkExistingJav(ctx context.Context, v *db.JavScanVideo, possibleCodes []st
 	return false
 }
 
-func javScrapeCodesForVideo(filename, forcedCode string) []string {
-	forcedCode = strings.TrimSpace(forcedCode)
-	if forcedCode != "" {
-		return []string{forcedCode}
+func matchesForcedJavCode(linked, forced string) bool {
+	if strings.EqualFold(strings.TrimSpace(linked), forced) {
+		return true
 	}
-	return util.ExtractCodeFromName(filename)
+	fc2, ok := util.NormalizeFC2Code(forced)
+	if !ok {
+		return false
+	}
+	current, ok := util.NormalizeFC2Code(linked)
+	return ok && current == fc2
 }
 
-func normalizeJavScrapeOverride(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if strings.EqualFold(raw, models.JavScrapeOverrideSkip) {
-		return models.JavScrapeOverrideSkip
+func javScrapeCodesForVideo(filename, forcedCode string) util.JavCodeCandidates {
+	forcedCode = strings.TrimSpace(forcedCode)
+	if fc2, ok := util.NormalizeFC2Code(forcedCode); ok {
+		return util.JavCodeCandidates{FC2: []string{fc2}}
 	}
-	if strings.HasPrefix(strings.ToLower(raw), models.JavScrapeOverrideManualPrefix) {
-		code := strings.TrimSpace(raw[len(models.JavScrapeOverrideManualPrefix):])
-		if code == "" {
-			return ""
-		}
-		return models.JavScrapeOverrideManualPrefix + strings.ToUpper(code)
+	if forcedCode != "" {
+		return util.JavCodeCandidates{Censored: []string{forcedCode}, Uncensored: []string{forcedCode}}
 	}
-	return strings.ToUpper(raw)
+	return util.ExtractJavCodeCandidates(filename)
 }
 
 func forcedJavScrapeCode(override string) string {
-	override = normalizeJavScrapeOverride(override)
+	override = util.NormalizeJavScrapeOverride(override)
 	if override == "" || override == models.JavScrapeOverrideSkip {
 		return ""
 	}
-	if strings.HasPrefix(strings.ToLower(override), models.JavScrapeOverrideManualPrefix) {
-		return strings.TrimSpace(override[len(models.JavScrapeOverrideManualPrefix):])
-	}
-	return override
+	return strings.TrimPrefix(override, models.JavScrapeOverrideManualPrefix)
 }
 
 func enqueueCover(code string) {

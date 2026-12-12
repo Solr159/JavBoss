@@ -349,7 +349,7 @@ func TestUpdateVideoJavScrapeOverrideManualPrefixKeepsMatchingLinks(t *testing.T
 	}
 
 	override := models.JavScrapeOverrideManualPrefix + "ABC-001"
-	updated, err := deps.store.UpdateVideoJavScrapeOverride(ctx, video.ID, override)
+	updated, err := deps.store.UpdateVideoJavScrapeOverride(ctx, video.ID, ":manual:abc-001")
 	if err != nil {
 		t.Fatalf("update scrape override: %v", err)
 	}

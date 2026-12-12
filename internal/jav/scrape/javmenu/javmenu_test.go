@@ -13,7 +13,7 @@ import (
 func TestParseJavMenuMovieInfoFromFixture(t *testing.T) {
 	doc := mustParseJavMenuFixture(t)
 
-	info := parseJavMenuMovieInfo(doc)
+	info := parseJavMenuMovieInfo(doc, "https://javmenu.com/IPX-228")
 	if info == nil {
 		t.Fatal("expected info, got nil")
 	}
@@ -22,6 +22,9 @@ func TestParseJavMenuMovieInfoFromFixture(t *testing.T) {
 	}
 	if info.Code != "IPX-228" {
 		t.Fatalf("unexpected code: %q", info.Code)
+	}
+	if info.CoverURL != "https://javmenu.com/covers/ipx228.jpg" {
+		t.Fatalf("unexpected cover: %q", info.CoverURL)
 	}
 	if info.Title != "中年オヤジと制服美少女の汗だく唾液みどろ特濃ベロキス性交 岬ななみ" {
 		t.Fatalf("unexpected title: %q", info.Title)
@@ -67,8 +70,8 @@ func TestParseJavMenuMovieInfoFromFixture(t *testing.T) {
 			DetailURL:    "https://c0.jdbstatic.com/samples/kk/kKdRm_l_0.jpg",
 		},
 		{
-			ThumbnailURL: "/samples/ipx228_s_1.jpg",
-			DetailURL:    "/samples/ipx228_l_1.jpg",
+			ThumbnailURL: "https://javmenu.com/samples/ipx228_s_1.jpg",
+			DetailURL:    "https://javmenu.com/samples/ipx228_l_1.jpg",
 		},
 	}
 	if len(info.SampleImages) != len(wantSampleImages) {
@@ -81,12 +84,35 @@ func TestParseJavMenuMovieInfoFromFixture(t *testing.T) {
 	}
 }
 
+func TestParseJavMenuCoverURL(t *testing.T) {
+	for _, tc := range []struct {
+		name, page, want string
+	}{
+		{"open graph first", `<meta property="og:image" content="https://cdn.test/a.jpg"><video id="seo-main-video" poster="/b.jpg"></video>`, "https://cdn.test/a.jpg"},
+		{"main video poster", `<meta property="og:image" content="data:image/png;base64,abc"><video id="seo-main-video" poster="//cdn.test/b.jpg"></video>`, "https://cdn.test/b.jpg"},
+		{"twitter fallback", `<meta name="twitter:image" content="/c.jpg">`, "https://mirror.test/c.jpg"},
+		{"ignore samples and recommendations", `<a data-fancybox="gallery"><img src="/sample.jpg"></a><video poster="/other.jpg"></video>`, ""},
+		{"invalid urls", `<meta property="og:image" content="#"><meta name="twitter:image" content="file:///tmp/image">`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := html.Parse(strings.NewReader(tc.page))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := parseJavMenuCoverURL(doc, "https://mirror.test/GANA-1688"); got != tc.want {
+				t.Fatalf("cover = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func mustParseJavMenuFixture(t *testing.T) *html.Node {
 	t.Helper()
 
 	doc, err := html.Parse(strings.NewReader(`
 		<html>
 			<head>
+				<meta property="og:image" content="/covers/ipx228.jpg">
 				<title>IPX-228 中年オヤジと制服美少女の汗だく唾液みどろ特濃ベロキス性交 岬ななみ 免費AV在線看</title>
 			</head>
 			<body>

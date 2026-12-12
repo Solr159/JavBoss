@@ -295,10 +295,16 @@ func resolveJavSampleImages(c *gin.Context) {
 		return
 	}
 
+	lookup := scrape.LookupJavByCode
+	if item.ReleaseUnix > 0 {
+		lookup = func(ctx context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+			return scrape.LookupJavByCodeAndDate(ctx, code, provider, item.ReleaseUnix)
+		}
+	}
 	images, lookupErr := lookupJavSampleImagesByProvider(
 		c.Request.Context(),
 		item.Code,
-		scrape.LookupJavByCode,
+		lookup,
 		validateJavSampleImageDetailURL,
 	)
 	if len(images) == 0 {
@@ -328,22 +334,22 @@ func resolveJavSampleImages(c *gin.Context) {
 type javSampleImageLookupFunc func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)
 type javSampleImageURLValidator func(context.Context, string) (bool, error)
 
-func isFC2Code(code string) bool {
-	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(code)), "FC2-PPV-")
-}
-
 func lookupJavSampleImagesByProvider(
 	ctx context.Context,
 	code string,
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
-	if strings.TrimSpace(code) == "" || lookup == nil || isFC2Code(code) {
+	if strings.TrimSpace(code) == "" || lookup == nil {
 		return models.JavSampleImages{}, nil
 	}
 
 	var lookupErrors []error
 	providers := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavBus}
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		code = fc2
+		providers = []scrape.Provider{scrape.ProviderJPHoo}
+	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
 		if err != nil {

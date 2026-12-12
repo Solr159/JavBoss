@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"javboss/internal/models"
 )
 
 // Accept patterns like "ipx-633", "ipx633", "ipx633_ch", "ipx-714c" (letter suffix ignored).
@@ -19,19 +21,70 @@ var (
 	explicitShortCodeRe         = regexp.MustCompile(`(?i)(^|[^a-z0-9])([a-z]{2,6})[-_ ](\d{2})([a-z]{0,2})([^a-z0-9]|$)`)
 )
 
-func ExtractCodeFromName(name string) []string {
+// JavCodeCandidates keeps FC2 separate. Other codes may match both extraction rules.
+type JavCodeCandidates struct {
+	Censored   []string
+	Uncensored []string
+	FC2        []string
+}
+
+// NormalizeJavCode preserves separators and leading zeros in library codes.
+func NormalizeJavCode(code string) string {
+	return strings.ToUpper(strings.TrimSpace(code))
+}
+
+// NormalizeJavScrapeOverride uppercases the code while retaining the override mode.
+func NormalizeJavScrapeOverride(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.EqualFold(raw, models.JavScrapeOverrideSkip) {
+		return models.JavScrapeOverrideSkip
+	}
+	if strings.HasPrefix(strings.ToLower(raw), models.JavScrapeOverrideManualPrefix) {
+		code := strings.TrimSpace(raw[len(models.JavScrapeOverrideManualPrefix):])
+		if code == "" {
+			return ""
+		}
+		return models.JavScrapeOverrideManualPrefix + NormalizeJavCode(code)
+	}
+	return NormalizeJavCode(raw)
+}
+
+func ExtractJavCodeCandidates(name string) JavCodeCandidates {
 	base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+	// Generic patterns can truncate PPV numbers and pick up unrelated site prefixes.
+	if codes := extractFC2PPVCodes(base); len(codes) > 0 {
+		return JavCodeCandidates{FC2: codes}
+	}
+	return JavCodeCandidates{
+		Censored:   extractCensoredCodesFromName(base),
+		Uncensored: extractUncensoredCodesFromName(base),
+	}
+}
+
+func (codes JavCodeCandidates) All() []string {
 	var out []string
 	seen := make(map[string]struct{})
-
-	appendUniqueCodes(&out, seen, extractCensoredCodesFromName(base))
-	appendUniqueCodes(&out, seen, extractUncensoredCodesFromName(base))
+	appendUniqueCodes(&out, seen, codes.Censored)
+	appendUniqueCodes(&out, seen, codes.Uncensored)
+	appendUniqueCodes(&out, seen, codes.FC2)
 	return out
 }
 
+func ExtractCodeFromName(name string) []string {
+	return ExtractJavCodeCandidates(name).All()
+}
+
 func ExtractUncensoredCodesFromName(name string) []string {
-	base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
-	return extractUncensoredCodesFromName(base)
+	return ExtractJavCodeCandidates(name).Uncensored
+}
+
+// NormalizeFC2Code recognizes a complete manual override, preserving leading zeros.
+func NormalizeFC2Code(code string) (string, bool) {
+	code = strings.TrimSpace(code)
+	if m := fc2PPVCodeRe.FindStringSubmatch(code); m != nil && m[1] == "" && m[0] == code {
+		return "FC2-PPV-" + m[2], true
+	}
+	return "", false
 }
 
 func extractFC2PPVCodes(base string) []string {
@@ -44,9 +97,6 @@ func extractFC2PPVCodes(base string) []string {
 }
 
 func extractUncensoredCodesFromName(base string) []string {
-	if codes := extractFC2PPVCodes(base); len(codes) > 0 {
-		return codes
-	}
 	var out []string
 	seen := make(map[string]struct{})
 
@@ -61,7 +111,7 @@ func extractUncensoredCodesFromName(base string) []string {
 		if len(m) < 5 {
 			continue
 		}
-		prefix := normalizeUncensoredAlphaPrefix(m[2])
+		prefix := m[2]
 		separator := strings.TrimSpace(m[3])
 		number := strings.TrimSpace(m[4])
 		if separator == "" {
@@ -95,24 +145,7 @@ func extractUncensoredCodesFromName(base string) []string {
 	return out
 }
 
-func normalizeUncensoredAlphaPrefix(prefix string) string {
-	prefix = strings.TrimSpace(prefix)
-	if prefix == "" {
-		return ""
-	}
-	if len(prefix) == 1 {
-		return strings.ToLower(prefix)
-	}
-	prefix = strings.ToLower(prefix)
-	return strings.ToUpper(prefix[:1]) + prefix[1:]
-}
-
 func extractCensoredCodesFromName(base string) []string {
-	// FC2 belongs to uncensored extraction; generic patterns would produce
-	// truncated PPV numbers and unrelated codes from site-name prefixes.
-	if fc2PPVCodeRe.MatchString(base) {
-		return nil
-	}
 	var out []string
 	seen := make(map[string]struct{})
 
@@ -151,7 +184,7 @@ func appendUniqueCodes(out *[]string, seen map[string]struct{}, codes []string) 
 }
 
 func appendUniqueCode(out *[]string, seen map[string]struct{}, code string) {
-	code = strings.ToUpper(strings.TrimSpace(code))
+	code = NormalizeJavCode(code)
 	if code == "" {
 		return
 	}

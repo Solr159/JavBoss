@@ -23,14 +23,16 @@ import (
 	"javboss/internal/util"
 )
 
+type metadataLookup func(ctx context.Context, code string) (isUncensored *bool, releaseUnix int64, err error)
+
 // queue coordinates background cover downloads.
 type queue struct {
-	tasks     chan string
-	coverDir  string
-	workers   int
-	providers []scrape.Provider
-	mu        sync.Mutex
-	scheduled map[string]struct{}
+	tasks          chan string
+	coverDir       string
+	workers        int
+	lookupMetadata metadataLookup
+	mu             sync.Mutex
+	scheduled      map[string]struct{}
 }
 
 const (
@@ -42,24 +44,19 @@ var errInvalidCover = errors.New("invalid cover")
 var errCoverNotFound = errors.New("cover not found")
 
 var lookupJavByCode = scrape.LookupJavByCode
+var lookupJavByCodeAndDate = scrape.LookupJavByCodeAndDate
 
-// newQueue creates a queue with the built-in cover providers.
-func newQueue(coverDir string) *queue {
+func newQueue(coverDir string, lookupMetadata metadataLookup) *queue {
 	coverDir = strings.TrimSpace(coverDir)
 	if coverDir == "" {
 		return nil
 	}
 	return &queue{
-		tasks:    make(chan string, 5000), // larger buffer to reduce producer blocking
-		coverDir: coverDir,
-		workers:  8,
-		providers: []scrape.Provider{
-			scrape.ProviderJavBus,
-			scrape.ProviderJavDatabase,
-			scrape.ProviderThePornDB,
-			scrape.ProviderAvsox,
-		},
-		scheduled: make(map[string]struct{}),
+		tasks:          make(chan string, 5000), // larger buffer to reduce producer blocking
+		coverDir:       coverDir,
+		workers:        8,
+		lookupMetadata: lookupMetadata,
+		scheduled:      make(map[string]struct{}),
 	}
 }
 
@@ -115,7 +112,7 @@ func (m *queue) worker(ctx context.Context) {
 		case code := <-m.tasks:
 			func() {
 				defer m.clearScheduled(code)
-				if err := handleTask(ctx, m.coverDir, m.providers, code); err != nil {
+				if err := m.handleTask(ctx, code); err != nil {
 					logging.Error("jav cover: code=%s err=%v", code, err)
 				}
 			}()
@@ -136,16 +133,25 @@ func (m *queue) clearScheduled(code string) {
 	m.mu.Unlock()
 }
 
-func handleTask(ctx context.Context, coverDir string, providers []scrape.Provider, code string) error {
+func (m *queue) handleTask(ctx context.Context, code string) error {
 	code = normalizeCode(code)
 	if code == "" {
 		return errors.New("empty code")
 	}
-	if exists(coverDir, code) {
+	if exists(m.coverDir, code) {
 		return nil
 	}
 
-	if err := downloadCoverFromProviders(ctx, coverDir, providers, code); err != nil {
+	var uncensored *bool
+	var releaseUnix int64
+	if m.lookupMetadata != nil {
+		var err error
+		uncensored, releaseUnix, err = m.lookupMetadata(ctx, code)
+		if err != nil {
+			return fmt.Errorf("lookup cover metadata: %w", err)
+		}
+	}
+	if err := downloadCoverFromProviders(ctx, m.coverDir, code, uncensored, releaseUnix); err != nil {
 		if errors.Is(err, errCoverNotFound) {
 			return nil
 		}
@@ -154,7 +160,22 @@ func handleTask(ctx context.Context, coverDir string, providers []scrape.Provide
 	return nil
 }
 
-func downloadCoverFromProviders(ctx context.Context, coverDir string, providers []scrape.Provider, code string) error {
+func coverLookup(code string, uncensored *bool) (string, []scrape.Provider) {
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		return fc2, []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderAvsox}
+	}
+	switch {
+	case uncensored == nil:
+		return code, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox, scrape.ProviderJavMenu}
+	case *uncensored:
+		return code, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}
+	default:
+		return code, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB, scrape.ProviderJavMenu}
+	}
+}
+
+func downloadCoverFromProviders(ctx context.Context, coverDir, code string, uncensored *bool, releaseUnix int64) error {
+	lookupCode, providers := coverLookup(code, uncensored)
 	var lastErr error
 	for _, provider := range providers {
 		if err := ctx.Err(); err != nil {
@@ -162,7 +183,13 @@ func downloadCoverFromProviders(ctx context.Context, coverDir string, providers 
 		}
 		// Each provider gets its own budget for both metadata and image download.
 		providerCtx, cancel := context.WithTimeout(ctx, coverProviderTimeout)
-		info, err := lookupJavByCode(providerCtx, code, provider)
+		var info *scrape.JavInfo
+		var err error
+		if releaseUnix > 0 {
+			info, err = lookupJavByCodeAndDate(providerCtx, lookupCode, provider, releaseUnix)
+		} else {
+			info, err = lookupJavByCode(providerCtx, lookupCode, provider)
+		}
 		if err != nil {
 			cancel()
 			if errors.Is(err, scrape.ErrNotFound) {

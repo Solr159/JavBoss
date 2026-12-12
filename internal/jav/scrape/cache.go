@@ -23,7 +23,7 @@ var lookupJavCacheKeyVersionByProvider = map[Provider]string{
 	ProviderJavDBAPI:    "v5", // Preserve separators when validating movie numbers.
 	ProviderAvmoo:       "v7", // Resolve relative poster URLs.
 	ProviderAvsox:       "v4", // Resolve relative poster URLs.
-	ProviderJavMenu:     "v2",
+	ProviderJavMenu:     "v3", // Include the detail page cover URL.
 	ProviderThePornDB:   "v2",
 	ProviderJPHoo:       "v3", // Use original actor names from the English work page.
 }
