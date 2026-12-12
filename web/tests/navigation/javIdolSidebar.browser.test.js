@@ -1,0 +1,316 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { browserUnavailable, openBrowser } from '../helpers/browser.js'
+
+test(
+  'idol sidebar filters JAVs and restores history without changing other filters',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-test',
+    })
+    await command('Page.bringToFront')
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor('window.testStore?.getState().navigationReady')
+    await evaluate(`(() => {
+    const originalFetch = window.fetch;
+    window.sidebarRequests = [];
+    window.fetch = async (input, init) => {
+      const url = new URL(input, location.origin);
+      if (url.pathname !== '/jav/idols/sidebar') return originalFetch(input, init);
+      window.sidebarRequests.push(url.search);
+      const search = url.searchParams.get('search') || '';
+      if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
+      if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
+      const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
+      const matches = search ? all.filter(item => item.name === search) : all;
+      return Response.json({ items: matches.sort((a, b) => b.work_count - a.work_count) });
+    };
+    window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
+  })()`)
+    const sidebar = 'document.querySelector(".jav-idol-sidebar")'
+    const item = (id) => `${sidebar}.querySelector('a[title="Idol ${id}"]')`
+    const list = `${sidebar}.querySelector('[aria-busy]')`
+    const assertContentPadding = async () => {
+      await waitFor(`document.querySelector('.jav-list-content .jav-card')`)
+      assert.equal(
+        await evaluate(`(() => {
+          const main = document.querySelector('main').getBoundingClientRect();
+          const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+          const toolbar = document.querySelector('.jav-list-content .sticky-pagination').getBoundingClientRect();
+          const grid = document.querySelector('.jav-list-content .jav-card').parentElement.getBoundingClientRect();
+          const leading = document.querySelector('.jav-pagination-toolbar .pagination-waterfall').getBoundingClientRect();
+          const sort = document.querySelector('.jav-pagination-toolbar .pagination-sort-group').getBoundingClientRect();
+          const left = grid.left - content.left;
+          const right = main.right - grid.right;
+          return left > 0 && Math.abs(left - right) < 1 &&
+            Math.abs(toolbar.left - content.left) < 1 &&
+            Math.abs(toolbar.right - main.right) < 1 &&
+            Math.abs(leading.left - grid.left) < 1 &&
+            Math.abs(sort.right - grid.right) < 1;
+        })()`),
+        true,
+        'pagination fills the width while its controls align with the padded JAV cards'
+      )
+    }
+    const assertToolbarLayout = async () => {
+      assert.equal(
+        await evaluate(`(() => {
+          const toolbar = document.querySelector('.jav-pagination-toolbar');
+          const leading = toolbar.querySelector('.pagination-waterfall').getBoundingClientRect();
+          const pages = toolbar.querySelector('.pagination-controls').getBoundingClientRect();
+          const sort = toolbar.querySelector('.pagination-sort-group').getBoundingClientRect();
+          const centerY = rect => (rect.top + rect.bottom) / 2;
+          return leading.right <= pages.left && pages.right <= sort.left &&
+            Math.abs(centerY(leading) - centerY(pages)) < 1 &&
+            Math.abs(centerY(pages) - centerY(sort)) < 1;
+        })()`),
+        true,
+        'leading actions, page controls and sorting share one row without overlap'
+      )
+    }
+    await waitFor(`${item(65)}`)
+    assert.equal(
+      await evaluate(`window.sidebarRequests.every(query => !/limit=|offset=/.test(query))`),
+      true,
+      'sidebar fetches all compact rows without pagination'
+    )
+    const renderedCount = await evaluate(`${sidebar}.querySelectorAll('li').length`)
+    assert.ok(renderedCount > 0 && renderedCount < 65)
+    assert.equal(
+      await evaluate(`${sidebar}.querySelector('li').getAttribute('aria-setsize')`),
+      '65'
+    )
+    assert.deepEqual(
+      await evaluate(`[...${sidebar}.querySelectorAll('li a')].map(link => link.title)`),
+      Array.from({ length: renderedCount }, (_, index) => `Idol ${65 - index}`)
+    )
+    assert.equal(await evaluate(`${sidebar}.textContent.includes('Load more')`), false)
+    assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
+    assert.equal(
+      await evaluate(`${item(65)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '1088 works'
+    )
+    assert.equal(
+      await evaluate(`${item(64)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '1071 works'
+    )
+    await assertContentPadding()
+    await assertToolbarLayout()
+    assert.equal(
+      await evaluate('document.documentElement.scrollHeight <= innerHeight + 1'),
+      true,
+      'the long idol list must not create page overflow when JAV content fits the viewport'
+    )
+    const sidebarTop = await evaluate(`${sidebar}.getBoundingClientRect().top`)
+    await evaluate(`(() => {
+      window.sidebarOriginalItems = window.testStore.getState().javItems;
+      window.testStore.setState({ javItems: Array.from({ length: 40 }, (_, i) => ({
+        id: i + 1, code: 'SCROLL-' + (i + 1), title: 'Scroll test', videos: [], tags: [], idols: [],
+      })) });
+    })()`)
+    await waitFor(`document.querySelectorAll('.jav-card').length === 40`)
+    await evaluate('window.scrollTo(0, 500)')
+    await waitFor('window.scrollY === 500')
+    assert.equal(await evaluate(`${list}.scrollTop`), 0)
+    const sidebarX = await evaluate(`${sidebar}.getBoundingClientRect().left + 40`)
+    await command('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x: sidebarX,
+      y: sidebarTop + 200,
+      deltaY: 240,
+      deltaX: 0,
+    })
+    await waitFor(`${list}.scrollTop > 0`)
+    assert.equal(
+      await evaluate('window.scrollY'),
+      500,
+      'sidebar scrolling leaves the page in place'
+    )
+    await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+    await waitFor(
+      'Math.abs(window.scrollY + innerHeight - document.documentElement.scrollHeight) < 1'
+    )
+    assert.equal(
+      await evaluate(`Math.abs(${sidebar}.getBoundingClientRect().top - ${sidebarTop}) < 1 &&
+        Math.abs(document.querySelector('.jav-list-content').getBoundingClientRect().bottom - innerHeight) < 1`),
+      true,
+      'page scrolling ends at the JAV content and keeps the idol sidebar visible'
+    )
+    await evaluate(
+      `window.testStore.setState({ javItems: window.sidebarOriginalItems }); ${list}.scrollTop = 0; window.scrollTo(0, 0)`
+    )
+    await waitFor(`document.querySelectorAll('.jav-card').length === 1 && window.scrollY === 0`)
+    assert.equal(
+      await evaluate(`(() => {
+    const side = ${sidebar}.getBoundingClientRect();
+    const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+    const navigation = document.querySelector('.side-tabs').getBoundingClientRect();
+    return Math.abs(side.left - navigation.right) < 1 &&
+      Math.abs(side.top - navigation.top) < 1 &&
+      Math.abs(side.right - content.left) < 1 &&
+      Math.abs(side.bottom - innerHeight) < 1;
+  })()`),
+      true
+    )
+    await evaluate(`${list}.scrollTop = ${list}.scrollHeight`)
+    await waitFor(`${item(2)}`)
+    assert.equal(
+      await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
+      '0 works'
+    )
+    const href = await evaluate(`${item(2)}.href`)
+    await evaluate(`${item(2)}.click()`)
+    await waitFor(
+      `window.testStore.getState().javIdolIds[0] === 2 && ${item(2)}.getAttribute('aria-current') === 'true'`
+    )
+    assert.equal(await evaluate('location.href'), href)
+    assert.deepEqual(
+      await evaluate(
+        `(() => { const s = window.testStore.getState(); return [s.javPage, s.javTags, s.javMovieType] })()`
+      ),
+      [1, [7], 'censored']
+    )
+    await waitFor(
+      `window.requests.some(r => r.url.startsWith('/jav?') && new URL(r.url, location.origin).searchParams.get('idol_ids') === '2')`
+    )
+    await evaluate(`${item(3)}.click()`)
+    await waitFor('window.testStore.getState().javIdolIds[0] === 3')
+    await evaluate('history.back()')
+    await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
+    await evaluate('history.forward()')
+    await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
+    const toggle = `${sidebar}.querySelector('button[aria-expanded]')`
+    const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
+    const widthBeforeToggle = await evaluate(
+      `document.querySelector('.jav-list-content').getBoundingClientRect().width`
+    )
+    await evaluate(`${list}.scrollTop = 240; ${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'false'`)
+    assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 40)
+    assert.equal(
+      await evaluate(`document.getElementById(${toggle}.getAttribute('aria-controls')).hidden`),
+      true
+    )
+    assert.equal(
+      await evaluate(`document.querySelector('.jav-list-content').getBoundingClientRect().width`),
+      widthBeforeToggle + 120
+    )
+    assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
+    await assertContentPadding()
+    await assertToolbarLayout()
+    await evaluate(`${toggle}.focus()`)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+    })
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: ' ',
+      code: 'Space',
+      windowsVirtualKeyCode: 32,
+    })
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
+    assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
+    assert.equal(await evaluate(`${list}.scrollTop`), 240)
+    assert.equal(await evaluate('window.sidebarRequests.length'), requestsBeforeToggle)
+    const clickButton = (label) =>
+      evaluate(
+        `[...${sidebar}.querySelectorAll('button')].find(b => b.textContent.trim() === '${label}').click()`
+      )
+    assert.equal(
+      await evaluate(
+        `[...${sidebar}.querySelectorAll('button')].some(b => b.textContent.trim() === 'Clear')`
+      ),
+      false
+    )
+    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
+    assert.equal(await evaluate('window.testStore.getState().idolPage'), 1)
+
+    const search = async (value) => {
+      await evaluate(`(() => {
+      const input = ${sidebar}.querySelector('input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+      await evaluate(`${sidebar}.querySelector('form').requestSubmit()`)
+    }
+    await search('slow')
+    await waitFor('window.releaseSlowIdols')
+    await search('Idol 65')
+    await waitFor(`${item(65)} && ${sidebar}.querySelectorAll('li').length === 1`)
+    await evaluate('window.releaseSlowIdols()')
+    await waitFor(`${item(65)}`)
+    await search('error')
+    await waitFor(`${sidebar}.querySelector('[role="alert"]')?.textContent === 'Cannot load idols'`)
+    const failedRequests = await evaluate(
+      `window.sidebarRequests.filter(query => query.includes('search=error')).length`
+    )
+    await clickButton('Retry')
+    await waitFor(
+      `window.sidebarRequests.filter(query => query.includes('search=error')).length > ${failedRequests}`
+    )
+    await search('missing')
+    await waitFor(`${sidebar}.textContent.includes('No idol data')`)
+    await search('Idol 65')
+    await waitFor(`${item(65)}`)
+    await evaluate(
+      `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
+    )
+    await waitFor(`${sidebar}.querySelector('a[title="Chinese 65"]')`)
+    await waitFor(`${sidebar}.querySelector('.jav-idol-sidebar-avatar').textContent === 'C'`)
+    await evaluate('window.testStore.setState({ javTotal: 2400 })')
+    await waitFor(
+      `document.querySelectorAll('.jav-pagination-toolbar .pagination-page-button').length === 11`
+    )
+    await assertToolbarLayout()
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1024,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await assertToolbarLayout()
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    assert.equal(
+      await evaluate(`(() => {
+    const side = ${sidebar}.getBoundingClientRect();
+    const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+    return side.bottom <= content.top && content.right <= innerWidth;
+  })()`),
+      true
+    )
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+    await assertContentPadding()
+    await evaluate(`${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'false'`)
+    assert.equal(
+      await evaluate(`(() => {
+        const side = ${sidebar}.getBoundingClientRect();
+        const content = document.querySelector('.jav-list-content').getBoundingClientRect();
+        return side.height < 60 && side.bottom <= content.top && content.right <= innerWidth;
+      })()`),
+      true,
+      'collapsed mobile sidebar becomes a compact row above the content'
+    )
+    await evaluate(`${toggle}.click()`)
+    await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
+    await assertContentPadding()
+  }
+)

@@ -1,3 +1,4 @@
+import { fetchLibraryMutation } from '@/query/libraryInvalidation'
 import { apiFetch, apiError, jsonHeaders } from '@/api/client'
 
 export async function fetchVideos({
@@ -186,7 +187,7 @@ export async function deleteVideoLocation(videoId, locationId, { retainLocationI
   const query = retainLocationId
     ? `?${new URLSearchParams({ retain_location_id: retainLocationId })}`
     : ''
-  const res = await apiFetch(`/videos/${videoId}/locations/${locationId}${query}`, {
+  const res = await fetchLibraryMutation(`/videos/${videoId}/locations/${locationId}${query}`, {
     method: 'DELETE',
   })
   if (!res.ok) {

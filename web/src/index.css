@@ -70,6 +70,95 @@ body {
   background: var(--theme-navigation, #fff);
 }
 
+.jav-list-layout {
+  --jav-idol-sidebar-width: 10rem;
+  display: grid;
+  grid-template-columns: var(--jav-idol-sidebar-width) minmax(0, 1fr);
+  align-items: start;
+  margin-inline-start: calc(-1 * var(--page-left-padding));
+  margin-inline-end: calc(-1 * var(--page-right-padding));
+}
+
+.jav-list-layout:has(> .jav-idol-sidebar[data-collapsed='true']) {
+  --jav-idol-sidebar-width: 2.5rem;
+}
+
+.jav-idol-sidebar {
+  position: sticky;
+  top: var(--topbar-height);
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - var(--topbar-height));
+  min-inline-size: 0;
+}
+
+.jav-list-content {
+  container: jav-content / inline-size;
+  padding-inline: var(--page-left-padding);
+}
+
+.jav-list-content .sticky-pagination {
+  width: calc(100% + var(--page-left-padding) * 2);
+  margin-inline: calc(-1 * var(--page-left-padding));
+  padding-inline: var(--page-left-padding);
+}
+
+.jav-list-content .pagination-waterfall {
+  position: static;
+  transform: none;
+}
+
+.jav-pagination-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 10.8px;
+  min-block-size: 29px;
+  padding-block: 3.6px;
+}
+
+/* Let the leading actions and page controls share the toolbar's grid with sorting. */
+.jav-pagination-toolbar .pagination-root {
+  display: contents;
+}
+
+.jav-pagination-toolbar .pagination-controls {
+  justify-self: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.jav-pagination-toolbar .pagination-button {
+  flex-shrink: 0;
+}
+
+@container jav-content (min-width: 40rem) {
+  .jav-pagination-toolbar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .jav-list-layout {
+    --jav-idol-sidebar-width: 7rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .jav-list-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jav-idol-sidebar {
+    position: static;
+    block-size: auto;
+    max-block-size: 14rem;
+  }
+}
+
 body.has-page-scroll .sticky-pagination {
   box-shadow: 0 8px 18px -13px rgba(15, 23, 42, 0.38);
 }

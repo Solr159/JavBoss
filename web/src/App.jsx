@@ -676,7 +676,7 @@ export default function App() {
         selectedFavoriteGroupId={activeSelectedFavoriteGroupId}
       />
 
-      <main className="page-main w-full pb-6 pt-0">
+      <main className={`page-main w-full pt-0 ${isJavMode && javTab === 'list' ? 'pb-0' : 'pb-6'}`}>
         <StudioDetailNavigationContext.Provider value={openStudioDetail}>
           <JavDetailNavigationContext.Provider value={openJavDetail}>
             {activeError && (

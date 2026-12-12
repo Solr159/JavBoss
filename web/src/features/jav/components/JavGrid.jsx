@@ -89,7 +89,9 @@ export default function JavGrid({
   const gridClassName = 'grid gap-4'
   const gridStyle = fixedColumnCount
     ? { gridTemplateColumns: `repeat(${fixedColumnCount}, minmax(0, 1fr))` }
-    : { gridTemplateColumns: `repeat(auto-fill, minmax(${portrait ? '11rem' : '21rem'}, 1fr))` }
+    : {
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${portrait ? '11rem' : '19rem'}), 1fr))`,
+      }
 
   if (!hasItems) {
     return (

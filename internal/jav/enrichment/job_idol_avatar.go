@@ -31,6 +31,7 @@ type idolAvatarJob struct {
 
 // StartIdolAvatarEnrichment downloads missing portraits independently of profile
 // enrichment into the avatars directory beside the configured database.
+// It also prepares thumbnails for existing portraits without downloading again.
 // Retries are in memory; restarting the server permits another try.
 func StartIdolAvatarEnrichment(ctx context.Context, interval time.Duration) {
 	cfg := common.CurrentConfig()
@@ -59,9 +60,6 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if job.now().Before(job.sourceRetryAt) {
-		return nil
-	}
 	idols, err := db.Default().ListIdolAvatarCandidates(ctx)
 	if err != nil {
 		return err
@@ -69,11 +67,24 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 	pending := make([]db.JavIdolAvatarCandidate, 0, len(idols))
 	live := make(map[int64]bool, len(idols))
 	for _, idol := range idols {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		live[idol.ID] = true
 		if job.now().Before(job.retryAt[idol.ID]) {
 			continue
 		}
-		if _, ok := findIdolAvatarPath(job.dir, idol.ID); ok {
+		if path, ok := FindIdolAvatarPath(job.dir, idol.ID); ok {
+			// Warm legacy portraits as well as retrying failed thumbnail writes.
+			// The shared generator bounds decoding across background and HTTP work.
+			if _, err := IdolAvatarThumbnail(ctx, path); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				job.retryAt[idol.ID] = job.now().Add(idolAvatarRetryDelay)
+				logging.Error("prepare idol avatar thumbnail failed idol=%d err=%v", idol.ID, err)
+				continue
+			}
 			delete(job.retryAt, idol.ID)
 			continue
 		}
@@ -84,7 +95,7 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 			delete(job.retryAt, id)
 		}
 	}
-	if len(pending) == 0 {
+	if len(pending) == 0 || job.now().Before(job.sourceRetryAt) {
 		return nil
 	}
 	index, err := job.loadIndex(ctx)

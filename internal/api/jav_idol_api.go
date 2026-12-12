@@ -124,6 +124,18 @@ func parseJavIdolIntRange(c *gin.Context, key, labelCN, labelEN string, minimum,
 	return result, true
 }
 
+// listJavIdolSidebar returns all compact rows sorted by work count descending.
+// Optional search matches names and aliases; this endpoint has no pagination.
+func listJavIdolSidebar(c *gin.Context) {
+	items, err := dbpkg.Default().ListJavIdolSidebar(c.Request.Context(), strings.TrimSpace(c.Query("search")))
+	if err != nil {
+		logging.Error("list jav idol sidebar: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "加载女优列表失败", "Failed to load idols")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func listJavIdolOptions(c *gin.Context) {
 	limit := queryInt(c, "limit", 100)
 	offset := queryInt(c, "offset", 0)

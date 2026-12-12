@@ -177,11 +177,13 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/jav/idols", listJavIdols)
 	router.POST("/jav/idols", createJavIdol)
 	router.GET("/jav/idols/options", listJavIdolOptions)
+	router.GET("/jav/idols/sidebar", listJavIdolSidebar)
 	router.GET("/jav/idols/resolve", resolveJavIdols)
 	router.GET("/jav/idols/javdb-url", getJavIdolJavDBURL)
 	router.POST("/jav/idols/merge", mergeJavIdols)
 	router.PATCH("/jav/idols/:id", updateJavIdol)
 	router.GET("/jav/idols/:id/cover-options", listJavIdolCoverOptions)
+	router.GET("/jav/idols/:id/avatar", getJavIdolAvatar)
 	router.PUT("/jav/idols/:id/cover", updateJavIdolCover)
 	router.GET("/jav/idols/:id", getJavIdol)
 }
