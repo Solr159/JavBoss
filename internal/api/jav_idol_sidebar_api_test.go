@@ -36,6 +36,7 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 		count int
 	}{
 		{"", 1}, {"?search=Sidebar", 1}, {"?search=missing", 0},
+		{"?favorite_group_id=123&search=Sidebar", 0},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -53,15 +54,22 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 				t.Fatalf("unexpected response: %s", response.Body.String())
 			}
 			for _, item := range body.Items {
-				if len(item) != 4 {
+				if len(item) != 5 {
 					t.Fatalf("response includes unnecessary fields: %v", item)
 				}
-				for _, field := range []string{"id", "name", "chinese_name", "work_count"} {
+				for _, field := range []string{"id", "name", "chinese_name", "work_count", "search_terms"} {
 					if _, ok := item[field]; !ok {
 						t.Fatalf("missing field %s", field)
 					}
 				}
 			}
 		})
+	}
+	for _, id := range []string{"0", "-1", "invalid"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/jav/idols/sidebar?favorite_group_id="+id, nil))
+		if response.Code != http.StatusBadRequest {
+			t.Errorf("favorite_group_id=%s: status = %d, want 400", id, response.Code)
+		}
 	}
 }

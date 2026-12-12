@@ -602,9 +602,10 @@ export async function createJavIdol(name) {
   return res.json()
 }
 
-export async function fetchJavIdolSidebar({ search = '', signal } = {}) {
+export async function fetchJavIdolSidebar({ search = '', favoriteGroupId, signal } = {}) {
   const params = new URLSearchParams()
   if (search) params.set('search', search)
+  if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
   const query = params.size ? `?${params.toString()}` : ''
   const res = await apiFetch(`/jav/idols/sidebar${query}`, { signal })
   if (!res.ok) throw await apiError(res)

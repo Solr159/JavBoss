@@ -2088,6 +2088,13 @@ type JavIdolCoverOption struct {
 	Solo    bool   `json:"solo"`
 }
 
+func applyJavIdolFavoriteGroup(q *gorm.DB, favoriteGroupID int64) *gorm.DB {
+	if favoriteGroupID <= 0 {
+		return q
+	}
+	return q.Joins("JOIN jav_favorite_map jifm_filter ON jifm_filter.entity_id = ji.id AND jifm_filter.entity_type = ? AND jifm_filter.jav_favorite_group_id = ?", JavFavoriteEntityIdol, favoriteGroupID)
+}
+
 func applyJavIdolSearch(q *gorm.DB, search string) *gorm.DB {
 	search = strings.TrimSpace(search)
 	if search == "" {
@@ -2242,9 +2249,7 @@ func (store *Store) ListJavIdols(ctx context.Context, search, sort string, limit
 	countBase := store.conn.WithContext(ctx).
 		Table("jav_idol ji").
 		Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", soloIdols)
-	if favoriteGroupID > 0 {
-		countBase = countBase.Joins("JOIN jav_favorite_map jifm_filter ON jifm_filter.entity_id = ji.id AND jifm_filter.entity_type = ? AND jifm_filter.jav_favorite_group_id = ?", JavFavoriteEntityIdol, favoriteGroupID)
-	}
+	countBase = applyJavIdolFavoriteGroup(countBase, favoriteGroupID)
 	countBase = applyJavIdolSearch(countBase, search)
 	countBase = applyJavIdolFilters(countBase, filters, filterDate)
 
@@ -2306,9 +2311,7 @@ func (store *Store) ListJavIdols(ctx context.Context, search, sort string, limit
 		Joins("JOIN video_location vl ON vl.jav_id = j.id").
 		Joins("JOIN directory d ON d.id = vl.directory_id").
 		Where(activeDirectoryWhereSQL("d"))
-	if favoriteGroupID > 0 {
-		base = base.Joins("JOIN jav_favorite_map jifm_filter ON jifm_filter.entity_id = ji.id AND jifm_filter.entity_type = ? AND jifm_filter.jav_favorite_group_id = ?", JavFavoriteEntityIdol, favoriteGroupID)
-	}
+	base = applyJavIdolFavoriteGroup(base, favoriteGroupID)
 	base = applyDirectoryFilter(base, "vl", directoryIDs)
 	base = applyJavIdolSearch(base, search)
 	base = applyJavIdolFilters(base, filters, filterDate)

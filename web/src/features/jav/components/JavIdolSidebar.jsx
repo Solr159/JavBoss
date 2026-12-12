@@ -1,7 +1,29 @@
-import { memo, useCallback, useEffect, useId, useState } from 'react'
-import { Button, IconButton, InputAdornment, TextField } from '@mui/material'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  Button,
+  Divider,
+  IconButton,
+  InputAdornment,
+  Menu,
+  MenuItem,
+  TextField,
+} from '@mui/material'
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
+import FolderSpecialRoundedIcon from '@mui/icons-material/FolderSpecialRounded'
+import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
+import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
@@ -13,6 +35,11 @@ import { configFlag } from '@/utils/config'
 import { getErrorMessage } from '@/utils/errors'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { zh } from '@/utils/i18n'
+
+// Keep native button activation from triggering page-wide shortcuts.
+function handleButtonKeyDown(event) {
+  if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+}
 
 function IdolSidebarAvatar({ id, name }) {
   const [status, setStatus] = useState('loading')
@@ -84,8 +111,22 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
   )
 })
 
+function normalizeIdolSearch(value) {
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+}
+
+function indexIdol({ search_terms: terms = [], ...item }) {
+  // Keep name boundaries so a substring cannot match across two aliases.
+  const searchText = [item.name, item.chinese_name, ...terms]
+    .filter(Boolean)
+    .map(normalizeIdolSearch)
+    .join('\n')
+  return { ...item, searchText }
+}
+
 const IdolList = memo(function IdolList({
   search,
+  favoriteGroup,
   visible,
   buildJavUrl,
   linkContext,
@@ -93,24 +134,32 @@ const IdolList = memo(function IdolList({
   onSelect,
   preferChineseName,
 }) {
-  const [items, setItems] = useState([])
+  const [allItems, setAllItems] = useState([])
+  const items = useMemo(
+    () => (search ? allItems.filter((item) => item.searchText.includes(search)) : allItems),
+    [allItems, search]
+  )
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const revision = useLibraryRevision((state) => state.revision)
   const { scrollRef, virtualizer, ...listEvents } = useVirtualIdolList(
     items,
-    selectedIds[0],
+    search ? null : selectedIds[0],
     visible
   )
+
+  useLayoutEffect(() => {
+    scrollRef.current.scrollTop = 0
+  }, [search, scrollRef])
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    fetchJavIdolSidebar({ search, signal: controller.signal })
+    fetchJavIdolSidebar({ favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) setItems(data.items || [])
+        if (!controller.signal.aborted) setAllItems((data.items || []).map(indexIdol))
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
@@ -119,7 +168,7 @@ const IdolList = memo(function IdolList({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [search, retry, revision])
+  }, [favoriteGroup, retry, revision])
 
   // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
@@ -171,12 +220,139 @@ const IdolList = memo(function IdolList({
       )}
       {!loading && !error && !items.length && (
         <p className="p-3 text-center text-xs text-gray-500">
-          {zh('暂无女优数据', 'No idol data')}
+          {search
+            ? zh('没有匹配的女优', 'No matching idols')
+            : favoriteGroup
+              ? zh('该收藏夹暂无女优', 'No idols in this favorite')
+              : zh('暂无女优数据', 'No idol data')}
         </p>
       )}
     </div>
   )
 })
+
+function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
+  const [anchorEl, setAnchorEl] = useState(null)
+  const loadGroups = useStore((state) => state.loadJavFavoriteGroups)
+  const loading = useStore((state) => state.favoriteGroupsLoadingByType.idol)
+  const error = useStore((state) => state.favoriteGroupsErrorByType.idol)
+  const label = zh('女优收藏夹', 'Idol favorites')
+  const choose = (id) => {
+    setAnchorEl(null)
+    onSelect(id)
+  }
+
+  return (
+    <>
+      <Button
+        size="small"
+        sx={{
+          minWidth: 0,
+          height: 26,
+          px: 0.5,
+          gap: 0.5,
+          textTransform: 'none',
+          borderRadius: favoriteGroup ? 1 : '50%',
+          '@media (641px <= width <= 900px)': { px: 0.25, gap: 0.25 },
+        }}
+        color={favoriteGroup ? 'primary' : 'inherit'}
+        title={favoriteGroup?.name || label}
+        aria-label={favoriteGroup ? `${label} · ${favoriteGroup.name}` : label}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchorEl)}
+        onKeyDown={handleButtonKeyDown}
+        onClick={(event) => {
+          setAnchorEl(event.currentTarget)
+          loadGroups('idol')
+        }}
+      >
+        {favoriteGroup ? (
+          <>
+            <FolderSpecialRoundedIcon sx={{ fontSize: 17 }} />
+            <span className="truncate text-xs">{favoriteGroup.name}</span>
+          </>
+        ) : (
+          <FolderSpecialOutlinedIcon sx={{ fontSize: 17, color: 'action.active' }} />
+        )}
+      </Button>
+      <Menu
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={() => setAnchorEl(null)}
+        disableScrollLock
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          list: {
+            dense: true,
+            'aria-label': label,
+            sx: {
+              p: 0.75,
+              '& .MuiMenuItem-root': {
+                minHeight: 36,
+                px: 1.25,
+                gap: 1,
+                borderRadius: 2,
+                fontSize: 13,
+                '&.Mui-selected': { color: 'var(--theme-blue-text, #1d4ed8)', fontWeight: 600 },
+                '&:not(.Mui-selected) svg': { color: 'text.secondary' },
+              },
+            },
+          },
+          paper: {
+            sx: {
+              mt: 0.5,
+              minWidth: 188,
+              maxWidth: 'min(300px, 100vw - 32px)',
+              maxHeight: 'min(360px, 100dvh - 32px)',
+              borderRadius: 3,
+              border: 1,
+              borderColor: 'divider',
+              boxShadow: '0 8px 24px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 6%)',
+            },
+          },
+        }}
+      >
+        <MenuItem
+          role="menuitemradio"
+          aria-checked={!favoriteGroup}
+          selected={!favoriteGroup}
+          onClick={() => choose(null)}
+        >
+          <PeopleAltOutlinedIcon sx={{ fontSize: 18 }} />
+          <span className="flex-1">{zh('全部女优', 'All idols')}</span>
+          {!favoriteGroup && <CheckRoundedIcon sx={{ fontSize: 18 }} />}
+        </MenuItem>
+        <Divider component="li" sx={{ mx: 1 }} />
+        {groups.map((group) => (
+          <MenuItem
+            key={group.id}
+            role="menuitemradio"
+            aria-checked={group.id === favoriteGroup?.id}
+            selected={group.id === favoriteGroup?.id}
+            onClick={() => choose(group.id)}
+          >
+            <FolderSpecialOutlinedIcon sx={{ fontSize: 18 }} />
+            <span className="flex-1 truncate" title={group.name}>
+              {group.name}
+            </span>
+            {group.id === favoriteGroup?.id && <CheckRoundedIcon sx={{ fontSize: 18 }} />}
+          </MenuItem>
+        ))}
+        {error ? (
+          <MenuItem title={error} onClick={() => loadGroups('idol', { force: true })}>
+            {zh('加载失败，点击重试', 'Load failed. Retry')}
+          </MenuItem>
+        ) : (
+          !groups.length && (
+            <MenuItem disabled>
+              {loading ? zh('加载中…', 'Loading...') : zh('暂无收藏夹', 'No favorites')}
+            </MenuItem>
+          )
+        )}
+      </Menu>
+    </>
+  )
+}
 
 export default function JavIdolSidebar({ buildJavUrl }) {
   const [collapsed, toggleCollapsed] = useIdolSidebarPreference()
@@ -192,8 +368,13 @@ export default function JavIdolSidebar({ buildJavUrl }) {
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )
-  const [draft, setDraft] = useState('')
+  const searchRef = useRef(null)
   const [search, setSearch] = useState('')
+  const [groupId, setGroupId] = useState(null)
+  const groups = useStore((state) => state.favoriteGroupsByType.idol)
+  // A refreshed group also refreshes its members. Deleted groups fall back to all idols.
+  const favoriteGroup = groups.find((group) => group.id === groupId)
+
   const select = useCallback(
     (ids) =>
       useStore.getState().updateQuery({
@@ -211,19 +392,24 @@ export default function JavIdolSidebar({ buildJavUrl }) {
       aria-label={zh('女优筛选', 'Idol filter')}
       data-collapsed={collapsed}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1 p-1">
-        {!collapsed && <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>}
+      <div className="flex items-center justify-between p-1">
+        {!collapsed && (
+          <div className="flex min-w-0 items-center">
+            <h2 className="shrink-0 px-1 text-sm font-semibold min-[641px]:max-[901px]:px-0 min-[641px]:max-[901px]:text-xs">
+              {zh('女优', 'Idols')}
+            </h2>
+            <IdolFavoriteMenu groups={groups} favoriteGroup={favoriteGroup} onSelect={setGroupId} />
+          </div>
+        )}
         <IconButton
           size="small"
+          sx={{ '@media (641px <= width <= 900px)': { p: 0.25 } }}
           title={toggleLabel}
           aria-label={toggleLabel}
           aria-expanded={!collapsed}
           aria-controls={panelId}
           onClick={toggleCollapsed}
-          onKeyDown={(event) => {
-            // Keep native activation from triggering page-wide shortcuts.
-            if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
-          }}
+          onKeyDown={handleButtonKeyDown}
         >
           {collapsed ? (
             <ChevronRightRoundedIcon fontSize="small" />
@@ -237,23 +423,15 @@ export default function JavIdolSidebar({ buildJavUrl }) {
         hidden={collapsed}
         className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
       >
-        <form
-          className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSearch(draft.trim())
-          }}
-        >
+        <div className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border">
           <TextField
             fullWidth
             size="small"
             type="search"
+            inputRef={searchRef}
             placeholder={zh('搜索女优', 'Search idols')}
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value)
-              if (!event.target.value) setSearch('')
-            }}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
             slotProps={{
               htmlInput: { 'aria-label': zh('搜索女优', 'Search idols') },
               input: {
@@ -262,26 +440,39 @@ export default function JavIdolSidebar({ buildJavUrl }) {
                   fontSize: 12,
                   pr: 0.5,
                   '& input': { px: 1, py: 0.5 },
+                  '& input::-webkit-search-cancel-button': { display: 'none' },
                 },
                 endAdornment: (
-                  <InputAdornment position="end" sx={{ ml: 0 }}>
-                    <IconButton
-                      size="small"
-                      type="submit"
-                      aria-label={zh('搜索女优', 'Search idols')}
-                      sx={{ p: 0.5 }}
-                    >
+                  <InputAdornment position="end" disablePointerEvents={!search} sx={{ ml: 0 }}>
+                    {search ? (
+                      <IconButton
+                        size="small"
+                        aria-label={zh('清空搜索', 'Clear search')}
+                        onKeyDown={handleButtonKeyDown}
+                        onClick={() => {
+                          setSearch('')
+                          searchRef.current?.focus()
+                        }}
+                        sx={{
+                          p: 0.5,
+                          '&:hover': { bgcolor: 'action.selected', color: 'text.primary' },
+                        }}
+                      >
+                        <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    ) : (
                       <SearchRoundedIcon sx={{ fontSize: 18 }} />
-                    </IconButton>
+                    )}
                   </InputAdornment>
                 ),
               },
             }}
           />
-        </form>
+        </div>
         <IdolList
-          key={search}
-          search={search}
+          key={favoriteGroup?.id ?? 'all'}
+          search={normalizeIdolSearch(search)}
+          favoriteGroup={favoriteGroup}
           visible={!collapsed}
           buildJavUrl={buildJavUrl}
           linkContext={linkContext}

@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"gorm.io/gorm"
@@ -29,6 +30,7 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 		create(&models.JavIdol{Name: fmt.Sprintf("Idle %03d", i)})
 	}
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "Former Name"})
+	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "三上悠亚"})
 	dirs := []models.Directory{{Path: "/sidebar/active"}, {Path: "/sidebar/disabled"}, {Path: "/sidebar/deleted", IsDelete: true}}
 	create(&dirs)
 	if err := database.Model(&dirs[1]).Update("enabled", false).Error; err != nil {
@@ -48,6 +50,17 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 		})
 	}
 
+	groups := []models.JavFavoriteGroup{
+		{Name: "Idols", EntityType: JavFavoriteEntityIdol},
+		{Name: "Works", EntityType: JavFavoriteEntityJav},
+	}
+	create(&groups)
+	create(&[]models.JavFavoriteMap{
+		{JavFavoriteGroupID: groups[0].ID, EntityType: JavFavoriteEntityIdol, EntityID: idols[0].ID},
+		{JavFavoriteGroupID: groups[0].ID, EntityType: JavFavoriteEntityIdol, EntityID: idols[1].ID},
+		{JavFavoriteGroupID: groups[1].ID, EntityType: JavFavoriteEntityJav, EntityID: works[0].ID},
+	})
+
 	queries := 0
 	count := func(tx *gorm.DB) {
 		// GORM also runs callbacks while building the joined subquery SQL.
@@ -62,14 +75,17 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		search string
-		count  int
+		search  string
+		groupID int64
+		count   int
 	}{
-		{"", 210}, {"中文名", 1}, {"かな", 1}, {"Roman Name", 1}, {"Former Name", 1}, {"not found", 0},
+		{"", 0, 210}, {"中文名", 0, 1}, {"かな", 0, 1}, {"Roman Name", 0, 1}, {"Former Name", 0, 1}, {"not found", 0, 0},
+		{"", groups[0].ID, 2}, {"Former Name", groups[0].ID, 1}, {"B one", groups[0].ID, 0},
+		{"", groups[1].ID, 0},
 	} {
-		t.Run(tc.search, func(t *testing.T) {
+		t.Run(fmt.Sprintf("group=%d/search=%s", tc.groupID, tc.search), func(t *testing.T) {
 			queries = 0
-			items, err := deps.store.ListJavIdolSidebar(t.Context(), tc.search)
+			items, err := deps.store.ListJavIdolSidebar(t.Context(), tc.search, tc.groupID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,7 +98,18 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 			if len(items) > 0 && (items[0].ID != idols[1].ID || items[0].WorkCount != 2 || items[0].ChineseName != "中文名") {
 				t.Fatalf("unexpected leading row: %+v", items[0])
 			}
-			if tc.search == "" {
+			if len(items) > 0 {
+				terms := items[0].SearchTerms
+				for _, term := range []string{"かな", "Roman Name", "Former Name", "三上悠亚", "sanshangyouya", "ssyy", "zhongwenming", "zwm"} {
+					if !slices.Contains(terms, term) {
+						t.Errorf("missing search term %q in %v", term, terms)
+					}
+				}
+			}
+			if tc.groupID == groups[0].ID && tc.search == "" && (items[1].ID != idols[0].ID || items[1].WorkCount != 0) {
+				t.Fatalf("missing favorite with no works: %+v", items)
+			}
+			if tc.search == "" && tc.groupID == 0 {
 				if items[1].ID != idols[2].ID || items[1].WorkCount != 1 || items[2].ID != idols[0].ID {
 					t.Fatalf("unexpected count/name order: %+v", items[:3])
 				}
@@ -91,6 +118,28 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 						t.Fatalf("invisible works counted: %+v", item)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestIdolSidebarSearchTerms(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		chineseName string
+		extra       []string
+		want        []string
+	}{
+		{"三上悠亜", "", nil, []string{"sanshangyouya", "ssyy"}},
+		{"かな", "", []string{"Kana", "かな"}, []string{"Kana"}},
+		{"三上悠亜", "三上悠亚", []string{"三上悠亜", "三上悠亚", "Mikami Yua"}, []string{"Mikami Yua", "sanshangyouya", "ssyy"}},
+		{"Alice", "", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := JavIdolSidebarItem{Name: tc.name, ChineseName: tc.chineseName}
+			item.addSearchTerms(tc.extra, make(map[rune]string))
+			if !slices.Equal(item.SearchTerms, tc.want) {
+				t.Errorf("search terms = %v, want %v", item.SearchTerms, tc.want)
 			}
 		})
 	}

@@ -82,7 +82,7 @@ test(
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/javIdolSidebarRendering.html?count=3000`,
     })
-    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]:not([aria-haspopup])')`
     const list = `document.querySelector('.jav-idol-sidebar [aria-busy]')`
     await waitFor(`document.querySelector('li[aria-setsize="3000"]')`)
     const requests = await evaluate('window.sidebarRequests.length')
@@ -210,15 +210,19 @@ test(
       await evaluate(`${list}.scrollTop > 120000`),
       'external selection is brought into view'
     )
-    await evaluate(`(() => {
-      const input = document.querySelector('input[type="search"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Idol 1500');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`)
-    await evaluate(`document.querySelector('form').requestSubmit()`)
+    const search = `document.querySelector('input[type="search"]')`
+    await evaluate(`${search}.focus()`)
+    await command('Input.insertText', { text: 'Idol 2' })
+    // The active idol (2900) also matches. Show the first result instead of centering it.
+    await waitFor(`${row(2)} && ${list}.scrollTop === 0`)
+    await evaluate(`${search}.select()`)
+    await command('Input.insertText', { text: 'Idol 1500' })
     await waitFor(`${row(1500)} && document.querySelector('li[aria-setsize="1"]')`)
     assert.equal(await evaluate(`${list}.scrollTop`), 0)
     assert.equal(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length`), 1)
+    await key('Escape', 'Escape', 27)
+    await waitFor(`${search}.value === '' && document.querySelector('li[aria-setsize="3000"]')`)
+    assert.equal(await evaluate('window.sidebarRequests.length'), requests)
   }
 )
 
@@ -233,7 +237,7 @@ test(
       cacheDir: 'node_modules/.vite-idol-sidebar-preference-test',
     })
     const url = `${origin}/tests/fixtures/javIdolSidebarRendering.html`
-    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]:not([aria-haspopup])')`
     const key = 'javboss.jav.idolSidebarCollapsed'
     await command('Page.navigate', { url })
     await waitFor(`${toggle}?.getAttribute('aria-expanded') === 'true'`)
@@ -252,7 +256,7 @@ test(
     document.body.append(frame);
   })()`)
     const other = `document.getElementById('other-window').contentWindow`
-    const otherToggle = `${other}.document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const otherToggle = `${other}.document.querySelector('.jav-idol-sidebar button[aria-expanded]:not([aria-haspopup])')`
     await waitFor(`${otherToggle}?.getAttribute('aria-expanded') === 'false'`)
     await evaluate(`${otherToggle}.click()`)
     await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
@@ -399,14 +403,14 @@ test(
     await waitFor(`document.querySelector('section').getAttribute('aria-busy') === 'false'`)
     await evaluate(`(() => {
     const input = document.querySelector('input[type="search"]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Draft');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'iDoL');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`)
-    await waitFor(`document.querySelector('input[type="search"]').value === 'Draft'`)
+    await waitFor(`document.querySelector('input[type="search"]').value === 'iDoL'`)
     assert.deepEqual(
       await evaluate('window.sidebarLinkBuilds'),
       [],
-      'loading and search drafts do not rebuild rows'
+      'loading and searches matching every item do not rebuild unchanged rows'
     )
 
     await evaluate(

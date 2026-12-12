@@ -26,13 +26,18 @@ test(
     window.sidebarRequests = [];
     window.fetch = async (input, init) => {
       const url = new URL(input, location.origin);
+      if (url.pathname === '/jav/idol-favorite-groups') {
+        return Response.json({ items: [{ id: 5, name: 'First' }, { id: 9, name: 'Second' }] });
+      }
       if (url.pathname !== '/jav/idols/sidebar') return originalFetch(input, init);
       window.sidebarRequests.push(url.search);
-      const search = url.searchParams.get('search') || '';
-      if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
-      if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
+      if (window.failSidebar) return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
+      if (window.delaySidebar) await new Promise(resolve => { window.releaseSlowIdols = resolve });
       const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
-      const matches = search ? all.filter(item => item.name === search) : all;
+      all[2].search_terms = ['三上悠亚', '三上悠亜', 'sanshangyouya', 'ssyy', 'Mikami Yua', 'Former Name'];
+      const group = url.searchParams.get('favorite_group_id');
+      const members = group === '5' ? [2, 3] : group === '9' ? [65] : null;
+      const matches = all.filter(item => !members || members.includes(item.id));
       return Response.json({ items: matches.sort((a, b) => b.work_count - a.work_count) });
     };
     window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
@@ -189,7 +194,7 @@ test(
     await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
     await evaluate('history.forward()')
     await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
-    const toggle = `${sidebar}.querySelector('button[aria-expanded]')`
+    const toggle = `${sidebar}.querySelector('button[aria-expanded]:not([aria-haspopup])')`
     const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
     const widthBeforeToggle = await evaluate(
       `document.querySelector('.jav-list-content').getBoundingClientRect().width`
@@ -208,19 +213,18 @@ test(
     assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
     await assertContentPadding()
     await assertToolbarLayout()
-    await evaluate(`${toggle}.focus()`)
-    await command('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: ' ',
-      code: 'Space',
-      windowsVirtualKeyCode: 32,
-    })
-    await command('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: ' ',
-      code: 'Space',
-      windowsVirtualKeyCode: 32,
-    })
+    const activateWithSpace = async (button) => {
+      await evaluate(`${button}.focus()`)
+      for (const type of ['keyDown', 'keyUp']) {
+        await command('Input.dispatchKeyEvent', {
+          type,
+          key: ' ',
+          code: 'Space',
+          windowsVirtualKeyCode: 32,
+        })
+      }
+    }
+    await activateWithSpace(toggle)
     await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
     assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
     assert.equal(await evaluate(`${list}.scrollTop`), 240)
@@ -244,27 +248,83 @@ test(
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
-      await evaluate(`${sidebar}.querySelector('form').requestSubmit()`)
     }
-    await search('slow')
+    const favorites = `${sidebar}.querySelector('button[aria-haspopup="menu"]')`
+    const groupMenu = `document.querySelector('[role="menu"][aria-label="Idol favorites"]')`
+    const chooseGroup = async (name, current) => {
+      await activateWithSpace(favorites)
+      await waitFor(`${groupMenu}?.querySelectorAll('[role="menuitemradio"]').length === 3`)
+      assert.equal(
+        await evaluate(`${groupMenu}.querySelector('[aria-checked="true"]').textContent`),
+        current
+      )
+      await evaluate(
+        `[...${groupMenu}.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === '${name}').click()`
+      )
+      await waitFor(`!${groupMenu}`)
+      assert.equal(await evaluate(`${favorites}.innerText`), name === 'All idols' ? '' : name)
+    }
+    const currentUrl = await evaluate('location.href')
+    assert.equal(await evaluate(`${favorites}.previousElementSibling.tagName`), 'H2')
+    await evaluate('window.delaySidebar = true')
+    await chooseGroup('First', 'All idols')
     await waitFor('window.releaseSlowIdols')
-    await search('Idol 65')
-    await waitFor(`${item(65)} && ${sidebar}.querySelectorAll('li').length === 1`)
-    await evaluate('window.releaseSlowIdols()')
-    await waitFor(`${item(65)}`)
-    await search('error')
-    await waitFor(`${sidebar}.querySelector('[role="alert"]')?.textContent === 'Cannot load idols'`)
-    const failedRequests = await evaluate(
-      `window.sidebarRequests.filter(query => query.includes('search=error')).length`
+    await search('ssy')
+    await evaluate('window.delaySidebar = false; window.releaseSlowIdols()')
+    await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
+    const requestsBeforeSearch = await evaluate('window.sidebarRequests.length')
+    const clear = `${sidebar}.querySelector('button[aria-label="Clear search"]')`
+    const background = `getComputedStyle(${clear}).backgroundColor`
+    const restingColor = await evaluate(background)
+    const point = await evaluate(`(() => {
+      const rect = ${clear}.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })()`)
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+    await waitFor(`${background} !== '${restingColor}'`)
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
+    }
+    await waitFor(`${item(3)} && ${item(2)} && ${list}.querySelectorAll('li').length === 2`)
+    assert.equal(
+      await evaluate(`document.activeElement === ${sidebar}.querySelector('input') && !${clear}`),
+      true
     )
-    await clickButton('Retry')
-    await waitFor(
-      `window.sidebarRequests.filter(query => query.includes('search=error')).length > ${failedRequests}`
-    )
+    for (const term of [
+      '三上',
+      '悠亜',
+      'SAN SHANG',
+      'sanshangyouya',
+      'mIkAmI',
+      'formername',
+      'ＳＳＹＹ',
+    ]) {
+      await search(term)
+      await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
+    }
+    assert.equal(await evaluate('window.sidebarRequests.length'), requestsBeforeSearch)
+    await chooseGroup('Second', 'First')
+    await waitFor(`${list}.textContent.includes('No matching idols')`)
+    await chooseGroup('All idols', 'Second')
+    await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
+    assert.equal(await evaluate(`${favorites}.title`), 'Idol favorites')
+    assert.equal(await evaluate('location.href'), currentUrl)
+    assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
+
     await search('missing')
-    await waitFor(`${sidebar}.textContent.includes('No idol data')`)
-    await search('Idol 65')
+    await waitFor(`${sidebar}.textContent.includes('No matching idols')`)
+    await search('Chinese 65')
     await waitFor(`${item(65)}`)
+    await evaluate('window.failSidebar = true')
+    await chooseGroup('Second', 'All idols')
+    await waitFor(`${sidebar}.querySelector('[role="alert"]')?.textContent === 'Cannot load idols'`)
+    await evaluate('window.failSidebar = false')
+    await clickButton('Retry')
+    await waitFor(`${item(65)}`)
+    assert.equal(
+      await evaluate("window.sidebarRequests.every(query => !query.includes('search='))"),
+      true
+    )
     await evaluate(
       `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
     )

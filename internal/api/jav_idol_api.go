@@ -19,19 +19,27 @@ import (
 	"javboss/internal/jav/scrape/cover"
 )
 
+func parseJavIdolFavoriteGroupID(c *gin.Context) (int64, bool) {
+	raw := strings.TrimSpace(c.Query("favorite_group_id"))
+	if raw == "" {
+		return 0, true
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		respondLocalizedError(c, http.StatusBadRequest, "收藏夹 ID 无效", "Invalid favorite group ID")
+		return 0, false
+	}
+	return id, true
+}
+
 func listJavIdols(c *gin.Context) {
 	limit := queryInt(c, "limit", 100)
 	offset := queryInt(c, "offset", 0)
 	search := strings.TrimSpace(c.Query("search"))
 	sort := strings.TrimSpace(c.Query("sort"))
-	favoriteGroupID := int64(0)
-	if favoriteGroupParam := strings.TrimSpace(c.Query("favorite_group_id")); favoriteGroupParam != "" {
-		parsed, err := strconv.ParseInt(favoriteGroupParam, 10, 64)
-		if err != nil || parsed <= 0 {
-			respondLocalizedError(c, http.StatusBadRequest, "收藏夹 ID 无效", "Invalid favorite group ID")
-			return
-		}
-		favoriteGroupID = parsed
+	favoriteGroupID, ok := parseJavIdolFavoriteGroupID(c)
+	if !ok {
+		return
 	}
 	filters, ok := parseJavIdolFilters(c)
 	if !ok {
@@ -125,9 +133,15 @@ func parseJavIdolIntRange(c *gin.Context, key, labelCN, labelEN string, minimum,
 }
 
 // listJavIdolSidebar returns all compact rows sorted by work count descending.
-// Optional search matches names and aliases; this endpoint has no pagination.
+// Each row may include extra names, pinyin and initials in search_terms for local filtering.
+// Optional search matches names and aliases. Optional favorite_group_id limits
+// the results to members of that idol favorite group. There is no pagination.
 func listJavIdolSidebar(c *gin.Context) {
-	items, err := dbpkg.Default().ListJavIdolSidebar(c.Request.Context(), strings.TrimSpace(c.Query("search")))
+	favoriteGroupID, ok := parseJavIdolFavoriteGroupID(c)
+	if !ok {
+		return
+	}
+	items, err := dbpkg.Default().ListJavIdolSidebar(c.Request.Context(), c.Query("search"), favoriteGroupID)
 	if err != nil {
 		logging.Error("list jav idol sidebar: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载女优列表失败", "Failed to load idols")
