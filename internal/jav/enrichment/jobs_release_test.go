@@ -1,0 +1,77 @@
+package enrichment
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"javboss/internal/jav/scrape"
+	"javboss/internal/models"
+)
+
+func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
+	gdb := openEnrichmentTestDB(newTestDependencies(), t)
+	uncensored := true
+	rows := []models.Jav{
+		{Code: "NO-DATE"},
+		{Code: "NO-MATCH", ReleaseUnix: testReleaseUnix},
+		{Code: "FALLBACK", ReleaseUnix: testReleaseUnix, IsUncensored: &uncensored},
+		{Code: "PROBE", ReleaseUnix: testReleaseUnix},
+	}
+	if err := gdb.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	wrong := scrape.JavInfo{ReleaseUnix: testReleaseUnix - 1, Studio: "Wrong Studio", Series: "Wrong Series", Actors: []string{"Wrong Idol"}}
+	unknown := wrong
+	unknown.ReleaseUnix = 0
+	match := scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Right Studio", Series: "Right Series", Actors: []string{"Right Idol"}}
+	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
+		testReleaseKey + "v3:jav:jphoo:lookup_jav:NO-MATCH":       wrong,
+		testReleaseKey + "v3:jav:javmenu:lookup_jav:NO-MATCH":     unknown,
+		testReleaseKey + "v4:jav:javdatabase:lookup_jav:NO-MATCH": wrong,
+		testReleaseKey + "v7:jav:avmoo:lookup_jav:NO-MATCH":       match,
+		testReleaseKey + "v3:jav:jphoo:lookup_jav:FALLBACK":       unknown,
+		testReleaseKey + "v4:jav:avsox:lookup_jav:FALLBACK":       match,
+		testReleaseKey + "v8:jav:javbus:lookup_jav:FALLBACK":      wrong,
+		testReleaseKey + "v4:jav:javdatabase:lookup_jav:PROBE":    match,
+		testReleaseKey + "v7:jav:avmoo:lookup_jav:PROBE":          wrong,
+	}}
+	scrape.SetCache(cache)
+	t.Cleanup(func() { scrape.SetCache(nil) })
+	for _, run := range []func(context.Context) error{
+		EnrichCensoredIdols, EnrichUncensoredIdols, EnrichCensoredSeries, EnrichUncensoredSeries, EnrichCensoredStudios, EnrichUncensoredStudios,
+	} {
+		if err := run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range cache.keys {
+		if !strings.HasPrefix(key, testReleaseKey) || strings.HasSuffix(key, ":NO-DATE") || strings.HasSuffix(key, ":avmoo:lookup_jav:NO-MATCH") {
+			t.Fatalf("unexpected lookup %s", key)
+		}
+	}
+	for _, row := range rows {
+		var got models.Jav
+		if err := gdb.Preload("Studio").Preload("Series").Preload("Idols").First(&got, row.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		switch row.Code {
+		case "FALLBACK":
+			if got.Studio == nil || got.Studio.Name != match.Studio || got.Series == nil || got.Series.Name != match.Series || len(got.Idols) != 1 || got.Idols[0].Name != match.Actors[0] {
+				t.Fatalf("matching fallback lost: %+v", got)
+			}
+		case "PROBE":
+			if got.Studio == nil || got.Studio.Name != match.Studio || got.SeriesID != nil {
+				t.Fatalf("probe or wrong series persisted: %+v", got)
+			}
+		default:
+			if got.StudioID != nil || got.SeriesID != nil || len(got.Idols) != 0 {
+				t.Fatalf("unexpected metadata: %+v", got)
+			}
+		}
+	}
+	var aliases int64
+	if err := gdb.Model(&models.JavStudioAlias{}).Count(&aliases).Error; err != nil || aliases != 0 {
+		t.Fatalf("mismatched studio aliases=%d err=%v", aliases, err)
+	}
+}

@@ -19,10 +19,10 @@ func StartCensoredIdolEnrichment(ctx context.Context, interval time.Duration) {
 // EnrichCensoredIdols fills missing idols through JPHoo's Traditional Chinese pages.
 // Unknown censor states are treated as censored.
 func EnrichCensoredIdols(ctx context.Context) error {
-	return enrichCensoredIdols(ctx, scrape.LookupJavByCode)
+	return enrichCensoredIdols(ctx, scrape.LookupJavByCodeAndDate)
 }
 
-func enrichCensoredIdols(ctx context.Context, lookup func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)) error {
+func enrichCensoredIdols(ctx context.Context, lookup movieLookup) error {
 	items, err := db.Default().ListJavsMissingIdols(ctx)
 	if err != nil {
 		return err
@@ -40,7 +40,7 @@ func enrichCensoredIdols(ctx context.Context, lookup func(context.Context, strin
 		if code == "" {
 			continue
 		}
-		info, err := lookup(ctx, code, provider)
+		info, err := lookup(ctx, code, provider, item.ReleaseUnix)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -62,7 +62,7 @@ func enrichCensoredIdols(ctx context.Context, lookup func(context.Context, strin
 		if len(names) == 0 {
 			continue
 		}
-		if updated, err := db.Default().AppendJavIdolsIfMissingForProvider(ctx, item.ID, names, provider); err != nil {
+		if updated, err := db.Default().AppendJavIdolsIfMissingForProvider(ctx, item, names, provider); err != nil {
 			logging.Error("update jav idols failed provider=%s id=%d code=%s err=%v", provider, item.ID, code, err)
 		} else if updated {
 			logging.Info("jav idols updated provider=%s id=%d code=%s", provider, item.ID, code)

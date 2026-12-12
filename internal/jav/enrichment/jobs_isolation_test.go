@@ -13,13 +13,13 @@ import (
 func TestEnrichmentUsesDefaultStoreAndRestoresTestOverride(t *testing.T) {
 	first := newTestDependencies()
 	firstDB := openEnrichmentTestDB(first, t)
-	if err := firstDB.Create(&models.Jav{ID: 1, Code: "SER-001"}).Error; err != nil {
+	if err := firstDB.Create(&models.Jav{ReleaseUnix: testReleaseUnix, ID: 1, Code: "SER-001"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	enrich := func(t *testing.T, name string) {
 		t.Helper()
-		if err := enrichCensoredSeries(t.Context(), func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error) {
-			return &scrape.JavInfo{Series: name}, nil
+		if err := enrichCensoredSeries(t.Context(), func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+			return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: name}, nil
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -27,7 +27,7 @@ func TestEnrichmentUsesDefaultStoreAndRestoresTestOverride(t *testing.T) {
 	t.Run("temporary database", func(t *testing.T) {
 		second := newTestDependencies()
 		secondDB := openEnrichmentTestDB(second, t)
-		if err := secondDB.Create(&models.Jav{ID: 1, Code: "SER-001"}).Error; err != nil {
+		if err := secondDB.Create(&models.Jav{ReleaseUnix: testReleaseUnix, ID: 1, Code: "SER-001"}).Error; err != nil {
 			t.Fatal(err)
 		}
 		enrich(t, "temporary")
@@ -65,9 +65,9 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
 			uncensored, censored := true, false
 			rows := []models.Jav{
-				{Code: "UNC-001", IsUncensored: &uncensored},
-				{Code: "CEN-001", IsUncensored: &censored},
-				{Code: "UNKNOWN-001"},
+				{ReleaseUnix: testReleaseUnix, Code: "UNC-001", IsUncensored: &uncensored},
+				{ReleaseUnix: testReleaseUnix, Code: "CEN-001", IsUncensored: &censored},
+				{ReleaseUnix: testReleaseUnix, Code: "UNKNOWN-001"},
 			}
 			if err := gdb.Create(&rows).Error; err != nil {
 				t.Fatal(err)
@@ -76,20 +76,20 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			var startedOnce sync.Once
 			cache := &metadataLookupCache{
 				values: map[string]scrape.JavInfo{
-					"v4:jav:avsox:lookup_jav:UNC-001":           {Studio: "Uncensored Studio", Series: "Uncensored Series", Actors: []string{"Uncensored Idol"}},
-					"v4:jav:javdatabase:lookup_jav:CEN-001":     {Studio: "Censored Studio", Series: "Censored Series", Actors: []string{"Censored Idol"}},
-					"v4:jav:javdatabase:lookup_jav:UNKNOWN-001": {Studio: "Unknown Studio", Series: "Unknown Series", Actors: []string{"Unknown Idol"}},
+					testReleaseKey + "v4:jav:avsox:lookup_jav:UNC-001":           {ReleaseUnix: testReleaseUnix, Studio: "Uncensored Studio", Series: "Uncensored Series", Actors: []string{"Uncensored Idol"}},
+					testReleaseKey + "v4:jav:javdatabase:lookup_jav:CEN-001":     {ReleaseUnix: testReleaseUnix, Studio: "Censored Studio", Series: "Censored Series", Actors: []string{"Censored Idol"}},
+					testReleaseKey + "v4:jav:javdatabase:lookup_jav:UNKNOWN-001": {ReleaseUnix: testReleaseUnix, Studio: "Unknown Studio", Series: "Unknown Series", Actors: []string{"Unknown Idol"}},
 				},
 				beforeGet: func(key string) {
-					if key == "v4:jav:avsox:lookup_jav:UNC-001" {
+					if key == testReleaseKey+"v4:jav:avsox:lookup_jav:UNC-001" {
 						startedOnce.Do(func() { close(started) })
 						<-release
 					}
 				},
 			}
 			for _, code := range []string{"CEN-001", "UNKNOWN-001"} {
-				cache.values["v2:jav:javmenu:lookup_jav:"+code] = cache.values["v4:jav:javdatabase:lookup_jav:"+code]
-				cache.values["v3:jav:jphoo:lookup_jav:"+code] = cache.values["v4:jav:javdatabase:lookup_jav:"+code]
+				cache.values[testReleaseKey+"v3:jav:javmenu:lookup_jav:"+code] = cache.values[testReleaseKey+"v4:jav:javdatabase:lookup_jav:"+code]
+				cache.values[testReleaseKey+"v3:jav:jphoo:lookup_jav:"+code] = cache.values[testReleaseKey+"v4:jav:javdatabase:lookup_jav:"+code]
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })

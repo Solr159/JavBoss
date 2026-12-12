@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
+
+	"javboss/internal/jav/scrape/metadata"
 )
 
 // LookupJavByCode queries the default client.
@@ -11,7 +14,13 @@ func LookupJavByCode(ctx context.Context, code string, provider Provider) (*JavI
 	return defaultMetadataClient.LookupJavByCode(ctx, code, provider)
 }
 
-func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provider Provider) (*JavInfo, error) {
+// LookupJavByCodeAndDate requires the result to match a known UTC release date.
+func LookupJavByCodeAndDate(ctx context.Context, code string, provider Provider, releaseUnix int64) (*JavInfo, error) {
+	return defaultMetadataClient.LookupJavByCode(ctx, code, provider, releaseUnix)
+}
+
+// LookupJavByCode optionally restricts results to one UTC release date.
+func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provider Provider, releaseUnix ...int64) (*JavInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -23,11 +32,31 @@ func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provi
 	if !ok {
 		return nil, fmt.Errorf("%s: lookup_jav: %w", provider, ErrUnsupportedOperation)
 	}
-	key := providerLookupCacheKey(provider, implementation, "lookup_jav", code)
+	codeKey := providerLookupCacheKey(provider, implementation, "lookup_jav", code)
+	key := codeKey
+	if len(releaseUnix) > 0 {
+		if len(releaseUnix) != 1 || releaseUnix[0] <= 0 {
+			return nil, ErrNotFound
+		}
+		key = "release:" + time.Unix(releaseUnix[0], 0).UTC().Format(time.DateOnly) + ":" + codeKey
+	}
 	if cached, ok, err := lookupCacheGet[JavInfo](c, key); ok {
+		if cached != nil && !metadata.MatchesReleaseDate(cached.ReleaseUnix, releaseUnix...) {
+			return nil, ErrNotFound
+		}
 		return cached, err
 	}
-	result, err := lookup.LookupJavByCode(ctx, code)
+	if len(releaseUnix) > 0 {
+		// Reuse only a matching positive hit, without extending its original TTL.
+		cached, ok, err := lookupCacheGet[JavInfo](c, codeKey)
+		if ok && err == nil && cached != nil && metadata.MatchesReleaseDate(cached.ReleaseUnix, releaseUnix...) {
+			return cached, nil
+		}
+	}
+	result, err := lookup.LookupJavByCode(ctx, code, releaseUnix...)
+	if err == nil && result != nil && !metadata.MatchesReleaseDate(result.ReleaseUnix, releaseUnix...) {
+		result, err = nil, ErrNotFound
+	}
 	cacheableLookupResult(c, key, result, err)
 	return result, err
 }

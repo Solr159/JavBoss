@@ -17,14 +17,14 @@ func StartCensoredSeriesEnrichment(ctx context.Context, interval time.Duration) 
 	startPeriodicJob(ctx, interval, "censored jav series", EnrichCensoredSeries)
 }
 
-// EnrichCensoredSeries fills missing series through JavMenu.
+// EnrichCensoredSeries fills missing series through JPHoo, then JavMenu.
 // The fallback probes JavDatabase for a series before extracting it from Avmoo.
 // Unknown censor states are treated as censored.
 func EnrichCensoredSeries(ctx context.Context) error {
-	return enrichCensoredSeries(ctx, scrape.LookupJavByCode)
+	return enrichCensoredSeries(ctx, scrape.LookupJavByCodeAndDate)
 }
 
-func enrichCensoredSeries(ctx context.Context, lookup func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)) error {
+func enrichCensoredSeries(ctx context.Context, lookup movieLookup) error {
 	items, err := db.Default().ListJavsMissingSeries(ctx)
 	if err != nil {
 		return err
@@ -32,13 +32,16 @@ func enrichCensoredSeries(ctx context.Context, lookup func(context.Context, stri
 	shuffleCandidates(items)
 	providers := []struct {
 		name   string
-		lookup func(context.Context, string) (*scrape.JavInfo, error)
+		lookup func(context.Context, string, int64) (*scrape.JavInfo, error)
 	}{
-		{"javmenu", func(ctx context.Context, code string) (*scrape.JavInfo, error) {
-			return lookup(ctx, code, scrape.ProviderJavMenu)
+		{"jphoo", func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
+			return lookup(ctx, code, scrape.ProviderJPHoo, releaseUnix)
 		}},
-		{"javdatabase -> avmoo", func(ctx context.Context, code string) (*scrape.JavInfo, error) {
-			return lookupAvmooSeriesAfterJavDatabase(ctx, code, lookup)
+		{"javmenu", func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
+			return lookup(ctx, code, scrape.ProviderJavMenu, releaseUnix)
+		}},
+		{"javdatabase -> avmoo", func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
+			return lookupAvmooSeriesAfterJavDatabase(ctx, code, releaseUnix, lookup)
 		}},
 	}
 	for _, item := range items {
@@ -53,7 +56,7 @@ func enrichCensoredSeries(ctx context.Context, lookup func(context.Context, stri
 			continue
 		}
 		for _, provider := range providers {
-			info, err := provider.lookup(ctx, code)
+			info, err := provider.lookup(ctx, code, item.ReleaseUnix)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
 			}
@@ -70,7 +73,7 @@ func enrichCensoredSeries(ctx context.Context, lookup func(context.Context, stri
 			if series == "" {
 				continue
 			}
-			if updated, err := db.Default().UpdateJavSeriesIfMissing(ctx, item.ID, series); err != nil {
+			if updated, err := db.Default().UpdateJavSeriesIfMissing(ctx, item, series); err != nil {
 				logging.Error("update jav series failed provider=%s id=%d code=%s err=%v", provider.name, item.ID, code, err)
 				continue
 			} else if updated {
@@ -85,8 +88,8 @@ func enrichCensoredSeries(ctx context.Context, lookup func(context.Context, stri
 
 // JavDatabase only confirms that a series exists. Persist the series from Avmoo,
 // never the English probe result.
-func lookupAvmooSeriesAfterJavDatabase(ctx context.Context, code string, lookup func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)) (*scrape.JavInfo, error) {
-	info, err := lookup(ctx, code, scrape.ProviderJavDatabase)
+func lookupAvmooSeriesAfterJavDatabase(ctx context.Context, code string, releaseUnix int64, lookup movieLookup) (*scrape.JavInfo, error) {
+	info, err := lookup(ctx, code, scrape.ProviderJavDatabase, releaseUnix)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -96,7 +99,7 @@ func lookupAvmooSeriesAfterJavDatabase(ctx context.Context, code string, lookup 
 	if info == nil || strings.TrimSpace(info.Series) == "" {
 		return nil, nil
 	}
-	info, err = lookup(ctx, code, scrape.ProviderAvmoo)
+	info, err = lookup(ctx, code, scrape.ProviderAvmoo, releaseUnix)
 	if err != nil {
 		return nil, fmt.Errorf("lookup avmoo series: %w", err)
 	}

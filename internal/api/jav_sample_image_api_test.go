@@ -11,14 +11,84 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	dbpkg "javboss/internal/db"
+	"javboss/internal/jav/scrape"
 	"javboss/internal/models"
 	"javboss/internal/util"
 
 	"github.com/gin-gonic/gin"
 )
+
+// A confirmed miss exercises every fallback without reaching external providers.
+type sampleImageMissCache struct {
+	keys []string
+}
+
+func (c *sampleImageMissCache) Get(key string, _ time.Time) ([]byte, bool, error) {
+	c.keys = append(c.keys, key)
+	return []byte(`{"status":"not_found"}`), true, nil
+}
+
+func (*sampleImageMissCache) Set(string, []byte, time.Time) error { return nil }
+
+func TestResolveJavSampleImagesUsesStoredReleaseDate(t *testing.T) {
+	database, err := dbpkg.Open(filepath.Join(t.TempDir(), "samples.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := database.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	deps := newTestDependencies()
+	deps.database = database
+	deps.bindDatabase(t)
+	router := gin.New()
+	router.POST("/jav/items/:id/sample-images", resolveJavSampleImages)
+	const day = int64(1704067200)
+	for _, tc := range []struct {
+		code      string
+		release   int64
+		providers []string
+	}{
+		{"FC2_PPV_0012345", day, []string{"jphoo"}},
+		{"ABC-001", day, []string{"javmenu", "javbus"}},
+		{"FC2-PPV-0012346", 0, []string{"jphoo"}},
+		{"ABC-002", 0, []string{"javmenu", "javbus"}},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			cache := &sampleImageMissCache{}
+			scrape.SetCache(cache)
+			t.Cleanup(func() { scrape.SetCache(nil) })
+			item := models.Jav{Code: tc.code, ReleaseUnix: tc.release}
+			if err := database.Create(&item).Error; err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, fmt.Sprintf("/jav/items/%d/sample-images", item.ID), nil))
+			if rec.Code != http.StatusOK || len(cache.keys) != len(tc.providers) {
+				t.Fatalf("status=%d lookups=%v", rec.Code, cache.keys)
+			}
+			for i, key := range cache.keys {
+				if tc.release > 0 {
+					var ok bool
+					key, ok = strings.CutPrefix(key, "release:2024-01-01:")
+					if !ok {
+						t.Fatalf("expected dated lookup, got %s", key)
+					}
+				}
+				if strings.HasPrefix(key, "release:") || !strings.Contains(key, ":jav:"+tc.providers[i]+":lookup_jav:") {
+					t.Fatalf("unexpected lookup %s", key)
+				}
+			}
+		})
+	}
+}
 
 func TestFC2SampleImagesRetryAndDisplay(t *testing.T) {
 	deps := newTestDependencies()

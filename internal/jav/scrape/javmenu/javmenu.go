@@ -65,7 +65,7 @@ func (p *JavMenuClient) SetBaseURL(raw string) {
 }
 
 // LookupJavByCode fetches metadata for a given code.
-func (p *JavMenuClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *JavMenuClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, metadata.ErrNotFound
@@ -79,14 +79,16 @@ func (p *JavMenuClient) LookupJavByCode(ctx context.Context, code string) (*meta
 		return nil, err
 	}
 
-	info := parseJavMenuMovieInfo(doc)
+	info := parseJavMenuMovieInfo(doc, detailURL)
 	if info == nil {
 		return nil, metadata.ErrNotFound
 	}
 	if info.Code == "" {
 		info.Code = code
 	}
-	info.SampleImages = parseutil.ParseSampleImages(doc, detailURL)
+	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+		return nil, metadata.ErrNotFound
+	}
 	return info, nil
 }
 
@@ -168,7 +170,7 @@ type javMenuMovieFields struct {
 	Actors      []string
 }
 
-func parseJavMenuMovieInfo(root *html.Node) *metadata.JavInfo {
+func parseJavMenuMovieInfo(root *html.Node, detailURL string) *metadata.JavInfo {
 	cardBody := findJavMenuInfoCardBody(root)
 	if cardBody == nil {
 		return nil
@@ -189,13 +191,29 @@ func parseJavMenuMovieInfo(root *html.Node) *metadata.JavInfo {
 		DurationMin:  parseutil.ParseRuntimeMinutes(fields.Runtime),
 		Tags:         parseutil.DedupeNonEmpty(fields.Tags),
 		Actors:       parseutil.DedupeNonEmpty(fields.Actors),
-		SampleImages: parseutil.ParseSampleImages(root, ""),
+		CoverURL:     parseJavMenuCoverURL(root, detailURL),
+		SampleImages: parseutil.ParseSampleImages(root, detailURL),
 		Provider:     metadata.ProviderJavMenu,
 	}
 	if info.Title == "" && info.Code == "" && info.Studio == "" && info.Series == "" && info.ReleaseUnix == 0 && info.DurationMin == 0 && len(info.Tags) == 0 && len(info.Actors) == 0 {
 		return nil
 	}
 	return info
+}
+
+func parseJavMenuCoverURL(root *html.Node, detailURL string) string {
+	doc := htmlutil.DocumentSelection(root)
+	for _, raw := range []string{
+		htmlutil.SelectionAttr(doc.Find(`meta[property="og:image"]`).First(), "content"),
+		htmlutil.SelectionAttr(doc.Find("video#seo-main-video").First(), "poster"),
+		htmlutil.SelectionAttr(doc.Find(`meta[name="twitter:image"]`).First(), "content"),
+	} {
+		cover := parseutil.ResolveSampleImageURL(detailURL, raw)
+		if u, err := url.Parse(cover); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil {
+			return cover
+		}
+	}
+	return ""
 }
 
 func findJavMenuInfoCardBody(root *html.Node) *html.Node {

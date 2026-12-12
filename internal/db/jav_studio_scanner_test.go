@@ -18,7 +18,7 @@ func TestAutomaticJavMetadataDefersStudioAndSeriesToEnrichment(t *testing.T) {
 		t.Run(provider.String(), func(t *testing.T) {
 			gdb := openTestDB(deps, t)
 			ctx := context.Background()
-			info := &metadata.JavInfo{Code: "STUDIO-001", Title: "Title", Studio: "Scraped Studio", Series: "Scraped Series", Provider: provider}
+			info := &metadata.JavInfo{Code: "STUDIO-001", ReleaseUnix: 1704067200, Title: "Title", Studio: "Scraped Studio", Series: "Scraped Series", Provider: provider}
 			rec, err := deps.store.SaveJavInfo(ctx, info)
 			if err != nil {
 				t.Fatal(err)
@@ -33,7 +33,7 @@ func TestAutomaticJavMetadataDefersStudioAndSeriesToEnrichment(t *testing.T) {
 			if err := gdb.Model(&models.JavSeries{}).Count(&count).Error; err != nil || count != 0 {
 				t.Fatalf("automatic save created series: count=%d err=%v", count, err)
 			}
-			if updated, err := deps.store.UpdateJavSeriesIfMissing(ctx, rec.ID, "Background Series"); err != nil || !updated {
+			if updated, err := deps.store.UpdateJavSeriesIfMissing(ctx, enrichmentItem(*rec), "Background Series"); err != nil || !updated {
 				t.Fatalf("fill series: updated=%v err=%v", updated, err)
 			}
 			if updated, err := deps.store.UpdateJavStudioIfMissing(ctx, rec.ID, "Scanner Studio"); err != nil || !updated {

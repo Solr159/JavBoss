@@ -28,9 +28,9 @@ func isEnglishStudioName(name string) bool {
 
 // ReconcileJavStudioNames merges names returned for the same movie in provider
 // priority order. English names take precedence; all other names become aliases.
-// expectedStudioID prevents an in-flight lookup from replacing a manual assignment.
-func (store *Store) ReconcileJavStudioNames(ctx context.Context, javID int64, expectedStudioID *int64, names []string) (bool, error) {
-	if javID <= 0 {
+// Check the original movie and studio before changing any shared names.
+func (store *Store) ReconcileJavStudioNames(ctx context.Context, expected JavEnrichmentItem, names []string) (bool, error) {
+	if expected.ID <= 0 {
 		return false, fmt.Errorf("jav id must be positive")
 	}
 	var cleanNames []string
@@ -48,11 +48,11 @@ func (store *Store) ReconcileJavStudioNames(ctx context.Context, javID int64, ex
 	updated := false
 	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var item models.Jav
-		if err := tx.Select("id", "studio_id").First(&item, javID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "code", "release_unix", "studio_id").First(&item, expected.ID).Error; err != nil {
 			return fmt.Errorf("load jav for studio reconciliation: %w", err)
 		}
-		if (item.StudioID == nil) != (expectedStudioID == nil) ||
-			(item.StudioID != nil && *item.StudioID != *expectedStudioID) {
+		if !expected.sameMovie(&item) || (item.StudioID == nil) != (expected.StudioID == nil) ||
+			(item.StudioID != nil && *item.StudioID != *expected.StudioID) {
 			return nil
 		}
 		var current *models.JavStudio

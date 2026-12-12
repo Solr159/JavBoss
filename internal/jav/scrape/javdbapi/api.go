@@ -269,7 +269,7 @@ func resolveJavDBAPIMovieID(movies []javDBAPIMovie, code string) (string, error)
 	return "", metadata.ErrNotFound
 }
 
-func (p *JavDBAPIClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *JavDBAPIClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	movie, err := p.movieByCode(ctx, code)
 	if err != nil {
 		return nil, err
@@ -317,6 +317,9 @@ func (p *JavDBAPIClient) LookupJavByCode(ctx context.Context, code string) (*met
 	if movie.Type == "0" || movie.Type == "1" {
 		uncensored := movie.Type == "1"
 		info.IsUncensored = &uncensored
+	}
+	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+		return nil, metadata.ErrNotFound
 	}
 	return info, nil
 }

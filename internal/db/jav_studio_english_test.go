@@ -27,7 +27,7 @@ func TestReconcileJavStudioNames(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openTestDB(deps, t)
-			row := models.Jav{Code: "STUDIO-001"}
+			row := models.Jav{Code: "STUDIO-001", ReleaseUnix: 1704067200}
 			if tc.current != "" {
 				studio := models.JavStudio{Name: tc.current}
 				if err := gdb.Create(&studio).Error; err != nil {
@@ -38,7 +38,7 @@ func TestReconcileJavStudioNames(t *testing.T) {
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			if _, err := deps.store.ReconcileJavStudioNames(context.Background(), row.ID, row.StudioID, tc.names); err != nil {
+			if _, err := deps.store.ReconcileJavStudioNames(context.Background(), enrichmentItem(row), tc.names); err != nil {
 				t.Fatal(err)
 			}
 			assertJavStudio(t, gdb, row.Code, tc.want)
@@ -54,7 +54,7 @@ func TestReconcileJavStudioNames(t *testing.T) {
 			if err := gdb.First(&row, row.ID).Error; err != nil {
 				t.Fatal(err)
 			}
-			if updated, err := deps.store.ReconcileJavStudioNames(context.Background(), row.ID, row.StudioID, tc.names); err != nil || updated {
+			if updated, err := deps.store.ReconcileJavStudioNames(context.Background(), enrichmentItem(row), tc.names); err != nil || updated {
 				t.Fatalf("repeat updated=%v err=%v", updated, err)
 			}
 		})
@@ -82,7 +82,7 @@ func TestReconcileJavStudioNamesMergesRelationships(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows := []models.Jav{{Code: "ONE-001", StudioID: &local.ID}, {Code: "TWO-001", StudioID: &other.ID}}
+	rows := []models.Jav{{Code: "ONE-001", ReleaseUnix: 1704067200, StudioID: &local.ID}, {Code: "TWO-001", StudioID: &other.ID}}
 	if err := gdb.Create(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestReconcileJavStudioNamesMergesRelationships(t *testing.T) {
 	if err := gdb.Create(&favorite).Error; err != nil {
 		t.Fatal(err)
 	}
-	if updated, err := deps.store.ReconcileJavStudioNames(ctx, rows[0].ID, &local.ID, []string{"Provider English", "Other English", "元の片商", "New Alias"}); err != nil || !updated {
+	if updated, err := deps.store.ReconcileJavStudioNames(ctx, enrichmentItem(rows[0]), []string{"Provider English", "Other English", "元の片商", "New Alias"}); err != nil || !updated {
 		t.Fatalf("merge updated=%v err=%v", updated, err)
 	}
 	for _, tc := range []struct {
@@ -135,11 +135,11 @@ func TestReconcileJavStudioNamesPromotesExistingAlias(t *testing.T) {
 	if err := gdb.Create(&models.JavStudioAlias{JavStudioID: studio.ID, Alias: "English Studio"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := models.Jav{Code: "STUDIO-001"}
+	row := models.Jav{Code: "STUDIO-001", ReleaseUnix: 1704067200}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deps.store.ReconcileJavStudioNames(context.Background(), row.ID, nil, []string{"English Studio"}); err != nil {
+	if _, err := deps.store.ReconcileJavStudioNames(context.Background(), enrichmentItem(row), []string{"English Studio"}); err != nil {
 		t.Fatal(err)
 	}
 	assertJavStudio(t, gdb, row.Code, "English Studio")

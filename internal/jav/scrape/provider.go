@@ -8,7 +8,7 @@ import (
 
 // MovieLookup is implemented only by providers supporting this operation.
 type MovieLookup interface {
-	LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error)
+	LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error)
 }
 
 // ActressCodeLookup is implemented only by providers supporting this operation.

@@ -94,7 +94,7 @@ type availabilityMovie struct {
 }
 
 func (*availabilityMovie) OriginURL() string { return "https://provider.invalid" }
-func (p *availabilityMovie) LookupJavByCode(ctx context.Context, code string) (*JavInfo, error) {
+func (p *availabilityMovie) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*JavInfo, error) {
 	return p.lookup(ctx, code)
 }
 func availabilityTestClient(lookup func(context.Context, string) (*JavInfo, error)) *MetadataClient {

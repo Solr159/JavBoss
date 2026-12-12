@@ -17,6 +17,7 @@ import (
 	"javboss/internal/common/logging"
 	"javboss/internal/jav/scrape/internal/avshared"
 	"javboss/internal/jav/scrape/internal/htmlutil"
+	"javboss/internal/jav/scrape/internal/parseutil"
 	"javboss/internal/jav/scrape/metadata"
 	"javboss/internal/util"
 
@@ -30,12 +31,12 @@ func (e avmooStatusError) Error() string {
 	return fmt.Sprintf("avmoo: %s code %d", e.source, e.status)
 }
 
-func (p *AvmooClient) fetchAvmooMovieByCode(ctx context.Context, code string) (*avmooAPIMovie, error) {
+func (p *AvmooClient) fetchAvmooMovieByCode(ctx context.Context, code string, releaseUnix ...int64) (*avmooAPIMovie, error) {
 	session, err := p.cachedAvmooSession(ctx, code)
 	if err != nil {
 		return nil, err
 	}
-	movie, err := p.fetchAvmooMovieWithSession(ctx, session, code)
+	movie, err := p.fetchAvmooMovieWithSession(ctx, session, code, releaseUnix...)
 	if !isAvmooSessionAuthError(err) {
 		return movie, err
 	}
@@ -46,10 +47,10 @@ func (p *AvmooClient) fetchAvmooMovieByCode(ctx context.Context, code string) (*
 	if err != nil {
 		return nil, err
 	}
-	return p.fetchAvmooMovieWithSession(ctx, session, code)
+	return p.fetchAvmooMovieWithSession(ctx, session, code, releaseUnix...)
 }
 
-func (p *AvmooClient) fetchAvmooMovieWithSession(ctx context.Context, session avmooSession, code string) (*avmooAPIMovie, error) {
+func (p *AvmooClient) fetchAvmooMovieWithSession(ctx context.Context, session avmooSession, code string, releaseUnix ...int64) (*avmooAPIMovie, error) {
 	searchPayload := []any{
 		map[string]string{
 			"search": code,
@@ -58,30 +59,36 @@ func (p *AvmooClient) fetchAvmooMovieWithSession(ctx context.Context, session av
 		avmooAPISearchLimit,
 		1,
 	}
-	var searchResults []avmooAPIMovie
+	var searchResults []avshared.MovieSearchResult
 	if err := p.postAvmooAPI(ctx, session, "/jav/data/api/search", searchPayload, &searchResults); err != nil {
 		return nil, err
 	}
 
-	result := findAvmooAPISearchResult(searchResults, code)
-	if result == nil {
-		return nil, metadata.ErrNotFound
+	for _, result := range searchResults {
+		if !result.Matches(code, normalizeAvmooCode, releaseUnix...) {
+			continue
+		}
+		detailPayload := []any{result.MovieID, avmooAPILanguage}
+		var movie avmooAPIMovie
+		if err := p.postAvmooAPI(ctx, session, "/jav/data/api/getMovie", detailPayload, &movie); err != nil {
+			if len(releaseUnix) > 0 && errors.Is(err, metadata.ErrNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		if strings.TrimSpace(movie.MovieFanHao) == "" {
+			movie.MovieFanHao = result.MovieFanHao
+		}
+		if strings.TrimSpace(movie.MovieID) == "" {
+			movie.MovieID = result.MovieID
+		}
+		if len(releaseUnix) > 0 && (normalizeAvmooCode(movie.MovieFanHao) != normalizeAvmooCode(code) ||
+			!metadata.MatchesReleaseDate(parseutil.ParseDateUnix(movie.ReleaseDate), releaseUnix...)) {
+			continue
+		}
+		return &movie, nil
 	}
-	if strings.TrimSpace(result.MovieID) == "" {
-		return nil, metadata.ErrNotFound
-	}
-	detailPayload := []any{result.MovieID, avmooAPILanguage}
-	var movie avmooAPIMovie
-	if err := p.postAvmooAPI(ctx, session, "/jav/data/api/getMovie", detailPayload, &movie); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(movie.MovieFanHao) == "" {
-		movie.MovieFanHao = result.MovieFanHao
-	}
-	if strings.TrimSpace(movie.MovieID) == "" {
-		movie.MovieID = result.MovieID
-	}
-	return &movie, nil
+	return nil, metadata.ErrNotFound
 }
 
 func (p *AvmooClient) cachedAvmooSession(ctx context.Context, code string) (avmooSession, error) {

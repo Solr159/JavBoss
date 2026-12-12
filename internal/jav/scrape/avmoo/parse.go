@@ -66,21 +66,6 @@ type avmooAPIStar struct {
 	StarNameTW string `json:"starName_tw"`
 }
 
-func findAvmooAPISearchResult(results []avmooAPIMovie, code string) *avmooAPIMovie {
-	wantCode := normalizeAvmooCode(code)
-	for i := range results {
-		result := &results[i]
-		if normalizeAvmooCode(result.MovieFanHao) != wantCode {
-			continue
-		}
-		if strings.TrimSpace(result.MovieID) == "" {
-			continue
-		}
-		return result
-	}
-	return nil
-}
-
 func avmooMovieInfoFromAPI(movie *avmooAPIMovie) *metadata.JavInfo {
 	if movie == nil {
 		return nil

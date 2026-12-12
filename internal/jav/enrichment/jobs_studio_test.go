@@ -87,13 +87,13 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 			if err := gdb.Create(&series).Error; err != nil {
 				t.Fatal(err)
 			}
-			row := models.Jav{Code: "STUDIO-001", Title: "Original title", ZhTitle: "Original Chinese title", SeriesID: &series.ID, IsUncensored: tc.state}
+			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001", Title: "Original title", ZhTitle: "Original Chinese title", SeriesID: &series.ID, IsUncensored: tc.state}
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
 			var calls []scrape.Provider
 			var callsMu sync.Mutex
-			lookup := func(_ context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+			lookup := func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				callsMu.Lock()
 				calls = append(calls, provider)
 				callsMu.Unlock()
@@ -107,7 +107,7 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 				if !ok {
 					return nil, nil
 				}
-				return &scrape.JavInfo{Studio: studio, Title: "Unwanted title", Series: "Unwanted Series", Actors: []string{"Unwanted Idol"}, IsUncensored: &uncensored}, nil
+				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: studio, Title: "Unwanted title", Series: "Unwanted Series", Actors: []string{"Unwanted Idol"}, IsUncensored: &uncensored}, nil
 			}
 			if err := run(context.Background(), lookup); err != nil {
 				t.Fatal(err)
@@ -150,18 +150,18 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 func TestEnrichStudiosPreservesConcurrentManualEdit(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openEnrichmentTestDB(deps, t)
-	row := models.Jav{Code: "STUDIO-001"}
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001"}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	err := enrichCensoredStudios(context.Background(), func(ctx context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
+	err := enrichCensoredStudios(context.Background(), func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		if provider == scrape.ProviderJavDatabase {
 			if err := dbpkg.Default().UpdateJavStudio(ctx, row.ID, "Manual Studio"); err != nil {
 				t.Error(err)
 				return nil, err
 			}
 		}
-		return &scrape.JavInfo{Studio: "Automatic Studio"}, nil
+		return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Automatic Studio"}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -177,17 +177,17 @@ func TestEnrichStudiosPreservesConcurrentManualEdit(t *testing.T) {
 func TestEnrichStudiosStopsOnCancellation(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openEnrichmentTestDB(deps, t)
-	row := models.Jav{Code: "STUDIO-001"}
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001"}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls atomic.Int32
-	err := enrichCensoredStudios(ctx, func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error) {
+	err := enrichCensoredStudios(ctx, func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		calls.Add(1)
 		cancel()
-		return &scrape.JavInfo{Studio: "Canceled Studio"}, nil
+		return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Canceled Studio"}, nil
 	})
 	if !errors.Is(err, context.Canceled) || calls.Load() != 1 {
 		t.Fatalf("cancellation: err=%v calls=%d", err, calls.Load())
@@ -208,7 +208,7 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyAndMergesNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	uncensored := true
-	row := models.Jav{Code: "STUDIO-001", StudioID: &studio.ID, IsUncensored: &uncensored}
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001", StudioID: &studio.ID, IsUncensored: &uncensored}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyAndMergesNames(t *testing.T) {
 		scrape.ProviderAvsox:  "元の片商",
 		scrape.ProviderJavBus: "English Studio",
 	}
-	err := enrichUncensoredStudios(ctx, func(ctx context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
+	err := enrichUncensoredStudios(ctx, func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		if started.Add(1) == 2 {
 			close(ready)
 		}
@@ -228,7 +228,7 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyAndMergesNames(t *testing.T) {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-ready:
-			return &scrape.JavInfo{Studio: names[provider]}, nil
+			return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: names[provider]}, nil
 		}
 	})
 	if err != nil {

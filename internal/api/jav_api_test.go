@@ -164,13 +164,43 @@ func TestLookupJavSampleImagesByProviderStopsAfterJavMenuSuccess(t *testing.T) {
 	}
 }
 
-func TestLookupFC2SampleImagesSkipsProviders(t *testing.T) {
-	images, err := lookupJavSampleImagesByProvider(context.Background(), " fc2-ppv-1234567 ", func(_ context.Context, _ string, provider scrape.Provider) (*scrape.JavInfo, error) {
-		t.Fatalf("FC2 sample images must not query provider %s", provider.String())
-		return nil, nil
-	}, acceptJavSampleImageURL)
-	if err != nil || len(images) != 0 {
-		t.Fatalf("images=%v err=%v", images, err)
+func TestLookupFC2SampleImagesUsesOnlyJPHoo(t *testing.T) {
+	timeout := errors.New("timeout")
+	for _, tc := range []struct {
+		name, code         string
+		lookupErr, wantErr error
+		empty, invalid     bool
+		wantImages         int
+	}{
+		{name: "standard", code: " fc2-ppv-0012345 ", wantImages: 1},
+		{name: "compact", code: "FC2PPV0012345", wantImages: 1},
+		{name: "underscores", code: "FC2_PPV_0012345", wantImages: 1},
+		{name: "not found", code: "FC2-PPV-0012345", lookupErr: scrape.ErrNotFound},
+		{name: "failed", code: "FC2-PPV-0012345", lookupErr: timeout, wantErr: timeout},
+		{name: "empty", code: "FC2-PPV-0012345", empty: true},
+		{name: "invalid image", code: "FC2-PPV-0012345", invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			images, err := lookupJavSampleImagesByProvider(t.Context(), tc.code, func(_ context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+				calls++
+				if provider != scrape.ProviderJPHoo || code != "FC2-PPV-0012345" {
+					t.Fatalf("unexpected lookup: %s %q", provider, code)
+				}
+				if tc.lookupErr != nil {
+					return nil, tc.lookupErr
+				}
+				if tc.empty {
+					return &scrape.JavInfo{}, nil
+				}
+				return &scrape.JavInfo{SampleImages: []scrape.SampleImage{{DetailURL: "sample.jpg"}}}, nil
+			}, func(context.Context, string) (bool, error) {
+				return !tc.invalid, nil
+			})
+			if calls != 1 || !errors.Is(err, tc.wantErr) || len(images) != tc.wantImages {
+				t.Fatalf("calls = %d, images = %v, err = %v", calls, images, err)
+			}
+		})
 	}
 }
 

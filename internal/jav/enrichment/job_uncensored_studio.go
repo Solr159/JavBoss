@@ -16,10 +16,10 @@ func StartUncensoredStudioEnrichment(ctx context.Context, interval time.Duration
 // EnrichUncensoredStudios reconciles studio names, preferring English canonical names.
 // Only JAVs explicitly marked uncensored are eligible.
 func EnrichUncensoredStudios(ctx context.Context) error {
-	return enrichUncensoredStudios(ctx, scrape.LookupJavByCode)
+	return enrichUncensoredStudios(ctx, scrape.LookupJavByCodeAndDate)
 }
 
-func enrichUncensoredStudios(ctx context.Context, lookup func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error)) error {
+func enrichUncensoredStudios(ctx context.Context, lookup movieLookup) error {
 	items, err := db.Default().ListJavsNeedingStudioNames(ctx)
 	if err != nil {
 		return err

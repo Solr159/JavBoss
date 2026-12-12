@@ -16,6 +16,7 @@ import (
 
 	"javboss/internal/common/logging"
 	"javboss/internal/jav/scrape/internal/avshared"
+	"javboss/internal/jav/scrape/internal/parseutil"
 	"javboss/internal/jav/scrape/metadata"
 	"javboss/internal/util"
 )
@@ -27,12 +28,12 @@ func (e avsoxStatusError) Error() string {
 	return fmt.Sprintf("avsox: %s code %d", e.source, e.status)
 }
 
-func (p *AvsoxClient) fetchAvsoxMovieByCode(ctx context.Context, code string) (*avsoxAPIMovie, error) {
+func (p *AvsoxClient) fetchAvsoxMovieByCode(ctx context.Context, code string, releaseUnix ...int64) (*avsoxAPIMovie, error) {
 	session, err := p.cachedAvsoxSession(ctx, code)
 	if err != nil {
 		return nil, err
 	}
-	movie, err := p.fetchAvsoxMovieWithSession(ctx, session, code)
+	movie, err := p.fetchAvsoxMovieWithSession(ctx, session, code, releaseUnix...)
 	if !isAvsoxSessionAuthError(err) {
 		return movie, err
 	}
@@ -43,10 +44,10 @@ func (p *AvsoxClient) fetchAvsoxMovieByCode(ctx context.Context, code string) (*
 	if err != nil {
 		return nil, err
 	}
-	return p.fetchAvsoxMovieWithSession(ctx, session, code)
+	return p.fetchAvsoxMovieWithSession(ctx, session, code, releaseUnix...)
 }
 
-func (p *AvsoxClient) fetchAvsoxMovieWithSession(ctx context.Context, session avsoxSession, code string) (*avsoxAPIMovie, error) {
+func (p *AvsoxClient) fetchAvsoxMovieWithSession(ctx context.Context, session avsoxSession, code string, releaseUnix ...int64) (*avsoxAPIMovie, error) {
 	searchPayload := []any{
 		map[string]string{
 			"search": code,
@@ -55,30 +56,36 @@ func (p *AvsoxClient) fetchAvsoxMovieWithSession(ctx context.Context, session av
 		avsoxAPISearchLimit,
 		1,
 	}
-	var searchResults []avsoxAPIMovie
+	var searchResults []avshared.MovieSearchResult
 	if err := p.postAvsoxAPI(ctx, session, "/javu/data/api/search", searchPayload, &searchResults); err != nil {
 		return nil, err
 	}
 
-	result := findAvsoxAPISearchResult(searchResults, code)
-	if result == nil {
-		return nil, metadata.ErrNotFound
+	for _, result := range searchResults {
+		if !result.Matches(code, normalizeAvsoxCodeForCompare, releaseUnix...) {
+			continue
+		}
+		detailPayload := []any{result.MovieID, avsoxAPILanguage}
+		var movie avsoxAPIMovie
+		if err := p.postAvsoxAPI(ctx, session, "/javu/data/api/getMovie", detailPayload, &movie); err != nil {
+			if len(releaseUnix) > 0 && errors.Is(err, metadata.ErrNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		if strings.TrimSpace(movie.MovieFanHao) == "" {
+			movie.MovieFanHao = result.MovieFanHao
+		}
+		if strings.TrimSpace(movie.MovieID) == "" {
+			movie.MovieID = result.MovieID
+		}
+		if len(releaseUnix) > 0 && (normalizeAvsoxCodeForCompare(movie.MovieFanHao) != normalizeAvsoxCodeForCompare(code) ||
+			!metadata.MatchesReleaseDate(parseutil.ParseDateUnix(movie.ReleaseDate), releaseUnix...)) {
+			continue
+		}
+		return &movie, nil
 	}
-	if strings.TrimSpace(result.MovieID) == "" {
-		return nil, metadata.ErrNotFound
-	}
-	detailPayload := []any{result.MovieID, avsoxAPILanguage}
-	var movie avsoxAPIMovie
-	if err := p.postAvsoxAPI(ctx, session, "/javu/data/api/getMovie", detailPayload, &movie); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(movie.MovieFanHao) == "" {
-		movie.MovieFanHao = result.MovieFanHao
-	}
-	if strings.TrimSpace(movie.MovieID) == "" {
-		movie.MovieID = result.MovieID
-	}
-	return &movie, nil
+	return nil, metadata.ErrNotFound
 }
 
 func (p *AvsoxClient) cachedAvsoxSession(ctx context.Context, code string) (avsoxSession, error) {

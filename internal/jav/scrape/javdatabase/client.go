@@ -30,7 +30,7 @@ func (p *JavDatabaseClient) LookupActressByCode(ctx context.Context, code string
 }
 
 // LookupJavByCode fetches metadata for a given code.
-func (p *JavDatabaseClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *JavDatabaseClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, metadata.ErrNotFound
@@ -63,6 +63,9 @@ func (p *JavDatabaseClient) LookupJavByCode(ctx context.Context, code string) (*
 	}
 	info.CoverURL = parseJavDatabaseCoverURL(doc, movieURL)
 	info.SampleImages = parseutil.ParseSampleImages(doc, movieURL)
+	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+		return nil, metadata.ErrNotFound
+	}
 	return info, nil
 }
 

@@ -159,8 +159,12 @@ func TestExtractFC2PPVCodesFromName(t *testing.T) {
 			if got := util.ExtractCodeFromName(tc.filename); !slices.Equal(got, tc.want) {
 				t.Fatalf("codes = %v, want %v", got, tc.want)
 			}
-			if got := util.ExtractUncensoredCodesFromName(tc.filename); !slices.Equal(got, tc.want) {
-				t.Fatalf("uncensored codes = %v, want %v", got, tc.want)
+			got := util.ExtractJavCodeCandidates(tc.filename)
+			if !slices.Equal(got.FC2, tc.want) || len(got.Censored) != 0 || len(got.Uncensored) != 0 {
+				t.Fatalf("candidates = %+v, want only FC2 %v", got, tc.want)
+			}
+			if uncensored := util.ExtractUncensoredCodesFromName(tc.filename); len(uncensored) != 0 {
+				t.Fatalf("FC2 leaked into uncensored codes: %v", uncensored)
 			}
 		})
 	}

@@ -204,19 +204,15 @@ func TestAvmooMovieInfoFromAPI(t *testing.T) {
 	}
 }
 
-func TestFindAvmooAPISearchResultMatchesExactCode(t *testing.T) {
-	results := []avmooAPIMovie{
-		{MovieID: "wrong", MovieFanHao: "IPX-228R"},
-		{MovieID: "want", MovieFanHao: "IPX-228"},
-		{MovieID: "other", MovieFanHao: "IPX-229"},
-	}
-
-	got := findAvmooAPISearchResult(results, "ipx228")
-	if got == nil {
-		t.Fatal("expected result, got nil")
-	}
-	if got.MovieID != "want" {
-		t.Fatalf("unexpected movie id: %q", got.MovieID)
+func TestAvmooSearchResultMatchesExactCode(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		want bool
+	}{{"IPX-228R", false}, {"IPX-228", true}, {"IPX-229", false}} {
+		hit := avshared.MovieSearchResult{MovieID: "movie", MovieFanHao: tc.code}
+		if hit.Matches("ipx228", normalizeAvmooCode) != tc.want {
+			t.Errorf("unexpected match for %q", tc.code)
+		}
 	}
 }
 

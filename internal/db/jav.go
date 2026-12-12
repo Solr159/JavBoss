@@ -130,9 +130,15 @@ type JavStudioUpdateInput struct {
 type JavEnrichmentItem struct {
 	ID           int64  `gorm:"column:id"`
 	Code         string `gorm:"column:code"`
+	ReleaseUnix  int64  `gorm:"column:release_unix"`
 	StudioID     *int64 `gorm:"column:studio_id"`
 	SeriesID     *int64 `gorm:"column:series_id"`
 	IsUncensored *bool  `gorm:"column:is_uncensored"`
+}
+
+// sameMovie guards against edits made while a provider request was in flight.
+func (item JavEnrichmentItem) sameMovie(current *models.Jav) bool {
+	return item.Code == current.Code && metadata.MatchesReleaseDate(current.ReleaseUnix, item.ReleaseUnix)
 }
 
 // GetJav returns one JAV record with visible files and tags.
@@ -935,6 +941,7 @@ func visibleScrapedJavTagProviders() []int {
 		int(metadata.ProviderAvmoo),
 		int(metadata.ProviderAvsox),
 		int(metadata.ProviderJavMenu),
+		int(metadata.ProviderJPHoo),
 		int(metadata.ProviderManualScrape),
 	}
 }
@@ -2849,7 +2856,7 @@ func (store *Store) videosForJavScanQuery(ctx context.Context) *gorm.DB {
 // GetJavByCode fetches a jav record by code.
 func (store *Store) GetJavByCode(ctx context.Context, code string) (*models.Jav, error) {
 	var javRec models.Jav
-	err := store.conn.WithContext(ctx).Where("code = ?", code).First(&javRec).Error
+	err := store.conn.WithContext(ctx).Where("code = ?", util.NormalizeJavCode(code)).First(&javRec).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
@@ -2857,6 +2864,18 @@ func (store *Store) GetJavByCode(ctx context.Context, code string) (*models.Jav,
 		return nil, fmt.Errorf("get jav by code: %w", err)
 	}
 	return &javRec, nil
+}
+
+// GetJavCoverMetadata accepts lowercased cover keys. Missing records return
+// an unknown classification and no release date.
+func (store *Store) GetJavCoverMetadata(ctx context.Context, code string) (isUncensored *bool, releaseUnix int64, err error) {
+	var item models.Jav
+	err = store.conn.WithContext(ctx).Select("is_uncensored", "release_unix").
+		Where("code = ?", util.NormalizeJavCode(code)).Limit(1).Find(&item).Error
+	if err != nil {
+		return nil, 0, fmt.Errorf("get jav cover metadata: %w", err)
+	}
+	return item.IsUncensored, item.ReleaseUnix, nil
 }
 
 // SetVideoLocationJavID links a file location to a jav record, guarding against stale updates when expectedUpdatedAt is provided.
@@ -2958,7 +2977,7 @@ func (store *Store) SaveManualJavInfoAndLinkVideoLocations(ctx context.Context, 
 		if res.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-		override := models.JavScrapeOverrideManualPrefix + strings.ToUpper(strings.TrimSpace(info.Code))
+		override := models.JavScrapeOverrideManualPrefix + rec.Code
 		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override); err != nil {
 			return err
 		}
@@ -2978,7 +2997,7 @@ func (store *Store) SaveManualJavInfoAndLinkVideoLocations(ctx context.Context, 
 // and associates every location for a video with an existing JAV record without
 // changing that record's metadata.
 func (store *Store) LinkVideoLocationsToExistingJav(ctx context.Context, code string, videoID int64) (*models.Jav, error) {
-	code = strings.ToUpper(strings.TrimSpace(code))
+	code = util.NormalizeJavCode(code)
 	if code == "" {
 		return nil, errors.New("jav code is required")
 	}
@@ -3083,7 +3102,7 @@ func (store *Store) ListJavCodesForDirectory(ctx context.Context, directoryID in
 	return codes, nil
 }
 
-// ListJavsNeedingStudioNames returns coded JAVs whose studio is missing or non-English.
+// ListJavsNeedingStudioNames returns dated, coded JAVs whose studio is missing or non-English.
 func (store *Store) ListJavsNeedingStudioNames(ctx context.Context) ([]JavEnrichmentItem, error) {
 	var studios []models.JavStudio
 	if err := store.conn.WithContext(ctx).Select("id", "name").Find(&studios).Error; err != nil {
@@ -3098,7 +3117,8 @@ func (store *Store) ListJavsNeedingStudioNames(ctx context.Context) ([]JavEnrich
 	var items []JavEnrichmentItem
 	if err := store.conn.WithContext(ctx).
 		Model(&models.Jav{}).
-		Select("id, code, studio_id, is_uncensored").
+		Select("id, code, release_unix, studio_id, is_uncensored").
+		Where("release_unix > 0").
 		Where("TRIM(COALESCE(code, '')) <> ''").
 		Where("studio_id IS NULL OR studio_id IN ?", localIDs).
 		Order("created_at ASC, id ASC").
@@ -3108,13 +3128,14 @@ func (store *Store) ListJavsNeedingStudioNames(ctx context.Context) ([]JavEnrich
 	return items, nil
 }
 
-// ListJavsMissingSeries returns coded JAVs with no series, regardless of censor
+// ListJavsMissingSeries returns dated, coded JAVs with no series, regardless of censor
 // state or internal English-series hints.
 func (store *Store) ListJavsMissingSeries(ctx context.Context) ([]JavEnrichmentItem, error) {
 	var items []JavEnrichmentItem
 	if err := store.conn.WithContext(ctx).
 		Model(&models.Jav{}).
-		Select("id, code, studio_id, series_id, is_uncensored").
+		Select("id, code, release_unix, studio_id, series_id, is_uncensored").
+		Where("release_unix > 0").
 		Where("TRIM(COALESCE(code, '')) <> ''").
 		Where("series_id IS NULL").
 		Order("created_at ASC, id ASC").
@@ -3124,14 +3145,15 @@ func (store *Store) ListJavsMissingSeries(ctx context.Context) ([]JavEnrichmentI
 	return items, nil
 }
 
-// ListJavsMissingIdols returns coded JAVs with no idol mappings, regardless of censor state.
+// ListJavsMissingIdols returns dated, coded JAVs with no idol mappings, regardless of censor state.
 func (store *Store) ListJavsMissingIdols(ctx context.Context) ([]JavEnrichmentItem, error) {
 	var items []JavEnrichmentItem
 	idols := store.conn.WithContext(ctx).
 		Table("jav_idol_map jim").Select("1").Where("jim.jav_id = jav.id")
 	if err := store.conn.WithContext(ctx).
 		Model(&models.Jav{}).
-		Select("id, code, studio_id, series_id, is_uncensored").
+		Select("id, code, release_unix, studio_id, series_id, is_uncensored").
+		Where("release_unix > 0").
 		Where("TRIM(COALESCE(code, '')) <> ''").
 		Where("NOT EXISTS (?)", idols).
 		Order("created_at ASC, id ASC").
@@ -3281,17 +3303,18 @@ func (store *Store) UpdateJavSeries(ctx context.Context, javID int64, series str
 }
 
 // UpdateJavSeriesIfMissing records the series lookup result without overwriting an existing series.
-func (store *Store) UpdateJavSeriesIfMissing(ctx context.Context, javID int64, series string) (bool, error) {
-	return store.updateJavSeriesIfMissing(ctx, javID, series, false)
+func (store *Store) UpdateJavSeriesIfMissing(ctx context.Context, item JavEnrichmentItem, series string) (bool, error) {
+	return store.updateJavSeriesIfMissing(ctx, item, series, false)
 }
 
 // UpdateJavEnglishSeriesIfMissing stores an internal English series without
 // overwriting an existing value. Background scanners no longer populate it.
 func (store *Store) UpdateJavEnglishSeriesIfMissing(ctx context.Context, javID int64, series string) (bool, error) {
-	return store.updateJavSeriesIfMissing(ctx, javID, series, true)
+	return store.updateJavSeriesIfMissing(ctx, JavEnrichmentItem{ID: javID}, series, true)
 }
 
-func (store *Store) updateJavSeriesIfMissing(ctx context.Context, javID int64, series string, isEnglish bool) (bool, error) {
+func (store *Store) updateJavSeriesIfMissing(ctx context.Context, item JavEnrichmentItem, series string, isEnglish bool) (bool, error) {
+	javID := item.ID
 	if javID == 0 {
 		return false, errors.New("jav id cannot be zero")
 	}
@@ -3303,7 +3326,7 @@ func (store *Store) updateJavSeriesIfMissing(ctx context.Context, javID int64, s
 	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var javRec models.Jav
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "studio_id", "series_id", "series_en_id").
+			Select("id", "code", "release_unix", "studio_id", "series_id", "series_en_id").
 			Where("id = ?", javID).
 			First(&javRec).Error; err != nil {
 			return fmt.Errorf("get jav studio for series: %w", err)
@@ -3311,7 +3334,7 @@ func (store *Store) updateJavSeriesIfMissing(ctx context.Context, javID int64, s
 		if isEnglish && javRec.SeriesEnID != nil {
 			return nil
 		}
-		if !isEnglish && javRec.SeriesID != nil {
+		if !isEnglish && (javRec.SeriesID != nil || !item.sameMovie(&javRec)) {
 			return nil
 		}
 		rec, err := ensureSeriesWithStudioTx(tx, series, isEnglish, javRec.StudioID)
@@ -3338,11 +3361,11 @@ func (store *Store) updateJavSeriesIfMissing(ctx context.Context, javID int64, s
 }
 
 // AppendJavIdolsIfMissingForProvider appends idol mappings when none exist yet.
-func (store *Store) AppendJavIdolsIfMissingForProvider(ctx context.Context, javID int64, names []string, provider metadata.Provider) (bool, error) {
-	if javID == 0 {
+func (store *Store) AppendJavIdolsIfMissingForProvider(ctx context.Context, item JavEnrichmentItem, names []string, provider metadata.Provider) (bool, error) {
+	if item.ID == 0 {
 		return false, errors.New("jav id cannot be zero")
 	}
-	return store.appendJavIdolsIfMissingForProvider(ctx, javID, names, provider)
+	return store.appendJavIdolsIfMissingForProvider(ctx, item, names, provider)
 }
 
 func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*models.Jav, error) {
@@ -3354,18 +3377,18 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 		ts = now[0]
 	}
 
-	javRec, err := lockJavByCodeTx(tx, info.Code)
+	code := util.NormalizeJavCode(info.Code)
+	javRec, err := lockJavByCodeTx(tx, code)
 	if err != nil {
 		return nil, err
 	}
 	if javRec == nil {
-		javRec = &models.Jav{Code: info.Code, CoverCropPosition: 1}
+		javRec = &models.Jav{Code: code, CoverCropPosition: 1}
 	}
 	provider := metadata.ParseProvider(int(info.Provider))
 	if provider == metadata.ProviderJavDatabase || provider == metadata.ProviderThePornDB {
 		return nil, errors.New("english JAV metadata cannot be persisted")
 	}
-	javRec.Code = info.Code
 	if javRec.Title != info.Title {
 		javRec.ZhTitle = ""
 	}
@@ -3743,7 +3766,7 @@ func appendJavIdolsTx(tx *gorm.DB, javRec *models.Jav, names []string) error {
 	return nil
 }
 
-func (store *Store) appendJavIdolsIfMissingForProvider(ctx context.Context, javID int64, names []string, provider metadata.Provider) (bool, error) {
+func (store *Store) appendJavIdolsIfMissingForProvider(ctx context.Context, item JavEnrichmentItem, names []string, provider metadata.Provider) (bool, error) {
 	provider = metadata.ParseProvider(int(provider))
 	if provider == metadata.ProviderJavDatabase || provider == metadata.ProviderThePornDB {
 		return false, errors.New("english JAV idols cannot be persisted")
@@ -3756,12 +3779,15 @@ func (store *Store) appendJavIdolsIfMissingForProvider(ctx context.Context, javI
 	var updated bool
 	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var javRec models.Jav
-		if err := tx.Select("id").Where("id = ?", javID).First(&javRec).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "code", "release_unix").First(&javRec, item.ID).Error; err != nil {
 			return fmt.Errorf("get jav for idol append: %w", err)
+		}
+		if !item.sameMovie(&javRec) {
+			return nil
 		}
 		var existingCount int64
 		if err := tx.Model(&models.JavIdolMap{}).
-			Where("jav_idol_map.jav_id = ?", javID).
+			Where("jav_idol_map.jav_id = ?", item.ID).
 			Count(&existingCount).Error; err != nil {
 			return fmt.Errorf("count jav idol maps: %w", err)
 		}

@@ -19,17 +19,17 @@ func TestEnrichCensoredIdolsContinuesAfterEmptyOrFailedLookup(t *testing.T) {
 		{name: "provider unavailable", err: errors.New("jphoo: http 503")},
 		{name: "nil result"},
 		{name: "empty actors", info: &scrape.JavInfo{}},
-		{name: "blank actors", info: &scrape.JavInfo{Actors: []string{"", "  "}}},
+		{name: "blank actors", info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"", "  "}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(newTestDependencies(), t)
 			censored := false
-			rows := []models.Jav{{Code: "EMPTY-001", IsUncensored: &censored}, {Code: " HIT-001 ", IsUncensored: &censored}}
+			rows := []models.Jav{{ReleaseUnix: testReleaseUnix, Code: "EMPTY-001", IsUncensored: &censored}, {ReleaseUnix: testReleaseUnix, Code: " HIT-001 ", IsUncensored: &censored}}
 			if err := gdb.Create(&rows).Error; err != nil {
 				t.Fatal(err)
 			}
 			calls := 0
-			err := enrichCensoredIdols(t.Context(), func(_ context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
+			err := enrichCensoredIdols(t.Context(), func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				calls++
 				if provider != scrape.ProviderJPHoo {
 					t.Fatalf("provider=%s, want jphoo", provider)
@@ -40,7 +40,7 @@ func TestEnrichCensoredIdolsContinuesAfterEmptyOrFailedLookup(t *testing.T) {
 				if code != "HIT-001" {
 					t.Fatalf("unexpected code %q", code)
 				}
-				return &scrape.JavInfo{Actors: []string{" 女優 ", "女優", "  "}}, nil
+				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{" 女優 ", "女優", "  "}}, nil
 			})
 			if err != nil || calls != 2 {
 				t.Fatalf("err=%v calls=%d", err, calls)
@@ -66,7 +66,7 @@ func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(newTestDependencies(), t)
-			if err := gdb.Create(&[]models.Jav{{Code: "CANCEL-001"}, {Code: "CANCEL-002"}}).Error; err != nil {
+			if err := gdb.Create(&[]models.Jav{{ReleaseUnix: testReleaseUnix, Code: "CANCEL-001"}, {ReleaseUnix: testReleaseUnix, Code: "CANCEL-002"}}).Error; err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
@@ -75,10 +75,10 @@ func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
 				cancel()
 			}
 			calls := 0
-			err := enrichCensoredIdols(ctx, func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error) {
+			err := enrichCensoredIdols(ctx, func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 				calls++
 				cancel()
-				return &scrape.JavInfo{Actors: []string{"Canceled Idol"}}, nil
+				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"Canceled Idol"}}, nil
 			})
 			wantCalls := 1
 			if before {
@@ -97,18 +97,18 @@ func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
 
 func TestEnrichCensoredIdolsPreservesIdolsAddedDuringLookup(t *testing.T) {
 	gdb := openEnrichmentTestDB(newTestDependencies(), t)
-	row := models.Jav{Code: "RACE-001"}
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "RACE-001"}
 	idol := models.JavIdol{Name: "User Selected Idol"}
 	for _, record := range []any{&row, &idol} {
 		if err := gdb.Create(record).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := enrichCensoredIdols(t.Context(), func(context.Context, string, scrape.Provider) (*scrape.JavInfo, error) {
+	err := enrichCensoredIdols(t.Context(), func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		if err := gdb.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
 			t.Fatal(err)
 		}
-		return &scrape.JavInfo{Actors: []string{"Provider Idol"}}, nil
+		return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"Provider Idol"}}, nil
 	})
 	if err != nil {
 		t.Fatal(err)

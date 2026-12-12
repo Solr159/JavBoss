@@ -25,7 +25,7 @@ type ThePornDBClient struct {
 const thePornDBBearerToken = "uqtWi1LRXC2ngClxz8QrqfOERuH2qbuh89CQAiXx85088612"
 
 // LookupJavByCode queries theporndb.
-func (p *ThePornDBClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *ThePornDBClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, metadata.ErrNotFound
@@ -38,7 +38,7 @@ func (p *ThePornDBClient) LookupJavByCode(ctx context.Context, code string) (*me
 	if err != nil {
 		return nil, err
 	}
-	record := findThePornDBRecordByCode(payload, code)
+	record := findThePornDBRecordByCode(payload, code, releaseUnix...)
 	if record == nil {
 		return nil, metadata.ErrNotFound
 	}
@@ -88,16 +88,20 @@ func (p *ThePornDBClient) fetchThePornDBJavByCode(ctx context.Context, code stri
 	return payload, nil
 }
 
-func findThePornDBRecordByCode(payload *thePornDBResponse, code string) *thePornDBRecord {
+func findThePornDBRecordByCode(payload *thePornDBResponse, code string, releaseUnix ...int64) *thePornDBRecord {
 	if payload == nil {
 		return nil
 	}
 	wantCode := normalizeThePornDBCode(code)
 	for i := range payload.Data {
-		if normalizeThePornDBCode(payload.Data[i].ExternalID) != wantCode {
+		record := &payload.Data[i]
+		if normalizeThePornDBCode(record.ExternalID) != wantCode {
 			continue
 		}
-		return &payload.Data[i]
+		if len(releaseUnix) > 0 && !metadata.MatchesReleaseDate(parseutil.ParseDateUnix(record.Date), releaseUnix...) {
+			continue
+		}
+		return record
 	}
 	return nil
 }

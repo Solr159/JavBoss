@@ -36,7 +36,7 @@ const (
 )
 
 // LookupJavByCode fetches metadata for a given code.
-func (p *AvsoxClient) LookupJavByCode(ctx context.Context, code string) (*metadata.JavInfo, error) {
+func (p *AvsoxClient) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return nil, metadata.ErrNotFound
@@ -45,7 +45,7 @@ func (p *AvsoxClient) LookupJavByCode(ctx context.Context, code string) (*metada
 	ctx, cancel := context.WithTimeout(ctx, avsoxLookupTimeout)
 	defer cancel()
 
-	movie, err := p.fetchAvsoxMovieByCode(ctx, code)
+	movie, err := p.fetchAvsoxMovieByCode(ctx, code, releaseUnix...)
 	if err != nil {
 		return nil, err
 	}
