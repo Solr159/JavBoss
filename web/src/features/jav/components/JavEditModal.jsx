@@ -688,12 +688,14 @@ function JavEditForm({
             className="form-field mt-2 w-full resize-y rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             disabled={saving || translating}
           />
-          <p className="mt-1 text-xs text-gray-500 dark:text-ui-faint">
-            {zh(
-              '使用当前原标题重新翻译，保存后生效。',
-              'Translate the current original title again; save to apply.'
-            )}
-          </p>
+          {translationEnabled && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-ui-faint">
+              {zh(
+                '使用当前原标题重新翻译，保存后生效。',
+                'Translate the current original title again; save to apply.'
+              )}
+            </p>
+          )}
         </div>
         <div>
           <label

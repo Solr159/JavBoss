@@ -130,7 +130,7 @@ test(
 )
 
 test(
-  'quick and reasoning translation buttons respect model capabilities',
+  'translation hint follows title translation settings and buttons respect model capabilities',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -139,7 +139,7 @@ test(
     })
     await waitFor(`document.querySelector('[aria-label="Edit JAV"]')`)
     await evaluate(
-      `window.testStore.setState({config:{...window.testStore.getState().config,jav_title_translation_enabled:'true'}})`
+      `window.testStore.setState({config:{...window.testStore.getState().config,jav_title_translation_enabled:'false'}})`
     )
     await evaluate(`{
     const originalFetch=window.fetch;
@@ -158,6 +158,12 @@ test(
     document.querySelector('[aria-label="Edit JAV"]').click();
   }`)
     await waitFor(`document.querySelector('#jav-title-1')`)
+    const hint = `document.querySelector('[aria-label="Edit JAV info"]').textContent.includes('Translate the current original title again')`
+    assert.equal(await evaluate(hint), false)
+    await evaluate(
+      `window.testStore.setState({config:{...window.testStore.getState().config,jav_title_translation_enabled:'true'}})`
+    )
+    await waitFor(hint)
     const button = (label) =>
       `[...document.querySelectorAll('button')].find(b => b.textContent === '${label}')`
     for (const mode of ['none', 'always', 'toggle', 'unknown']) {
