@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   Button,
   Divider,
@@ -11,6 +20,7 @@ import {
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import FolderSpecialRoundedIcon from '@mui/icons-material/FolderSpecialRounded'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined'
@@ -358,6 +368,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )
+  const searchRef = useRef(null)
   const [search, setSearch] = useState('')
   const [groupId, setGroupId] = useState(null)
   const groups = useStore((state) => state.favoriteGroupsByType.idol)
@@ -417,6 +428,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
             fullWidth
             size="small"
             type="search"
+            inputRef={searchRef}
             placeholder={zh('搜索女优', 'Search idols')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -428,10 +440,29 @@ export default function JavIdolSidebar({ buildJavUrl }) {
                   fontSize: 12,
                   pr: 0.5,
                   '& input': { px: 1, py: 0.5 },
+                  '& input::-webkit-search-cancel-button': { display: 'none' },
                 },
                 endAdornment: (
-                  <InputAdornment position="end" disablePointerEvents sx={{ ml: 0 }}>
-                    <SearchRoundedIcon sx={{ fontSize: 18 }} />
+                  <InputAdornment position="end" disablePointerEvents={!search} sx={{ ml: 0 }}>
+                    {search ? (
+                      <IconButton
+                        size="small"
+                        aria-label={zh('清空搜索', 'Clear search')}
+                        onKeyDown={handleButtonKeyDown}
+                        onClick={() => {
+                          setSearch('')
+                          searchRef.current?.focus()
+                        }}
+                        sx={{
+                          p: 0.5,
+                          '&:hover': { bgcolor: 'action.selected', color: 'text.primary' },
+                        }}
+                      >
+                        <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    ) : (
+                      <SearchRoundedIcon sx={{ fontSize: 18 }} />
+                    )}
                   </InputAdornment>
                 ),
               },

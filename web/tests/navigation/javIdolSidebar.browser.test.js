@@ -273,8 +273,23 @@ test(
     await evaluate('window.delaySidebar = false; window.releaseSlowIdols()')
     await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
     const requestsBeforeSearch = await evaluate('window.sidebarRequests.length')
-    await search('')
+    const clear = `${sidebar}.querySelector('button[aria-label="Clear search"]')`
+    const background = `getComputedStyle(${clear}).backgroundColor`
+    const restingColor = await evaluate(background)
+    const point = await evaluate(`(() => {
+      const rect = ${clear}.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })()`)
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+    await waitFor(`${background} !== '${restingColor}'`)
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
+    }
     await waitFor(`${item(3)} && ${item(2)} && ${list}.querySelectorAll('li').length === 2`)
+    assert.equal(
+      await evaluate(`document.activeElement === ${sidebar}.querySelector('input') && !${clear}`),
+      true
+    )
     for (const term of [
       '三上',
       '悠亜',
