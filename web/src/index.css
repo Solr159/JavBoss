@@ -1160,16 +1160,17 @@ body.has-page-scroll .sticky-pagination {
   }
 }
 
-/* Keep full date and duration text readable on the narrowest portrait cards. */
-@container (max-width: 198px) {
-  .jav-card-duration-icon {
-    display: none;
+@container (max-width: 190px) {
+  .jav-card-portrait-timing {
+    letter-spacing: -0.05em;
+    font-size: 10px;
   }
 }
 
-@container (max-width: 184px) {
-  .jav-card-release-icon {
-    display: none;
+@container (max-width: 180px) {
+  .jav-card-portrait-timing > div svg {
+    width: 10px;
+    height: 10px;
   }
 }
 

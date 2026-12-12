@@ -440,6 +440,52 @@ test(
 )
 
 test(
+  'portrait cards keep date and duration icons visible beside watch progress',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-card-test',
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    await waitFor('document.querySelector(".jav-card")')
+    await evaluate(`window.testStore.setState(state => ({
+      config: {...state.config, jav_card_portrait: true},
+      javItems: state.javItems.map(item => ({
+        ...item, release_unix: 1704067200, duration_min: 120, watched_ms: 900000
+      }))
+    }))`)
+    await waitFor(`document.querySelector('.jav-card .watch-time-icons')`)
+    for (const width of [176, 183, 184, 193, 198]) {
+      const layout = await evaluate(`(() => {
+        const card = document.querySelector('.jav-card');
+        card.style.width = '${width}px';
+        const indicator = card.querySelector('.watch-time-icons');
+        const progress = indicator.getBoundingClientRect();
+        const title = indicator.parentElement.previousElementSibling.getBoundingClientRect();
+        const release = card.querySelector('[aria-label="Release date"]');
+        const date = release.querySelector('svg').getBoundingClientRect();
+        const dateText = release.nextElementSibling.getBoundingClientRect();
+        const duration = card.querySelector('[aria-label="Duration"] svg').getBoundingClientRect();
+        const text = card.querySelector('[title="120 min"]').getBoundingClientRect();
+        return {
+          aligned: date.left === title.left && progress.right === title.right,
+          visible: date.width > 0 && duration.width > 0,
+          sameRow: date.top === duration.top && text.top === dateText.top &&
+            duration.top + duration.height / 2 === progress.top + progress.height / 2,
+          spacing: duration.left - dateText.right,
+          gap: progress.left - text.right,
+        };
+      })()`)
+      assert.equal(layout.spacing, 6)
+      assert.ok(
+        layout.aligned && layout.visible && layout.sameRow && layout.gap >= 0,
+        `${width}px: ${JSON.stringify(layout)}`
+      )
+    }
+  }
+)
+
+test(
   'JAV watch time icons show dark half-hour fill at the right of the metadata row',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {

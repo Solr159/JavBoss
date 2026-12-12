@@ -497,16 +497,16 @@ export default function JavCard(props) {
             <span className="font-medium text-gray-800 dark:text-ui-text">{mainTitle}</span>
           </div>
           <div
-            className={`flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? '-my-0.5 gap-px' : 'gap-2'}`}
+            className={`flex min-w-0 items-center text-gray-600 dark:text-ui-secondary ${metadataTextClassName} ${portrait ? 'jav-card-portrait-timing -my-0.5' : 'gap-2'}`}
           >
             <div
-              className={`flex min-w-0 flex-1 flex-nowrap items-center overflow-hidden ${portrait ? 'gap-x-1.5' : 'gap-x-3'}`}
+              className={`flex min-w-0 flex-1 items-center ${portrait ? 'flex-wrap gap-x-1.5' : 'gap-x-3 overflow-hidden'}`}
             >
               <span
                 className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}
               >
                 <Tooltip title={zh('发行日期', 'Release date')} arrow>
-                  <span className={`inline-flex ${portrait ? 'jav-card-release-icon' : ''}`}>
+                  <span className="inline-flex">
                     <ReleaseIcon compact={portrait} />
                   </span>
                 </Tooltip>
@@ -516,7 +516,7 @@ export default function JavCard(props) {
                 className={`inline-flex shrink-0 items-center ${portrait ? 'gap-px' : 'gap-1'}`}
               >
                 <Tooltip title={zh('时长', 'Duration')} arrow>
-                  <span className={`inline-flex ${portrait ? 'jav-card-duration-icon' : ''}`}>
+                  <span className="inline-flex">
                     <DurationIcon compact={portrait} />
                   </span>
                 </Tooltip>
