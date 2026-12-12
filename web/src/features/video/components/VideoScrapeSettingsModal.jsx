@@ -162,7 +162,6 @@ export default function VideoScrapeSettingsModal({
   const [autoSource, setAutoSource] = useState(AUTO_SOURCE_FILENAME)
   const [code, setCode] = useState('')
   const [manualInfo, setManualInfo] = useState(emptyManualInfo)
-  const [manualCensorError, setManualCensorError] = useState(false)
   const [tagInput, setTagInput] = useState('')
   const [actorInput, setActorInput] = useState('')
   const [linkLoading, setLinkLoading] = useState(false)
@@ -178,7 +177,6 @@ export default function VideoScrapeSettingsModal({
     setAutoSource(next.autoSource)
     setCode(next.code)
     setManualInfo(initialManualInfo(video))
-    setManualCensorError(false)
     setTagInput('')
     setActorInput('')
     setLinkLoading(false)
@@ -205,9 +203,8 @@ export default function VideoScrapeSettingsModal({
     /^\d+$/.test(manualDuration) &&
     Number.isFinite(Number.parseInt(manualDuration, 10)) &&
     Number.parseInt(manualDuration, 10) >= 0
-  const manualCensorStateValid = ['true', 'false'].includes(manualInfo.is_uncensored)
   const manualRequiredFieldsValid =
-    manualTitleValid && manualReleaseDateValid && manualDurationValid && manualCensorStateValid
+    manualTitleValid && manualReleaseDateValid && manualDurationValid
   const manualTags = textToList(manualInfo.tags_text)
   const manualActors = textToList(manualInfo.actors_text)
   const canSave =
@@ -273,12 +270,7 @@ export default function VideoScrapeSettingsModal({
   }
 
   const submit = () => {
-    if (mode === 'manual' && !manualCensorStateValid) {
-      setManualCensorError(true)
-      return
-    }
     if (!canSave) return
-    setManualCensorError(false)
     if (mode === 'manual') {
       onManualScrape?.(
         manualPayload({
@@ -520,7 +512,6 @@ export default function VideoScrapeSettingsModal({
                         actors_text: listToText(actors),
                         tags_text: listToText(tags),
                       })
-                      setManualCensorError(false)
                       setTagInput('')
                       setActorInput('')
                     }}
@@ -637,34 +628,18 @@ export default function VideoScrapeSettingsModal({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-500 dark:text-ui-faint">
-                    {zh('有码状态 *', 'Censor State *')}
+                    {zh('有码状态', 'Censor State')}
                   </label>
                   <select
                     value={manualInfo.is_uncensored}
-                    onChange={(event) => {
-                      updateManual({ is_uncensored: event.target.value })
-                      setManualCensorError(false)
-                    }}
+                    onChange={(event) => updateManual({ is_uncensored: event.target.value })}
                     disabled={saving}
-                    required
-                    aria-invalid={manualCensorError}
-                    className={`form-field w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 disabled:bg-gray-50 ${
-                      manualCensorError
-                        ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
-                        : 'focus:border-blue-500 focus:ring-blue-500'
-                    }`}
+                    className="form-field w-full rounded border px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-50"
                   >
-                    <option value="" disabled>
-                      {zh('请选择', 'Select')}
-                    </option>
+                    <option value="">{zh('未知', 'Unknown')}</option>
                     <option value="false">{zh('有码', 'Censored')}</option>
                     <option value="true">{zh('无码', 'Uncensored')}</option>
                   </select>
-                  {manualCensorError ? (
-                    <div role="alert" className="mt-1 text-xs text-red-600 dark:text-red-300">
-                      {zh('请选择有码状态', 'Select a censor state')}
-                    </div>
-                  ) : null}
                 </div>
               </div>
             ) : null}

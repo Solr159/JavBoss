@@ -145,6 +145,9 @@ test(
     await waitFor(manual)
     await evaluate(`${manual}.click()`)
     await waitFor(`document.body.textContent.includes('JavBoss Assistant connected')`)
+    const state = `document.querySelector('[aria-label="Scrape Settings"] select')`
+    assert.equal(await evaluate(`${state}.selectedOptions[0].text`), 'Unknown')
+    assert.equal(await evaluate(`${state}.required`), false)
     await evaluate(
       `[...document.querySelectorAll('button')].find(b => b.textContent === 'Open JavBus').click()`
     )
@@ -156,5 +159,11 @@ test(
       'Imported title'
     )
     assert.equal(await evaluate(`document.querySelector('input[type="date"]').value`), '2024-03-05')
+    assert.equal(await evaluate(`${state}.value`), 'false')
+    await evaluate(
+      `${state}.value = ''; ${state}.dispatchEvent(new Event('change', {bubbles:true}))`
+    )
+    const submit = `[...document.querySelectorAll('button')].find(b => b.textContent === 'Manual Scrape')`
+    assert.equal(await evaluate(`${submit}.disabled`), false)
   }
 )
