@@ -16,6 +16,10 @@ import { zh } from '@/utils/i18n'
 
 function IdolSidebarAvatar({ id, name }) {
   const [status, setStatus] = useState('loading')
+  const revision = useLibraryRevision((state) => state.revision)
+  useEffect(() => {
+    setStatus((current) => (current === 'error' ? 'loading' : current))
+  }, [revision])
   return (
     <span
       aria-hidden="true"

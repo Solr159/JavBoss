@@ -281,6 +281,9 @@ test(
   },
   async (t) => {
     const requested = new Set()
+    let avatarAvailable = false
+    let failedAvatarRequests = 0
+    let loadedAvatarRequests = 0
     const { origin, command, evaluate, waitFor } = await openBrowser(t, {
       cacheDir: 'node_modules/.vite-idol-sidebar-lazy-test',
       plugins: [
@@ -291,7 +294,9 @@ test(
               const url = new URL(request.url, 'http://localhost')
               if (!/^\/jav\/idols\/\d+\/avatar$/.test(url.pathname)) return next()
               requested.add(url.pathname + url.search)
-              const missing = url.pathname.includes('/2/')
+              if (url.pathname.includes('/2/')) failedAvatarRequests += 1
+              if (url.pathname.includes('/1/')) loadedAvatarRequests += 1
+              const missing = url.pathname.includes('/2/') && !avatarAvailable
               response.writeHead(missing ? 404 : 200, {
                 'Content-Type': 'image/png',
                 'Cache-Control': 'no-store',
@@ -322,6 +327,29 @@ test(
     await waitFor(
       `document.querySelector('a[title="Idol 2"] .jav-idol-sidebar-avatar').textContent === 'I'`
     )
+    const avatar = `document.querySelector('a[title="Idol 2"] .jav-idol-sidebar-avatar')`
+    const refresh = `document.querySelector('button[aria-label="Refresh library"]')`
+    await waitFor(`!${avatar}.querySelector('img')`)
+    const successfulRequests = loadedAvatarRequests
+    const failedRequests = failedAvatarRequests
+    await evaluate(`window.avatarErrors = 0;
+      document.addEventListener('error', event => {
+        if (event.target.closest?.('a[title="Idol 2"]')) window.avatarErrors += 1;
+      }, true)`)
+    // An unsuccessful retry must not prevent another refresh from trying again.
+    await evaluate(`${refresh}.click()`)
+    await waitFor(`window.avatarErrors === 1 && !${avatar}.querySelector('img')`)
+    assert.equal(failedAvatarRequests, failedRequests + 1)
+    avatarAvailable = true
+    await evaluate(`${refresh}.click()`)
+    await waitFor(`${avatar}.querySelector('img')?.naturalWidth > 0`)
+    assert.equal(failedAvatarRequests, failedRequests + 2)
+    const sidebarRequests = await evaluate('window.sidebarRequests.length')
+    await evaluate(`${refresh}.click()`)
+    await waitFor(`window.sidebarRequests.length > ${sidebarRequests} &&
+      document.querySelector('.jav-idol-sidebar [aria-busy]').getAttribute('aria-busy') === 'false'`)
+    assert.equal(failedAvatarRequests, failedRequests + 2, 'recovered portraits stay loaded')
+    assert.equal(loadedAvatarRequests, successfulRequests, 'successful portraits are not retried')
     assert.ok(requested.size < 120, `loaded ${requested.size} of 120 thumbnails initially`)
     assert.ok(
       !requested.has('/jav/idols/120/avatar?thumbnail=1'),
