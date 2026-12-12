@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useId, useState } from 'react'
-import { Button, IconButton, InputAdornment, TextField } from '@mui/material'
+import { Button, IconButton, InputAdornment, Menu, MenuItem, TextField } from '@mui/material'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
+import FolderSpecialRoundedIcon from '@mui/icons-material/FolderSpecialRounded'
+import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
@@ -13,6 +15,11 @@ import { configFlag } from '@/utils/config'
 import { getErrorMessage } from '@/utils/errors'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { zh } from '@/utils/i18n'
+
+// Keep native button activation from triggering page-wide shortcuts.
+function handleButtonKeyDown(event) {
+  if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+}
 
 function IdolSidebarAvatar({ id, name }) {
   const [status, setStatus] = useState('loading')
@@ -86,6 +93,7 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
 
 const IdolList = memo(function IdolList({
   search,
+  favoriteGroup,
   visible,
   buildJavUrl,
   linkContext,
@@ -108,7 +116,7 @@ const IdolList = memo(function IdolList({
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    fetchJavIdolSidebar({ search, signal: controller.signal })
+    fetchJavIdolSidebar({ search, favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted) setItems(data.items || [])
       })
@@ -119,7 +127,7 @@ const IdolList = memo(function IdolList({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [search, retry, revision])
+  }, [search, favoriteGroup, retry, revision])
 
   // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
@@ -171,12 +179,107 @@ const IdolList = memo(function IdolList({
       )}
       {!loading && !error && !items.length && (
         <p className="p-3 text-center text-xs text-gray-500">
-          {zh('暂无女优数据', 'No idol data')}
+          {favoriteGroup && !search
+            ? zh('该收藏夹暂无女优', 'No idols in this favorite')
+            : zh('暂无女优数据', 'No idol data')}
         </p>
       )}
     </div>
   )
 })
+
+function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
+  const [anchorEl, setAnchorEl] = useState(null)
+  const loadGroups = useStore((state) => state.loadJavFavoriteGroups)
+  const loading = useStore((state) => state.favoriteGroupsLoadingByType.idol)
+  const error = useStore((state) => state.favoriteGroupsErrorByType.idol)
+  const label = zh('女优收藏夹', 'Idol favorites')
+  const choose = (id) => {
+    setAnchorEl(null)
+    onSelect(id)
+  }
+
+  return (
+    <>
+      <Button
+        size="small"
+        sx={{
+          minWidth: 0,
+          height: 26,
+          px: 0.5,
+          gap: 0.5,
+          textTransform: 'none',
+          borderRadius: favoriteGroup ? 1 : '50%',
+          '@media (641px <= width <= 900px)': { px: 0.25, gap: 0.25 },
+        }}
+        color={favoriteGroup ? 'primary' : 'inherit'}
+        title={favoriteGroup?.name || label}
+        aria-label={favoriteGroup ? `${label} · ${favoriteGroup.name}` : label}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchorEl)}
+        onKeyDown={handleButtonKeyDown}
+        onClick={(event) => {
+          setAnchorEl(event.currentTarget)
+          loadGroups('idol')
+        }}
+      >
+        {favoriteGroup ? (
+          <>
+            <FolderSpecialRoundedIcon sx={{ fontSize: 17 }} />
+            <span className="truncate text-xs">{favoriteGroup.name}</span>
+          </>
+        ) : (
+          <FolderSpecialOutlinedIcon sx={{ fontSize: 17, color: 'action.active' }} />
+        )}
+      </Button>
+      <Menu
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={() => setAnchorEl(null)}
+        disableScrollLock
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          list: { dense: true, 'aria-label': label },
+          paper: { sx: { minWidth: 150, maxWidth: 300, maxHeight: 360 } },
+        }}
+      >
+        <MenuItem
+          role="menuitemradio"
+          aria-checked={!favoriteGroup}
+          selected={!favoriteGroup}
+          divider
+          onClick={() => choose(null)}
+        >
+          {zh('全部女优', 'All idols')}
+        </MenuItem>
+        {groups.map((group) => (
+          <MenuItem
+            key={group.id}
+            role="menuitemradio"
+            aria-checked={group.id === favoriteGroup?.id}
+            selected={group.id === favoriteGroup?.id}
+            onClick={() => choose(group.id)}
+          >
+            <span className="truncate" title={group.name}>
+              {group.name}
+            </span>
+          </MenuItem>
+        ))}
+        {error ? (
+          <MenuItem title={error} onClick={() => loadGroups('idol', { force: true })}>
+            {zh('加载失败，点击重试', 'Load failed. Retry')}
+          </MenuItem>
+        ) : (
+          !groups.length && (
+            <MenuItem disabled>
+              {loading ? zh('加载中…', 'Loading...') : zh('暂无收藏夹', 'No favorites')}
+            </MenuItem>
+          )
+        )}
+      </Menu>
+    </>
+  )
+}
 
 export default function JavIdolSidebar({ buildJavUrl }) {
   const [collapsed, toggleCollapsed] = useIdolSidebarPreference()
@@ -194,6 +297,11 @@ export default function JavIdolSidebar({ buildJavUrl }) {
   )
   const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
+  const [groupId, setGroupId] = useState(null)
+  const groups = useStore((state) => state.favoriteGroupsByType.idol)
+  // A refreshed group also refreshes its members. Deleted groups fall back to all idols.
+  const favoriteGroup = groups.find((group) => group.id === groupId)
+
   const select = useCallback(
     (ids) =>
       useStore.getState().updateQuery({
@@ -211,19 +319,24 @@ export default function JavIdolSidebar({ buildJavUrl }) {
       aria-label={zh('女优筛选', 'Idol filter')}
       data-collapsed={collapsed}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1 p-1">
-        {!collapsed && <h2 className="px-1 text-sm font-semibold">{zh('女优', 'Idols')}</h2>}
+      <div className="flex items-center justify-between p-1">
+        {!collapsed && (
+          <div className="flex min-w-0 items-center">
+            <h2 className="shrink-0 px-1 text-sm font-semibold min-[641px]:max-[901px]:px-0 min-[641px]:max-[901px]:text-xs">
+              {zh('女优', 'Idols')}
+            </h2>
+            <IdolFavoriteMenu groups={groups} favoriteGroup={favoriteGroup} onSelect={setGroupId} />
+          </div>
+        )}
         <IconButton
           size="small"
+          sx={{ '@media (641px <= width <= 900px)': { p: 0.25 } }}
           title={toggleLabel}
           aria-label={toggleLabel}
           aria-expanded={!collapsed}
           aria-controls={panelId}
           onClick={toggleCollapsed}
-          onKeyDown={(event) => {
-            // Keep native activation from triggering page-wide shortcuts.
-            if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
-          }}
+          onKeyDown={handleButtonKeyDown}
         >
           {collapsed ? (
             <ChevronRightRoundedIcon fontSize="small" />
@@ -280,8 +393,9 @@ export default function JavIdolSidebar({ buildJavUrl }) {
           />
         </form>
         <IdolList
-          key={search}
+          key={`${favoriteGroup?.id ?? ''}:${search}`}
           search={search}
+          favoriteGroup={favoriteGroup}
           visible={!collapsed}
           buildJavUrl={buildJavUrl}
           linkContext={linkContext}

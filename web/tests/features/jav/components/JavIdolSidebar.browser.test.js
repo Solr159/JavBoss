@@ -82,7 +82,7 @@ test(
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/javIdolSidebarRendering.html?count=3000`,
     })
-    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]:not([aria-haspopup])')`
     const list = `document.querySelector('.jav-idol-sidebar [aria-busy]')`
     await waitFor(`document.querySelector('li[aria-setsize="3000"]')`)
     const requests = await evaluate('window.sidebarRequests.length')
@@ -233,7 +233,7 @@ test(
       cacheDir: 'node_modules/.vite-idol-sidebar-preference-test',
     })
     const url = `${origin}/tests/fixtures/javIdolSidebarRendering.html`
-    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const toggle = `document.querySelector('.jav-idol-sidebar button[aria-expanded]:not([aria-haspopup])')`
     const key = 'javboss.jav.idolSidebarCollapsed'
     await command('Page.navigate', { url })
     await waitFor(`${toggle}?.getAttribute('aria-expanded') === 'true'`)
@@ -252,7 +252,7 @@ test(
     document.body.append(frame);
   })()`)
     const other = `document.getElementById('other-window').contentWindow`
-    const otherToggle = `${other}.document.querySelector('.jav-idol-sidebar button[aria-expanded]')`
+    const otherToggle = `${other}.document.querySelector('.jav-idol-sidebar button[aria-expanded]:not([aria-haspopup])')`
     await waitFor(`${otherToggle}?.getAttribute('aria-expanded') === 'false'`)
     await evaluate(`${otherToggle}.click()`)
     await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)

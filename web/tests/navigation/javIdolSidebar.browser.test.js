@@ -26,13 +26,18 @@ test(
     window.sidebarRequests = [];
     window.fetch = async (input, init) => {
       const url = new URL(input, location.origin);
+      if (url.pathname === '/jav/idol-favorite-groups') {
+        return Response.json({ items: [{ id: 5, name: 'First' }, { id: 9, name: 'Second' }] });
+      }
       if (url.pathname !== '/jav/idols/sidebar') return originalFetch(input, init);
       window.sidebarRequests.push(url.search);
       const search = url.searchParams.get('search') || '';
       if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
       if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
       const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
-      const matches = search ? all.filter(item => item.name === search) : all;
+      const group = url.searchParams.get('favorite_group_id');
+      const members = group === '5' ? [2, 3] : group === '9' ? [65] : null;
+      const matches = all.filter(item => (!members || members.includes(item.id)) && (!search || item.name === search));
       return Response.json({ items: matches.sort((a, b) => b.work_count - a.work_count) });
     };
     window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
@@ -189,7 +194,7 @@ test(
     await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
     await evaluate('history.forward()')
     await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
-    const toggle = `${sidebar}.querySelector('button[aria-expanded]')`
+    const toggle = `${sidebar}.querySelector('button[aria-expanded]:not([aria-haspopup])')`
     const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
     const widthBeforeToggle = await evaluate(
       `document.querySelector('.jav-list-content').getBoundingClientRect().width`
@@ -208,19 +213,18 @@ test(
     assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
     await assertContentPadding()
     await assertToolbarLayout()
-    await evaluate(`${toggle}.focus()`)
-    await command('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: ' ',
-      code: 'Space',
-      windowsVirtualKeyCode: 32,
-    })
-    await command('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: ' ',
-      code: 'Space',
-      windowsVirtualKeyCode: 32,
-    })
+    const activateWithSpace = async (button) => {
+      await evaluate(`${button}.focus()`)
+      for (const type of ['keyDown', 'keyUp']) {
+        await command('Input.dispatchKeyEvent', {
+          type,
+          key: ' ',
+          code: 'Space',
+          windowsVirtualKeyCode: 32,
+        })
+      }
+    }
+    await activateWithSpace(toggle)
     await waitFor(`${toggle}.getAttribute('aria-expanded') === 'true'`)
     assert.equal(await evaluate(`${sidebar}.getBoundingClientRect().width`), 160)
     assert.equal(await evaluate(`${list}.scrollTop`), 240)
@@ -246,6 +250,35 @@ test(
     })()`)
       await evaluate(`${sidebar}.querySelector('form').requestSubmit()`)
     }
+    const favorites = `${sidebar}.querySelector('button[aria-haspopup="menu"]')`
+    const groupMenu = `document.querySelector('[role="menu"][aria-label="Idol favorites"]')`
+    const chooseGroup = async (name, current) => {
+      await activateWithSpace(favorites)
+      await waitFor(`${groupMenu}?.querySelectorAll('[role="menuitemradio"]').length === 3`)
+      assert.equal(
+        await evaluate(`${groupMenu}.querySelector('[aria-checked="true"]').textContent`),
+        current
+      )
+      await evaluate(
+        `[...${groupMenu}.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === '${name}').click()`
+      )
+      await waitFor(`!${groupMenu}`)
+      assert.equal(await evaluate(`${favorites}.innerText`), name === 'All idols' ? '' : name)
+    }
+    const currentUrl = await evaluate('location.href')
+    assert.equal(await evaluate(`${favorites}.previousElementSibling.tagName`), 'H2')
+    await chooseGroup('First', 'All idols')
+    await waitFor(`${item(3)} && ${item(2)} && ${list}.querySelectorAll('li').length === 2`)
+    await chooseGroup('Second', 'First')
+    await waitFor(`${item(65)} && ${list}.querySelectorAll('li').length === 1`)
+    await search('Idol 3')
+    await waitFor(`${list}.textContent.includes('No idol data')`)
+    await chooseGroup('All idols', 'Second')
+    await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
+    assert.equal(await evaluate(`${favorites}.title`), 'Idol favorites')
+    assert.equal(await evaluate('location.href'), currentUrl)
+    assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
+
     await search('slow')
     await waitFor('window.releaseSlowIdols')
     await search('Idol 65')

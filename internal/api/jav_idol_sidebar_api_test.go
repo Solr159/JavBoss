@@ -36,6 +36,7 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 		count int
 	}{
 		{"", 1}, {"?search=Sidebar", 1}, {"?search=missing", 0},
+		{"?favorite_group_id=123&search=Sidebar", 0},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -63,5 +64,12 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 				}
 			}
 		})
+	}
+	for _, id := range []string{"0", "-1", "invalid"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/jav/idols/sidebar?favorite_group_id="+id, nil))
+		if response.Code != http.StatusBadRequest {
+			t.Errorf("favorite_group_id=%s: status = %d, want 400", id, response.Code)
+		}
 	}
 }
