@@ -3,9 +3,13 @@ import { createRoot } from 'react-dom/client'
 import JavIdolSidebar from '@/features/jav/components/JavIdolSidebar'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
+import { deleteJavVideos, updateJavIdol } from '@/features/jav/api'
+import { deleteVideoLocation } from '@/features/video/api'
+import useListDisplay from '@/query/useListDisplay'
 import '@/index.css'
 
 window.testStore = useStore
+window.libraryApi = { deleteJavVideos, deleteVideoLocation, updateJavIdol }
 window.sidebarLinkBuilds = []
 window.sidebarRequests = []
 const count = Number(new URLSearchParams(location.search).get('count')) || 120
@@ -44,8 +48,16 @@ const buildJavUrl = (options) => {
 
 function Parent() {
   const loading = useStore((state) => state.javLoading)
+  const { forceReloadJavByTab } = useListDisplay({ configLoaded: true, hydrated: true })
   return (
     <section aria-busy={loading} style={{ width: 160 }}>
+      <button
+        className="absolute right-0 top-0"
+        onClick={() => forceReloadJavByTab('list')}
+        aria-label="Refresh library"
+      >
+        Refresh
+      </button>
       <JavIdolSidebar buildJavUrl={buildJavUrl} />
     </section>
   )

@@ -1,3 +1,4 @@
+import { batchLibraryMutations } from '@/query/libraryInvalidation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Checkbox, CircularProgress, IconButton, Pagination } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
@@ -151,20 +152,22 @@ export default function DirectoryDuplicatesPanel({
     const failed = []
     const blockedGroups = new Map()
     try {
-      for (const loc of chosen) {
-        const retainedId = retainedLocations.get(loc.videoId)
-        // Explicitly selecting the keeper switches that group to manual deletion.
-        const retainLocationId = retainedId && !selected.has(retainedId) ? retainedId : undefined
-        try {
-          if (blockedGroups.has(loc.videoId)) throw blockedGroups.get(loc.videoId)
-          await deleteVideoLocation(loc.videoId, loc.id, { retainLocationId })
-          deleted.add(loc.id)
-        } catch (err) {
-          if (retainLocationId) blockedGroups.set(loc.videoId, err)
-          failed.push({ path: loc.path, message: getErrorMessage(err) })
+      await batchLibraryMutations(async () => {
+        for (const loc of chosen) {
+          const retainedId = retainedLocations.get(loc.videoId)
+          // Explicitly selecting the keeper switches that group to manual deletion.
+          const retainLocationId = retainedId && !selected.has(retainedId) ? retainedId : undefined
+          try {
+            if (blockedGroups.has(loc.videoId)) throw blockedGroups.get(loc.videoId)
+            await deleteVideoLocation(loc.videoId, loc.id, { retainLocationId })
+            deleted.add(loc.id)
+          } catch (err) {
+            if (retainLocationId) blockedGroups.set(loc.videoId, err)
+            failed.push({ path: loc.path, message: getErrorMessage(err) })
+          }
+          setCompleted((count) => count + 1)
         }
-        setCompleted((count) => count + 1)
-      }
+      })
       setGroups((current) =>
         current
           .map((group) => ({

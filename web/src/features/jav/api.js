@@ -1,5 +1,6 @@
 import { apiFetch, jsonHeaders, apiError } from '@/api/client'
 import { zh } from '@/utils/i18n'
+import { fetchLibraryMutation } from '@/query/libraryInvalidation'
 
 export function translateJavTitles(ids, options) {
   return translateTexts('/jav/title-translation/items', ids, options)
@@ -143,7 +144,7 @@ export const javSampleImagesResolveInFlight = new Map()
 export const javSampleImagesResolved = new Map()
 
 export async function updateVideoJavScrapeSettings(videoId, { mode = 'auto', code = '' } = {}) {
-  const res = await apiFetch(`/videos/${videoId}/jav-scrape`, {
+  const res = await fetchLibraryMutation(`/videos/${videoId}/jav-scrape`, {
     method: 'PATCH',
     headers: jsonHeaders,
     body: JSON.stringify({ mode, code }),
@@ -163,7 +164,7 @@ export async function fetchVideoJavScrapePossibleCodes(videoId) {
 }
 
 export async function manualVideoJavScrape(videoId, locationId, info) {
-  const res = await apiFetch(`/videos/${videoId}/jav-scrape/manual`, {
+  const res = await fetchLibraryMutation(`/videos/${videoId}/jav-scrape/manual`, {
     method: 'POST',
     headers: jsonHeaders,
     body: JSON.stringify({ ...(info || {}), location_id: locationId }),
@@ -175,7 +176,7 @@ export async function manualVideoJavScrape(videoId, locationId, info) {
 }
 
 export async function linkVideoToExistingJav(videoId, locationId, code) {
-  const res = await apiFetch(`/videos/${videoId}/jav-scrape/link`, {
+  const res = await fetchLibraryMutation(`/videos/${videoId}/jav-scrape/link`, {
     method: 'POST',
     headers: jsonHeaders,
     body: JSON.stringify({ location_id: locationId, code }),
@@ -392,17 +393,23 @@ export async function updateJavCover(code, url) {
 }
 
 export async function deleteJavVideos(id) {
-  const res = await apiFetch(`/jav/items/${encodeURIComponent(id)}/videos`, { method: 'DELETE' })
+  const res = await fetchLibraryMutation(`/jav/items/${encodeURIComponent(id)}/videos`, {
+    method: 'DELETE',
+  })
   if (!res.ok) throw await apiError(res)
   return res.json()
 }
 
 export async function updateJavItem(id, payload) {
-  const res = await apiFetch(`/jav/items/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    headers: jsonHeaders,
-    body: JSON.stringify(payload || {}),
-  })
+  const res = await fetchLibraryMutation(
+    `/jav/items/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(payload || {}),
+    },
+    Object.prototype.hasOwnProperty.call(payload || {}, 'idol_ids')
+  )
   if (!res.ok) {
     throw await apiError(res)
   }
@@ -584,7 +591,7 @@ export async function fetchJavIdols({
 }
 
 export async function createJavIdol(name) {
-  const res = await apiFetch('/jav/idols', {
+  const res = await fetchLibraryMutation('/jav/idols', {
     method: 'POST',
     headers: jsonHeaders,
     body: JSON.stringify({ name }),
@@ -617,7 +624,7 @@ export async function fetchJavIdolOptions({ limit = 25, offset = 0, search = '',
 }
 
 export async function mergeJavIdols({ canonicalId, mergeIds = [] } = {}) {
-  const res = await apiFetch('/jav/idols/merge', {
+  const res = await fetchLibraryMutation('/jav/idols/merge', {
     method: 'POST',
     headers: jsonHeaders,
     body: JSON.stringify({
@@ -632,7 +639,7 @@ export async function mergeJavIdols({ canonicalId, mergeIds = [] } = {}) {
 }
 
 export async function updateJavIdol(id, payload) {
-  const res = await apiFetch(`/jav/idols/${encodeURIComponent(id)}`, {
+  const res = await fetchLibraryMutation(`/jav/idols/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: jsonHeaders,
     body: JSON.stringify(payload),

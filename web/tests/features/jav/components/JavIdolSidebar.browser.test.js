@@ -23,11 +23,12 @@ test(
       'removeJavVideos(1, [1])',
       "removeVideoLocations(['loc:2'])",
     ].entries()) {
-      await evaluate(`(() => {
+      await evaluate(`(async () => {
         window.sidebarItems = [
           { id: 2, name: 'Idol 2', work_count: ${130 + index} },
           { id: 1, name: 'Idol 1', work_count: 0 },
         ];
+        await window.libraryApi.${index === 0 ? 'deleteJavVideos(1)' : 'deleteVideoLocation(2, 2)'};
         return window.testStore.getState().${action};
       })()`)
       await waitFor(`${count} === '${130 + index}'`)
@@ -42,10 +43,10 @@ test(
     }
 
     await evaluate(`window.deferSidebarRequests = true;
-      window.testStore.getState().removeJavVideos(3, [3])`)
+      window.libraryApi.deleteJavVideos(3)`)
     await waitFor('window.pendingSidebarRequests.length === 1')
     await evaluate(`window.sidebarItems = [{ id: 1, name: 'Idol 1', work_count: 5 }];
-      window.testStore.getState().removeJavVideos(4, [4])`)
+      window.libraryApi.deleteJavVideos(4)`)
     await waitFor('window.pendingSidebarRequests.length === 2')
     assert.equal(await evaluate('window.pendingSidebarRequests[0].signal.aborted'), true)
     await evaluate('window.pendingSidebarRequests[1].resolve()')
@@ -54,6 +55,14 @@ test(
     await waitFor(`${list}.getAttribute('aria-busy') === 'false'`)
     assert.equal(await evaluate(`${firstRow}.title`), 'Idol 1')
     assert.equal(await evaluate(count), '5')
+
+    await evaluate(`window.deferSidebarRequests = false;
+      window.sidebarItems = [{ id: 1, name: 'Renamed idol', work_count: 5 }];
+      window.libraryApi.updateJavIdol(1, { name: 'Renamed idol' })`)
+    await waitFor(`${firstRow}.title === 'Renamed idol'`)
+    await evaluate(`window.sidebarItems = [{ id: 1, name: 'Renamed idol', work_count: 9 }];
+      document.querySelector('button[aria-label="Refresh library"]').click()`)
+    await waitFor(`${count} === '9'`)
   }
 )
 

@@ -2,6 +2,7 @@ import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useCallback } from 'react'
 import { configFlag } from '@/utils/config'
+import { invalidateLibrary } from '@/query/libraryInvalidation'
 
 export default function useListDisplay({ configLoaded, hydrated }) {
   const {
@@ -50,12 +51,14 @@ export default function useListDisplay({ configLoaded, hydrated }) {
 
   const forceReloadVideos = useCallback(() => {
     if (!hydrated || !configLoaded) return
+    invalidateLibrary()
     loadVideos({ force: true })
   }, [configLoaded, hydrated, loadVideos])
 
   const forceReloadJavByTab = useCallback(
     (tab) => {
       if (!hydrated || !configLoaded) return
+      if (tab !== 'download') invalidateLibrary()
       if (tab === 'download') {
         return
       } else if (tab === 'idol') {

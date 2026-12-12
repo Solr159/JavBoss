@@ -6,7 +6,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
 import useVirtualIdolList from '@/features/jav/hooks/useVirtualIdolList'
-import { directoryScopeKey } from '@/query/listQueries'
+import { useLibraryRevision } from '@/query/libraryInvalidation'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
@@ -93,7 +93,7 @@ const IdolList = memo(function IdolList({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const revision = useStore((state) => state.javIdolSidebarRevision)
+  const revision = useLibraryRevision((state) => state.revision)
   const { scrollRef, virtualizer, ...listEvents } = useVirtualIdolList(
     items,
     selectedIds[0],
@@ -181,7 +181,6 @@ export default function JavIdolSidebar({ buildJavUrl }) {
     ? zh('展开女优侧边栏', 'Expand idol sidebar')
     : zh('收起女优侧边栏', 'Collapse idol sidebar')
   const selectedIds = useStore((state) => state.javIdolIds)
-  const scopeKey = useStore(directoryScopeKey)
   // Ignore fields that every sidebar click replaces; preserve all other filters and pins.
   const linkContext = useStore((state) =>
     buildJavQueryLink(state, { idolIds: [], page: 1, random: false, tempSort: '' })
@@ -277,7 +276,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
           />
         </form>
         <IdolList
-          key={JSON.stringify([search, scopeKey])}
+          key={search}
           search={search}
           visible={!collapsed}
           buildJavUrl={buildJavUrl}

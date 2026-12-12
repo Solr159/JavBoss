@@ -8,7 +8,6 @@ export function createVideoSlice({ set, get, lists }) {
       const deletedKeys = new Set(keys.filter(Boolean))
       if (deletedKeys.size === 0) return
       get().invalidateFavoriteRequests()
-      get().invalidateJavIdolSidebar()
       set((state) => {
         const selectedVideoIds = new Set(state.selectedVideoIds)
         const selectedVideoMeta = { ...state.selectedVideoMeta }
