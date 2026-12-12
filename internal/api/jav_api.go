@@ -304,6 +304,7 @@ func resolveJavSampleImages(c *gin.Context) {
 	images, lookupErr := lookupJavSampleImagesByProvider(
 		c.Request.Context(),
 		item.Code,
+		item.IsUncensored,
 		lookup,
 		validateJavSampleImageDetailURL,
 	)
@@ -337,6 +338,7 @@ type javSampleImageURLValidator func(context.Context, string) (bool, error)
 func lookupJavSampleImagesByProvider(
 	ctx context.Context,
 	code string,
+	uncensored *bool,
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
@@ -349,6 +351,8 @@ func lookupJavSampleImagesByProvider(
 	if fc2, ok := util.NormalizeFC2Code(code); ok {
 		code = fc2
 		providers = []scrape.Provider{scrape.ProviderJPHoo}
+	} else if uncensored != nil && *uncensored {
+		providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavMenu}
 	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
