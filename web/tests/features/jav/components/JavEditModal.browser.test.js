@@ -67,7 +67,7 @@ test(
         }
         const path = new URL(input, location.origin).pathname;
         if (path === '/videos') return Promise.resolve(Response.json({items:[{id:8}], total:1}));
-        if (['/jav/studios','/jav/series','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
+        if (['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/jav/tags') return Promise.resolve(Response.json([]));
         return originalFetch(input, init);
       };
@@ -245,12 +245,12 @@ test(
       const originalFetch = window.fetch;
       window.fetch = (input, init = {}) => {
         const path = new URL(input, location.origin).pathname;
-        if (path === '/jav/series') return Promise.resolve(Response.json({items:[
+        if (path === '/jav/series/options') return Promise.resolve(Response.json({items:[
           {id:3,name:'Test series',zh_name:'当前系列'},
           {id:4,name:'Untranslated series',zh_name:''},
           {id:5,name:'Rainy day',zh_name:'雨天系列'},
         ],total:3}));
-        if (['/jav/studios','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
+        if (['/jav/studios/options','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/jav/tags') return Promise.resolve(Response.json([]));
         if (path === '/jav/items/1' && init.method === 'PUT') {
           window.savedPayload = JSON.parse(init.body);
@@ -272,7 +272,7 @@ test(
       ['当前系列', 'Untranslated series', '雨天系列']
     )
     await evaluate(`window.searchSeries = value => {
-      const input = document.querySelector('input[placeholder="Search existing series"]');
+      const input = document.querySelector('input[placeholder="Search or enter a series"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
       input.dispatchEvent(new Event('input', {bubbles:true}));
     }`)
@@ -313,5 +313,157 @@ test(
     )
     await waitFor('window.savedPayload')
     assert.equal(await evaluate('window.savedPayload.series_id'), 5)
+  }
+)
+
+test(
+  'JAV editor stages all five kinds of options until save while the separate custom tag editor creates immediately',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const edit = `document.querySelector('.jav-card [aria-label="Edit JAV"]')`
+    await waitFor(edit)
+    await evaluate(`{
+      window.testStore.setState({
+        javTagOptions: [{id: 7, name: 'Personal', provider: 3}],
+        loadJavTags: async () => {}
+      })
+      window.writes = []
+      const originalFetch = window.fetch
+      window.fetch = async (input, init = {}) => {
+        const path = new URL(input, location.origin).pathname
+        if (path.startsWith('/jav/') && ['POST','PUT'].includes(init.method)) {
+          window.writes.push({path, body: JSON.parse(init.body)})
+          if (path === '/jav/tags') return Response.json({id: 99, name: 'Quick', provider: 3})
+        }
+        if (path === '/jav/idols/options') return Response.json({items:[{id: 8,name:'Known',aliases:['Alias']}],total:1})
+        return originalFetch(input,init)
+      }
+    }`)
+    const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
+    const button = (label) =>
+      `[...${modal}.querySelectorAll('button')].find(b => b.textContent === '${label}')`
+    const picker = (i) => `${modal}.querySelectorAll('[aria-haspopup="listbox"]')[${i}]`
+    const add = (label) => `${modal}.querySelector('[aria-label="Add ${label}"]')`
+    const remove = (label) => `${modal}.querySelector('[aria-label="Remove ${label}"]')`
+    const enter = async (field, name, clickCreate = false) => {
+      const input = `document.querySelector('input[placeholder="Search or enter ${field}"]')`
+      await waitFor(`${input} && !${input}.disabled`)
+      await evaluate(`{
+        const input = ${input}
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(name)})
+        input.dispatchEvent(new Event('input', {bubbles:true}))
+      }`)
+      if (clickCreate) await evaluate(`${button('Create “' + name + '”')}.click()`)
+      else
+        await evaluate(
+          `${input}.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}))`
+        )
+    }
+    const open = async () => {
+      await evaluate(`${edit}.click()`)
+      await waitFor(`${modal} && !${picker(0)}.disabled`)
+    }
+    await open()
+    await evaluate(`${add('custom tag')}.click()`)
+    await enter('a custom tag', 'Discard')
+    await waitFor(remove('Discard'))
+    await evaluate(`${button('Cancel')}.click()`)
+    await waitFor(`!${modal}`)
+    await open()
+    assert.equal(await evaluate(`${modal}.textContent.includes('Discard')`), false)
+    await evaluate(`${picker(0)}.click()`)
+    await enter('a studio', 'Studio', true)
+    await waitFor(`${picker(0)}.textContent === 'NewStudio'`)
+    await evaluate(`${picker(1)}.click()`)
+    await enter('a series', 'Series')
+    await waitFor(`${picker(1)}.textContent === 'NewSeries'`)
+    await evaluate(`${add('idol')}.click()`)
+    await enter('an idol name', 'Alias')
+    await waitFor(`${remove('Known')}?.parentElement.textContent.includes('Existing')`)
+    await enter('an idol name', 'Actress')
+    await evaluate(`${add('scraped tag')}.click()`)
+    await enter('a scraped tag', 'Scraped')
+    await evaluate(`${add('custom tag')}.click()`)
+    await enter('a custom tag', 'personal')
+    await enter('a custom tag', 'Removed')
+    await evaluate(`${remove('Removed')}.click()`)
+    await enter('a custom tag', 'Custom')
+    for (const name of ['Actress', 'Scraped', 'Custom']) {
+      assert.ok(await evaluate(`${remove(name)}.parentElement.textContent.includes('New')`))
+    }
+    assert.deepEqual(await evaluate('window.writes'), [])
+    await evaluate(`${button('Save')}.click()`)
+    await waitFor(`!${modal}`)
+    const writes = await evaluate('window.writes')
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].path, '/jav/items/1')
+    const body = writes[0].body
+    assert.equal(body.studio_name, 'Studio')
+    assert.equal(body.series_name, 'Series')
+    assert.deepEqual(body.idol_ids, [8])
+    assert.deepEqual(body.idol_names, ['Actress'])
+    assert.deepEqual(body.scraped_tag_names, ['Scraped'])
+    assert.deepEqual(body.tag_ids, [7])
+    assert.deepEqual(body.tag_names, ['Custom'])
+
+    await evaluate(`document.querySelector('.jav-card [aria-label="Edit custom tags"]').click()`)
+    await enter('a new custom tag', 'Quick')
+    const quick = `document.querySelector('[aria-label="Remove Quick"]')`
+    await waitFor(quick)
+    assert.equal(await evaluate(`${quick}.parentElement.textContent`), 'Quick')
+    assert.deepEqual(await evaluate('window.writes.slice(1)'), [
+      { path: '/jav/tags', body: { name: 'Quick' } },
+    ])
+  }
+)
+
+test(
+  'movie type is editable without the assistant and can be reset to unknown',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const edit = `document.querySelector('.jav-card [aria-label="Edit JAV"]')`
+    const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
+    const select = `${modal}.querySelector('select')`
+    await waitFor(edit)
+    await evaluate(`{
+      window.types = []
+      const originalFetch = window.fetch
+      window.fetch = (input, init = {}) => {
+        if (init.method === 'PUT' && new URL(input, location.origin).pathname === '/jav/items/1') {
+          window.types.push(JSON.parse(init.body).is_uncensored)
+        }
+        return originalFetch(input, init)
+      }
+    }`)
+    for (const [initial, next] of [
+      ['', 'true'],
+      ['true', 'false'],
+      ['false', ''],
+    ]) {
+      await evaluate(`${edit}.click()`)
+      await waitFor(`${modal} && ${select}`)
+      assert.deepEqual(await evaluate(`[...${select}.options].map(option => option.text)`), [
+        'Uncensored',
+        'Censored',
+        'Unknown',
+      ])
+      assert.equal(await evaluate(`${select}.value`), initial)
+      await evaluate(
+        `${select}.value = '${next}'; ${select}.dispatchEvent(new Event('change', {bubbles:true}))`
+      )
+      await evaluate(
+        `[...${modal}.querySelectorAll('button')].find(button => button.textContent === 'Save').click()`
+      )
+      await waitFor(`!${modal}`)
+    }
+    assert.deepEqual(await evaluate('window.types.map(value => String(value))'), [
+      'true',
+      'false',
+      'null',
+    ])
   }
 )

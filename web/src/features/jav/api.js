@@ -691,12 +691,20 @@ export async function fetchJavStudios({
   return res.json()
 }
 
-export async function fetchJavStudioOptions({ limit = 25, offset = 0, search = '' } = {}) {
+export function fetchJavStudioOptions(options) {
+  return fetchJavNameOptions('/jav/studios/options', options)
+}
+
+export function fetchJavSeriesOptions(options) {
+  return fetchJavNameOptions('/jav/series/options', options)
+}
+
+async function fetchJavNameOptions(path, { limit = 25, offset = 0, search = '' } = {}) {
   const params = new URLSearchParams()
   params.set('limit', String(limit))
   params.set('offset', String(offset))
   if (search) params.set('search', search)
-  const res = await apiFetch(`/jav/studios/options?${params.toString()}`)
+  const res = await apiFetch(`${path}?${params.toString()}`)
   if (!res.ok) {
     throw await apiError(res)
   }

@@ -173,6 +173,18 @@ func listJavSeries(c *gin.Context) {
 	})
 }
 
+// GET /jav/series/options accepts search (original or translated name), limit and offset.
+func listJavSeriesOptions(c *gin.Context) {
+	items, total, err := dbpkg.Default().ListJavSeriesOptions(c.Request.Context(),
+		c.Query("search"), queryInt(c, "limit", 100), queryInt(c, "offset", 0))
+	if err != nil {
+		logging.Error("list jav series options: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "加载系列选项失败", "Failed to load series options")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total})
+}
+
 func getJavSeries(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {

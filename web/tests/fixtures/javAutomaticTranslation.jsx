@@ -36,7 +36,7 @@ window.completeTranslation = (index, fail = false) => {
 }
 window.fetch = (input, init) => {
   const path = new URL(input, location.origin).pathname
-  if (['/jav/studios', '/jav/series', '/jav/idols/options'].includes(path))
+  if (['/jav/studios/options', '/jav/series/options', '/jav/idols/options'].includes(path))
     return Promise.resolve(Response.json({ items: [], total: 0 }))
   if (path === '/jav/tags') return Promise.resolve(Response.json([]))
   if (init?.method === 'PUT' && path.startsWith('/jav/items/')) {

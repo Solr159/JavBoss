@@ -113,6 +113,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.PATCH("/jav/studios/:id", updateJavStudio)
 	router.GET("/jav/studios/:id", getJavStudio)
 	router.GET("/jav/series", listJavSeries)
+	router.GET("/jav/series/options", listJavSeriesOptions)
 	router.GET("/jav/series/javdb-url", getJavSeriesJavDBURL)
 	router.GET("/jav/series/:id", getJavSeries)
 	router.PATCH("/jav/series/:id", updateJavSeriesTranslation)

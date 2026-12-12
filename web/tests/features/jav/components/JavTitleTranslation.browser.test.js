@@ -23,7 +23,7 @@ for (const scenario of ['unchanged source', 'changed source', 'manual correction
             window.translationPayload = JSON.parse(init.body);
             return Promise.resolve(Response.json({id:1,title:'Test JAV',zh_title:'雨天相遇'}));
           }
-          if (['/jav/studios','/jav/series','/jav/idols/options'].includes(path))
+          if (['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path))
             return Promise.resolve(Response.json({items:[],total:0}));
           if (path === '/jav/tags') return Promise.resolve(Response.json([]));
           if (path === '/jav/items/1' && init?.method === 'PUT') {
@@ -102,7 +102,7 @@ test(
             error_en: 'The provider account credit balance is exhausted; add credits and retry (HTTP 429 / credit_balance_exhausted): Add credits.',
           }, {status:429}));
         }
-        if (['/jav/studios','/jav/series','/jav/idols/options'].includes(path))
+        if (['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path))
           return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/jav/tags') return Promise.resolve(Response.json([]));
         return originalFetch(input, init);
@@ -150,7 +150,7 @@ test(
         window.translationCalls.push(JSON.parse(init.body));
         return Promise.resolve(Response.json({id:1,title:'Test JAV',zh_title:'测试译文'}));
       }
-      if(['/jav/studios','/jav/series','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
+      if(['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
       if(path==='/jav/tags') return Promise.resolve(Response.json([]));
       return originalFetch(input,init);
     };

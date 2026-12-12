@@ -1,3 +1,4 @@
+import { isJavEditDraft, javEditDraft } from '@/utils/javEdit'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { getJavTagDisplayName } from '@/utils/javTag'
 import { zh } from '@/utils/i18n'
@@ -35,6 +36,10 @@ export async function fetchAllJavEditOptions(fetcher) {
 export function mergeOptionsById(options, selectedOptions) {
   const map = new Map()
   for (const option of [...(selectedOptions || []), ...(options || [])]) {
+    if (isJavEditDraft(option?.id)) {
+      map.set(option.id, option)
+      continue
+    }
     const id = Number(option?.id)
     if (Number.isFinite(id) && id > 0) {
       map.set(id, option)
@@ -123,6 +128,21 @@ export function optionsByIds(options, ids) {
   return (ids || []).map((id) => lookup.get(String(id))).filter(Boolean)
 }
 
+export function JavEditOptionStatus({ id }) {
+  const draft = isJavEditDraft(id)
+  return (
+    <span
+      className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-medium leading-none ${
+        draft
+          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200'
+          : 'bg-gray-200 text-gray-600 dark:bg-ui-surface dark:text-ui-secondary'
+      }`}
+    >
+      {draft ? zh('新增', 'New') : zh('已有', 'Existing')}
+    </span>
+  )
+}
+
 export function JavEditDropdown({
   label,
   selectedId,
@@ -131,6 +151,8 @@ export function JavEditDropdown({
   search,
   onSearchChange,
   onSelect,
+  onCreate,
+  match,
   open,
   onOpenChange,
   emptyLabel,
@@ -139,6 +161,17 @@ export function JavEditDropdown({
 }) {
   const rootRef = useRef(null)
   const selected = optionById(options, selectedId)
+  const choose = (id) => {
+    onSelect(String(id))
+    onSearchChange('')
+    onOpenChange(false)
+  }
+  const submitName = () => {
+    if (disabled || !search.trim()) return
+    const option = match || javEditDraft(search)
+    if (!match) onCreate(option)
+    choose(option.id)
+  }
   useCloseOnOutsidePointer(open, rootRef, onOpenChange)
 
   return (
@@ -152,7 +185,10 @@ export function JavEditDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span className="min-w-0 truncate">{getOptionLabel(selected) || emptyLabel}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {selected && <JavEditOptionStatus id={selected.id} />}
+          <span className="truncate">{getOptionLabel(selected) || emptyLabel}</span>
+        </span>
         <span
           aria-hidden="true"
           className={`ml-2 h-1.5 w-1.5 shrink-0 rotate-45 border-b border-r border-gray-400 transition-transform dark:border-ui-secondary ${
@@ -166,9 +202,24 @@ export function JavEditDropdown({
             type="search"
             value={search}
             onChange={(event) => onSearchChange?.(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              submitName()
+            }}
             placeholder={searchPlaceholder}
             className="form-field mb-2 w-full rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           />
+          {search.trim() && !match && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={submitName}
+              className="mb-1 block w-full truncate rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
+            >
+              {zh(`新建“${search.trim()}”`, `Create “${search.trim()}”`)}
+            </button>
+          )}
           <div className="max-h-52 overflow-y-auto" role="listbox">
             <button
               type="button"
@@ -177,10 +228,7 @@ export function JavEditDropdown({
                   ? 'text-gray-700 dark:text-ui-secondary'
                   : 'bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
               }`}
-              onClick={() => {
-                onSelect?.('')
-                onOpenChange?.(false)
-              }}
+              onClick={() => choose('')}
             >
               {emptyLabel}
             </button>
@@ -195,18 +243,16 @@ export function JavEditDropdown({
                       ? 'bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300'
                       : 'text-gray-800 dark:text-ui-text'
                   }`}
-                  onClick={() => {
-                    onSelect?.(String(option.id))
-                    onOpenChange?.(false)
-                  }}
+                  onClick={() => choose(option.id)}
                   role="option"
                   aria-selected={active}
                 >
+                  {isJavEditDraft(option.id) && <JavEditOptionStatus id={option.id} />}
                   {getOptionLabel(option)}
                 </button>
               )
             })}
-            {options.length === 0 ? (
+            {options.length === 0 && !search.trim() ? (
               <div className="px-2 py-1.5 text-sm text-gray-500 dark:text-ui-faint">
                 {zh('没有匹配结果', 'No matches')}
               </div>
@@ -218,13 +264,14 @@ export function JavEditDropdown({
   )
 }
 
-export function SelectedChip({ label, onRemove, disabled, compact = false }) {
+export function SelectedChip({ id, label, onRemove, disabled, compact = false }) {
   return (
     <span
       className={`inline-flex min-w-0 items-center rounded-full bg-gray-100 text-gray-800 dark:bg-ui-muted dark:text-ui-text ${
         compact ? 'gap-0.5 px-1.5 py-0.5 text-xs' : 'gap-1 px-2 py-1 text-sm'
       }`}
     >
+      {id != null && <JavEditOptionStatus id={id} />}
       <span className="truncate">{label}</span>
       <button
         type="button"
