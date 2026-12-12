@@ -20,6 +20,7 @@ import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
 import useVirtualIdolList from '@/features/jav/hooks/useVirtualIdolList'
 import { useLibraryRevision } from '@/query/libraryInvalidation'
+import { defaultJavListQuery } from '@/navigation/queryState'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
@@ -74,7 +75,7 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
   const workCount = Number(item.work_count) || 0
   return (
     <a
-      href={buildJavUrl({ idolIds: [item.id], page: 1, random: false, tempSort: '' })}
+      href={buildJavUrl({ ...defaultJavListQuery, idolIds: [item.id] })}
       aria-current={active ? 'true' : undefined}
       title={name}
       onClick={(event) => {
@@ -150,7 +151,9 @@ const IdolList = memo(function IdolList({
     setError('')
     fetchJavIdolSidebar({ favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) setAllItems((data.items || []).map(indexIdol))
+        if (!controller.signal.aborted) {
+          setAllItems((data.items || []).filter((item) => item.work_count > 0).map(indexIdol))
+        }
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
@@ -352,10 +355,8 @@ export default function JavIdolSidebar({ buildJavUrl }) {
     ? zh('展开女优侧边栏', 'Expand idol sidebar')
     : zh('收起女优侧边栏', 'Collapse idol sidebar')
   const selectedIds = useStore((state) => state.javIdolIds)
-  // Ignore fields that every sidebar click replaces; preserve all other filters and pins.
-  const linkContext = useStore((state) =>
-    buildJavQueryLink(state, { idolIds: [], page: 1, random: false, tempSort: '' })
-  )
+  // Only pinned conditions carry over to sidebar links.
+  const linkContext = useStore((state) => buildJavQueryLink(state, defaultJavListQuery))
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )

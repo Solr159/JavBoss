@@ -9,6 +9,7 @@ import {
   normalizeSeed,
   generateSeed,
 } from '@/state/model'
+import { defaultJavListFields } from '@/navigation/queryState'
 import { normalizeJavSort } from '@/constants/jav'
 
 export function createJavSlice({ set, get, lists }) {
@@ -109,10 +110,8 @@ export function createJavSlice({ set, get, lists }) {
     selectJavSidebarIdol: ({ id, name, chinese_name }) =>
       set((state) => ({
         javResolvedIdols: { ...state.javResolvedIdols, [id]: { id, name, chinese_name } },
+        ...defaultJavListFields,
         javIdolIds: [id],
-        javPage: 1,
-        javRandomMode: false,
-        javTempSort: '',
       })),
     selectJavIdol: (id) =>
       set({

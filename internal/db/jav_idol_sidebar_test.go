@@ -9,7 +9,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
+func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 	deps := newTestDependencies()
 	database := openTestDB(deps, t)
 	create := func(value any) {
@@ -26,9 +26,6 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 		{Name: "D deleted"},
 	}
 	create(&idols)
-	for i := range 205 {
-		create(&models.JavIdol{Name: fmt.Sprintf("Idle %03d", i)})
-	}
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "Former Name"})
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "三上悠亚"})
 	dirs := []models.Directory{{Path: "/sidebar/active"}, {Path: "/sidebar/disabled"}, {Path: "/sidebar/deleted", IsDelete: true}}
@@ -38,6 +35,11 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 	}
 	works := []models.Jav{{Code: "SIDE-001"}, {Code: "SIDE-002"}, {Code: "SIDE-003"}, {Code: "SIDE-004"}}
 	create(&works)
+	for i := range 205 {
+		idol := models.JavIdol{Name: fmt.Sprintf("Extra %03d", i)}
+		create(&idol)
+		create(&models.JavIdolMap{JavID: works[0].ID, JavIdolID: idol.ID})
+	}
 	for _, pair := range [][2]int{{0, 1}, {0, 2}, {1, 1}, {2, 3}, {3, 4}} {
 		create(&models.JavIdolMap{JavID: works[pair[0]].ID, JavIdolID: idols[pair[1]].ID})
 	}
@@ -79,8 +81,8 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 		groupID int64
 		count   int
 	}{
-		{"", 0, 210}, {"中文名", 0, 1}, {"かな", 0, 1}, {"Roman Name", 0, 1}, {"Former Name", 0, 1}, {"not found", 0, 0},
-		{"", groups[0].ID, 2}, {"Former Name", groups[0].ID, 1}, {"B one", groups[0].ID, 0},
+		{"", 0, 207}, {"A zero", 0, 0}, {"C disabled", 0, 0}, {"D deleted", 0, 0}, {"中文名", 0, 1}, {"かな", 0, 1}, {"Roman Name", 0, 1}, {"Former Name", 0, 1}, {"not found", 0, 0},
+		{"", groups[0].ID, 1}, {"A zero", groups[0].ID, 0}, {"Former Name", groups[0].ID, 1}, {"B one", groups[0].ID, 0},
 		{"", groups[1].ID, 0},
 	} {
 		t.Run(fmt.Sprintf("group=%d/search=%s", tc.groupID, tc.search), func(t *testing.T) {
@@ -106,16 +108,13 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 					}
 				}
 			}
-			if tc.groupID == groups[0].ID && tc.search == "" && (items[1].ID != idols[0].ID || items[1].WorkCount != 0) {
-				t.Fatalf("missing favorite with no works: %+v", items)
-			}
 			if tc.search == "" && tc.groupID == 0 {
-				if items[1].ID != idols[2].ID || items[1].WorkCount != 1 || items[2].ID != idols[0].ID {
-					t.Fatalf("unexpected count/name order: %+v", items[:3])
+				if items[1].ID != idols[2].ID || items[1].WorkCount != 1 {
+					t.Fatalf("unexpected count/name order: %+v", items[:2])
 				}
-				for _, item := range items[2:] {
-					if item.WorkCount != 0 {
-						t.Fatalf("invisible works counted: %+v", item)
+				for _, item := range items {
+					if item.WorkCount <= 0 {
+						t.Fatalf("idol without visible works: %+v", item)
 					}
 				}
 			}

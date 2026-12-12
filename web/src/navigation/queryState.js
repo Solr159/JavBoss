@@ -60,6 +60,11 @@ const tabs = ['list', 'idol', 'studio', 'series', 'download']
 const copyFields = (target, source, fields) => {
   for (const [field, key] of Object.entries(fields)) target[field] = source[key]
 }
+// Use the same empty list for native links and in-app selections. Navigation reapplies pins.
+export const defaultJavListQuery = parseUrlState('?view=jav&tab=list').jav
+export const defaultJavListFields = { javSearchTerm: defaultJavListQuery.search }
+copyFields(defaultJavListFields, defaultJavListQuery, javFields)
+
 export function projectQuery(navigation) {
   const { pages, view, javTab, pins } = navigation
   const fields = {

@@ -25,9 +25,26 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 			conn.Close()
 		}
 	})
-	if err := database.Create(&models.JavIdol{Name: "Sidebar Idol", ChineseName: "中文名"}).Error; err != nil {
-		t.Fatal(err)
+	create := func(row any) {
+		t.Helper()
+		if err := database.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
+	idol := models.JavIdol{Name: "Sidebar Idol", ChineseName: "中文名"}
+	work := models.Jav{Code: "SIDE-001"}
+	dir := models.Directory{Path: "/sidebar"}
+	video := models.Video{Fingerprint: "sidebar"}
+	create(&idol)
+	create(&models.JavIdol{Name: "Sidebar Unlinked"})
+	create(&work)
+	create(&dir)
+	create(&video)
+	create(&models.JavIdolMap{JavID: work.ID, JavIdolID: idol.ID})
+	create(&models.VideoLocation{
+		VideoID: video.ID, DirectoryID: dir.ID, JavID: &work.ID,
+		RelativePath: "sidebar.mp4", Filename: "sidebar.mp4",
+	})
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/jav/idols/sidebar", listJavIdolSidebar)
@@ -35,7 +52,7 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 		query string
 		count int
 	}{
-		{"", 1}, {"?search=Sidebar", 1}, {"?search=missing", 0},
+		{"", 1}, {"?search=Sidebar", 1}, {"?search=Unlinked", 0},
 		{"?favorite_group_id=123&search=Sidebar", 0},
 	} {
 		t.Run(tc.query, func(t *testing.T) {

@@ -33,12 +33,7 @@ test(
       })()`)
       await waitFor(`${count} === '${130 + index}'`)
       assert.equal(await evaluate(`${firstRow}.title`), 'Idol 2')
-      assert.equal(
-        await evaluate(
-          `document.querySelector('a[title="Idol 1"] .jav-idol-sidebar-count').firstChild.textContent`
-        ),
-        '0'
-      )
+      assert.equal(await evaluate(`Boolean(document.querySelector('a[title="Idol 1"]'))`), false)
       assert.equal(await evaluate('window.sidebarRequests.length'), initialRequests + index + 1)
     }
 
@@ -416,19 +411,28 @@ test(
     await evaluate(
       `window.testStore.getState().updateQuery({ javTags: [7], javSearchTerm: 'current', javPage: 5, javTempSort: 'title' })`
     )
-    await waitFor(`new URL(${row(3)}.href).searchParams.get('tag_ids') === '7'`)
+    assert.equal(await evaluate(`new URL(${row(3)}.href).searchParams.has('tag_ids')`), false)
     assert.deepEqual(
       await evaluate(`(() => {
     const params = new URL(${row(3)}.href).searchParams;
     return [params.get('search'), params.get('page'), params.get('idol_ids')];
   })()`),
-      ['current', '1', '3']
+      [null, '1', '3']
     )
     await evaluate(`window.testStore.getState().toggleFilterPin('jav-idol-2')`)
     await waitFor(`new URL(${row(3)}.href).searchParams.get('idol_ids').split(',').includes('2')`)
     assert.deepEqual(
       await evaluate(`new URL(${row(3)}.href).searchParams.get('idol_ids').split(',').sort()`),
       ['2', '3']
+    )
+    await evaluate(`${row(3)}.click()`)
+    await waitFor(`${row(3)}.getAttribute('aria-current') === 'true'`)
+    assert.deepEqual(
+      await evaluate(`(() => {
+        const state = window.testStore.getState()
+        return [state.javIdolIds, state.javTags, state.javSearchTerm, state.javTempSort, state.javPage]
+      })()`),
+      [[2, 3], [], '', '', 1]
     )
     await evaluate(`window.testStore.getState().toggleFilterPin('jav-idol-2')`)
     await waitFor(`new URL(${row(3)}.href).searchParams.get('idol_ids') === '3'`)

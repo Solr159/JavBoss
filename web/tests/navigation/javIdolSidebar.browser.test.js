@@ -3,7 +3,7 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../helpers/browser.js'
 
 test(
-  'idol sidebar filters JAVs and restores history without changing other filters',
+  'idol sidebar resets unpinned JAV filters and restores history',
   {
     skip: browserUnavailable,
     timeout: 60000,
@@ -90,10 +90,10 @@ test(
       'sidebar fetches all compact rows without pagination'
     )
     const renderedCount = await evaluate(`${sidebar}.querySelectorAll('li').length`)
-    assert.ok(renderedCount > 0 && renderedCount < 65)
+    assert.ok(renderedCount > 0 && renderedCount < 64)
     assert.equal(
       await evaluate(`${sidebar}.querySelector('li').getAttribute('aria-setsize')`),
-      '65'
+      '64'
     )
     assert.deepEqual(
       await evaluate(`[...${sidebar}.querySelectorAll('li a')].map(link => link.title)`),
@@ -169,10 +169,7 @@ test(
     )
     await evaluate(`${list}.scrollTop = ${list}.scrollHeight`)
     await waitFor(`${item(2)}`)
-    assert.equal(
-      await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
-      '0 works'
-    )
+    assert.equal(await evaluate(`Boolean(${item(1)})`), false)
     const href = await evaluate(`${item(2)}.href`)
     const idolChip = `[...document.querySelectorAll('.filter-chip__label')]
       .find(node => node.textContent.startsWith('Idol:'))?.textContent`
@@ -190,11 +187,16 @@ test(
       await evaluate(
         `(() => { const s = window.testStore.getState(); return [s.javPage, s.javTags, s.javMovieType] })()`
       ),
-      [1, [7], 'censored']
+      [1, [], '']
     )
     await waitFor(
       `window.requests.some(r => r.url.startsWith('/jav?') && new URL(r.url, location.origin).searchParams.get('idol_ids') === '2')`
     )
+    await evaluate('history.back()')
+    await waitFor(`window.testStore.getState().javMovieType === 'censored'`)
+    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
+    await evaluate('history.forward()')
+    await waitFor(`${item(2)}?.getAttribute('aria-current') === 'true'`)
     await evaluate(`${item(3)}.click()`)
     await waitFor('window.testStore.getState().javIdolIds[0] === 3')
     await evaluate('history.back()')
@@ -252,7 +254,7 @@ test(
       ),
       false
     )
-    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
+    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [])
     assert.equal(await evaluate('window.testStore.getState().idolPage'), 1)
 
     const search = async (value) => {
