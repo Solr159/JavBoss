@@ -73,7 +73,7 @@ func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, candidates util.
 func providersForCode(code string, group codeGroup) []Provider {
 	switch group {
 	case fc2Group:
-		return []Provider{ProviderJPHoo}
+		return []Provider{ProviderAvsox, ProviderJPHoo}
 	case uncensoredGroup:
 		return []Provider{ProviderJavBus, ProviderAvsox}
 	}

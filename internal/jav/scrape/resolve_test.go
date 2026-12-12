@@ -26,8 +26,9 @@ func TestResolveJavByCodes(t *testing.T) {
 	sixth := attempt{ProviderAvsox, "123456_001"}
 	seventh := attempt{ProviderJavBus, "123456_002"}
 	eighth := attempt{ProviderAvsox, "123456_002"}
-	fc2 := attempt{ProviderJPHoo, "FC2-PPV-1234567"}
-	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2}
+	fc2 := attempt{ProviderAvsox, "FC2-PPV-1234567"}
+	fc2Fallback := attempt{ProviderJPHoo, fc2.code}
+	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2, fc2Fallback}
 	for _, tc := range []struct {
 		name       string
 		hit        attempt
@@ -41,8 +42,8 @@ func TestResolveJavByCodes(t *testing.T) {
 		{name: "censored candidates first", hit: fourth, wantCalls: all[:4]},
 		{name: "uncensored candidates try javbus before avsox", hit: sixth, wantCalls: all[:6]},
 		{name: "uncensored hit skips fc2", hit: eighth, wantCalls: all[:8]},
-		{name: "fc2 follows all censored and uncensored misses", hit: fc2, wantCalls: all},
-		{name: "fc2 hit supersedes earlier failures", hit: fc2, errors: map[attempt]error{first: requestErr, sixth: secondErr}, wantCalls: all},
+		{name: "fc2 follows all censored and uncensored misses", hit: fc2, wantCalls: all[:9]},
+		{name: "fc2 hit supersedes earlier failures", hit: fc2Fallback, errors: map[attempt]error{first: requestErr, sixth: secondErr}, wantCalls: all},
 		{name: "request failure falls back", hit: second, errors: map[attempt]error{first: requestErr}, wantCalls: all[:2]},
 		{name: "empty result falls back", empty: first, hit: second, wantCalls: all[:2]},
 		{name: "all not found", wantCalls: all, wantErrors: []error{ErrNotFound}},
@@ -261,10 +262,10 @@ func TestProvidersForCode(t *testing.T) {
 		want  []Provider
 	}{
 		{
-			name:  "fc2 uses only jphoo",
+			name:  "fc2 tries avsox before jphoo",
 			group: fc2Group,
 			code:  "FC2-PPV-123",
-			want:  []Provider{ProviderJPHoo},
+			want:  []Provider{ProviderAvsox, ProviderJPHoo},
 		},
 		{
 			name:  "uncensored ignores censored prefix rules",
