@@ -274,8 +274,8 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
           <div className="mt-1 text-[11px] leading-4 text-gray-500 dark:text-ui-faint">
             {ready
               ? zh(
-                  '在网站的作品详情页点击“回填到 JavBoss”，检查信息后再保存。',
-                  'Click “Fill JavBoss” on the movie page, then review and save your changes.'
+                  '点击下方链接跳转到对应网站，在作品详情页右下角点击“回填到 JavBoss”，即可自动提取页面信息并回填。',
+                  'Follow a link below to open the site. On the movie details page, click “回填到 JavBoss” in the bottom-right corner to automatically fill in the form with information from the page.'
                 )
               : zh(
                   '安装并启用“JavBoss 助手”扩展后即可从网站回填。',
