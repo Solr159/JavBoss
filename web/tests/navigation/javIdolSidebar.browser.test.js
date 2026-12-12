@@ -31,13 +31,13 @@ test(
       }
       if (url.pathname !== '/jav/idols/sidebar') return originalFetch(input, init);
       window.sidebarRequests.push(url.search);
-      const search = url.searchParams.get('search') || '';
-      if (search === 'error') return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
-      if (search === 'slow') await new Promise(resolve => { window.releaseSlowIdols = resolve });
+      if (window.failSidebar) return Response.json({ error_en: 'Cannot load idols' }, { status: 500 });
+      if (window.delaySidebar) await new Promise(resolve => { window.releaseSlowIdols = resolve });
       const all = Array.from({ length: 65 }, (_, index) => ({ id: index + 1, name: 'Idol ' + (index + 1), chinese_name: 'Chinese ' + (index + 1), work_count: index * 17 }));
+      all[2].search_terms = ['三上悠亚', '三上悠亜', 'sanshangyouya', 'ssyy', 'Mikami Yua', 'Former Name'];
       const group = url.searchParams.get('favorite_group_id');
       const members = group === '5' ? [2, 3] : group === '9' ? [65] : null;
-      const matches = all.filter(item => (!members || members.includes(item.id)) && (!search || item.name === search));
+      const matches = all.filter(item => !members || members.includes(item.id));
       return Response.json({ items: matches.sort((a, b) => b.work_count - a.work_count) });
     };
     window.testStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javPage: 3, javTags: [7], javMovieType: 'censored' });
@@ -248,7 +248,6 @@ test(
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
-      await evaluate(`${sidebar}.querySelector('form').requestSubmit()`)
     }
     const favorites = `${sidebar}.querySelector('button[aria-haspopup="menu"]')`
     const groupMenu = `document.querySelector('[role="menu"][aria-label="Idol favorites"]')`
@@ -267,37 +266,50 @@ test(
     }
     const currentUrl = await evaluate('location.href')
     assert.equal(await evaluate(`${favorites}.previousElementSibling.tagName`), 'H2')
+    await evaluate('window.delaySidebar = true')
     await chooseGroup('First', 'All idols')
+    await waitFor('window.releaseSlowIdols')
+    await search('ssy')
+    await evaluate('window.delaySidebar = false; window.releaseSlowIdols()')
+    await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
+    const requestsBeforeSearch = await evaluate('window.sidebarRequests.length')
+    await search('')
     await waitFor(`${item(3)} && ${item(2)} && ${list}.querySelectorAll('li').length === 2`)
+    for (const term of [
+      '三上',
+      '悠亜',
+      'SAN SHANG',
+      'sanshangyouya',
+      'mIkAmI',
+      'formername',
+      'ＳＳＹＹ',
+    ]) {
+      await search(term)
+      await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
+    }
+    assert.equal(await evaluate('window.sidebarRequests.length'), requestsBeforeSearch)
     await chooseGroup('Second', 'First')
-    await waitFor(`${item(65)} && ${list}.querySelectorAll('li').length === 1`)
-    await search('Idol 3')
-    await waitFor(`${list}.textContent.includes('No idol data')`)
+    await waitFor(`${list}.textContent.includes('No matching idols')`)
     await chooseGroup('All idols', 'Second')
     await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
     assert.equal(await evaluate(`${favorites}.title`), 'Idol favorites')
     assert.equal(await evaluate('location.href'), currentUrl)
     assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [3])
 
-    await search('slow')
-    await waitFor('window.releaseSlowIdols')
-    await search('Idol 65')
-    await waitFor(`${item(65)} && ${sidebar}.querySelectorAll('li').length === 1`)
-    await evaluate('window.releaseSlowIdols()')
-    await waitFor(`${item(65)}`)
-    await search('error')
-    await waitFor(`${sidebar}.querySelector('[role="alert"]')?.textContent === 'Cannot load idols'`)
-    const failedRequests = await evaluate(
-      `window.sidebarRequests.filter(query => query.includes('search=error')).length`
-    )
-    await clickButton('Retry')
-    await waitFor(
-      `window.sidebarRequests.filter(query => query.includes('search=error')).length > ${failedRequests}`
-    )
     await search('missing')
-    await waitFor(`${sidebar}.textContent.includes('No idol data')`)
-    await search('Idol 65')
+    await waitFor(`${sidebar}.textContent.includes('No matching idols')`)
+    await search('Chinese 65')
     await waitFor(`${item(65)}`)
+    await evaluate('window.failSidebar = true')
+    await chooseGroup('Second', 'All idols')
+    await waitFor(`${sidebar}.querySelector('[role="alert"]')?.textContent === 'Cannot load idols'`)
+    await evaluate('window.failSidebar = false')
+    await clickButton('Retry')
+    await waitFor(`${item(65)}`)
+    assert.equal(
+      await evaluate("window.sidebarRequests.every(query => !query.includes('search='))"),
+      true
+    )
     await evaluate(
       `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
     )

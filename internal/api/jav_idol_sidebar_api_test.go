@@ -54,10 +54,10 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 				t.Fatalf("unexpected response: %s", response.Body.String())
 			}
 			for _, item := range body.Items {
-				if len(item) != 4 {
+				if len(item) != 5 {
 					t.Fatalf("response includes unnecessary fields: %v", item)
 				}
-				for _, field := range []string{"id", "name", "chinese_name", "work_count"} {
+				for _, field := range []string{"id", "name", "chinese_name", "work_count", "search_terms"} {
 					if _, ok := item[field]; !ok {
 						t.Fatalf("missing field %s", field)
 					}

@@ -133,6 +133,7 @@ func parseJavIdolIntRange(c *gin.Context, key, labelCN, labelEN string, minimum,
 }
 
 // listJavIdolSidebar returns all compact rows sorted by work count descending.
+// Each row may include extra names, pinyin and initials in search_terms for local filtering.
 // Optional search matches names and aliases. Optional favorite_group_id limits
 // the results to members of that idol favorite group. There is no pagination.
 func listJavIdolSidebar(c *gin.Context) {

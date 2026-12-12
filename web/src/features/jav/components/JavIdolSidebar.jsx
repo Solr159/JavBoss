@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from 'react'
 import {
   Button,
   Divider,
@@ -101,6 +101,19 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
   )
 })
 
+function normalizeIdolSearch(value) {
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+}
+
+function indexIdol({ search_terms: terms = [], ...item }) {
+  // Keep name boundaries so a substring cannot match across two aliases.
+  const searchText = [item.name, item.chinese_name, ...terms]
+    .filter(Boolean)
+    .map(normalizeIdolSearch)
+    .join('\n')
+  return { ...item, searchText }
+}
+
 const IdolList = memo(function IdolList({
   search,
   favoriteGroup,
@@ -111,24 +124,32 @@ const IdolList = memo(function IdolList({
   onSelect,
   preferChineseName,
 }) {
-  const [items, setItems] = useState([])
+  const [allItems, setAllItems] = useState([])
+  const items = useMemo(
+    () => (search ? allItems.filter((item) => item.searchText.includes(search)) : allItems),
+    [allItems, search]
+  )
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const revision = useLibraryRevision((state) => state.revision)
   const { scrollRef, virtualizer, ...listEvents } = useVirtualIdolList(
     items,
-    selectedIds[0],
+    search ? null : selectedIds[0],
     visible
   )
+
+  useLayoutEffect(() => {
+    scrollRef.current.scrollTop = 0
+  }, [search, scrollRef])
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    fetchJavIdolSidebar({ search, favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
+    fetchJavIdolSidebar({ favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) setItems(data.items || [])
+        if (!controller.signal.aborted) setAllItems((data.items || []).map(indexIdol))
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
@@ -137,7 +158,7 @@ const IdolList = memo(function IdolList({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [search, favoriteGroup, retry, revision])
+  }, [favoriteGroup, retry, revision])
 
   // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
@@ -189,9 +210,11 @@ const IdolList = memo(function IdolList({
       )}
       {!loading && !error && !items.length && (
         <p className="p-3 text-center text-xs text-gray-500">
-          {favoriteGroup && !search
-            ? zh('该收藏夹暂无女优', 'No idols in this favorite')
-            : zh('暂无女优数据', 'No idol data')}
+          {search
+            ? zh('没有匹配的女优', 'No matching idols')
+            : favoriteGroup
+              ? zh('该收藏夹暂无女优', 'No idols in this favorite')
+              : zh('暂无女优数据', 'No idol data')}
         </p>
       )}
     </div>
@@ -335,7 +358,6 @@ export default function JavIdolSidebar({ buildJavUrl }) {
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )
-  const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
   const [groupId, setGroupId] = useState(null)
   const groups = useStore((state) => state.favoriteGroupsByType.idol)
@@ -390,23 +412,14 @@ export default function JavIdolSidebar({ buildJavUrl }) {
         hidden={collapsed}
         className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
       >
-        <form
-          className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSearch(draft.trim())
-          }}
-        >
+        <div className="border-b border-gray-200 px-2 pb-2 dark:border-ui-border">
           <TextField
             fullWidth
             size="small"
             type="search"
             placeholder={zh('搜索女优', 'Search idols')}
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value)
-              if (!event.target.value) setSearch('')
-            }}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
             slotProps={{
               htmlInput: { 'aria-label': zh('搜索女优', 'Search idols') },
               input: {
@@ -417,24 +430,17 @@ export default function JavIdolSidebar({ buildJavUrl }) {
                   '& input': { px: 1, py: 0.5 },
                 },
                 endAdornment: (
-                  <InputAdornment position="end" sx={{ ml: 0 }}>
-                    <IconButton
-                      size="small"
-                      type="submit"
-                      aria-label={zh('搜索女优', 'Search idols')}
-                      sx={{ p: 0.5 }}
-                    >
-                      <SearchRoundedIcon sx={{ fontSize: 18 }} />
-                    </IconButton>
+                  <InputAdornment position="end" disablePointerEvents sx={{ ml: 0 }}>
+                    <SearchRoundedIcon sx={{ fontSize: 18 }} />
                   </InputAdornment>
                 ),
               },
             }}
           />
-        </form>
+        </div>
         <IdolList
-          key={`${favoriteGroup?.id ?? ''}:${search}`}
-          search={search}
+          key={favoriteGroup?.id ?? 'all'}
+          search={normalizeIdolSearch(search)}
           favoriteGroup={favoriteGroup}
           visible={!collapsed}
           buildJavUrl={buildJavUrl}

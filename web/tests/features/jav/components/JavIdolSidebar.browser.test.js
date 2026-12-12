@@ -210,15 +210,19 @@ test(
       await evaluate(`${list}.scrollTop > 120000`),
       'external selection is brought into view'
     )
-    await evaluate(`(() => {
-      const input = document.querySelector('input[type="search"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Idol 1500');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`)
-    await evaluate(`document.querySelector('form').requestSubmit()`)
+    const search = `document.querySelector('input[type="search"]')`
+    await evaluate(`${search}.focus()`)
+    await command('Input.insertText', { text: 'Idol 2' })
+    // The active idol (2900) also matches. Show the first result instead of centering it.
+    await waitFor(`${row(2)} && ${list}.scrollTop === 0`)
+    await evaluate(`${search}.select()`)
+    await command('Input.insertText', { text: 'Idol 1500' })
     await waitFor(`${row(1500)} && document.querySelector('li[aria-setsize="1"]')`)
     assert.equal(await evaluate(`${list}.scrollTop`), 0)
     assert.equal(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length`), 1)
+    await key('Escape', 'Escape', 27)
+    await waitFor(`${search}.value === '' && document.querySelector('li[aria-setsize="3000"]')`)
+    assert.equal(await evaluate('window.sidebarRequests.length'), requests)
   }
 )
 
@@ -399,14 +403,14 @@ test(
     await waitFor(`document.querySelector('section').getAttribute('aria-busy') === 'false'`)
     await evaluate(`(() => {
     const input = document.querySelector('input[type="search"]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Draft');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'iDoL');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`)
-    await waitFor(`document.querySelector('input[type="search"]').value === 'Draft'`)
+    await waitFor(`document.querySelector('input[type="search"]').value === 'iDoL'`)
     assert.deepEqual(
       await evaluate('window.sidebarLinkBuilds'),
       [],
-      'loading and search drafts do not rebuild rows'
+      'loading and searches matching every item do not rebuild unchanged rows'
     )
 
     await evaluate(

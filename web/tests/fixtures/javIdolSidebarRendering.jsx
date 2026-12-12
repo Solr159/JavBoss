@@ -25,12 +25,7 @@ window.fetch = async (input, init) => {
   const url = new URL(input, location.origin)
   if (url.pathname !== '/jav/idols/sidebar') return Response.json({})
   window.sidebarRequests.push(url.search)
-  const search = url.searchParams.get('search')
-  const response = Response.json({
-    items: search
-      ? window.sidebarItems.filter((item) => item.name === search)
-      : window.sidebarItems,
-  })
+  const response = Response.json({ items: window.sidebarItems })
   if (window.deferSidebarRequests) {
     // Deliberately allow aborted responses to finish to test stale-response rejection.
     await new Promise((resolve) =>

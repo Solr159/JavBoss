@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"gorm.io/gorm"
@@ -29,6 +30,7 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 		create(&models.JavIdol{Name: fmt.Sprintf("Idle %03d", i)})
 	}
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "Former Name"})
+	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "三上悠亚"})
 	dirs := []models.Directory{{Path: "/sidebar/active"}, {Path: "/sidebar/disabled"}, {Path: "/sidebar/deleted", IsDelete: true}}
 	create(&dirs)
 	if err := database.Model(&dirs[1]).Update("enabled", false).Error; err != nil {
@@ -96,6 +98,14 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 			if len(items) > 0 && (items[0].ID != idols[1].ID || items[0].WorkCount != 2 || items[0].ChineseName != "中文名") {
 				t.Fatalf("unexpected leading row: %+v", items[0])
 			}
+			if len(items) > 0 {
+				terms := items[0].SearchTerms
+				for _, term := range []string{"かな", "Roman Name", "Former Name", "三上悠亚", "sanshangyouya", "ssyy", "zhongwenming", "zwm"} {
+					if !slices.Contains(terms, term) {
+						t.Errorf("missing search term %q in %v", term, terms)
+					}
+				}
+			}
 			if tc.groupID == groups[0].ID && tc.search == "" && (items[1].ID != idols[0].ID || items[1].WorkCount != 0) {
 				t.Fatalf("missing favorite with no works: %+v", items)
 			}
@@ -108,6 +118,28 @@ func TestListJavIdolSidebarReturnsAllRowsWithOneQuery(t *testing.T) {
 						t.Fatalf("invisible works counted: %+v", item)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestIdolSidebarSearchTerms(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		chineseName string
+		extra       []string
+		want        []string
+	}{
+		{"三上悠亜", "", nil, []string{"sanshangyouya", "ssyy"}},
+		{"かな", "", []string{"Kana", "かな"}, []string{"Kana"}},
+		{"三上悠亜", "三上悠亚", []string{"三上悠亜", "三上悠亚", "Mikami Yua"}, []string{"Mikami Yua", "sanshangyouya", "ssyy"}},
+		{"Alice", "", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := JavIdolSidebarItem{Name: tc.name, ChineseName: tc.chineseName}
+			item.addSearchTerms(tc.extra, make(map[rune]string))
+			if !slices.Equal(item.SearchTerms, tc.want) {
+				t.Errorf("search terms = %v, want %v", item.SearchTerms, tc.want)
 			}
 		})
 	}
