@@ -167,3 +167,61 @@ test(
     assert.equal(await evaluate(`${submit}.disabled`), false)
   }
 )
+
+test(
+  'manual scrape shows setup instructions immediately and enables links when the assistant replies',
+  { skip: browserUnavailable, timeout: 30000 },
+  async (t) => {
+    const extension = fileURLToPath(new URL('../../../../../browser-extension/', import.meta.url))
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-edit-assist-test',
+      chromeArgs: [`--load-extension=${extension}`],
+    })
+    await command('Page.navigate', {
+      url: origin + '/tests/fixtures/formFields.html?dialog=scrape',
+    })
+    const manual = `document.querySelector('input[value="manual"]')`
+    await waitFor(manual)
+    // Hold the extension's real replies to check the initial state.
+    await evaluate(`{
+      window.holdReady = event => {
+        if (event.data?.type !== 'JAVBOSS_EXTENSION_READY') return
+        event.stopImmediatePropagation()
+        window.delayedReady = event
+      }
+      window.addEventListener('message', window.holdReady, true)
+      ${manual}.click()
+    }`)
+    const messages = `[...document.querySelectorAll('[role="status"]')].map(node => node.textContent)`
+    const buttons = `[...document.querySelectorAll('button')].filter(b => b.textContent.startsWith('Open '))`
+    const setupHint = `document.body.textContent.includes('Install and enable JavBoss Assistant')`
+    assert.ok(await evaluate(setupHint))
+    assert.deepEqual(await evaluate(messages), ['Not connected to JavBoss Assistant'])
+    assert.equal(await evaluate(`${buttons}.length`), 4)
+    assert.ok(await evaluate(`${buttons}.every(b => b.disabled)`))
+    await evaluate(`${buttons}[0].click()`)
+    await waitFor('window.delayedReady')
+    assert.deepEqual(await evaluate(messages), ['Not connected to JavBoss Assistant'])
+    await evaluate(`{
+      window.removeEventListener('message', window.holdReady, true)
+      window.dispatchEvent(new MessageEvent('message', window.delayedReady))
+    }`)
+    await waitFor(`${buttons}.every(b => !b.disabled)`)
+    assert.equal(await evaluate(setupHint), false)
+    assert.deepEqual(await evaluate(messages), ['JavBoss Assistant connected'])
+    assert.ok(await evaluate(`document.body.textContent.includes('Follow a link below')`))
+  }
+)
+
+test(
+  'JAV editor hides the assistant panel without the extension',
+  { skip: browserUnavailable, timeout: 30000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/formFields.html?dialog=jav' })
+    const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
+    await waitFor(modal)
+    assert.equal(await evaluate(`${modal}.textContent.includes('JavBoss Assistant')`), false)
+    assert.equal(await evaluate(`${modal}.textContent.includes('Open JavBus')`), false)
+  }
+)

@@ -182,28 +182,17 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
   }, [sessionId, code, disabled, editing, onFill, ready])
 
   useEffect(() => {
+    if (ready) return
     const connect = () => {
       bridgeRef.current?.contentWindow?.postMessage(
         { type: SCRAPE_MESSAGE_CONNECT, sessionId },
         JAVBOSS_EXTENSION_ORIGIN
       )
     }
-    const timers = [0, 300, 1000].map((delay) => window.setTimeout(connect, delay))
+    connect()
+    const timers = [300, 1000].map((delay) => window.setTimeout(connect, delay))
     return () => timers.forEach((timer) => window.clearTimeout(timer))
-  }, [sessionId])
-
-  useEffect(() => {
-    if (ready || editing) return undefined
-    const timer = window.setTimeout(() => {
-      setStatus(
-        zh(
-          '尚未检测到扩展。请重新加载 browser-extension 目录并刷新 JavBoss。',
-          'Extension not detected. Reload the browser-extension directory, then reload JavBoss.'
-        )
-      )
-    }, 5000)
-    return () => window.clearTimeout(timer)
-  }, [ready, editing])
+  }, [sessionId, ready])
 
   useEffect(() => {
     if (!opening) return undefined
@@ -220,18 +209,9 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
   }, [opening])
 
   const openBrowserScrapeProvider = (provider) => {
-    if (opening) return
+    if (!ready || opening) return
     const providerConfig = BROWSER_SCRAPE_PROVIDERS[provider]
     if (!providerConfig) return
-    if (!sessionId || !ready) {
-      setStatus(
-        zh(
-          '未连接到扩展，请确认已重新加载扩展并刷新 JavBoss。',
-          'Extension is not connected. Reload the extension and the JavBoss page.'
-        )
-      )
-      return
-    }
     setPending(null)
     setSourceURL('')
     setOpening(true)
@@ -278,8 +258,8 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
                   'Follow a link below to open the site. On the movie details page, click “回填到 JavBoss” in the bottom-right corner to automatically fill in the form with information from the page.'
                 )
               : zh(
-                  '安装并启用“JavBoss 助手”扩展后即可从网站回填。',
-                  'Install and enable JavBoss Assistant to import metadata.'
+                  '安装并启用“JavBoss 助手”扩展后，刷新页面即可使用快速填写。',
+                  'Install and enable JavBoss Assistant, then refresh the page to use quick fill.'
                 )}
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -288,8 +268,8 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
                 key={provider}
                 type="button"
                 onClick={() => openBrowserScrapeProvider(provider)}
-                disabled={disabled || opening}
-                className="rounded border border-blue-300 bg-white px-3 py-1 text-xs font-medium text-ui-primary-hover hover:border-blue-500 hover:bg-blue-50 disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface dark:text-blue-300 dark:hover:border-blue-500 dark:hover:bg-ui-blue-hover"
+                disabled={!ready || disabled || opening}
+                className="rounded border border-blue-300 bg-white px-3 py-1 text-xs font-medium text-ui-primary-hover enabled:hover:border-blue-500 enabled:hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface dark:text-blue-300 dark:enabled:hover:border-blue-500 dark:enabled:hover:bg-ui-blue-hover"
               >
                 {opening && providerRef.current === providerConfig.name
                   ? zh('正在打开…', 'Opening...')
@@ -297,18 +277,16 @@ export default function BrowserScrapePanel({ code, disabled, onFill, editing = f
               </button>
             ))}
           </div>
-          {status ? (
-            <div
-              role="status"
-              className={`mt-2 text-xs leading-5 ${
-                ready
-                  ? 'text-ui-primary-hover dark:text-blue-300'
-                  : 'text-amber-700 dark:text-amber-300'
-              }`}
-            >
-              {status}
-            </div>
-          ) : null}
+          <div
+            role="status"
+            className={`mt-2 text-xs leading-5 ${
+              ready
+                ? 'text-ui-primary-hover dark:text-blue-300'
+                : 'text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            {ready ? status : zh('未连接到 JavBoss 助手', 'Not connected to JavBoss Assistant')}
+          </div>
           {pending && (
             <div className="mt-2 flex gap-3 text-xs">
               <button
