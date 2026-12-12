@@ -3,6 +3,44 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
 test(
+  'JAV editor keeps original names for selected idols, scraped tags and tag options',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const edit = `document.querySelector('.jav-card [aria-label="Edit JAV"]')`
+    await waitFor(edit)
+    await evaluate(`window.testStore.setState(state => ({
+      config: { ...state.config, jav_tag_show_simplified: 'true', jav_idol_prefer_chinese_name: 'true' },
+      javItems: state.javItems.map(item => ({
+        ...item,
+        idols: [{ id: 8, name: 'Original Name', chinese_name: '中文名' }]
+      })),
+      javTagOptions: [
+        { id: 1, provider: 1, name: '剧情', original_name: '劇情', simplified_name: '剧情' },
+        { id: 2, provider: 1, name: '紀錄片', simplified_name: '纪录片' }
+      ],
+      loadJavTags: async () => {}
+    }))`)
+    await evaluate(`${edit}.click()`)
+    const add = `document.querySelector('[aria-label="Add scraped tag"]')`
+    await waitFor(add)
+    const selected = (name) =>
+      `document.querySelector('[aria-label="Edit JAV info"] [aria-label="Remove ${name}"]')?.previousElementSibling.textContent`
+    assert.equal(await evaluate(selected('Original Name')), 'Original Name')
+    await evaluate(`${add}.click()`)
+    const options = `document.querySelectorAll('div:has(> input[placeholder="Search or enter a scraped tag"]) + div button > span:first-child')`
+    await waitFor(`${options}.length === 2`)
+    assert.deepEqual(await evaluate(`[...${options}].map(node => node.textContent)`), [
+      '劇情',
+      '紀錄片',
+    ])
+    await evaluate(`${options}[0].click()`)
+    await waitFor(`${selected('劇情')} === '劇情'`)
+  }
+)
+
+test(
   'JAV deletion confirms scope, supports retry, disables duplicate actions and clears detail and selection',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {

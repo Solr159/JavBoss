@@ -739,7 +739,7 @@ function JavEditForm({
             {selectedIdolOptions.map((idol) => (
               <SelectedChip
                 key={idol.id}
-                label={getIdolDisplayName(idol, preferChineseName)}
+                label={getIdolDisplayName(idol)}
                 disabled={saving}
                 compact
                 onRemove={() => toggleIdol(idol.id, false)}
@@ -853,7 +853,7 @@ function JavEditForm({
             {selectedScrapedTagOptions.map((tag) => (
               <SelectedChip
                 key={tag.id}
-                label={getJavTagDisplayName(tag, showSimplifiedTags)}
+                label={getJavTagDisplayName(tag)}
                 disabled={saving}
                 compact
                 onRemove={() =>
@@ -946,9 +946,7 @@ function JavEditForm({
                       }
                       disabled={saving}
                     >
-                      <span className="min-w-0 flex-1 truncate">
-                        {getJavTagDisplayName(tag, showSimplifiedTags)}
-                      </span>
+                      <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
                       <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
                         {javEditWorkCountLabel(tag?.count)}
                       </span>
