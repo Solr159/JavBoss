@@ -23,7 +23,7 @@ for (const scenario of ['unchanged source', 'changed source', 'manual correction
             window.translationPayload = JSON.parse(init.body);
             return Promise.resolve(Response.json({id:1,title:'Test JAV',zh_title:'雨天相遇'}));
           }
-          if (['/jav/studios','/jav/series','/jav/idols/options'].includes(path))
+          if (['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path))
             return Promise.resolve(Response.json({items:[],total:0}));
           if (path === '/jav/tags') return Promise.resolve(Response.json([]));
           if (path === '/jav/items/1' && init?.method === 'PUT') {
@@ -102,7 +102,7 @@ test(
             error_en: 'The provider account credit balance is exhausted; add credits and retry (HTTP 429 / credit_balance_exhausted): Add credits.',
           }, {status:429}));
         }
-        if (['/jav/studios','/jav/series','/jav/idols/options'].includes(path))
+        if (['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path))
           return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/jav/tags') return Promise.resolve(Response.json([]));
         return originalFetch(input, init);
@@ -130,7 +130,7 @@ test(
 )
 
 test(
-  'quick and reasoning translation buttons respect model capabilities',
+  'translation hint follows title translation settings and buttons respect model capabilities',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -139,7 +139,7 @@ test(
     })
     await waitFor(`document.querySelector('[aria-label="Edit JAV"]')`)
     await evaluate(
-      `window.testStore.setState({config:{...window.testStore.getState().config,jav_title_translation_enabled:'true'}})`
+      `window.testStore.setState({config:{...window.testStore.getState().config,jav_title_translation_enabled:'false'}})`
     )
     await evaluate(`{
     const originalFetch=window.fetch;
@@ -150,7 +150,7 @@ test(
         window.translationCalls.push(JSON.parse(init.body));
         return Promise.resolve(Response.json({id:1,title:'Test JAV',zh_title:'测试译文'}));
       }
-      if(['/jav/studios','/jav/series','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
+      if(['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
       if(path==='/jav/tags') return Promise.resolve(Response.json([]));
       return originalFetch(input,init);
     };
@@ -158,6 +158,12 @@ test(
     document.querySelector('[aria-label="Edit JAV"]').click();
   }`)
     await waitFor(`document.querySelector('#jav-title-1')`)
+    const hint = `document.querySelector('[aria-label="Edit JAV info"]').textContent.includes('Translate the current original title again')`
+    assert.equal(await evaluate(hint), false)
+    await evaluate(
+      `window.testStore.setState({config:{...window.testStore.getState().config,jav_title_translation_enabled:'true'}})`
+    )
+    await waitFor(hint)
     const button = (label) =>
       `[...document.querySelectorAll('button')].find(b => b.textContent === '${label}')`
     for (const mode of ['none', 'always', 'toggle', 'unknown']) {

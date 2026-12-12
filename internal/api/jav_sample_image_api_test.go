@@ -51,21 +51,25 @@ func TestResolveJavSampleImagesUsesStoredReleaseDate(t *testing.T) {
 	router := gin.New()
 	router.POST("/jav/items/:id/sample-images", resolveJavSampleImages)
 	const day = int64(1704067200)
+	uncensored, censored := true, false
 	for _, tc := range []struct {
-		code      string
-		release   int64
-		providers []string
+		code       string
+		release    int64
+		uncensored *bool
+		providers  []string
 	}{
-		{"FC2_PPV_0012345", day, []string{"jphoo"}},
-		{"ABC-001", day, []string{"javmenu", "javbus"}},
-		{"FC2-PPV-0012346", 0, []string{"jphoo"}},
-		{"ABC-002", 0, []string{"javmenu", "javbus"}},
+		{"FC2_PPV_0012345", day, &uncensored, []string{"jphoo"}},
+		{"ABC-001", day, &censored, []string{"javmenu", "javbus"}},
+		{"FC2-PPV-0012346", 0, nil, []string{"jphoo"}},
+		{"ABC-002", 0, nil, []string{"javmenu", "javbus"}},
+		{"ABC-003", day, &uncensored, []string{"javbus", "javmenu"}},
+		{"ABC-004", 0, &uncensored, []string{"javbus", "javmenu"}},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			cache := &sampleImageMissCache{}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
-			item := models.Jav{Code: tc.code, ReleaseUnix: tc.release}
+			item := models.Jav{Code: tc.code, ReleaseUnix: tc.release, IsUncensored: tc.uncensored}
 			if err := database.Create(&item).Error; err != nil {
 				t.Fatal(err)
 			}

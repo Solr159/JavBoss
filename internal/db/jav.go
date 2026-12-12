@@ -92,6 +92,13 @@ type JavScanVideo struct {
 
 // JavUpdateInput contains user-editable JAV metadata fields.
 type JavUpdateInput struct {
+	StudioName        string
+	SeriesName        string
+	IdolNames         []string
+	ScrapedTagNames   []string
+	UserTagNames      []string
+	IsUncensored      *bool
+	ClearMovieType    bool
 	Title             *string
 	ZhTitle           *string
 	StudioID          *int64
@@ -490,7 +497,20 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 			}
 			updates["cover_crop_position"] = position
 		}
-		if input.StudioID != nil {
+		if input.IsUncensored != nil {
+			updates["is_uncensored"] = *input.IsUncensored
+		} else if input.ClearMovieType {
+			updates["is_uncensored"] = nil
+		}
+		// Resolve draft names in the same transaction as the edited associations.
+		if input.StudioID == nil && strings.TrimSpace(input.StudioName) != "" {
+			studio, err := ensureStudioTx(tx, input.StudioName)
+			if err != nil {
+				return err
+			}
+			updates["studio_id"] = studio.ID
+			javRec.StudioID = &studio.ID
+		} else if input.StudioID != nil {
 			studioID := *input.StudioID
 			if studioID <= 0 {
 				updates["studio_id"] = nil
@@ -504,7 +524,13 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 				javRec.StudioID = &studio.ID
 			}
 		}
-		if input.SeriesID != nil {
+		if input.SeriesID == nil && strings.TrimSpace(input.SeriesName) != "" {
+			series, err := ensureSeriesWithStudioTx(tx, input.SeriesName, false, javRec.StudioID)
+			if err != nil {
+				return err
+			}
+			updates["series_id"] = series.ID
+		} else if input.SeriesID != nil {
 			seriesID := *input.SeriesID
 			if seriesID <= 0 {
 				updates["series_id"] = nil
@@ -521,18 +547,37 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 				return fmt.Errorf("update jav metadata: %w", err)
 			}
 		}
-		if input.IdolIDs != nil {
-			if err := replaceJavIdolsTx(tx, javID, *input.IdolIDs); err != nil {
+		if input.IdolIDs != nil || len(input.IdolNames) > 0 {
+			var ids []int64
+			if input.IdolIDs != nil {
+				ids = append(ids, (*input.IdolIDs)...)
+			}
+			created, err := ensureJavIdolsTx(tx, input.IdolNames)
+			if err != nil {
+				return err
+			}
+			for _, item := range created {
+				ids = append(ids, item.ID)
+			}
+			if err := replaceJavIdolsTx(tx, javID, ids); err != nil {
 				return err
 			}
 		}
-		if input.UserTagIDs != nil {
-			if err := replaceJavUserTagsTx(tx, []int64{javID}, *input.UserTagIDs); err != nil {
+		if input.UserTagIDs != nil || len(input.UserTagNames) > 0 {
+			ids, err := resolveJavEditTagIDsTx(tx, input.UserTagIDs, input.UserTagNames, metadata.ProviderUser)
+			if err != nil {
+				return err
+			}
+			if err := replaceJavUserTagsTx(tx, []int64{javID}, ids); err != nil {
 				return err
 			}
 		}
-		if input.ScrapedTagIDs != nil {
-			if err := replaceJavScrapedTagsTx(tx, javID, *input.ScrapedTagIDs); err != nil {
+		if input.ScrapedTagIDs != nil || len(input.ScrapedTagNames) > 0 {
+			ids, err := resolveJavEditTagIDsTx(tx, input.ScrapedTagIDs, input.ScrapedTagNames, metadata.ProviderManualScrape)
+			if err != nil {
+				return err
+			}
+			if err := replaceJavScrapedTagsTx(tx, javID, ids); err != nil {
 				return err
 			}
 		}
@@ -1991,6 +2036,26 @@ func (store *Store) ListJavSeries(ctx context.Context, search string, limit, off
 		return nil, 0, fmt.Errorf("list jav series: %w", err)
 	}
 
+	return items, total, nil
+}
+
+// ListJavSeriesOptions includes editable series even when they have no visible works.
+func (store *Store) ListJavSeriesOptions(ctx context.Context, search string, limit, offset int) ([]JavSeriesSummary, int64, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	base := store.conn.WithContext(ctx).Table("jav_series js").Where("js.is_english = ?", false)
+	base = applyJavSeriesSearch(base, search)
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count jav series options: %w", err)
+	}
+	var items []JavSeriesSummary
+	if err := base.Select("js.id, js.name, js.zh_name").
+		Order("js.name ASC, js.id ASC").Limit(limit).Offset(max(0, offset)).
+		Scan(&items).Error; err != nil {
+		return nil, 0, fmt.Errorf("list jav series options: %w", err)
+	}
 	return items, total, nil
 }
 
@@ -3651,18 +3716,40 @@ func ensureSeriesWithStudioTx(tx *gorm.DB, name string, isEnglish bool, studioID
 	return &series, nil
 }
 
-func ensureJavTagsTx(tx *gorm.DB, names []string, provider metadata.Provider) ([]models.JavTag, error) {
-	unique, err := normalizeScrapedJavTagNames(names)
+func resolveJavEditTagIDsTx(tx *gorm.DB, selected *[]int64, names []string, provider metadata.Provider) ([]int64, error) {
+	var ids []int64
+	if selected != nil {
+		ids = append(ids, (*selected)...)
+	}
+	tags, err := ensureJavTagsTx(tx, names, provider)
 	if err != nil {
 		return nil, err
+	}
+	for _, tag := range tags {
+		ids = append(ids, tag.ID)
+	}
+	return ids, nil
+}
+
+func ensureJavTagsTx(tx *gorm.DB, names []string, provider metadata.Provider) ([]models.JavTag, error) {
+	isUser := provider == metadata.ProviderUser
+	var unique []string
+	if isUser {
+		unique = normalizeNames(names)
+	} else {
+		var err error
+		unique, err = normalizeScrapedJavTagNames(names)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if len(unique) == 0 {
 		return nil, nil
 	}
 	var tags []models.JavTag
 	for _, name := range unique {
-		tag := models.JavTag{Name: name, IsUser: false}
-		if err := tx.Where("name = ? AND is_user = ?", name, false).FirstOrCreate(&tag).Error; err != nil {
+		tag := models.JavTag{Name: name, IsUser: isUser}
+		if err := tx.Where("name = ? AND is_user = ?", name, isUser).FirstOrCreate(&tag).Error; err != nil {
 			return nil, fmt.Errorf("ensure jav tag %q: %w", name, err)
 		}
 		tags = append(tags, tag)

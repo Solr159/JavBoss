@@ -60,13 +60,20 @@
         .includes(className);
     }
 
-    function isMaleActorLink(link) {
+    function actorGender(link) {
+      // Current JavDB pages may leave male links entirely unmarked.
+      if (elementHasClass(link, "actor-female")) return "female";
+      if (elementHasClass(link, "actor-male")) return "male";
+
       const symbol = link?.nextElementSibling;
-      return (
-        (elementHasClass(symbol, "symbol") &&
-          elementHasClass(symbol, "male")) ||
-        cleanText(symbol?.textContent) === "♂"
-      );
+      if (elementHasClass(symbol, "symbol")) {
+        if (elementHasClass(symbol, "female")) return "female";
+        if (elementHasClass(symbol, "male")) return "male";
+      }
+      const text = cleanText(symbol?.textContent);
+      if (text === "♀") return "female";
+      if (text === "♂") return "male";
+      return "";
     }
 
     function fieldActressLinks(document) {
@@ -74,7 +81,7 @@
       if (!block) return [];
       return uniqueTexts(
         [...block.querySelectorAll('.value a[href^="/actors/"]')].filter(
-          (link) => !isMaleActorLink(link),
+          (link) => actorGender(link) === "female",
         ),
       );
     }
@@ -200,7 +207,7 @@
       const exact = [];
       const seen = new Set();
       for (const link of block.querySelectorAll(".value a[href]")) {
-        if (request.target === "idol" && isMaleActorLink(link)) continue;
+        if (request.target === "idol" && actorGender(link) === "male") continue;
         const name = cleanText(link.textContent);
         const href = link.getAttribute("href");
         if (!href) continue;

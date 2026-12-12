@@ -473,6 +473,19 @@ func TestManualScrapeRequestToJavInfo(t *testing.T) {
 	}
 }
 
+func TestManualScrapeRequestAllowsUnknownCensorState(t *testing.T) {
+	duration := 120
+	info, err := manualScrapeRequestToJavInfo(videoJavManualScrapeRequest{
+		Code: "ABC-001", Title: "Title", ReleaseDate: "2024-03-05", DurationMin: &duration,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.IsUncensored != nil {
+		t.Fatalf("expected unknown censor state, got %v", *info.IsUncensored)
+	}
+}
+
 func TestManualScrapeRequestToJavInfoRequiresCoreMetadata(t *testing.T) {
 	duration := 120
 	uncensored := false
@@ -510,13 +523,6 @@ func TestManualScrapeRequestToJavInfoRequiresCoreMetadata(t *testing.T) {
 				req.DurationMin = nil
 			},
 			wantErr: "duration_min is required",
-		},
-		{
-			name: "missing censor state",
-			mutate: func(req *videoJavManualScrapeRequest) {
-				req.IsUncensored = nil
-			},
-			wantErr: "is_uncensored is required",
 		},
 	}
 

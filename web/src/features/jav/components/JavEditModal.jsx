@@ -22,18 +22,23 @@ import {
   fetchAllJavEditOptions,
   JavEditDropdown,
   SelectedChip,
+  JavEditOptionStatus,
   javEditWorkCountLabel,
 } from '@/features/jav/components/JavEditorFields'
 import { isUserJavTag } from '@/constants/jav'
 import { getJavTagDisplayName } from '@/utils/javTag'
-import { findJavEditOptionByName } from '@/utils/javEdit'
+import BrowserScrapePanel from '@/features/jav/components/BrowserScrapePanel'
 import {
-  fetchJavStudios,
-  fetchJavSeries,
+  findJavEditOptionByName,
+  isJavEditDraft,
+  javEditDraft,
+  matchJavEditNames,
+  splitJavEditSelection,
+} from '@/utils/javEdit'
+import {
+  fetchJavStudioOptions,
+  fetchJavSeriesOptions,
   fetchJavIdolOptions,
-  createJavIdol,
-  createJavScrapedTag,
-  createJavTag,
   updateJavItem,
   translateJavTitle,
   deleteJavVideos,
@@ -45,6 +50,15 @@ import { getIdolDisplayName, getIdolDisplayNames } from '@/utils/javIdol'
 import AddIcon from '@mui/icons-material/Add'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
+
+function addSelection(name, match, setDrafts, setSelected) {
+  const option = match || javEditDraft(name)
+  if (!match) setDrafts((current) => mergeOptionsById(current, [option]))
+  setSelected((current) => [...new Set([...current, String(option.id)])])
+}
+
+const studioAliases = (studio) => studio.aliases || []
+const seriesAliases = (series) => [series.zh_name]
 
 export function JavEditModal({ open, item, ...props }) {
   return open ? <JavEditForm key={item?.id ?? 'new'} item={item} {...props} /> : null
@@ -68,13 +82,15 @@ function JavEditForm({
   const [title, setTitle] = useState('')
   const [zhTitle, setZhTitle] = useState('')
   const [refreshedTitle, setRefreshedTitle] = useState(null)
+  const originalMovieType = String(item?.is_uncensored ?? '')
+  const [movieType, setMovieType] = useState(originalMovieType)
   const [coverUrl, setCoverUrl] = useState('')
   const [selectedTagIds, setSelectedTagIds] = useState([])
   const [selectedIdolIds, setSelectedIdolIds] = useState([])
   const [selectedScrapedTagIds, setSelectedScrapedTagIds] = useState([])
-  const [createdUserTags, setCreatedUserTags] = useState([])
-  const [createdScrapedTags, setCreatedScrapedTags] = useState([])
-  const [createdIdols, setCreatedIdols] = useState([])
+  const [draftUserTags, setDraftUserTags] = useState([])
+  const [draftScrapedTags, setDraftScrapedTags] = useState([])
+  const [draftIdols, setDraftIdols] = useState([])
   const [selectedStudioId, setSelectedStudioId] = useState('')
   const [selectedSeriesId, setSelectedSeriesId] = useState('')
   const [idolOptions, setIdolOptions] = useState([])
@@ -99,9 +115,6 @@ function JavEditForm({
   const [translationMode, setTranslationMode] = useState('')
   const translating = translationMode !== ''
   const [deleting, setDeleting] = useState(false)
-  const [creatingUserTag, setCreatingUserTag] = useState(false)
-  const [creatingScrapedTag, setCreatingScrapedTag] = useState(false)
-  const [creatingIdol, setCreatingIdol] = useState(false)
   const [error, setError] = useState('')
   const idolPickerRef = useRef(null)
   const scrapedTagPickerRef = useRef(null)
@@ -125,12 +138,12 @@ function JavEditForm({
   )
   const currentSeries = item?.series
   const mergedUserTagOptions = useMemo(
-    () => mergeOptionsById(userTagOptions, [...currentUserTags, ...createdUserTags]),
-    [createdUserTags, currentUserTags, userTagOptions]
+    () => mergeOptionsById(userTagOptions, [...currentUserTags, ...draftUserTags]),
+    [draftUserTags, currentUserTags, userTagOptions]
   )
   const mergedScrapedTagOptions = useMemo(
-    () => mergeOptionsById(scrapedTagOptions, [...currentScrapedTags, ...createdScrapedTags]),
-    [createdScrapedTags, currentScrapedTags, scrapedTagOptions]
+    () => mergeOptionsById(scrapedTagOptions, [...currentScrapedTags, ...draftScrapedTags]),
+    [draftScrapedTags, currentScrapedTags, scrapedTagOptions]
   )
   const mergedStudioOptions = useMemo(
     () => mergeOptionsById(studioOptions, item?.studio ? [item.studio] : []),
@@ -144,9 +157,9 @@ function JavEditForm({
     () =>
       mergeOptionsById(idolOptions, [
         ...(Array.isArray(item?.idols) ? item.idols : []),
-        ...createdIdols,
+        ...draftIdols,
       ]),
-    [createdIdols, idolOptions, item?.idols]
+    [draftIdols, idolOptions, item?.idols]
   )
   const visibleStudioOptions = useMemo(
     () =>
@@ -260,9 +273,9 @@ function JavEditForm({
         : []
     )
     setSelectedScrapedTagIds(currentScrapedTags.map((tag) => String(tag.id)))
-    setCreatedUserTags([])
-    setCreatedScrapedTags([])
-    setCreatedIdols([])
+    setDraftUserTags([])
+    setDraftScrapedTags([])
+    setDraftIdols([])
     setSelectedStudioId(item?.studio?.id ? String(item.studio.id) : '')
     setSelectedSeriesId(currentSeries?.id ? String(currentSeries.id) : '')
     setIdolSearch('')
@@ -280,9 +293,6 @@ function JavEditForm({
     setDurationMin(item?.duration_min ? String(item.duration_min) : '')
     setError('')
     setSaving(false)
-    setCreatingUserTag(false)
-    setCreatingScrapedTag(false)
-    setCreatingIdol(false)
     setTagOptionsLoading(true)
     Promise.resolve(loadJavTags?.({ skipUnchanged: true })).finally(() => {
       if (!cancelled) setTagOptionsLoading(false)
@@ -297,8 +307,8 @@ function JavEditForm({
     setOptionsLoading(true)
     setOptionsError('')
     Promise.all([
-      fetchAllJavEditOptions(fetchJavStudios),
-      fetchAllJavEditOptions(fetchJavSeries),
+      fetchAllJavEditOptions(fetchJavStudioOptions),
+      fetchAllJavEditOptions(fetchJavSeriesOptions),
       fetchAllJavEditOptions(fetchJavIdolOptions),
     ])
       .then(([studios, series, idols]) => {
@@ -348,79 +358,27 @@ function JavEditForm({
     })
   }
 
-  const addIdol = async () => {
-    const name = idolSearch.trim()
-    if (!name || creatingIdol || optionsLoading) return
-    if (matchingIdolOption?.id) {
-      toggleIdol(matchingIdolOption.id, true)
-      setIdolSearch('')
-      return
-    }
-    setCreatingIdol(true)
-    setError('')
-    try {
-      const created = await createJavIdol(name)
-      if (!created?.id) throw new Error(zh('创建女优失败', 'Failed to create idol'))
-      setCreatedIdols((current) => mergeOptionsById(current, [created]))
-      toggleIdol(created.id, true)
-      setIdolSearch('')
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setCreatingIdol(false)
-    }
+  const addIdol = () => {
+    if (!idolSearch.trim() || optionsLoading) return
+    addSelection(idolSearch, matchingIdolOption, setDraftIdols, setSelectedIdolIds)
+    setIdolSearch('')
   }
 
-  const addScrapedTag = async () => {
-    const name = scrapedTagSearch.trim()
-    if (!name || creatingScrapedTag || tagOptionsLoading) return
-    if (matchingScrapedTagOption?.id) {
-      setSelectedScrapedTagIds((current) =>
-        Array.from(new Set([...current, String(matchingScrapedTagOption.id)]))
-      )
-      setScrapedTagSearch('')
-      return
-    }
-    setCreatingScrapedTag(true)
-    setError('')
-    try {
-      const created = await createJavScrapedTag(name)
-      if (!created?.id) {
-        throw new Error(zh('创建刮削标签失败', 'Failed to create scraped tag'))
-      }
-      setCreatedScrapedTags((current) => mergeOptionsById(current, [created]))
-      setSelectedScrapedTagIds((current) => Array.from(new Set([...current, String(created.id)])))
-      setScrapedTagSearch('')
-      void loadJavTags?.({ force: true })
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setCreatingScrapedTag(false)
-    }
+  const addScrapedTag = () => {
+    if (!scrapedTagSearch.trim() || tagOptionsLoading) return
+    addSelection(
+      scrapedTagSearch,
+      matchingScrapedTagOption,
+      setDraftScrapedTags,
+      setSelectedScrapedTagIds
+    )
+    setScrapedTagSearch('')
   }
 
-  const addCustomTag = async (value = tagSearch) => {
-    const name = value.trim()
-    if (!name || creatingUserTag) return
-    if (matchingUserTagOption?.id) {
-      toggleTag(matchingUserTagOption.id, true)
-      setTagSearch('')
-      return
-    }
-    setCreatingUserTag(true)
-    setError('')
-    try {
-      const created = await createJavTag(name)
-      if (!created?.id) throw new Error(zh('创建自定义标签失败', 'Failed to create custom tag'))
-      setCreatedUserTags((current) => mergeOptionsById(current, [created]))
-      toggleTag(created.id, true)
-      setTagSearch('')
-      void loadJavTags?.({ force: true })
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setCreatingUserTag(false)
-    }
+  const addCustomTag = () => {
+    if (!tagSearch.trim() || tagOptionsLoading) return
+    addSelection(tagSearch, matchingUserTagOption, setDraftUserTags, setSelectedTagIds)
+    setTagSearch('')
   }
 
   const handleRefreshTitle = async (thinking) => {
@@ -442,6 +400,65 @@ function JavEditForm({
     }
   }
 
+  const fillFromAssistant = (info) => {
+    setError('')
+    if (info.title && info.title !== title.trim()) {
+      setTitle(info.title)
+      setZhTitle('')
+      setRefreshedTitle(null)
+    }
+    if (info.release_date) setReleaseDate(info.release_date)
+    if (info.duration_min) setDurationMin(info.duration_min)
+    if (info.cover_url) setCoverUrl(info.cover_url)
+    if (info.is_uncensored) setMovieType(info.is_uncensored)
+
+    const selectNames = (names, options, addOptions, select, aliases) => {
+      const { ids, drafts } = matchJavEditNames(options, names, aliases)
+      if (drafts.length) addOptions((current) => mergeOptionsById(current, drafts))
+      select(ids)
+    }
+    if (info.studio) {
+      selectNames(
+        [info.studio],
+        mergedStudioOptions,
+        setStudioOptions,
+        ([id]) => setSelectedStudioId(id),
+        studioAliases
+      )
+      setStudioSearch('')
+    }
+    if (info.series) {
+      selectNames(
+        [info.series],
+        mergedSeriesOptions,
+        setSeriesOptions,
+        ([id]) => setSelectedSeriesId(id),
+        seriesAliases
+      )
+      setSeriesSearch('')
+    }
+    if (info.actors.length) {
+      selectNames(
+        info.actors,
+        mergedIdolOptions,
+        setDraftIdols,
+        setSelectedIdolIds,
+        javEditIdolNames
+      )
+      setIdolSearch('')
+    }
+    if (info.tags.length) {
+      selectNames(
+        info.tags,
+        mergedScrapedTagOptions,
+        setDraftScrapedTags,
+        setSelectedScrapedTagIds,
+        javEditScrapedTagNames
+      )
+      setScrapedTagSearch('')
+    }
+  }
+
   const handleSave = async () => {
     if (saving || deleting || translating) return
     if (!item?.id) {
@@ -457,17 +474,32 @@ function JavEditForm({
     setError('')
     const trimmedCoverUrl = coverUrl.trim()
     try {
+      const idols = splitJavEditSelection(selectedIdolIds)
+      const customTags = splitJavEditSelection(selectedTagIds)
+      const tags = splitJavEditSelection(selectedScrapedTagIds)
+      const studio = splitJavEditSelection([selectedStudioId])
+      const series = splitJavEditSelection([selectedSeriesId])
       const payload = {
         title: title.trim(),
         ...(zhTitle.trim() !== (item?.zh_title || '').trim() || refreshedTitle === title.trim()
           ? { zh_title: zhTitle.trim() }
           : {}),
         ...(trimmedCoverUrl ? { cover_url: trimmedCoverUrl } : {}),
-        tag_ids: selectedTagIds.map((id) => Number(id)).filter(Boolean),
-        idol_ids: selectedIdolIds.map((id) => Number(id)).filter(Boolean),
-        scraped_tag_ids: selectedScrapedTagIds.map((id) => Number(id)).filter(Boolean),
-        studio_id: selectedStudioId ? Number(selectedStudioId) : 0,
-        series_id: selectedSeriesId ? Number(selectedSeriesId) : 0,
+        tag_ids: customTags.ids,
+        ...(customTags.names.length ? { tag_names: customTags.names } : {}),
+        idol_ids: idols.ids,
+        ...(idols.names.length ? { idol_names: idols.names } : {}),
+        scraped_tag_ids: tags.ids,
+        ...(tags.names.length ? { scraped_tag_names: tags.names } : {}),
+        ...(studio.names.length
+          ? { studio_name: studio.names[0] }
+          : { studio_id: studio.ids[0] || 0 }),
+        ...(series.names.length
+          ? { series_name: series.names[0] }
+          : { series_id: series.ids[0] || 0 }),
+        ...(movieType !== originalMovieType
+          ? { is_uncensored: movieType === '' ? null : movieType === 'true' }
+          : {}),
         release_date: releaseDate,
         duration_min: duration,
       }
@@ -475,14 +507,14 @@ function JavEditForm({
       void loadJavTags?.({ force: true })
       const normalizedUpdated = {
         ...updated,
-        ...(payload.idol_ids.length === 0 ? { idols: [] } : {}),
-        ...(payload.tag_ids.length === 0 &&
-        payload.scraped_tag_ids.length === 0 &&
+        ...(selectedIdolIds.length === 0 ? { idols: [] } : {}),
+        ...(selectedTagIds.length === 0 &&
+        selectedScrapedTagIds.length === 0 &&
         !Array.isArray(updated?.tags)
           ? { tags: [] }
           : {}),
-        ...(payload.studio_id ? {} : { studio_id: null, studio: null }),
-        ...(payload.series_id ? {} : { series_id: null, series: null }),
+        ...(selectedStudioId ? {} : { studio_id: null, studio: null }),
+        ...(selectedSeriesId ? {} : { series_id: null, series: null }),
       }
       onSaved?.(normalizedUpdated, Boolean(trimmedCoverUrl))
     } catch (err) {
@@ -518,8 +550,14 @@ function JavEditForm({
     }
   }
 
-  const creatingOption =
-    creatingIdol || creatingScrapedTag || creatingUserTag || deleting || translating
+  const hasDrafts = [
+    selectedStudioId,
+    selectedSeriesId,
+    ...selectedIdolIds,
+    ...selectedScrapedTagIds,
+    ...selectedTagIds,
+  ].some(isJavEditDraft)
+  const busy = saving || deleting || translating
   const translationEnabled = useStore((state) => preferChineseTitle(state.config))
   const translationActions = !translationEnabled
     ? []
@@ -536,7 +574,7 @@ function JavEditForm({
     <AppModal
       ariaLabel={zh('编辑 JAV 信息', 'Edit JAV info')}
       className="p-4"
-      closeDisabled={saving || creatingOption}
+      closeDisabled={busy}
       contentClassName="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white dark:bg-ui-surface shadow-2xl"
       onClose={onClose}
       zIndex={1600}
@@ -556,13 +594,19 @@ function JavEditForm({
           type="button"
           className="ml-auto rounded px-2 py-1 text-xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-ui-faint dark:hover:bg-ui-hover dark:hover:text-ui-text"
           onClick={onClose}
-          disabled={saving || creatingOption}
+          disabled={busy}
           aria-label={zh('关闭', 'Close')}
         >
           ×
         </button>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5">
+        <BrowserScrapePanel
+          code={code}
+          editing
+          disabled={busy || optionsLoading || tagOptionsLoading}
+          onFill={fillFromAssistant}
+        />
         <div>
           <label
             className="block text-[13px] font-semibold text-black dark:text-ui-text"
@@ -606,8 +650,7 @@ function JavEditForm({
                     disabled={
                       !item?.id ||
                       !title.trim() ||
-                      saving ||
-                      creatingOption ||
+                      busy ||
                       reasoning === 'unknown' ||
                       (!thinking && reasoning === 'always')
                     }
@@ -645,12 +688,14 @@ function JavEditForm({
             className="form-field mt-2 w-full resize-y rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             disabled={saving || translating}
           />
-          <p className="mt-1 text-xs text-gray-500 dark:text-ui-faint">
-            {zh(
-              '使用当前原标题重新翻译，保存后生效。',
-              'Translate the current original title again; save to apply.'
-            )}
-          </p>
+          {translationEnabled && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-ui-faint">
+              {zh(
+                '使用当前原标题重新翻译，保存后生效。',
+                'Translate the current original title again; save to apply.'
+              )}
+            </p>
+          )}
         </div>
         <div>
           <label
@@ -678,7 +723,7 @@ function JavEditForm({
             )}
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <label className="block text-[13px] font-semibold text-black dark:text-ui-text">
             {zh('发行日期', 'Release date')}
             <input
@@ -701,7 +746,28 @@ function JavEditForm({
               disabled={saving}
             />
           </label>
+          <label className="block text-[13px] font-semibold text-black dark:text-ui-text">
+            {zh('影片类型', 'Movie type')}
+            <select
+              className="form-field mt-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-900 dark:text-ui-text"
+              value={movieType}
+              disabled={saving}
+              onChange={(event) => setMovieType(event.target.value)}
+            >
+              <option value="true">{zh('无码', 'Uncensored')}</option>
+              <option value="false">{zh('有码', 'Censored')}</option>
+              <option value="">{zh('未知', 'Unknown')}</option>
+            </select>
+          </label>
         </div>
+        {hasDrafts && (
+          <p className="text-xs text-emerald-700 dark:text-emerald-300" role="status">
+            {zh(
+              '标为“新增”的项目将在保存时创建，取消后丢弃。',
+              'New items are created on save and discarded on cancel.'
+            )}
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <JavEditDropdown
             label={zh('片商', 'Studio')}
@@ -710,10 +776,12 @@ function JavEditForm({
             search={studioSearch}
             onSearchChange={setStudioSearch}
             onSelect={setSelectedStudioId}
+            match={findJavEditOptionByName(mergedStudioOptions, studioSearch, studioAliases)}
+            onCreate={(option) => setStudioOptions((current) => [...current, option])}
             open={studioDropdownOpen}
             onOpenChange={setStudioDropdownOpen}
             emptyLabel={zh('无片商', 'No studio')}
-            searchPlaceholder={zh('搜索已有片商', 'Search existing studios')}
+            searchPlaceholder={zh('搜索或输入片商名称', 'Search or enter a studio')}
             disabled={saving || optionsLoading}
           />
           <JavEditDropdown
@@ -724,10 +792,12 @@ function JavEditForm({
             search={seriesSearch}
             onSearchChange={setSeriesSearch}
             onSelect={setSelectedSeriesId}
+            match={findJavEditOptionByName(mergedSeriesOptions, seriesSearch, seriesAliases)}
+            onCreate={(option) => setSeriesOptions((current) => [...current, option])}
             open={seriesDropdownOpen}
             onOpenChange={setSeriesDropdownOpen}
             emptyLabel={zh('无系列', 'No series')}
-            searchPlaceholder={zh('搜索已有系列', 'Search existing series')}
+            searchPlaceholder={zh('搜索或输入系列名称', 'Search or enter a series')}
             disabled={saving || optionsLoading}
           />
         </div>
@@ -738,8 +808,9 @@ function JavEditForm({
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {selectedIdolOptions.map((idol) => (
               <SelectedChip
+                id={idol.id}
                 key={idol.id}
-                label={getIdolDisplayName(idol, preferChineseName)}
+                label={getIdolDisplayName(idol)}
                 disabled={saving}
                 compact
                 onRemove={() => toggleIdol(idol.id, false)}
@@ -755,7 +826,7 @@ function JavEditForm({
                 setScrapedTagSearch('')
                 setTagSearch('')
               }}
-              disabled={saving || creatingIdol}
+              disabled={saving}
               title={zh('新增女优', 'Add idol')}
               aria-label={zh('新增女优', 'Add idol')}
             >
@@ -772,11 +843,11 @@ function JavEditForm({
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
                     event.preventDefault()
-                    void addIdol()
+                    addIdol()
                   }}
                   placeholder={zh('搜索或输入女优名称', 'Search or enter an idol name')}
                   className="form-field min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  disabled={saving || creatingIdol || optionsLoading}
+                  disabled={saving || optionsLoading}
                 />
                 <button
                   type="button"
@@ -795,13 +866,11 @@ function JavEditForm({
                   <button
                     type="button"
                     className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
-                    onClick={() => void addIdol()}
-                    disabled={saving || creatingIdol}
+                    onClick={addIdol}
+                    disabled={saving}
                   >
                     <AddIcon sx={{ fontSize: 15 }} />
-                    {creatingIdol
-                      ? zh('创建中...', 'Creating...')
-                      : zh(`新建“${idolSearch.trim()}”`, `Create “${idolSearch.trim()}”`)}
+                    {zh(`新建“${idolSearch.trim()}”`, `Create “${idolSearch.trim()}”`)}
                   </button>
                 ) : null}
                 {optionsLoading ? (
@@ -832,7 +901,11 @@ function JavEditForm({
                           ) : null}
                         </span>
                         <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
-                          {javEditWorkCountLabel(idol?.work_count)}
+                          {isJavEditDraft(idol.id) ? (
+                            <JavEditOptionStatus id={idol.id} />
+                          ) : (
+                            javEditWorkCountLabel(idol?.work_count)
+                          )}
                         </span>
                       </button>
                     )
@@ -852,8 +925,9 @@ function JavEditForm({
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {selectedScrapedTagOptions.map((tag) => (
               <SelectedChip
+                id={tag.id}
                 key={tag.id}
-                label={getJavTagDisplayName(tag, showSimplifiedTags)}
+                label={getJavTagDisplayName(tag)}
                 disabled={saving}
                 compact
                 onRemove={() =>
@@ -873,7 +947,7 @@ function JavEditForm({
                 setIdolSearch('')
                 setTagSearch('')
               }}
-              disabled={saving || creatingScrapedTag}
+              disabled={saving}
               title={zh('新增刮削标签', 'Add scraped tag')}
               aria-label={zh('新增刮削标签', 'Add scraped tag')}
             >
@@ -890,11 +964,11 @@ function JavEditForm({
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
                     event.preventDefault()
-                    void addScrapedTag()
+                    addScrapedTag()
                   }}
                   placeholder={zh('搜索或输入刮削标签', 'Search or enter a scraped tag')}
                   className="form-field min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  disabled={saving || creatingScrapedTag || tagOptionsLoading}
+                  disabled={saving || tagOptionsLoading}
                 />
                 <button
                   type="button"
@@ -913,16 +987,11 @@ function JavEditForm({
                   <button
                     type="button"
                     className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
-                    onClick={() => void addScrapedTag()}
-                    disabled={saving || creatingScrapedTag}
+                    onClick={addScrapedTag}
+                    disabled={saving}
                   >
                     <AddIcon sx={{ fontSize: 15 }} />
-                    {creatingScrapedTag
-                      ? zh('创建中...', 'Creating...')
-                      : zh(
-                          `新建“${scrapedTagSearch.trim()}”`,
-                          `Create “${scrapedTagSearch.trim()}”`
-                        )}
+                    {zh(`新建“${scrapedTagSearch.trim()}”`, `Create “${scrapedTagSearch.trim()}”`)}
                   </button>
                 ) : null}
                 {tagOptionsLoading ? (
@@ -946,11 +1015,13 @@ function JavEditForm({
                       }
                       disabled={saving}
                     >
-                      <span className="min-w-0 flex-1 truncate">
-                        {getJavTagDisplayName(tag, showSimplifiedTags)}
-                      </span>
+                      <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
                       <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
-                        {javEditWorkCountLabel(tag?.count)}
+                        {isJavEditDraft(tag.id) ? (
+                          <JavEditOptionStatus id={tag.id} />
+                        ) : (
+                          javEditWorkCountLabel(tag?.count)
+                        )}
                       </span>
                     </button>
                   ))
@@ -966,6 +1037,7 @@ function JavEditForm({
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {selectedTagOptions.map((tag) => (
               <SelectedChip
+                id={tag.id}
                 key={`${tag.id}-${tag.provider || 0}`}
                 label={tag.name}
                 disabled={saving}
@@ -983,7 +1055,7 @@ function JavEditForm({
                 setIdolSearch('')
                 setScrapedTagSearch('')
               }}
-              disabled={saving || creatingUserTag}
+              disabled={saving}
               title={zh('新增自定义标签', 'Add custom tag')}
               aria-label={zh('新增自定义标签', 'Add custom tag')}
             >
@@ -1000,11 +1072,11 @@ function JavEditForm({
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
                     event.preventDefault()
-                    void addCustomTag()
+                    addCustomTag()
                   }}
                   placeholder={zh('搜索或输入自定义标签', 'Search or enter a custom tag')}
                   className="form-field min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  disabled={saving || creatingUserTag}
+                  disabled={saving || tagOptionsLoading}
                 />
                 <button
                   type="button"
@@ -1019,17 +1091,15 @@ function JavEditForm({
                 </button>
               </div>
               <div className="max-h-40 overflow-y-auto">
-                {tagSearch.trim() && !matchingUserTagOption ? (
+                {!tagOptionsLoading && tagSearch.trim() && !matchingUserTagOption ? (
                   <button
                     type="button"
                     className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
-                    onClick={() => void addCustomTag()}
-                    disabled={saving || creatingUserTag}
+                    onClick={addCustomTag}
+                    disabled={saving}
                   >
                     <AddIcon sx={{ fontSize: 15 }} />
-                    {creatingUserTag
-                      ? zh('创建中...', 'Creating...')
-                      : zh(`新建“${tagSearch.trim()}”`, `Create “${tagSearch.trim()}”`)}
+                    {zh(`新建“${tagSearch.trim()}”`, `Create “${tagSearch.trim()}”`)}
                   </button>
                 ) : null}
                 {availableTagOptions.length === 0 && !tagSearch.trim() ? (
@@ -1047,7 +1117,11 @@ function JavEditForm({
                     >
                       <span className="min-w-0 flex-1 truncate">{tag.name}</span>
                       <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
-                        {javEditWorkCountLabel(tag?.count)}
+                        {isJavEditDraft(tag.id) ? (
+                          <JavEditOptionStatus id={tag.id} />
+                        ) : (
+                          javEditWorkCountLabel(tag?.count)
+                        )}
                       </span>
                     </button>
                   ))
@@ -1063,7 +1137,7 @@ function JavEditForm({
           type="button"
           className="mr-auto rounded-md border border-red-300 px-4 py-2 text-sm text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950"
           onClick={handleDelete}
-          disabled={!item?.id || saving || creatingOption}
+          disabled={!item?.id || busy}
         >
           {deleting ? zh('删除中...', 'Deleting...') : zh('删除', 'Delete')}
         </button>
@@ -1071,7 +1145,7 @@ function JavEditForm({
           type="button"
           className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
           onClick={onClose}
-          disabled={saving || creatingOption}
+          disabled={busy}
         >
           {zh('取消', 'Cancel')}
         </button>
@@ -1081,7 +1155,7 @@ function JavEditForm({
             saving ? 'cursor-wait bg-blue-400' : 'bg-ui-primary hover:bg-ui-primary-hover'
           }`}
           onClick={handleSave}
-          disabled={saving || creatingOption}
+          disabled={busy}
         >
           {saving ? zh('保存中...', 'Saving...') : zh('保存', 'Save')}
         </button>

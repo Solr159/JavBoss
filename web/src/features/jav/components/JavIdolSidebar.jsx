@@ -1,13 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   Divider,
@@ -29,6 +20,7 @@ import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
 import useVirtualIdolList from '@/features/jav/hooks/useVirtualIdolList'
 import { useLibraryRevision } from '@/query/libraryInvalidation'
+import { defaultJavListQuery } from '@/navigation/queryState'
 import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
@@ -83,14 +75,14 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
   const workCount = Number(item.work_count) || 0
   return (
     <a
-      href={buildJavUrl({ idolIds: [item.id], page: 1, random: false, tempSort: '' })}
+      href={buildJavUrl({ ...defaultJavListQuery, idolIds: [item.id] })}
       aria-current={active ? 'true' : undefined}
       title={name}
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return
         event.preventDefault()
-        onSelect([item.id])
+        onSelect(item)
       }}
       className={`jav-idol-sidebar-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 rounded-lg p-1.5 text-xs focus-visible:ring-2 focus-visible:ring-blue-500 ${
         active
@@ -159,7 +151,9 @@ const IdolList = memo(function IdolList({
     setError('')
     fetchJavIdolSidebar({ favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
       .then((data) => {
-        if (!controller.signal.aborted) setAllItems((data.items || []).map(indexIdol))
+        if (!controller.signal.aborted) {
+          setAllItems((data.items || []).filter((item) => item.work_count > 0).map(indexIdol))
+        }
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(getErrorMessage(err))
@@ -361,10 +355,8 @@ export default function JavIdolSidebar({ buildJavUrl }) {
     ? zh('展开女优侧边栏', 'Expand idol sidebar')
     : zh('收起女优侧边栏', 'Collapse idol sidebar')
   const selectedIds = useStore((state) => state.javIdolIds)
-  // Ignore fields that every sidebar click replaces; preserve all other filters and pins.
-  const linkContext = useStore((state) =>
-    buildJavQueryLink(state, { idolIds: [], page: 1, random: false, tempSort: '' })
-  )
+  // Only pinned conditions carry over to sidebar links.
+  const linkContext = useStore((state) => buildJavQueryLink(state, defaultJavListQuery))
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )
@@ -375,16 +367,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
   // A refreshed group also refreshes its members. Deleted groups fall back to all idols.
   const favoriteGroup = groups.find((group) => group.id === groupId)
 
-  const select = useCallback(
-    (ids) =>
-      useStore.getState().updateQuery({
-        javIdolIds: ids,
-        javPage: 1,
-        javRandomMode: false,
-        javTempSort: '',
-      }),
-    []
-  )
+  const select = useStore((state) => state.selectJavSidebarIdol)
 
   return (
     <aside

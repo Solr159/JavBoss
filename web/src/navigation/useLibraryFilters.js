@@ -2,7 +2,7 @@ import { favoriteGroupFilters } from '@/features/favorites/filterState'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
 import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { withJavTagDisplayName } from '@/utils/javTag'
 import { configFlag } from '@/utils/config'
 import { resolveJavIdols } from '@/features/jav/api'
@@ -97,7 +97,7 @@ export default function useLibraryFilters({
     })
   )
   const videoTags = useStore((state) => state.tags)
-  const [javResolvedIdols, setJavResolvedIdols] = useState({})
+  const javResolvedIdols = useStore((state) => state.javResolvedIdols)
   const pinnedFilters = useStore((state) => state.pinnedFilters[filterPinScope(state)])
   const toggleFilterPin = useStore((state) => state.toggleFilterPin)
 
@@ -204,7 +204,7 @@ export default function useLibraryFilters({
   )
 
   useEffect(() => {
-    setJavResolvedIdols({})
+    useStore.setState({ javResolvedIdols: {} })
   }, [directoryStateKey])
 
   useEffect(() => {
@@ -224,7 +224,9 @@ export default function useLibraryFilters({
           if (Number.isFinite(id) && id > 0) loaded[id] = idol
         }
         if (Object.keys(loaded).length > 0) {
-          setJavResolvedIdols((current) => ({ ...current, ...loaded }))
+          useStore.setState((state) => ({
+            javResolvedIdols: { ...loaded, ...state.javResolvedIdols },
+          }))
         }
       })
       .catch((err) => {

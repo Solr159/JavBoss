@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -304,6 +305,7 @@ func resolveJavSampleImages(c *gin.Context) {
 	images, lookupErr := lookupJavSampleImagesByProvider(
 		c.Request.Context(),
 		item.Code,
+		item.IsUncensored,
 		lookup,
 		validateJavSampleImageDetailURL,
 	)
@@ -337,6 +339,7 @@ type javSampleImageURLValidator func(context.Context, string) (bool, error)
 func lookupJavSampleImagesByProvider(
 	ctx context.Context,
 	code string,
+	uncensored *bool,
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
@@ -349,6 +352,8 @@ func lookupJavSampleImagesByProvider(
 	if fc2, ok := util.NormalizeFC2Code(code); ok {
 		code = fc2
 		providers = []scrape.Provider{scrape.ProviderJPHoo}
+	} else if uncensored != nil && *uncensored {
+		providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavMenu}
 	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
@@ -634,18 +639,24 @@ func assignJavTagsCategory(c *gin.Context) {
 }
 
 type javItemUpdateRequest struct {
-	Title             *string  `json:"title"`
-	ZhTitle           *string  `json:"zh_title"`
-	CoverURL          *string  `json:"cover_url"`
-	TagIDs            *[]int64 `json:"tag_ids"`
-	IdolIDs           *[]int64 `json:"idol_ids"`
-	ScrapedTagIDs     *[]int64 `json:"scraped_tag_ids"`
-	StudioID          *int64   `json:"studio_id"`
-	SeriesID          *int64   `json:"series_id"`
-	ReleaseDate       *string  `json:"release_date"`
-	DurationMin       *int     `json:"duration_min"`
-	FavoriteRating    *float64 `json:"favorite_rating"`
-	CoverCropPosition *float64 `json:"cover_crop_position"`
+	StudioName        string          `json:"studio_name"`
+	SeriesName        string          `json:"series_name"`
+	IdolNames         []string        `json:"idol_names"`
+	ScrapedTagNames   []string        `json:"scraped_tag_names"`
+	UserTagNames      []string        `json:"tag_names"`
+	IsUncensored      json.RawMessage `json:"is_uncensored"`
+	Title             *string         `json:"title"`
+	ZhTitle           *string         `json:"zh_title"`
+	CoverURL          *string         `json:"cover_url"`
+	TagIDs            *[]int64        `json:"tag_ids"`
+	IdolIDs           *[]int64        `json:"idol_ids"`
+	ScrapedTagIDs     *[]int64        `json:"scraped_tag_ids"`
+	StudioID          *int64          `json:"studio_id"`
+	SeriesID          *int64          `json:"series_id"`
+	ReleaseDate       *string         `json:"release_date"`
+	DurationMin       *int            `json:"duration_min"`
+	FavoriteRating    *float64        `json:"favorite_rating"`
+	CoverCropPosition *float64        `json:"cover_crop_position"`
 }
 
 func updateJavItem(c *gin.Context) {
@@ -659,6 +670,15 @@ func updateJavItem(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "修改 JAV 信息请求无效", "Invalid JAV item update request")
 		return
+	}
+
+	// An omitted type keeps the current value. Explicit null resets it to unknown.
+	var isUncensored *bool
+	if req.IsUncensored != nil {
+		if err := json.Unmarshal(req.IsUncensored, &isUncensored); err != nil {
+			respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
+			return
+		}
 	}
 
 	var releaseUnix *int64
@@ -695,6 +715,13 @@ func updateJavItem(c *gin.Context) {
 	}
 
 	updated, err := dbpkg.Default().UpdateJav(c.Request.Context(), id, dbpkg.JavUpdateInput{
+		StudioName:        req.StudioName,
+		SeriesName:        req.SeriesName,
+		IdolNames:         req.IdolNames,
+		ScrapedTagNames:   req.ScrapedTagNames,
+		UserTagNames:      req.UserTagNames,
+		IsUncensored:      isUncensored,
+		ClearMovieType:    req.IsUncensored != nil && isUncensored == nil,
 		Title:             req.Title,
 		ZhTitle:           req.ZhTitle,
 		StudioID:          req.StudioID,

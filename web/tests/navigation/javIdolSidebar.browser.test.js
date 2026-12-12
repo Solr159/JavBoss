@@ -3,7 +3,7 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../helpers/browser.js'
 
 test(
-  'idol sidebar filters JAVs and restores history without changing other filters',
+  'idol sidebar resets unpinned JAV filters and restores history',
   {
     skip: browserUnavailable,
     timeout: 60000,
@@ -90,10 +90,10 @@ test(
       'sidebar fetches all compact rows without pagination'
     )
     const renderedCount = await evaluate(`${sidebar}.querySelectorAll('li').length`)
-    assert.ok(renderedCount > 0 && renderedCount < 65)
+    assert.ok(renderedCount > 0 && renderedCount < 64)
     assert.equal(
       await evaluate(`${sidebar}.querySelector('li').getAttribute('aria-setsize')`),
-      '65'
+      '64'
     )
     assert.deepEqual(
       await evaluate(`[...${sidebar}.querySelectorAll('li a')].map(link => link.title)`),
@@ -169,12 +169,16 @@ test(
     )
     await evaluate(`${list}.scrollTop = ${list}.scrollHeight`)
     await waitFor(`${item(2)}`)
-    assert.equal(
-      await evaluate(`${item(1)}.querySelector('.jav-idol-sidebar-count').textContent`),
-      '0 works'
-    )
+    assert.equal(await evaluate(`Boolean(${item(1)})`), false)
     const href = await evaluate(`${item(2)}.href`)
-    await evaluate(`${item(2)}.click()`)
+    const idolChip = `[...document.querySelectorAll('.filter-chip__label')]
+      .find(node => node.textContent.startsWith('Idol:'))?.textContent`
+    const firstLabel = await evaluate(`(async () => {
+      ${item(2)}.click()
+      await Promise.resolve()
+      return ${idolChip}
+    })()`)
+    assert.equal(firstLabel, 'Idol: Idol 2')
     await waitFor(
       `window.testStore.getState().javIdolIds[0] === 2 && ${item(2)}.getAttribute('aria-current') === 'true'`
     )
@@ -183,17 +187,28 @@ test(
       await evaluate(
         `(() => { const s = window.testStore.getState(); return [s.javPage, s.javTags, s.javMovieType] })()`
       ),
-      [1, [7], 'censored']
+      [1, [], '']
     )
     await waitFor(
       `window.requests.some(r => r.url.startsWith('/jav?') && new URL(r.url, location.origin).searchParams.get('idol_ids') === '2')`
     )
+    await evaluate('history.back()')
+    await waitFor(`window.testStore.getState().javMovieType === 'censored'`)
+    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
+    await evaluate('history.forward()')
+    await waitFor(`${item(2)}?.getAttribute('aria-current') === 'true'`)
     await evaluate(`${item(3)}.click()`)
     await waitFor('window.testStore.getState().javIdolIds[0] === 3')
     await evaluate('history.back()')
     await waitFor(`${item(2)}.getAttribute('aria-current') === 'true'`)
+    assert.equal(await evaluate(idolChip), 'Idol: Idol 2')
     await evaluate('history.forward()')
     await waitFor(`${item(3)}.getAttribute('aria-current') === 'true'`)
+    assert.equal(await evaluate(idolChip), 'Idol: Idol 3')
+    assert.equal(
+      await evaluate(`window.requests.some(r => r.url.startsWith('/jav/idols/resolve?'))`),
+      false
+    )
     const toggle = `${sidebar}.querySelector('button[aria-expanded]:not([aria-haspopup])')`
     const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
     const widthBeforeToggle = await evaluate(
@@ -239,7 +254,7 @@ test(
       ),
       false
     )
-    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [7])
+    assert.deepEqual(await evaluate('window.testStore.getState().javTags'), [])
     assert.equal(await evaluate('window.testStore.getState().idolPage'), 1)
 
     const search = async (value) => {
@@ -329,6 +344,7 @@ test(
       `window.testStore.setState({ config: { ...window.testStore.getState().config, jav_idol_prefer_chinese_name: 'true' } })`
     )
     await waitFor(`${sidebar}.querySelector('a[title="Chinese 65"]')`)
+    assert.equal(await evaluate(idolChip), 'Idol: Chinese 3')
     await waitFor(`${sidebar}.querySelector('.jav-idol-sidebar-avatar').textContent === 'C'`)
     await evaluate('window.testStore.setState({ javTotal: 2400 })')
     await waitFor(
