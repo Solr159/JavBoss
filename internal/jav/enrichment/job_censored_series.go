@@ -17,7 +17,8 @@ func StartCensoredSeriesEnrichment(ctx context.Context, interval time.Duration) 
 	startPeriodicJob(ctx, interval, "censored jav series", EnrichCensoredSeries)
 }
 
-// EnrichCensoredSeries fills missing series through AVBASE, then JavMenu.
+// EnrichCensoredSeries accepts a matching AVBASE movie even when it has no series.
+// Only a miss or lookup error falls back to JavMenu.
 // The fallback probes JavDatabase for a series before extracting it from Avmoo.
 // Unknown censor states are treated as censored.
 func EnrichCensoredSeries(ctx context.Context) error {
@@ -31,16 +32,17 @@ func enrichCensoredSeries(ctx context.Context, lookup movieLookup) error {
 	}
 	shuffleCandidates(items)
 	providers := []struct {
-		name   string
-		lookup func(context.Context, string, int64) (*scrape.JavInfo, error)
+		name           string
+		stopOnMovieHit bool
+		lookup         func(context.Context, string, int64) (*scrape.JavInfo, error)
 	}{
-		{"avbase", func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
+		{name: "avbase", stopOnMovieHit: true, lookup: func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
 			return lookup(ctx, code, scrape.ProviderAVBase, releaseUnix)
 		}},
-		{"javmenu", func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
+		{name: "javmenu", lookup: func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
 			return lookup(ctx, code, scrape.ProviderJavMenu, releaseUnix)
 		}},
-		{"javdatabase -> avmoo", func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
+		{name: "javdatabase -> avmoo", lookup: func(ctx context.Context, code string, releaseUnix int64) (*scrape.JavInfo, error) {
 			return lookupAvmooSeriesAfterJavDatabase(ctx, code, releaseUnix, lookup)
 		}},
 	}
@@ -71,10 +73,16 @@ func enrichCensoredSeries(ctx context.Context, lookup movieLookup) error {
 			}
 			series := strings.TrimSpace(info.Series)
 			if series == "" {
+				if provider.stopOnMovieHit {
+					break
+				}
 				continue
 			}
 			if updated, err := db.Default().UpdateJavSeriesIfMissing(ctx, item, series); err != nil {
 				logging.Error("update jav series failed provider=%s id=%d code=%s err=%v", provider.name, item.ID, code, err)
+				if provider.stopOnMovieHit {
+					break
+				}
 				continue
 			} else if updated {
 				logging.Info("jav series updated provider=%s id=%d code=%s", provider.name, item.ID, code)

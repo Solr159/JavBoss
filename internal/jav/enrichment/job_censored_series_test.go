@@ -22,7 +22,8 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 		wantKeys []string
 	}{
 		{"AVBASE not found", &censored, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
-		{"AVBASE series empty", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"AVBASE series empty", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, false, "", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
+		{"AVBASE release mismatch", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Series: "Wrong series"}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
 		{"AVBASE preferred", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVBASE Series"}, false, "AVBASE Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
 		{"unknown censor state", nil, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
 		{"uncensored excluded", &uncensored, nil, false, "", nil},
@@ -86,7 +87,8 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 		wantSeries string
 		wantCalls  int
 	}{
-		{name: "both series empty", wantSeries: "Avmoo Series", wantCalls: 4},
+		{name: "AVBASE hit without series", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Code: "SER-001"}}, wantCalls: 1},
+		{name: "AVBASE nil and menu series empty", wantSeries: "Avmoo Series", wantCalls: 4},
 		{name: "AVBASE preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Series: "AVBASE Series"}}, wantSeries: "AVBASE Series", wantCalls: 1},
 		{name: "menu preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavMenu: {Series: "Menu Series"}}, wantSeries: "Menu Series", wantCalls: 2},
 		{name: "both not found", errs: map[scrape.Provider]error{scrape.ProviderAVBase: scrape.ErrNotFound, scrape.ProviderJavMenu: scrape.ErrNotFound}, wantSeries: "Avmoo Series", wantCalls: 4},
@@ -110,7 +112,7 @@ func TestEnrichCensoredSeriesCompositeProvider(t *testing.T) {
 				t.Fatal(err)
 			}
 			results := map[scrape.Provider]*scrape.JavInfo{
-				scrape.ProviderAVBase:      {},
+				scrape.ProviderAVBase:      nil,
 				scrape.ProviderJavMenu:     {Series: "  "},
 				scrape.ProviderJavDatabase: {Series: "English Probe Series"},
 				scrape.ProviderAvmoo:       {Series: " Avmoo Series ", Studio: "Unwanted Studio", Title: "Unwanted Title", Actors: []string{"Unwanted Idol"}},
