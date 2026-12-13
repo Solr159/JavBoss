@@ -3932,8 +3932,8 @@ func TestUpdateJavIdolUpdatesProfileAndAliases(t *testing.T) {
 	if updated.BirthDate == nil || !updated.BirthDate.Equal(birth) {
 		t.Fatalf("birth date = %v, want %v", updated.BirthDate, birth)
 	}
-	if len(updated.Aliases) != 2 || updated.Aliases[0] != "New Alias" || updated.Aliases[1] != "Old Idol" {
-		t.Fatalf("aliases = %#v, want New Alias and Old Idol", updated.Aliases)
+	if !reflect.DeepEqual(updated.Aliases, []string{"New Alias"}) {
+		t.Fatalf("aliases = %#v, want New Alias", updated.Aliases)
 	}
 
 	profiles, err := deps.store.ListIdolsMissingProfile(ctx)

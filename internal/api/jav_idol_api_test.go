@@ -103,7 +103,7 @@ func TestJavIdolEditingWithoutSoloWorks(t *testing.T) {
 			updated := request(http.MethodPatch, path,
 				`{"name":"Updated Idol","chinese_name":"新名字","height_cm":165,"aliases":["Alias"]}`, http.StatusOK)
 			if updated.Name != "Updated Idol" || updated.ChineseName != "新名字" ||
-				updated.HeightCM == nil || *updated.HeightCM != 165 || !reflect.DeepEqual(updated.Aliases, []string{"Alias", "Editable Idol"}) {
+				updated.HeightCM == nil || *updated.HeightCM != 165 || !reflect.DeepEqual(updated.Aliases, []string{"Alias"}) {
 				t.Fatalf("unexpected updated profile: %#v", updated)
 			}
 			if loaded := request(http.MethodGet, path, "", http.StatusOK); !reflect.DeepEqual(loaded, updated) {

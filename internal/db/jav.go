@@ -2484,9 +2484,6 @@ func (store *Store) UpdateJavIdol(ctx context.Context, idolID int64, input JavId
 			return fmt.Errorf("find jav idol: %w", err)
 		}
 
-		if existing.Name != input.Name {
-			input.Aliases = append(input.Aliases, existing.Name)
-		}
 		aliases := normalizeJavIdolAliases(input.Aliases, input.Name)
 		if err := validateJavIdolAliasesTx(tx, idolID, append(aliases, input.Name)); err != nil {
 			return err
@@ -2518,7 +2515,6 @@ func (store *Store) UpdateJavIdol(ctx context.Context, idolID int64, input JavId
 }
 
 // Only the primary name and aliases participate in matching imported works.
-// Keep a former name even when it also appears in a display field.
 func normalizeJavIdolAliases(values []string, name string) []string {
 	seen := map[string]bool{name: true}
 	aliases := make([]string, 0, len(values))
