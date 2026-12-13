@@ -179,14 +179,13 @@ test(
       true
     )
     assert.equal(await evaluate(`document.querySelectorAll('[data-link-group]').length`), 0)
-    assert.equal(
-      await evaluate(
-        `Boolean(document.querySelector('${trigger}').parentElement.previousElementSibling.querySelector('[role="radiogroup"][aria-label="Cover display mode"]'))`
-      ),
-      true
+    const cardMode = '[role="radiogroup"][aria-label="Card display mode"]'
+    assert.match(
+      await evaluate(`document.querySelector('${cardMode}').closest('section').textContent`),
+      /^LayoutCard display mode/
     )
     await evaluate(`(() => {
-      document.querySelector('[role="radiogroup"][aria-label="Cover display mode"] input[value="landscape"]').click();
+      document.querySelector('${cardMode} input[value="landscape"]').click();
       const button = document.querySelector('${trigger}');
       button.focus();
       button.click();
@@ -223,9 +222,7 @@ test(
       await evaluate('document.activeElement.outerHTML.slice(0, 500)')
     )
     assert.equal(
-      await evaluate(
-        `document.querySelector('[role="radiogroup"][aria-label="Cover display mode"] input:checked').value`
-      ),
+      await evaluate(`document.querySelector('${cardMode} input:checked').value`),
       'landscape'
     )
     await evaluate(`document.querySelector('${trigger}').click()`)

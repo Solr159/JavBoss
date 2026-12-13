@@ -497,6 +497,17 @@ export default function DisplaySettingsModal({
             <div className="space-y-3">
               <SettingsSection title={zh('布局设置', 'Layout')}>
                 <div className="divide-y divide-slate-100 px-1 dark:divide-ui-border">
+                  <SettingsRow label={zh('卡片显示模式', 'Card display mode')}>
+                    <SegmentedControl
+                      label={zh('卡片显示模式', 'Card display mode')}
+                      value={javCardPortraitInput ? 'portrait' : 'landscape'}
+                      onChange={(value) => onJavCardPortraitChange?.(value === 'portrait')}
+                      options={[
+                        { value: 'landscape', label: zh('横版', 'Landscape') },
+                        { value: 'portrait', label: zh('竖版', 'Portrait') },
+                      ]}
+                    />
+                  </SettingsRow>
                   <SettingsRow label={zh('每页 JAV 数量', 'JAVs per page')}>
                     <input
                       type="number"
@@ -532,17 +543,6 @@ export default function DisplaySettingsModal({
 
               <SettingsSection title={zh('卡片设置', 'Card settings')}>
                 <div className="divide-y divide-slate-100 px-1 dark:divide-ui-border">
-                  <SettingsRow label={zh('封面显示模式', 'Cover display mode')}>
-                    <SegmentedControl
-                      label={zh('封面显示模式', 'Cover display mode')}
-                      value={javCardPortraitInput ? 'portrait' : 'landscape'}
-                      onChange={(value) => onJavCardPortraitChange?.(value === 'portrait')}
-                      options={[
-                        { value: 'landscape', label: zh('横版', 'Landscape') },
-                        { value: 'portrait', label: zh('竖版', 'Portrait') },
-                      ]}
-                    />
-                  </SettingsRow>
                   <SettingsRow label={zh('外链跳转', 'External links')}>
                     <button
                       type="button"
@@ -776,7 +776,7 @@ export default function DisplaySettingsModal({
                   </SettingsRow>
                 </div>
               </SettingsSection>
-              <SettingsSection title={zh('卡片设置', 'Card settings')}>
+              <SettingsSection title={zh('名称显示', 'Name display')}>
                 <SettingsRow label={zh('优先显示中文名', 'Prefer Chinese name')}>
                   <SettingsSwitch
                     label={zh('优先显示中文名', 'Prefer Chinese name')}
