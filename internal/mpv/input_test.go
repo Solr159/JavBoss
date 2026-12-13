@@ -86,6 +86,9 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 	if !strings.Contains(content, "w no-osd add volume 5\n") {
 		t.Fatalf("expected w no-osd volume up in mpv input config, got %q", content)
 	}
+	if !strings.Contains(content, "Ctrl+g script-binding playlist_sidebar/toggle-screenshots\n") {
+		t.Fatalf("missing screenshot sidebar shortcut in mpv input config: %q", content)
+	}
 	if !strings.Contains(content, "SPACE cycle pause\n") {
 		t.Fatalf("expected SPACE cycle pause in mpv input config, got %q", content)
 	}
@@ -178,6 +181,7 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 		"q：音量 -5%",
 		"w：音量 +5%",
 		"e：截图",
+		"Ctrl+G：展开/收起视频截图",
 		"空格：暂停/继续",
 		"ESC：停止播放并最小化",
 		"你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示",

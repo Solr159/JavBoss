@@ -167,6 +167,7 @@ func buildInputConfContent() (string, error) {
 		}
 	}
 
+	lines = append(lines, "Ctrl+g script-binding playlist_sidebar/toggle-screenshots")
 	lines = append(lines, "SPACE cycle pause")
 	lines = append(lines, "MBTN_LEFT_DBL cycle fullscreen")
 	lines = append(lines, buildEscapeHotkeyBinding())
@@ -202,7 +203,7 @@ func buildStartupHotkeyHint() (string, error) {
 		return "", err
 	}
 
-	parts := make([]string, 0, len(hotkeys)+3)
+	parts := make([]string, 0, len(hotkeys)+4)
 	for _, item := range hotkeys {
 		keyName, ok := keyName(item.Key)
 		if !ok {
@@ -217,6 +218,7 @@ func buildStartupHotkeyHint() (string, error) {
 			parts = append(parts, fmt.Sprintf("%s：截图", keyName))
 		}
 	}
+	parts = append(parts, "Ctrl+G：展开/收起视频截图")
 	parts = append(parts, "空格：暂停/继续")
 	parts = append(parts, buildEscapeHotkeyHint())
 	parts = append(parts, "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
