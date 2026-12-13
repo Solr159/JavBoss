@@ -381,3 +381,23 @@ func TestAvailabilityCacheDiscardsStaleInFlightResults(t *testing.T) {
 		})
 	}
 }
+
+func TestAirAVAvailabilityUsesChineseTitle(t *testing.T) {
+	for _, tc := range []struct{ name, original, chinese, want string }{
+		{"localized title", "", "中文标题", "ok"},
+		{"original only", "Original", "", "invalid_response"},
+		{"code only", "", " SSIS-001 ", "invalid_response"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			movie := &availabilityMovie{lookup: func(_ context.Context, code string) (*JavInfo, error) {
+				return &JavInfo{Code: code, Title: tc.original, ZhTitle: tc.chinese}, nil
+			}}
+			client := NewMetadataClient(map[Provider]any{ProviderAirAV: movie}, nil)
+			client.availabilityFactory = func(Provider, *http.Client) (any, error) { return movie, nil }
+			result, err := client.CheckAvailability(t.Context(), ProviderAirAV)
+			if err != nil || result.Status != tc.want {
+				t.Fatalf("result=%+v err=%v", result, err)
+			}
+		})
+	}
+}

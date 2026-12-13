@@ -105,7 +105,6 @@ func parseMovie(doc *goquery.Document, code string) *metadata.JavInfo {
 	return &metadata.JavInfo{
 		Provider:    metadata.ProviderAirAV,
 		Code:        code,
-		Title:       title,
 		ZhTitle:     title,
 		Synopsis:    text(info.Find("p").First()),
 		Studio:      text(info.Find("a[href*='tag?fid=']").First()),

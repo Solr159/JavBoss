@@ -177,7 +177,14 @@ func (c *MetadataClient) CheckAvailability(ctx context.Context, provider Provide
 	case MovieLookup:
 		var info *JavInfo
 		info, lookupErr = lookup.LookupJavByCode(ctx, sample)
-		valid = info != nil && strings.EqualFold(strings.TrimSpace(info.Code), sample) && strings.TrimSpace(info.Title) != "" && !strings.EqualFold(strings.TrimSpace(info.Title), sample)
+		if info != nil && strings.EqualFold(strings.TrimSpace(info.Code), sample) {
+			title := info.Title
+			if provider == ProviderAirAV {
+				title = info.ZhTitle
+			}
+			title = strings.TrimSpace(title)
+			valid = title != "" && !strings.EqualFold(title, sample)
+		}
 	case ActressNameLookup:
 		var info *ActressInfo
 		info, lookupErr = lookup.LookupActressByName(ctx, sample)

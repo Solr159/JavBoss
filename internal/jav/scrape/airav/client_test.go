@@ -38,7 +38,7 @@ func TestDetail(t *testing.T) {
 		t.Fatal("accepted mismatched detail")
 	}
 	m := parseMovie(doc, "ABC-001")
-	if m == nil || m.Provider != metadata.ProviderAirAV || m.ZhTitle != "中文标题" || m.Synopsis != "简介" || m.Studio != "Studio" || m.CoverURL != origin+"/cover.jpg" || m.ReleaseUnix != 1704067200 || len(m.Actors) != 1 || len(m.Tags) != 1 || m.DurationMin != 0 {
+	if m == nil || m.Provider != metadata.ProviderAirAV || m.Title != "" || m.ZhTitle != "中文标题" || m.Synopsis != "简介" || m.Studio != "Studio" || m.CoverURL != origin+"/cover.jpg" || m.ReleaseUnix != 1704067200 || len(m.Actors) != 1 || len(m.Tags) != 1 || m.DurationMin != 0 {
 		t.Fatalf("movie: %+v", m)
 	}
 }

@@ -17,10 +17,11 @@ const (
 )
 
 var lookupJavCacheKeyVersionByProvider = map[Provider]string{
+	ProviderAirAV:       "v2", // AirAV provides only a localized title.
 	ProviderJavBus:      "v8", // Use the producer for uncensored studios and the publisher for censored studios.
 	ProviderJavDatabase: "v4",
 	ProviderJavDB:       "v4",
-	ProviderJavDBAPI:    "v5", // Preserve separators when validating movie numbers.
+	ProviderJavDBAPI:    "v6", // Drop the localized title from movie metadata.
 	ProviderAvmoo:       "v7", // Resolve relative poster URLs.
 	ProviderAvsox:       "v4", // Resolve relative poster URLs.
 	ProviderJavMenu:     "v3", // Include the detail page cover URL.

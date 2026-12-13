@@ -1,4 +1,5 @@
 import { zh } from '@/utils/i18n'
+import { getJavPreferredTitle } from '@/utils/jav'
 
 export function formatPageTitle(...parts) {
   const content = parts.map((part) => String(part || '').trim()).filter(Boolean)
@@ -34,7 +35,7 @@ export function buildLibraryPageTitle({
 
 export function buildJavDetailPageTitle(item, translateTitle = false) {
   const code = String(item?.code || '').trim()
-  const title = String((translateTitle && item?.zh_title?.trim()) || item?.title || '').trim()
+  const title = getJavPreferredTitle(item, translateTitle)
   return formatPageTitle(
     [...new Set([code, title].filter(Boolean))].join(' ') || zh('JAV 详情', 'JAV details')
   )

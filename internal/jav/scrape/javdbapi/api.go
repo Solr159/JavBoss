@@ -303,7 +303,7 @@ func (p *JavDBAPIClient) LookupJavByCode(ctx context.Context, code string, relea
 		return nil, err
 	}
 	info := &metadata.JavInfo{
-		Title: movie.metadataTitle(), ZhTitle: strings.TrimSpace(movie.ZhTitle), Code: strings.TrimSpace(movie.Number),
+		Title: movie.metadataTitle(), Code: strings.TrimSpace(movie.Number),
 		Studio: strings.TrimSpace(movie.MakerName), Series: strings.TrimSpace(movie.SeriesName),
 		ReleaseUnix: parseutil.ParseDateUnix(movie.ReleaseDate), CoverURL: parseutil.ResolveSampleImageURL(p.baseURL, movie.CoverURL),
 		Provider: metadata.ProviderJavDBAPI, SampleImages: []metadata.SampleImage{},

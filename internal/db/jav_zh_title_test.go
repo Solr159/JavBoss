@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -10,19 +11,19 @@ import (
 	"javboss/internal/models"
 )
 
-func TestSaveJavInfoIgnoresScrapedChineseTitles(t *testing.T) {
+func TestSaveJavInfoInvalidatesTranslationOnlyWhenOriginalChanges(t *testing.T) {
 	deps := newTestDependencies()
 	for _, provider := range []metadata.Provider{metadata.ProviderJavDBAPI, metadata.ProviderJavDB, metadata.ProviderJavBus} {
 		t.Run(provider.String(), func(t *testing.T) {
 			gdb := openTestDB(deps, t)
 			ctx := context.Background()
-			info := &metadata.JavInfo{Code: "ABC-001", Title: "日本語の原題", ZhTitle: "站点中文译名", Provider: provider}
+			info := &metadata.JavInfo{Code: "ABC-001", Title: "日本語の原題", Provider: provider}
 			item, err := deps.store.SaveJavInfo(ctx, info)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if item.ZhTitle != "" {
-				t.Fatalf("scraped Chinese title persisted: %q", item.ZhTitle)
+				t.Fatalf("unexpected Chinese title: %q", item.ZhTitle)
 			}
 			if saved, err := deps.store.SaveJavTitleTranslation(ctx, item, "AI 中文标题"); err != nil || !saved {
 				t.Fatalf("save translation: saved=%v err=%v", saved, err)
@@ -106,5 +107,44 @@ func TestSearchJavMatchesChineseTitlesAndKeepsFilters(t *testing.T) {
 		if total != tc.want || int64(len(items)) != tc.want {
 			t.Fatalf("search=%q dirs=%v: total=%d items=%d want=%d", tc.search, tc.dirs, total, len(items), tc.want)
 		}
+	}
+}
+
+func TestSaveJavInfoMergesTitles(t *testing.T) {
+	gdb := openTestDB(newTestDependencies(), t)
+	store := NewStore(gdb)
+	for i, tc := range []struct {
+		name                   string
+		original, chinese      string
+		title, zhTitle         string
+		wantTitle, wantZhTitle string
+	}{
+		{"new localized only", "", "", "", " 中文名 ", "", "中文名"},
+		{"fill translation", "原題", "", "", "中文名", "原題", "中文名"},
+		{"preserve translation", "原題", "人工译名", "", "中文名", "原題", "人工译名"},
+		{"localized only already present", "", "已有中文名", "", "中文名", "", "已有中文名"},
+		{"blank input", "原題", "人工译名", "  ", " ", "原題", "人工译名"},
+		{"same original", "原題", "人工译名", "原題", "中文名", "原題", "人工译名"},
+		{"new original and translation", "原題", "旧译名", "新原題", "新译名", "新原題", "新译名"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code := fmt.Sprintf("ABC-%03d", i+1)
+			if tc.original != "" || tc.chinese != "" {
+				if err := gdb.Create(&models.Jav{Code: code, Title: tc.original, ZhTitle: tc.chinese}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			item, err := store.SaveJavInfo(t.Context(), &metadata.JavInfo{Code: code, Title: tc.title, ZhTitle: tc.zhTitle})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stored models.Jav
+			if err := gdb.First(&stored, item.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if stored.Title != tc.wantTitle || stored.ZhTitle != tc.wantZhTitle {
+				t.Fatalf("titles = (%q, %q), want (%q, %q)", stored.Title, stored.ZhTitle, tc.wantTitle, tc.wantZhTitle)
+			}
+		})
 	}
 }

@@ -145,11 +145,11 @@ func TestLookupCacheKeyVersionIsProviderSpecific(t *testing.T) {
 			want:     "v4:jav:javdb:lookup_jav:ABC-001",
 		},
 		{
-			name:     "javdb-api lookup jav uses strict number version",
+			name:     "javdb-api excludes cached localized titles",
 			provider: ProviderJavDBAPI,
 			method:   "lookup_jav",
 			input:    "abc-001",
-			want:     "v5:jav:javdb-api:lookup_jav:ABC-001",
+			want:     "v6:jav:javdb-api:lookup_jav:ABC-001",
 		},
 		{
 			name:     "javdb-api studio link uses strict number version",
