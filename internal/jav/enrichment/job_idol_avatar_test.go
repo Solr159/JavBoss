@@ -123,9 +123,59 @@ func TestIdolAvatarJobRetriesThumbnailsWithoutSourceIndex(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(blocked, "64-v1", "1.png.png")); err != nil {
 		t.Fatalf("thumbnail retry failed: %v", err)
 	}
-	if len(job.retryAt) != 0 {
-		t.Fatalf("successful retry was not cleared: %v", job.retryAt)
+	if !job.retryAt[1].Equal(now.Add(24 * time.Hour)) {
+		t.Fatalf("successful thumbnail retry should defer checks for a day: %v", job.retryAt)
 	}
+}
+
+func TestIdolAvatarJobDefersSuccessWithoutDelayingNewIdols(t *testing.T) {
+	database := openEnrichmentTestDB(newTestDependencies(), t)
+	existing := models.JavIdol{Name: "existing"}
+	if err := database.Create(&existing).Error; err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "1.png")
+	if err := os.WriteFile(path, testAvatarImage(t, "png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	now := start
+	var downloads []int64
+	job := &idolAvatarJob{
+		dir: dir, now: func() time.Time { return now }, retryAt: make(map[int64]time.Time),
+		loadIndex: func(context.Context) (gfriends.Index, error) {
+			return gfriends.Index{"existing": {"first"}, "new": {"second"}}, nil
+		},
+		download: func(_ context.Context, id int64, _ ...string) (string, error) {
+			downloads = append(downloads, id)
+			return "downloaded", nil
+		},
+	}
+	run := func(elapsed time.Duration, want ...int64) {
+		t.Helper()
+		now = start.Add(elapsed)
+		downloads = nil
+		if err := job.run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(downloads, want) {
+			t.Fatalf("after %v downloaded %v, want %v", elapsed, downloads, want)
+		}
+	}
+	run(0)
+	// Removing the file makes any premature recheck visible as a download.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	added := models.JavIdol{Name: "new"}
+	if err := database.Create(&added).Error; err != nil {
+		t.Fatal(err)
+	}
+	run(time.Minute, added.ID)
+	run(24*time.Hour - time.Minute)
+	run(24*time.Hour, existing.ID)
+	run(24*time.Hour+time.Minute, added.ID)
 }
 
 func TestIdolAvatarJobBoundsConcurrencyAndCancelsQueuedDownloads(t *testing.T) {
