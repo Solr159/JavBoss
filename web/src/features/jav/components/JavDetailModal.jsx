@@ -203,7 +203,7 @@ function JavSampleImages({ itemId, initialImages, titleId }) {
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 id={titleId} className="text-base font-semibold text-gray-900 dark:text-ui-text">
-          {zh('样品图像', 'Sample images')}
+          {zh('剧照', 'Stills')}
         </h3>
         <button
           type="button"
@@ -227,9 +227,7 @@ function JavSampleImages({ itemId, initialImages, titleId }) {
         <JavSampleImageGrid images={images} itemId={itemId} />
       ) : !error ? (
         <div className="text-xs text-gray-500 dark:text-ui-faint">
-          {loading
-            ? zh('正在加载样品图像…', 'Loading sample images...')
-            : zh('暂无样品图像', 'No sample images')}
+          {loading ? zh('正在加载剧照…', 'Loading stills...') : zh('暂无剧照', 'No stills')}
         </div>
       ) : null}
     </section>
@@ -257,7 +255,7 @@ function JavSampleImageGrid({ images, itemId }) {
   const previewItems = useMemo(
     () =>
       displayImages.map((image, index) => ({
-        name: zh(`样品图像 ${index + 1}`, `Sample image ${index + 1}`),
+        name: zh(`剧照 ${index + 1}`, `Still ${index + 1}`),
         url: image.detail_url,
       })),
     [displayImages]
@@ -270,12 +268,9 @@ function JavSampleImageGrid({ images, itemId }) {
           <img
             key={`${image.detail_url}-${index}`}
             src={image.thumbnail_url}
-            alt={zh(`样品图像 ${index + 1}`, `Sample image ${index + 1}`)}
+            alt={zh(`剧照 ${index + 1}`, `Still ${index + 1}`)}
             onClick={() => setPreviewItem(previewItems[index])}
-            aria-label={zh(
-              `放大查看第 ${index + 1} 张样品图像`,
-              `Enlarge sample image ${index + 1}`
-            )}
+            aria-label={zh(`放大查看第 ${index + 1} 张剧照`, `Enlarge still ${index + 1}`)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault()
@@ -920,6 +915,32 @@ export default function JavDetailModal({
         </div>
 
         <div className="mt-7 space-y-7">
+          {itemId ? (
+            <JavSampleImages
+              key={itemId}
+              itemId={itemId}
+              initialImages={itemSampleImages}
+              titleId={`${titleId}-sample-images`}
+            />
+          ) : null}
+
+          <section
+            className="border-t border-gray-200 pt-5 dark:border-ui-border"
+            aria-labelledby={`${titleId}-screenshots`}
+          >
+            <h3
+              id={`${titleId}-screenshots`}
+              className="mb-3 text-base font-semibold text-gray-900 dark:text-ui-text"
+            >
+              {zh('视频截图', 'Video screenshots')}
+            </h3>
+            <JavScreenshotGrid
+              videos={videos}
+              onPlayAtTime={onVideoPlayAtTime}
+              onCoverChanged={onVideoCoverChanged}
+            />
+          </section>
+
           <section
             className="border-t border-gray-200 pt-5 dark:border-ui-border"
             aria-labelledby={`${titleId}-videos`}
@@ -955,32 +976,6 @@ export default function JavDetailModal({
                 {zh('暂无关联视频', 'No related videos')}
               </div>
             )}
-          </section>
-
-          {itemId ? (
-            <JavSampleImages
-              key={itemId}
-              itemId={itemId}
-              initialImages={itemSampleImages}
-              titleId={`${titleId}-sample-images`}
-            />
-          ) : null}
-
-          <section
-            className="border-t border-gray-200 pt-5 dark:border-ui-border"
-            aria-labelledby={`${titleId}-screenshots`}
-          >
-            <h3
-              id={`${titleId}-screenshots`}
-              className="mb-3 text-base font-semibold text-gray-900 dark:text-ui-text"
-            >
-              {zh('视频截图', 'Video screenshots')}
-            </h3>
-            <JavScreenshotGrid
-              videos={videos}
-              onPlayAtTime={onVideoPlayAtTime}
-              onCoverChanged={onVideoCoverChanged}
-            />
           </section>
         </div>
       </div>

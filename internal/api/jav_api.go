@@ -286,7 +286,7 @@ func resolveJavSampleImages(c *gin.Context) {
 			return
 		}
 		logging.Error("get JAV sample images item id=%d: %v", id, err)
-		respondLocalizedError(c, http.StatusInternalServerError, "加载样品图失败", "Failed to load sample images")
+		respondLocalizedError(c, http.StatusInternalServerError, "加载剧照失败", "Failed to load stills")
 		return
 	}
 	refresh := queryBool(c, "refresh", false)
@@ -311,20 +311,20 @@ func resolveJavSampleImages(c *gin.Context) {
 	if len(images) == 0 {
 		if lookupErr != nil {
 			logging.Error("lookup JAV sample images code=%s: %v", item.Code, lookupErr)
-			respondLocalizedError(c, http.StatusBadGateway, "样品图来源暂时不可用，请稍后重试", "Sample image providers are temporarily unavailable; try again later")
+			respondLocalizedError(c, http.StatusBadGateway, "剧照来源暂时不可用，请稍后重试", "Still image providers are temporarily unavailable; try again later")
 			return
 		}
 		if refresh {
 			if len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
-				respondLocalizedError(c, http.StatusNotFound, "未找到其他可用的样品图像", "No alternative sample images found")
+				respondLocalizedError(c, http.StatusNotFound, "未找到其他可用的剧照", "No alternative stills found")
 				return
 			}
-			respondLocalizedError(c, http.StatusNotFound, "未找到可用的样品图像", "No sample images found")
+			respondLocalizedError(c, http.StatusNotFound, "未找到可用的剧照", "No stills found")
 			return
 		}
 		if err := dbpkg.Default().MarkJavSampleImagesNotFound(c.Request.Context(), item.ID); err != nil {
 			logging.Error("mark JAV sample images not found id=%d code=%s: %v", item.ID, item.Code, err)
-			respondLocalizedError(c, http.StatusInternalServerError, "保存样品图查询状态失败", "Failed to save sample image lookup state")
+			respondLocalizedError(c, http.StatusInternalServerError, "保存剧照查询状态失败", "Failed to save still image lookup state")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"sample_images": models.NewJavSampleImagesNotFound()})
@@ -334,7 +334,7 @@ func resolveJavSampleImages(c *gin.Context) {
 	stored, err := dbpkg.Default().SaveJavSampleImages(c.Request.Context(), item.ID, images, refresh)
 	if err != nil {
 		logging.Error("save JAV sample images id=%d code=%s: %v", item.ID, item.Code, err)
-		respondLocalizedError(c, http.StatusInternalServerError, "保存样品图失败", "Failed to save sample images")
+		respondLocalizedError(c, http.StatusInternalServerError, "保存剧照失败", "Failed to save stills")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"sample_images": stored})

@@ -186,6 +186,12 @@ test(
     const button = `${section}?.querySelector('button')`
     const image = `${section}?.querySelector('img')`
     await waitFor(`${button}?.disabled === false`)
+    assert.deepEqual(
+      await evaluate(
+        `[...${section}.parentElement.querySelectorAll(':scope > section h3')].map(h => h.textContent)`
+      ),
+      ['Stills', 'Video screenshots', 'Related videos']
+    )
     await evaluate(`${button}.click()`)
     await waitFor(`window.refreshCalls === 1 && ${button}.disabled`)
     await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')

@@ -330,7 +330,7 @@ export function resolveJavSampleImages(id, { refresh = false, initialImages } = 
       const payload = await res.json()
       const images = Array.isArray(payload?.sample_images) ? payload.sample_images : []
       if (refresh && (!images.length || images[0]?.detail_url === ':not_found')) {
-        throw new Error(zh('未找到可用的样品图像', 'No sample images found'))
+        throw new Error(zh('未找到可用的剧照', 'No stills found'))
       }
       javSampleImagesResolved.set(requestKey, images)
       return images
