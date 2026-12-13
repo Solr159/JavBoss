@@ -192,6 +192,15 @@ test(
       ),
       ['Stills', 'Video screenshots', 'Related videos']
     )
+    const hint = `document.querySelector('section[aria-labelledby$="-screenshots"] > div')`
+    await waitFor(`${hint}?.textContent.includes('No screenshots yet. Press E ')`)
+    assert.ok((await evaluate(`${hint}.offsetHeight`)) < 112)
+    await evaluate(`window.testStore.setState(({ config }) => ({
+      config: { ...config, player_hotkeys: [{ action: 'screenshot', key: 'k', amount: 0 }] }
+    }))`)
+    await waitFor(
+      `${hint}.textContent.includes('Press K while playing with the MPV player or web player')`
+    )
     await evaluate(`${button}.click()`)
     await waitFor(`window.refreshCalls === 1 && ${button}.disabled`)
     await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')

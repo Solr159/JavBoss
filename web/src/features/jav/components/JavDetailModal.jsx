@@ -22,7 +22,10 @@ import { IdolCard, getIdolCardLayoutProps } from '@/features/jav/components/JavI
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
 import { StudioCard } from '@/features/jav/components/JavStudioView'
 import VideoGrid from '@/features/video/components/VideoGrid'
-import { ScreenshotPreviewModal } from '@/features/video/components/VideoScreenshotsModal'
+import {
+  ScreenshotEmptyHint,
+  ScreenshotPreviewModal,
+} from '@/features/video/components/VideoScreenshotsModal'
 import { isUserJavTag } from '@/constants/jav'
 import { getVideoDisplayName } from '@/utils/display'
 import { getIdolDisplayName } from '@/utils/javIdol'
@@ -299,6 +302,7 @@ function JavSampleImageGrid({ images, itemId }) {
 /* eslint-enable jsx-a11y/no-noninteractive-element-to-interactive-role */
 
 function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
+  const playerHotkeys = useStore((state) => state.config?.player_hotkeys)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [failedCount, setFailedCount] = useState(0)
@@ -394,18 +398,16 @@ function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
     }
   }
 
-  if (loading) {
+  if (loading || items.length === 0) {
     return (
-      <div className="flex min-h-28 items-center justify-center rounded-lg border border-dashed border-gray-200 text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
-        {zh('正在加载视频截图…', 'Loading video screenshots...')}
-      </div>
-    )
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="flex min-h-28 items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 text-center text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
-        {failedCount > 0 ? getErrorMessage() : zh('暂无视频截图', 'No video screenshots')}
+      <div className="flex min-h-14 items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-3 text-center text-xs leading-5 text-gray-500 dark:border-ui-border dark:text-ui-faint">
+        {loading ? (
+          zh('正在加载视频截图…', 'Loading video screenshots...')
+        ) : failedCount > 0 ? (
+          getErrorMessage()
+        ) : (
+          <ScreenshotEmptyHint playerHotkeys={playerHotkeys} />
+        )}
       </div>
     )
   }
