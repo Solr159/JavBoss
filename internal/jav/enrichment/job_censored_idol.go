@@ -16,7 +16,7 @@ func StartCensoredIdolEnrichment(ctx context.Context, interval time.Duration) {
 	startPeriodicJob(ctx, interval, "censored jav idols", EnrichCensoredIdols)
 }
 
-// EnrichCensoredIdols fills missing idols through JPHoo's Traditional Chinese pages.
+// EnrichCensoredIdols fills missing idols through AVBASE.
 // Unknown censor states are treated as censored.
 func EnrichCensoredIdols(ctx context.Context) error {
 	return enrichCensoredIdols(ctx, scrape.LookupJavByCodeAndDate)
@@ -28,7 +28,7 @@ func enrichCensoredIdols(ctx context.Context, lookup movieLookup) error {
 		return err
 	}
 	shuffleCandidates(items)
-	const provider = scrape.ProviderJPHoo
+	const provider = scrape.ProviderAVBase
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return err

@@ -20,6 +20,8 @@ const (
 	ProviderJavDBAPI     Provider = 12
 	ProviderAVWiki       Provider = 13
 	ProviderJPHoo        Provider = 14
+	ProviderAirAV        Provider = 15
+	ProviderAVBase       Provider = 16
 )
 
 func (p Provider) String() string {
@@ -46,6 +48,10 @@ func (p Provider) String() string {
 		return "javmenu"
 	case ProviderAVWiki:
 		return "avwiki"
+	case ProviderAirAV:
+		return "airav"
+	case ProviderAVBase:
+		return "avbase"
 	case ProviderJPHoo:
 		return "jphoo"
 	case ProviderMinnanoAV:
@@ -61,7 +67,7 @@ func (p Provider) String() string {
 func ParseProvider(value int) Provider {
 	p := Provider(value)
 	switch p {
-	case ProviderJavBus, ProviderJavDatabase, ProviderUser, ProviderJavDB, ProviderAvmoo, ProviderThePornDB, ProviderJavModel, ProviderAvsox, ProviderJavMenu, ProviderMinnanoAV, ProviderManualScrape, ProviderJavDBAPI, ProviderAVWiki, ProviderJPHoo:
+	case ProviderJavBus, ProviderJavDatabase, ProviderUser, ProviderJavDB, ProviderAvmoo, ProviderThePornDB, ProviderJavModel, ProviderAvsox, ProviderJavMenu, ProviderMinnanoAV, ProviderManualScrape, ProviderJavDBAPI, ProviderAVWiki, ProviderJPHoo, ProviderAirAV, ProviderAVBase:
 		return p
 	default:
 		return ProviderUnknown

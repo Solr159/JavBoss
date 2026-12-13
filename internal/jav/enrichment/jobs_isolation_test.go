@@ -89,7 +89,7 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			}
 			for _, code := range []string{"CEN-001", "UNKNOWN-001"} {
 				cache.values[testReleaseKey+"v3:jav:javmenu:lookup_jav:"+code] = cache.values[testReleaseKey+"v4:jav:javdatabase:lookup_jav:"+code]
-				cache.values[testReleaseKey+"v3:jav:jphoo:lookup_jav:"+code] = cache.values[testReleaseKey+"v4:jav:javdatabase:lookup_jav:"+code]
+				cache.values[testReleaseKey+"v1:jav:avbase:lookup_jav:"+code] = cache.values[testReleaseKey+"v4:jav:javdatabase:lookup_jav:"+code]
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })

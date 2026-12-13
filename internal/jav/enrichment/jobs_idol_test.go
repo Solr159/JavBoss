@@ -84,7 +84,10 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := testReleaseKey + "v3:jav:jphoo:lookup_jav:" + tc.code
+				key := testReleaseKey + "v1:jav:avbase:lookup_jav:" + tc.code
+				if task.uncensored {
+					key = testReleaseKey + "v3:jav:jphoo:lookup_jav:" + tc.code
+				}
 				if eligible && tc.lookup && !tc.hasIdols {
 					wantKeys = append(wantKeys, key)
 				}
@@ -136,7 +139,7 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 			sort.Strings(cache.keys)
 			var want []string
 			if !task.uncensored {
-				want = []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:EMPTY-001", testReleaseKey + "v3:jav:jphoo:lookup_jav:NOTFOUND-001"}
+				want = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001", testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001"}
 			}
 			if !reflect.DeepEqual(cache.keys, want) {
 				t.Fatalf("second scan lookups=%v, want %v", cache.keys, want)

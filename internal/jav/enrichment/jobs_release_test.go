@@ -26,7 +26,7 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 	unknown.ReleaseUnix = 0
 	match := scrape.JavInfo{ReleaseUnix: testReleaseUnix + 10*86400, Studio: "Right Studio", Series: "Right Series", Actors: []string{"Right Idol"}}
 	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
-		testReleaseKey + "v3:jav:jphoo:lookup_jav:NO-MATCH":       wrong,
+		testReleaseKey + "v1:jav:avbase:lookup_jav:NO-MATCH":      wrong,
 		testReleaseKey + "v3:jav:javmenu:lookup_jav:NO-MATCH":     unknown,
 		testReleaseKey + "v4:jav:javdatabase:lookup_jav:NO-MATCH": wrong,
 		testReleaseKey + "v7:jav:avmoo:lookup_jav:NO-MATCH":       match,

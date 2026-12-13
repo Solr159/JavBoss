@@ -16,7 +16,7 @@ func TestEnrichCensoredIdolsContinuesAfterEmptyOrFailedLookup(t *testing.T) {
 		err  error
 	}{
 		{name: "not found", err: scrape.ErrNotFound},
-		{name: "provider unavailable", err: errors.New("jphoo: http 503")},
+		{name: "provider unavailable", err: errors.New("avbase: http 503")},
 		{name: "nil result"},
 		{name: "empty actors", info: &scrape.JavInfo{}},
 		{name: "blank actors", info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"", "  "}}},
@@ -31,8 +31,8 @@ func TestEnrichCensoredIdolsContinuesAfterEmptyOrFailedLookup(t *testing.T) {
 			calls := 0
 			err := enrichCensoredIdols(t.Context(), func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				calls++
-				if provider != scrape.ProviderJPHoo {
-					t.Fatalf("provider=%s, want jphoo", provider)
+				if provider != scrape.ProviderAVBase {
+					t.Fatalf("provider=%s, want avbase", provider)
 				}
 				if code == "EMPTY-001" {
 					return tc.info, tc.err

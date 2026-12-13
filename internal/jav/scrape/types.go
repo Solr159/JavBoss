@@ -27,6 +27,8 @@ const (
 	ProviderJavDBAPI     = metadata.ProviderJavDBAPI
 	ProviderAVWiki       = metadata.ProviderAVWiki
 	ProviderJPHoo        = metadata.ProviderJPHoo
+	ProviderAirAV        = metadata.ProviderAirAV
+	ProviderAVBase       = metadata.ProviderAVBase
 )
 
 func ParseProvider(value int) Provider { return metadata.ParseProvider(value) }
