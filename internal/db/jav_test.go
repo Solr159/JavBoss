@@ -1936,6 +1936,11 @@ func TestSaveJavInfoPersistsUncensoredState(t *testing.T) {
 	save(&metadata.JavInfo{Code: "UNC-001", Title: "Unknown refresh", Provider: metadata.ProviderJavBus})
 	assertState("UNC-001", &uncensored)
 
+	for _, code := range []string{"UNC-001", "CEN-001"} {
+		save(&metadata.JavInfo{Code: code, Title: "Manual unknown", Provider: metadata.ProviderManualScrape})
+		assertState(code, nil)
+	}
+
 	var unknownRec models.Jav
 	if err := gdb.Where("code = ?", "UNK-001").First(&unknownRec).Error; err != nil {
 		t.Fatalf("load unknown jav: %v", err)

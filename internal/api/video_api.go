@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -160,17 +161,17 @@ type videoJavScrapeSettingsRequest struct {
 }
 
 type videoJavManualScrapeRequest struct {
-	LocationID   int64    `json:"location_id"`
-	Code         string   `json:"code"`
-	Title        string   `json:"title"`
-	Studio       string   `json:"studio"`
-	Series       string   `json:"series"`
-	ReleaseDate  string   `json:"release_date"`
-	DurationMin  *int     `json:"duration_min"`
-	Tags         []string `json:"tags"`
-	Actors       []string `json:"actors"`
-	CoverURL     string   `json:"cover_url"`
-	IsUncensored *bool    `json:"is_uncensored"`
+	LocationID   int64           `json:"location_id"`
+	Code         string          `json:"code"`
+	Title        string          `json:"title"`
+	Studio       string          `json:"studio"`
+	Series       string          `json:"series"`
+	ReleaseDate  string          `json:"release_date"`
+	DurationMin  *int            `json:"duration_min"`
+	Tags         []string        `json:"tags"`
+	Actors       []string        `json:"actors"`
+	CoverURL     string          `json:"cover_url"`
+	IsUncensored json.RawMessage `json:"is_uncensored"`
 }
 
 type videoJavExistingLinkRequest struct {
@@ -1011,6 +1012,9 @@ func manualVideoJavScrape(c *gin.Context) {
 		messageZH := "手动刮削信息无效"
 		messageEN := "Invalid manual scrape metadata"
 		switch err.Error() {
+		case "is_uncensored must be true, false or null":
+			messageZH = "有码状态必须为未知、有码或无码"
+			messageEN = "Censor state must be unknown, censored or uncensored"
 		case "code is required":
 			messageZH = "番号不能为空"
 			messageEN = "JAV code is required"
@@ -1107,6 +1111,10 @@ func manualScrapeRequestToJavInfo(req videoJavManualScrapeRequest) (*scrape.JavI
 	if durationMin < 0 {
 		return nil, errors.New("duration_min must be non-negative")
 	}
+	var isUncensored *bool
+	if err := json.Unmarshal(req.IsUncensored, &isUncensored); err != nil {
+		return nil, errors.New("is_uncensored must be true, false or null")
+	}
 	info := &scrape.JavInfo{
 		Code:         code,
 		Title:        title,
@@ -1117,7 +1125,7 @@ func manualScrapeRequestToJavInfo(req videoJavManualScrapeRequest) (*scrape.JavI
 		Tags:         normalizeTextList(req.Tags),
 		Actors:       normalizeTextList(req.Actors),
 		CoverURL:     strings.TrimSpace(req.CoverURL),
-		IsUncensored: req.IsUncensored,
+		IsUncensored: isUncensored,
 		Provider:     scrape.ProviderManualScrape,
 	}
 	return info, nil

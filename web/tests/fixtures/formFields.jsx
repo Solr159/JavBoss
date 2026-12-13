@@ -34,7 +34,16 @@ function Fixture() {
         />
       )
     case 'scrape':
-      return <VideoScrapeSettingsModal {...props} video={video} saving={saving} />
+      return (
+        <VideoScrapeSettingsModal
+          {...props}
+          video={video}
+          saving={saving}
+          onManualScrape={(info) => {
+            window.manualSubmission = info
+          }}
+        />
+      )
     default:
       return <JavEditModal {...props} item={item} />
   }

@@ -129,8 +129,8 @@ function initialManualInfo(video) {
 
 function manualPayload(info) {
   const duration = String(info.duration_min || '').trim()
-  const isUncensored = String(info.is_uncensored || '')
-  const payload = {
+  const state = String(info.is_uncensored ?? '')
+  return {
     code: String(info.code || '')
       .trim()
       .toUpperCase(),
@@ -142,10 +142,8 @@ function manualPayload(info) {
     tags: textToList(info.tags_text),
     actors: textToList(info.actors_text),
     cover_url: String(info.cover_url || '').trim(),
+    is_uncensored: state === '' ? null : state === 'true',
   }
-  if (isUncensored === 'true') payload.is_uncensored = true
-  if (isUncensored === 'false') payload.is_uncensored = false
-  return payload
 }
 
 export default function VideoScrapeSettingsModal({

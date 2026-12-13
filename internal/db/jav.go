@@ -3450,6 +3450,9 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 	if info.IsUncensored != nil {
 		isUncensored := *info.IsUncensored
 		javRec.IsUncensored = &isUncensored
+	} else if provider == metadata.ProviderManualScrape {
+		// Manual submissions explicitly select unknown. Automatic lookups may lack this field.
+		javRec.IsUncensored = nil
 	}
 	manualMetadata := provider == metadata.ProviderManualScrape || provider == metadata.ProviderUser
 	if studio := strings.TrimSpace(info.Studio); manualMetadata && studio != "" {
