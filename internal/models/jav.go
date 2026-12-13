@@ -158,7 +158,6 @@ type JavIdol struct {
 	ID            int64      `json:"id" gorm:"primaryKey"`
 	Name          string     `json:"name" gorm:"uniqueIndex"`
 	RomanName     string     `json:"roman_name"`
-	JapaneseName  string     `json:"japanese_name"`
 	ChineseName   string     `json:"chinese_name"`
 	HeightCM      *int       `json:"height_cm"`
 	BirthDate     *time.Time `json:"birth_date"`

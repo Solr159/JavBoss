@@ -19,7 +19,7 @@ type JavIdolAvatarCandidate struct {
 func (store *Store) ListIdolAvatarCandidates(ctx context.Context) ([]JavIdolAvatarCandidate, error) {
 	var idols []models.JavIdol
 	if err := store.conn.WithContext(ctx).
-		Select("id", "name", "japanese_name", "chinese_name", "roman_name").
+		Select("id", "name", "chinese_name", "roman_name").
 		Order("id").Find(&idols).Error; err != nil {
 		return nil, fmt.Errorf("list idol avatar candidates: %w", err)
 	}
@@ -33,7 +33,7 @@ func (store *Store) ListIdolAvatarCandidates(ctx context.Context) ([]JavIdolAvat
 	}
 	items := make([]JavIdolAvatarCandidate, 0, len(idols))
 	for _, idol := range idols {
-		names := append([]string{idol.JapaneseName, idol.Name}, byID[idol.ID]...)
+		names := append([]string{idol.Name}, byID[idol.ID]...)
 		names = append(names, idol.ChineseName, idol.RomanName)
 		item := JavIdolAvatarCandidate{ID: idol.ID}
 		seen := make(map[string]bool)

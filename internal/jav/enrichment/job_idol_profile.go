@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"strings"
 	"time"
+	"unicode"
 
 	"javboss/internal/common/logging"
 	"javboss/internal/db"
@@ -35,10 +36,7 @@ func EnrichIdolProfiles(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		lookupName := strings.TrimSpace(idol.JapaneseName)
-		if lookupName == "" {
-			lookupName = strings.TrimSpace(idol.Name)
-		}
+		names := idolLookupNames(idol.Name, idol.Aliases)
 		var (
 			javDatabaseInfo *scrape.ActressInfo
 			avWikiInfo      *scrape.ActressInfo
@@ -57,28 +55,29 @@ func EnrichIdolProfiles(ctx context.Context) error {
 			}
 		}
 
-		var avWikiLookup, javModelLookup idolActressLookup
-		if lookupName != "" {
-			avWikiLookup = func() (*scrape.ActressInfo, error) {
-				return scrape.LookupActressByJapaneseName(ctx, lookupName, scrape.ProviderAVWiki)
-			}
-			javModelLookup = func() (*scrape.ActressInfo, error) {
-				return scrape.LookupActressByJapaneseName(ctx, lookupName, scrape.ProviderJavModel)
+		lookupByName := func(provider scrape.Provider) idolActressLookup {
+			return func() (*scrape.ActressInfo, error) {
+				for _, name := range names {
+					info, err := scrape.LookupActressByJapaneseName(ctx, name, provider)
+					if !errors.Is(err, scrape.ErrNotFound) {
+						return info, err
+					}
+				}
+				return nil, scrape.ErrNotFound
 			}
 		}
-
-		lookupResults := lookupActressProfilesConcurrently(avWikiLookup, javDatabaseLookup, javModelLookup)
+		lookupResults := lookupActressProfilesConcurrently(lookupByName(scrape.ProviderAVWiki), javDatabaseLookup, lookupByName(scrape.ProviderJavModel))
 		avWikiInfo = lookupResults[0].info
 		javDatabaseInfo = lookupResults[1].info
 		javModelInfo = lookupResults[2].info
 		if lookupErr := lookupResults[0].err; lookupErr != nil && !errors.Is(lookupErr, scrape.ErrNotFound) {
-			logging.Error("lookup actress (avwiki) failed idol=%d name=%s err=%v", idol.ID, lookupName, lookupErr)
+			logging.Error("lookup actress (avwiki) failed idol=%d name=%s err=%v", idol.ID, idol.Name, lookupErr)
 		}
 		if lookupErr := lookupResults[1].err; lookupErr != nil && !errors.Is(lookupErr, scrape.ErrNotFound) {
 			logging.Error("lookup actress (javdatabase) failed idol=%s code=%s err=%v", idol.Name, code, lookupErr)
 		}
 		if lookupErr := lookupResults[2].err; lookupErr != nil && !errors.Is(lookupErr, scrape.ErrNotFound) {
-			logging.Error("lookup actress (javmodel) failed idol=%d name=%s err=%v", idol.ID, lookupName, lookupErr)
+			logging.Error("lookup actress (javmodel) failed idol=%d name=%s err=%v", idol.ID, idol.Name, lookupErr)
 		}
 
 		info := mergeActressInfosByPriority(avWikiInfo, javDatabaseInfo, javModelInfo)
@@ -98,4 +97,21 @@ func EnrichIdolProfiles(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// Prefer Japanese script when the primary name is romanized.
+func idolLookupNames(name string, aliases []string) []string {
+	var preferred, other []string
+	for _, n := range append([]string{name}, aliases...) {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		if strings.IndexFunc(n, func(r rune) bool { return unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han) }) >= 0 {
+			preferred = append(preferred, n)
+		} else {
+			other = append(other, n)
+		}
+	}
+	return append(preferred, other...)
 }

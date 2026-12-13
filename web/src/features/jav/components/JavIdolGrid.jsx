@@ -150,7 +150,7 @@ export function IdolCard({
   const bwh = formatBwh(item)
   const bwhDisplay = formatBwhDisplay(bwh)
   const cup = formatCup(item?.cup)
-  const javDBSearchName = String(item?.japanese_name || item?.name || '').trim()
+  const javDBSearchName = String(item?.name || '').trim()
   const javDBSearchURL = javDBSearchName
     ? `https://javdb.com/search?f=actor&q=${encodeURIComponent(javDBSearchName)}`
     : ''
@@ -488,17 +488,12 @@ export function JavIdolEditModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2 md:[&>:first-child]:col-span-2">
             <TextField
               label={zh('名称', 'Name')}
               value={form.name}
               onChange={(value) => setField('name', value)}
               required
-            />
-            <TextField
-              label={zh('日文名', 'Japanese name')}
-              value={form.japanese_name}
-              onChange={(value) => setField('japanese_name', value)}
             />
             <TextField
               label={zh('罗马名', 'Roman name')}
@@ -910,7 +905,6 @@ function buildIdolEditForm(item) {
   return {
     name: String(item?.name || ''),
     roman_name: String(item?.roman_name || ''),
-    japanese_name: String(item?.japanese_name || ''),
     chinese_name: String(item?.chinese_name || ''),
     height_cm: valueToInput(item?.height_cm),
     birth_date: formatBirthDate(item?.birth_date),
@@ -928,7 +922,6 @@ function buildIdolEditPayload(form) {
   return {
     name: String(form.name || '').trim(),
     roman_name: String(form.roman_name || '').trim(),
-    japanese_name: String(form.japanese_name || '').trim(),
     chinese_name: String(form.chinese_name || '').trim(),
     height_cm: parseNullableInt(form.height_cm),
     birth_date: String(form.birth_date || '').trim() || null,

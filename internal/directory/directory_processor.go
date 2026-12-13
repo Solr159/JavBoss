@@ -389,7 +389,6 @@ func organizeIdolComponent(idols []models.JavIdol) string {
 		name := firstNonEmptyString(
 			idols[i].ChineseName,
 			idols[i].Name,
-			idols[i].JapaneseName,
 			idols[i].RomanName,
 		)
 		name = sanitizeOrganizeComponent(name)
@@ -900,7 +899,7 @@ func makeJellyfinNFO(item *models.Jav) jellyfinNFO {
 		}
 	}
 	for _, idol := range item.Idols {
-		name := firstNonEmptyString(idol.ChineseName, idol.Name, idol.JapaneseName, idol.RomanName)
+		name := firstNonEmptyString(idol.ChineseName, idol.Name, idol.RomanName)
 		if name != "" {
 			result.Actors = append(result.Actors, jellyfinActor{Name: name})
 		}

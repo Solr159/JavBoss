@@ -13,7 +13,7 @@ func TestListIdolAvatarCandidatesIncludesCompleteProfilesAndAliasesWithoutWorks(
 	database := openTestDB(deps, t)
 	value, birthday := 1, time.Now()
 	idol := models.JavIdol{
-		Name: "Primary", JapaneseName: "日文名", ChineseName: "中文名", RomanName: "Roman",
+		Name: "Primary", ChineseName: "中文名", RomanName: "Roman",
 		HeightCM: &value, BirthDate: &birthday, Bust: &value, Waist: &value, Hips: &value, Cup: &value,
 	}
 	if err := database.Create(&idol).Error; err != nil {
@@ -32,7 +32,7 @@ func TestListIdolAvatarCandidatesIncludesCompleteProfilesAndAliasesWithoutWorks(
 		t.Fatal(err)
 	}
 	want := []JavIdolAvatarCandidate{
-		{ID: idol.ID, Names: []string{"日文名", "Primary", "Alias", "中文名", "Roman"}},
+		{ID: idol.ID, Names: []string{"Primary", "Alias", "日文名", "中文名", "Roman"}},
 		{ID: idol.ID + 1, Names: []string{"No profile"}},
 	}
 	if !reflect.DeepEqual(got, want) {
