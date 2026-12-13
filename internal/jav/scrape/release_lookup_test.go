@@ -23,7 +23,7 @@ func TestAVSearchChecksReleaseDateOnSearchAndDetail(t *testing.T) {
 					body = `<meta name="csrf-token" content="token">`
 				case strings.HasSuffix(req.URL.Path, "/api/search"):
 					body = `{"code":200,"data":[
-						{"movieId":"different","movieFanHao":"ABC-001","releaseDate":"2023-12-31"},
+						{"movieId":"different","movieFanHao":"ABC-001","releaseDate":"2023-12-21"},
 						{"movieId":"conflict","movieFanHao":"ABC-001","releaseDate":"2024-01-01"},
 						{"movieId":"match","movieFanHao":"ABC-001"}
 					]}`
@@ -56,5 +56,37 @@ func TestAVSearchChecksReleaseDateOnSearchAndDetail(t *testing.T) {
 				t.Fatalf("info=%+v details=%v err=%v", info, details, err)
 			}
 		})
+	}
+}
+
+func TestJavDBSelectsClosestDetailWithSameCode(t *testing.T) {
+	httpClient := &http.Client{Transport: testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		var body string
+		switch req.URL.Path {
+		case "/search":
+			body = `<div class="movie-list h cols-4 vcols-8">
+				<div class="item"><a href="/v/first"><div class="video-title"><strong>ABC-001</strong></div></a></div>
+				<div class="item"><a href="/v/closest"><div class="video-title"><strong>ABC-001</strong></div></a></div>
+			</div>`
+		case "/v/first", "/v/closest":
+			date := "2024-01-10"
+			if req.URL.Path == "/v/closest" {
+				date = "2023-12-31"
+			}
+			body = `<nav class="panel movie-panel-info"><div class="panel-block"><strong>日期:</strong><span class="value">` + date + `</span></div></nav>`
+		default:
+			t.Fatalf("unexpected request %s", req.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	})}
+	p, err := newProvider(ProviderJavDB, httpClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := NewMetadataClient(map[Provider]any{ProviderJavDB: p}, nil)
+	const day = int64(1704067200)
+	info, err := client.LookupJavByCode(t.Context(), "ABC-001", ProviderJavDB, day)
+	if err != nil || info == nil || info.ReleaseUnix != day-86400 {
+		t.Fatalf("info=%+v err=%v", info, err)
 	}
 }

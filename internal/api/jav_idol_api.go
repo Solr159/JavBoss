@@ -75,11 +75,10 @@ func createJavIdol(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, dbpkg.JavIdolSummary{
-		ID:           idol.ID,
-		Name:         idol.Name,
-		RomanName:    idol.RomanName,
-		JapaneseName: idol.JapaneseName,
-		ChineseName:  idol.ChineseName,
+		ID:          idol.ID,
+		Name:        idol.Name,
+		RomanName:   idol.RomanName,
+		ChineseName: idol.ChineseName,
 	})
 }
 
@@ -229,17 +228,16 @@ func updateJavIdol(c *gin.Context) {
 	}
 
 	var req struct {
-		Name         string   `json:"name"`
-		RomanName    string   `json:"roman_name"`
-		JapaneseName string   `json:"japanese_name"`
-		ChineseName  string   `json:"chinese_name"`
-		HeightCM     *int     `json:"height_cm"`
-		BirthDate    *string  `json:"birth_date"`
-		Bust         *int     `json:"bust"`
-		Waist        *int     `json:"waist"`
-		Hips         *int     `json:"hips"`
-		Cup          *int     `json:"cup"`
-		Aliases      []string `json:"aliases"`
+		Name        string   `json:"name"`
+		RomanName   string   `json:"roman_name"`
+		ChineseName string   `json:"chinese_name"`
+		HeightCM    *int     `json:"height_cm"`
+		BirthDate   *string  `json:"birth_date"`
+		Bust        *int     `json:"bust"`
+		Waist       *int     `json:"waist"`
+		Hips        *int     `json:"hips"`
+		Cup         *int     `json:"cup"`
+		Aliases     []string `json:"aliases"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "修改女优信息请求无效", "Invalid idol update request")
@@ -260,17 +258,16 @@ func updateJavIdol(c *gin.Context) {
 	}
 
 	item, err := dbpkg.Default().UpdateJavIdol(c.Request.Context(), id, dbpkg.JavIdolUpdateInput{
-		Name:         req.Name,
-		RomanName:    req.RomanName,
-		JapaneseName: req.JapaneseName,
-		ChineseName:  req.ChineseName,
-		HeightCM:     req.HeightCM,
-		BirthDate:    birthDate,
-		Bust:         req.Bust,
-		Waist:        req.Waist,
-		Hips:         req.Hips,
-		Cup:          req.Cup,
-		Aliases:      req.Aliases,
+		Name:        req.Name,
+		RomanName:   req.RomanName,
+		ChineseName: req.ChineseName,
+		HeightCM:    req.HeightCM,
+		BirthDate:   birthDate,
+		Bust:        req.Bust,
+		Waist:       req.Waist,
+		Hips:        req.Hips,
+		Cup:         req.Cup,
+		Aliases:     req.Aliases,
 	}, nil)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -409,7 +406,6 @@ func enrichJavIdolSummaries(ctx context.Context, items []dbpkg.JavIdolSummary) {
 func enrichJavIdolSummary(ctx context.Context, item *dbpkg.JavIdolSummary, coverDir string) {
 	item.Name = strings.TrimSpace(item.Name)
 	item.RomanName = strings.TrimSpace(item.RomanName)
-	item.JapaneseName = strings.TrimSpace(item.JapaneseName)
 	item.ChineseName = strings.TrimSpace(item.ChineseName)
 	item.CoverCode = strings.TrimSpace(item.CoverCode)
 

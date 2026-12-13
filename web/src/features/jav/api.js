@@ -139,9 +139,7 @@ export async function fetchTitleTranslationBatch({ signal, target = 'title' } = 
 
 export const javIdolResolveInFlight = new Map()
 
-export const javSampleImagesResolveInFlight = new Map()
-
-export const javSampleImagesResolved = new Map()
+const javSampleImagesResolveInFlight = new Map()
 
 export async function updateVideoJavScrapeSettings(videoId, { mode = 'auto', code = '' } = {}) {
   const res = await fetchLibraryMutation(`/videos/${videoId}/jav-scrape`, {
@@ -239,7 +237,7 @@ export async function fetchJavs({
   return res.json()
 }
 
-function javFilterParams({
+export function javFilterParams({
   search = '',
   idolIds = [],
   tagIds = [],
@@ -296,30 +294,14 @@ export async function fetchJavFilterOptions({
   return res.json()
 }
 
-export function javSampleImagesRequest(id) {
+export function resolveJavSampleImages(id, { refresh = false } = {}) {
   const javId = Number(id)
-  return {
-    javId,
-    requestKey: String(javId),
-  }
-}
-
-export function getResolvedJavSampleImages(id) {
-  const { javId, requestKey } = javSampleImagesRequest(id)
-  if (!Number.isFinite(javId) || javId <= 0) return null
-  return javSampleImagesResolved.get(requestKey) || null
-}
-
-export function resolveJavSampleImages(id) {
-  const { javId, requestKey } = javSampleImagesRequest(id)
   if (!Number.isFinite(javId) || javId <= 0) return Promise.resolve([])
-  const resolved = javSampleImagesResolved.get(requestKey)
-  if (resolved) return Promise.resolve(resolved)
-
-  const existing = javSampleImagesResolveInFlight.get(requestKey)
+  const existing = javSampleImagesResolveInFlight.get(javId)
   if (existing) return existing
 
-  const request = apiFetch(`/jav/items/${encodeURIComponent(javId)}/sample-images`, {
+  const url = `/jav/items/${encodeURIComponent(javId)}/sample-images`
+  const request = apiFetch(refresh ? `${url}?refresh=1` : url, {
     method: 'POST',
     cache: 'no-store',
   })
@@ -327,13 +309,15 @@ export function resolveJavSampleImages(id) {
       if (!res.ok) throw await apiError(res)
       const payload = await res.json()
       const images = Array.isArray(payload?.sample_images) ? payload.sample_images : []
-      javSampleImagesResolved.set(requestKey, images)
+      if (refresh && (!images.length || images[0]?.detail_url === ':not_found')) {
+        throw new Error(zh('未找到可用的剧照', 'No stills found'))
+      }
       return images
     })
     .finally(() => {
-      javSampleImagesResolveInFlight.delete(requestKey)
+      javSampleImagesResolveInFlight.delete(javId)
     })
-  javSampleImagesResolveInFlight.set(requestKey, request)
+  javSampleImagesResolveInFlight.set(javId, request)
   return request
 }
 
@@ -400,9 +384,9 @@ export async function deleteJavVideos(id) {
   return res.json()
 }
 
-export async function updateJavItem(id, payload) {
+export async function updateJavItem(id, payload, filters = '') {
   const res = await fetchLibraryMutation(
-    `/jav/items/${encodeURIComponent(id)}`,
+    `/jav/items/${encodeURIComponent(id)}${filters ? `?${filters}` : ''}`,
     {
       method: 'PUT',
       headers: jsonHeaders,

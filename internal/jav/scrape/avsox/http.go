@@ -61,6 +61,8 @@ func (p *AvsoxClient) fetchAvsoxMovieWithSession(ctx context.Context, session av
 		return nil, err
 	}
 
+	var best *avsoxAPIMovie
+	var selection metadata.ReleaseDateSelection
 	for _, result := range searchResults {
 		if !result.Matches(code, normalizeAvsoxCodeForCompare, releaseUnix...) {
 			continue
@@ -79,13 +81,20 @@ func (p *AvsoxClient) fetchAvsoxMovieWithSession(ctx context.Context, session av
 		if strings.TrimSpace(movie.MovieID) == "" {
 			movie.MovieID = result.MovieID
 		}
-		if len(releaseUnix) > 0 && (normalizeAvsoxCodeForCompare(movie.MovieFanHao) != normalizeAvsoxCodeForCompare(code) ||
-			!metadata.MatchesReleaseDate(parseutil.ParseDateUnix(movie.ReleaseDate), releaseUnix...)) {
+		if len(releaseUnix) > 0 && normalizeAvsoxCodeForCompare(movie.MovieFanHao) != normalizeAvsoxCodeForCompare(code) {
 			continue
 		}
-		return &movie, nil
+		if selection.Consider(parseutil.ParseDateUnix(movie.ReleaseDate), releaseUnix...) {
+			best = &movie
+			if selection.Exact() {
+				break
+			}
+		}
 	}
-	return nil, metadata.ErrNotFound
+	if best == nil {
+		return nil, metadata.ErrNotFound
+	}
+	return best, nil
 }
 
 func (p *AvsoxClient) cachedAvsoxSession(ctx context.Context, code string) (avsoxSession, error) {

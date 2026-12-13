@@ -51,7 +51,6 @@ function buildIdolSearchText(idol, preferChineseName) {
     getIdolDisplayName(idol, preferChineseName),
     idol?.name,
     idol?.roman_name,
-    idol?.japanese_name,
     idol?.chinese_name,
     ...aliases,
   ]

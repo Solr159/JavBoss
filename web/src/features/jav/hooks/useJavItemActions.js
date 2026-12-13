@@ -11,7 +11,6 @@ import { getJavDisplayTitle } from '@/utils/jav'
 import { normalizeJavTitleMaxRows } from '@/features/jav/presentation'
 import { buildExternalLinks } from '@/features/jav/externalLinks'
 import { openJavDBWithAssist } from '@/utils/javdb'
-import { updateJavItem } from '@/features/jav/api'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
 import { isUserJavTag } from '@/constants/jav'
@@ -218,11 +217,10 @@ export default function useJavItemActions({
     setFavoriteRatingSaving(true)
     setFavoriteRatingError('')
     try {
-      const updated = await updateJavItem(javID, { favorite_rating: nextRating })
+      const updated = await useStore.getState().saveJavItem(javID, { favorite_rating: nextRating })
       detailView?.onItemUpdated?.(updated)
       const savedRating = Number(updated?.favorite_rating) || nextRating
       setFavoriteRating(savedRating)
-      useStore.getState().patchJavItem(updated)
     } catch (error) {
       const message = getErrorMessage(error)
       setFavoriteRating(previousRating)
@@ -234,14 +232,11 @@ export default function useJavItemActions({
   }
 
   const handleEditorSaved = (updated, coverUpdated) => {
+    setEditorOpen(false)
     detailView?.onItemUpdated?.(updated)
-    if (updated?.id) {
-      useStore.getState().patchJavItem(updated)
-    }
     if (coverUpdated) {
       setCoverVersion(Date.now())
     }
-    setEditorOpen(false)
   }
 
   const handleEditorDeleted = (id, videoIds) => {
@@ -252,9 +247,6 @@ export default function useJavItemActions({
 
   const handleCustomTagsSaved = (updated) => {
     detailView?.onItemUpdated?.(updated)
-    if (updated?.id) {
-      useStore.getState().patchJavItem(updated)
-    }
     setCustomTagEditorOpen(false)
   }
 

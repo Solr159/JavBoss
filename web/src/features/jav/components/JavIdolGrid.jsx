@@ -150,7 +150,7 @@ export function IdolCard({
   const bwh = formatBwh(item)
   const bwhDisplay = formatBwhDisplay(bwh)
   const cup = formatCup(item?.cup)
-  const javDBSearchName = String(item?.japanese_name || item?.name || '').trim()
+  const javDBSearchName = String(item?.name || '').trim()
   const javDBSearchURL = javDBSearchName
     ? `https://javdb.com/search?f=actor&q=${encodeURIComponent(javDBSearchName)}`
     : ''
@@ -488,27 +488,30 @@ export function JavIdolEditModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <TextField
-              label={zh('名称', 'Name')}
+              label={zh('日文原名', 'Original Japanese name')}
               value={form.name}
               onChange={(value) => setField('name', value)}
               required
             />
             <TextField
-              label={zh('日文名', 'Japanese name')}
-              value={form.japanese_name}
-              onChange={(value) => setField('japanese_name', value)}
+              label={zh('中文名', 'Chinese name')}
+              value={form.chinese_name}
+              onChange={(value) => setField('chinese_name', value)}
             />
             <TextField
               label={zh('罗马名', 'Roman name')}
               value={form.roman_name}
               onChange={(value) => setField('roman_name', value)}
             />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <TextField
-              label={zh('中文名', 'Chinese name')}
-              value={form.chinese_name}
-              onChange={(value) => setField('chinese_name', value)}
+              label={zh('生日', 'Birth date')}
+              value={form.birth_date}
+              type="date"
+              onChange={(value) => setField('birth_date', value)}
             />
             <TextField
               label={zh('身高', 'Height')}
@@ -517,12 +520,21 @@ export function JavIdolEditModal({
               min="1"
               onChange={(value) => setField('height_cm', value)}
             />
-            <TextField
-              label={zh('生日', 'Birth date')}
-              value={form.birth_date}
-              type="date"
-              onChange={(value) => setField('birth_date', value)}
-            />
+            <label className="flex flex-col gap-1 text-sm font-medium text-gray-700 dark:text-ui-secondary">
+              <span>{zh('罩杯', 'Cup')}</span>
+              <select
+                value={form.cup}
+                onChange={(event) => setField('cup', event.target.value)}
+                className="form-field rounded border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-gray-900"
+              >
+                <option value="">{zh('未设置', 'Unset')}</option>
+                {Array.from({ length: 26 }, (_, index) => index + 1).map((value) => (
+                  <option key={value} value={String(value)}>
+                    {String.fromCharCode(64 + value)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <TextField
               label={zh('胸围', 'Bust')}
               value={form.bust}
@@ -544,21 +556,6 @@ export function JavIdolEditModal({
               min="1"
               onChange={(value) => setField('hips', value)}
             />
-            <label className="flex flex-col gap-1 text-sm font-medium text-gray-700 dark:text-ui-secondary">
-              <span>{zh('罩杯', 'Cup')}</span>
-              <select
-                value={form.cup}
-                onChange={(event) => setField('cup', event.target.value)}
-                className="form-field rounded border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-gray-900"
-              >
-                <option value="">{zh('未设置', 'Unset')}</option>
-                {Array.from({ length: 26 }, (_, index) => index + 1).map((value) => (
-                  <option key={value} value={String(value)}>
-                    {String.fromCharCode(64 + value)}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
 
           <AliasEditor
@@ -623,7 +620,7 @@ function TextField({ label, value, onChange, type = 'text', required = false, mi
         required={required}
         min={min}
         onChange={(event) => onChange?.(event.target.value)}
-        className="form-field rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900"
+        className="form-field w-full min-w-0 rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900"
       />
     </label>
   )
@@ -910,7 +907,6 @@ function buildIdolEditForm(item) {
   return {
     name: String(item?.name || ''),
     roman_name: String(item?.roman_name || ''),
-    japanese_name: String(item?.japanese_name || ''),
     chinese_name: String(item?.chinese_name || ''),
     height_cm: valueToInput(item?.height_cm),
     birth_date: formatBirthDate(item?.birth_date),
@@ -928,7 +924,6 @@ function buildIdolEditPayload(form) {
   return {
     name: String(form.name || '').trim(),
     roman_name: String(form.roman_name || '').trim(),
-    japanese_name: String(form.japanese_name || '').trim(),
     chinese_name: String(form.chinese_name || '').trim(),
     height_cm: parseNullableInt(form.height_cm),
     birth_date: String(form.birth_date || '').trim() || null,

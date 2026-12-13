@@ -21,10 +21,10 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 	if err := gdb.Create(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	wrong := scrape.JavInfo{ReleaseUnix: testReleaseUnix - 1, Studio: "Wrong Studio", Series: "Wrong Series", Actors: []string{"Wrong Idol"}}
+	wrong := scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Studio: "Wrong Studio", Series: "Wrong Series", Actors: []string{"Wrong Idol"}}
 	unknown := wrong
 	unknown.ReleaseUnix = 0
-	match := scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Right Studio", Series: "Right Series", Actors: []string{"Right Idol"}}
+	match := scrape.JavInfo{ReleaseUnix: testReleaseUnix + 10*86400, Studio: "Right Studio", Series: "Right Series", Actors: []string{"Right Idol"}}
 	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
 		testReleaseKey + "v3:jav:jphoo:lookup_jav:NO-MATCH":       wrong,
 		testReleaseKey + "v3:jav:javmenu:lookup_jav:NO-MATCH":     unknown,

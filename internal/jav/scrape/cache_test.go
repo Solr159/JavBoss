@@ -286,11 +286,11 @@ func TestLookupJavReleaseDateCacheIsolation(t *testing.T) {
 		calls  int
 	}{
 		{"ordinary lookup", nil, day, day, 1},
-		{"wrong day", []int64{day + 86400}, day, 0, 2},
-		{"missing date", []int64{day + 2*86400}, 0, 0, 3},
-		{"matching day", []int64{day + 3*86400}, day + 3*86400, day + 3*86400, 4},
-		{"same UTC day cached", []int64{day + 4*86400 - 1}, 0, day + 3*86400, 4},
-		{"dated miss cached", []int64{day + 86400}, day + 86400, 0, 4},
+		{"outside window", []int64{day + 11*86400}, day, 0, 2},
+		{"missing date", []int64{day + 12*86400}, 0, 0, 3},
+		{"matching day", []int64{day + 13*86400}, day + 13*86400, day + 13*86400, 4},
+		{"same UTC day cached", []int64{day + 14*86400 - 1}, 0, day + 13*86400, 4},
+		{"dated miss cached", []int64{day + 11*86400}, day + 86400, 0, 4},
 		{"ordinary hit unchanged", nil, 0, day, 4},
 		{"explicit unknown", []int64{0}, day, 0, 4},
 		{"invalid date", []int64{-1}, day, 0, 4},
@@ -323,7 +323,9 @@ func TestLookupJavReleaseDateReusesOnlyMatchingCodeCache(t *testing.T) {
 		reuse     bool
 	}{
 		{name: "same UTC day", cachedDay: day + 86399, reuse: true},
-		{name: "different day", cachedDay: day - 1},
+		{name: "ten days early", cachedDay: day - 10*86400, reuse: true},
+		{name: "ten days late", cachedDay: day + 10*86400 + 86399, reuse: true},
+		{name: "outside window", cachedDay: day - 10*86400 - 1},
 		{name: "unknown release date"},
 		{name: "ordinary not found", negative: true},
 		{name: "expired matching hit", cachedDay: day, expired: true},
@@ -331,8 +333,8 @@ func TestLookupJavReleaseDateReusesOnlyMatchingCodeCache(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cache := newMemoryLookupCache()
 			provider := &countingLookupProvider{javInfo: &JavInfo{Code: "ABC-001", ReleaseUnix: day, Title: "Fresh"}}
-			client := NewMetadataClient(map[Provider]any{ProviderJPHoo: provider}, cache)
-			key := lookupCacheKey(ProviderJPHoo, "lookup_jav", "ABC-001")
+			client := NewMetadataClient(map[Provider]any{ProviderJavBus: provider}, cache)
+			key := lookupCacheKey(ProviderJavBus, "lookup_jav", "ABC-001")
 			if tc.negative {
 				lookupCacheSetNotFound(client, key)
 			} else {
@@ -349,7 +351,7 @@ func TestLookupJavReleaseDateReusesOnlyMatchingCodeCache(t *testing.T) {
 				wantTitle, wantCalls = "Cached", 0
 			}
 			for i := 0; i < 2; i++ {
-				got, err := client.LookupJavByCode(t.Context(), "abc-001", ProviderJPHoo, day)
+				got, err := client.LookupJavByCode(t.Context(), "abc-001", ProviderJavBus, day)
 				if err != nil || got == nil || got.Title != wantTitle || provider.javCalls != wantCalls {
 					t.Fatalf("lookup %d: got=%+v err=%v calls=%d", i, got, err, provider.javCalls)
 				}
@@ -370,7 +372,7 @@ func TestLookupJavReleaseDateCacheTakesPriority(t *testing.T) {
 	client := NewMetadataClient(map[Provider]any{ProviderJPHoo: provider}, newMemoryLookupCache())
 	for _, code := range []string{"HIT-001", "MISS-001"} {
 		key := lookupCacheKey(ProviderJPHoo, "lookup_jav", code)
-		datedKey := "release:2024-01-01:" + key
+		datedKey := "release:v2:2024-01-01:" + key
 		lookupCacheSetHit(client, key, &JavInfo{Code: code, ReleaseUnix: day, Title: "Ordinary"})
 		if code == "HIT-001" {
 			lookupCacheSetHit(client, datedKey, &JavInfo{Code: code, ReleaseUnix: day, Title: "Dated"})
@@ -388,5 +390,29 @@ func TestLookupJavReleaseDateCacheTakesPriority(t *testing.T) {
 	}
 	if provider.javCalls != 0 {
 		t.Fatalf("unexpected provider calls: %d", provider.javCalls)
+	}
+}
+
+func TestDatedLookupIgnoresLegacyMiss(t *testing.T) {
+	const day = int64(1704067200)
+	provider := &countingLookupProvider{javInfo: &JavInfo{Code: "ABC-001", ReleaseUnix: day + 86400}}
+	client := NewMetadataClient(map[Provider]any{ProviderJavBus: provider}, newMemoryLookupCache())
+	lookupCacheSetNotFound(client, "release:2024-01-01:"+lookupCacheKey(ProviderJavBus, "lookup_jav", "ABC-001"))
+	for range 2 {
+		got, err := client.LookupJavByCode(t.Context(), "ABC-001", ProviderJavBus, day)
+		if err != nil || got == nil || got.ReleaseUnix != day+86400 || provider.javCalls != 1 {
+			t.Fatalf("got=%+v calls=%d err=%v", got, provider.javCalls, err)
+		}
+	}
+}
+
+func TestDatedLookupChecksOtherEditionsAfterInexactCodeHit(t *testing.T) {
+	const day = int64(1704067200)
+	provider := &countingLookupProvider{javInfo: &JavInfo{Code: "ABC-001", ReleaseUnix: day}}
+	client := NewMetadataClient(map[Provider]any{ProviderJPHoo: provider}, newMemoryLookupCache())
+	lookupCacheSetHit(client, lookupCacheKey(ProviderJPHoo, "lookup_jav", "ABC-001"), &JavInfo{Code: "ABC-001", ReleaseUnix: day - 86400})
+	got, err := client.LookupJavByCode(t.Context(), "ABC-001", ProviderJPHoo, day)
+	if err != nil || got == nil || got.ReleaseUnix != day || provider.javCalls != 1 {
+		t.Fatalf("got=%+v calls=%d err=%v", got, provider.javCalls, err)
 	}
 }

@@ -10,13 +10,14 @@ import (
 
 	"javboss/internal/common/logging"
 	"javboss/internal/jav/scrape/internal/htmlutil"
+	"javboss/internal/jav/scrape/internal/parseutil"
 	"javboss/internal/jav/scrape/metadata"
 	"javboss/internal/util"
 
 	"golang.org/x/net/html"
 )
 
-func (p *JavDBClient) fetchJavDBDetailByCode(ctx context.Context, code string) (*html.Node, string, error) {
+func (p *JavDBClient) fetchJavDBDetailByCode(ctx context.Context, code string, releaseUnix ...int64) (*html.Node, string, error) {
 	searchURL := javDBSearchURL(p.BaseURL(), code)
 	searchDoc, status, err := p.fetchJavDBHTML(ctx, searchURL, p.BaseURL())
 	if err != nil {
@@ -26,19 +27,38 @@ func (p *JavDBClient) fetchJavDBDetailByCode(ctx context.Context, code string) (
 		return nil, "", metadata.ErrNotFound
 	}
 
-	detailURL := findJavDBSearchResultURL(searchDoc, code, searchURL)
-	if detailURL == "" {
+	var best *html.Node
+	var bestURL string
+	var selection metadata.ReleaseDateSelection
+	for _, target := range findJavDBSearchResultURLs(searchDoc, code, searchURL) {
+		doc, status, err := p.fetchJavDBHTML(ctx, target, searchURL)
+		if err != nil {
+			return nil, "", err
+		}
+		if status == http.StatusNotFound || doc == nil {
+			if len(releaseUnix) == 0 {
+				return nil, "", metadata.ErrNotFound
+			}
+			continue
+		}
+		if len(releaseUnix) == 0 {
+			return doc, target, nil
+		}
+		fields := extractJavDBMovieFields(doc)
+		if fields.Code != "" && normalizeJavDBCode(fields.Code) != normalizeJavDBCode(code) {
+			continue
+		}
+		if selection.Consider(parseutil.ParseDateUnix(fields.ReleaseDate), releaseUnix...) {
+			best, bestURL = doc, target
+			if selection.Exact() {
+				break
+			}
+		}
+	}
+	if best == nil {
 		return nil, "", metadata.ErrNotFound
 	}
-
-	detailDoc, status, err := p.fetchJavDBHTML(ctx, detailURL, searchURL)
-	if err != nil {
-		return nil, "", err
-	}
-	if status == http.StatusNotFound || detailDoc == nil {
-		return nil, "", metadata.ErrNotFound
-	}
-	return detailDoc, detailURL, nil
+	return best, bestURL, nil
 }
 
 func (p *JavDBClient) fetchJavDBHTML(ctx context.Context, targetURL, referer string) (*html.Node, int, error) {

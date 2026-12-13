@@ -123,18 +123,17 @@ func (store *Store) AddJavsToFavoriteGroups(ctx context.Context, javIDs, groupID
 }
 
 type JavFavoriteItemSummary struct {
-	ZhName       string `json:"zh_name"`
-	ZhTitle      string `json:"zh_title"`
-	ID           int64  `json:"id"`
-	EntityType   string `json:"entity_type"`
-	Name         string `json:"name"`
-	RomanName    string `json:"roman_name"`
-	JapaneseName string `json:"japanese_name"`
-	ChineseName  string `json:"chinese_name"`
-	Code         string `json:"code"`
-	Title        string `json:"title"`
-	WorkCount    int64  `json:"work_count"`
-	SampleCode   string `json:"sample_code"`
+	ZhName      string `json:"zh_name"`
+	ZhTitle     string `json:"zh_title"`
+	ID          int64  `json:"id"`
+	EntityType  string `json:"entity_type"`
+	Name        string `json:"name"`
+	RomanName   string `json:"roman_name"`
+	ChineseName string `json:"chinese_name"`
+	Code        string `json:"code"`
+	Title       string `json:"title"`
+	WorkCount   int64  `json:"work_count"`
+	SampleCode  string `json:"sample_code"`
 }
 
 func normalizeJavFavoriteEntityType(entityType string) (string, error) {
@@ -531,7 +530,7 @@ func (store *Store) ListJavFavoriteGroupItems(ctx context.Context, entityType st
 		query = applyDirectoryFilter(query, "vl", directoryIDs)
 	case JavFavoriteEntityIdol:
 		query = query.
-			Select("'idol' AS entity_type, ji.id, ji.name, ji.roman_name, ji.japanese_name, ji.chinese_name, COUNT(DISTINCT j.id) AS work_count, COALESCE(NULLIF(cover_jav.code, ''), solo_idols.cover_code) AS sample_code").
+			Select("'idol' AS entity_type, ji.id, ji.name, ji.roman_name, ji.chinese_name, COUNT(DISTINCT j.id) AS work_count, COALESCE(NULLIF(cover_jav.code, ''), solo_idols.cover_code) AS sample_code").
 			Joins("JOIN jav_idol ji ON ji.id = jfm.entity_id").
 			Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", store.buildVisibleSoloIdolCoverQuery(ctx, directoryIDs)).
 			Joins("LEFT JOIN jav cover_jav ON cover_jav.id = ji.cover_jav_id").
@@ -540,7 +539,7 @@ func (store *Store) ListJavFavoriteGroupItems(ctx context.Context, entityType st
 			Joins("JOIN video_location vl ON vl.jav_id = j.id").
 			Joins("JOIN directory d ON d.id = vl.directory_id").
 			Where(activeDirectoryWhereSQL("d")).
-			Group("jfm.sort_order, ji.id, ji.name, ji.roman_name, ji.japanese_name, ji.chinese_name, cover_jav.code, solo_idols.cover_code")
+			Group("jfm.sort_order, ji.id, ji.name, ji.roman_name, ji.chinese_name, cover_jav.code, solo_idols.cover_code")
 		query = applyDirectoryFilter(query, "vl", directoryIDs)
 	case JavFavoriteEntityStudio:
 		query = query.

@@ -849,10 +849,9 @@ func TestListJavFavoriteGroupsCountsOnlyVisibleItems(t *testing.T) {
 	emptySeries, visibleSeries = series[0], series[1]
 
 	visibleIdol := models.JavIdol{
-		Name:         "Visible Idol",
-		RomanName:    "Visible Roman",
-		JapaneseName: "可視女优",
-		ChineseName:  "可见女优",
+		Name:        "Visible Idol",
+		RomanName:   "Visible Roman",
+		ChineseName: "可见女优",
 	}
 	emptyIdol := models.JavIdol{Name: "Empty Idol", ChineseName: "空女优"}
 	if err := db.Create(&[]models.JavIdol{visibleIdol, emptyIdol}).Error; err != nil {
@@ -950,8 +949,8 @@ func TestListJavFavoriteGroupsCountsOnlyVisibleItems(t *testing.T) {
 
 	assertFavoriteGroupCount(JavFavoriteEntityJav, 1)
 	idolItems := assertFavoriteGroupCount(JavFavoriteEntityIdol, 1)
-	if idolItems[0].RomanName != "Visible Roman" || idolItems[0].JapaneseName != "可視女优" || idolItems[0].ChineseName != "可见女优" {
-		t.Fatalf("ListJavFavoriteGroupItems(%s) names = roman %q japanese %q chinese %q", JavFavoriteEntityIdol, idolItems[0].RomanName, idolItems[0].JapaneseName, idolItems[0].ChineseName)
+	if idolItems[0].RomanName != "Visible Roman" || idolItems[0].ChineseName != "可见女优" {
+		t.Fatalf("ListJavFavoriteGroupItems(%s) names = roman %q chinese %q", JavFavoriteEntityIdol, idolItems[0].RomanName, idolItems[0].ChineseName)
 	}
 	assertFavoriteGroupCount(JavFavoriteEntityStudio, 1)
 	assertFavoriteGroupCount(JavFavoriteEntitySeries, 1)
@@ -1936,6 +1935,11 @@ func TestSaveJavInfoPersistsUncensoredState(t *testing.T) {
 
 	save(&metadata.JavInfo{Code: "UNC-001", Title: "Unknown refresh", Provider: metadata.ProviderJavBus})
 	assertState("UNC-001", &uncensored)
+
+	for _, code := range []string{"UNC-001", "CEN-001"} {
+		save(&metadata.JavInfo{Code: code, Title: "Manual unknown", Provider: metadata.ProviderManualScrape})
+		assertState(code, nil)
+	}
 
 	var unknownRec models.Jav
 	if err := gdb.Where("code = ?", "UNK-001").First(&unknownRec).Error; err != nil {
@@ -3807,9 +3811,8 @@ func TestMergeJavIdolsOnlyUsesSourceNameAsAlias(t *testing.T) {
 	}
 	canonical := models.JavIdol{Name: "Main Idol"}
 	source := models.JavIdol{
-		Name:         "Alias Idol",
-		JapaneseName: "合并女优",
-		ChineseName:  "合并中文名",
+		Name:        "Alias Idol",
+		ChineseName: "合并中文名",
 	}
 	if err := db.Create(&canonical).Error; err != nil {
 		t.Fatalf("create canonical idol: %v", err)
@@ -3837,15 +3840,6 @@ func TestMergeJavIdolsOnlyUsesSourceNameAsAlias(t *testing.T) {
 	var nameAlias models.JavIdolAlias
 	if err := db.Where("jav_idol_id = ? AND alias = ?", canonical.ID, "Alias Idol").First(&nameAlias).Error; err != nil {
 		t.Fatalf("find name alias: %v", err)
-	}
-	var japaneseAliasCount int64
-	if err := db.Model(&models.JavIdolAlias{}).
-		Where("jav_idol_id = ? AND alias = ?", canonical.ID, "合并女优").
-		Count(&japaneseAliasCount).Error; err != nil {
-		t.Fatalf("count japanese alias: %v", err)
-	}
-	if japaneseAliasCount != 0 {
-		t.Fatalf("japanese name was added as alias")
 	}
 	var chineseAliasCount int64
 	if err := db.Model(&models.JavIdolAlias{}).
@@ -3923,17 +3917,16 @@ func TestUpdateJavIdolUpdatesProfileAndAliases(t *testing.T) {
 	createVideoLocationsForVideos(t, db, video)
 
 	updated, err := deps.store.UpdateJavIdol(ctx, idol.ID, JavIdolUpdateInput{
-		Name:         "New Idol",
-		RomanName:    "New Roman",
-		JapaneseName: "新しい女優",
-		ChineseName:  "新女优",
-		HeightCM:     nil,
-		BirthDate:    &birth,
-		Bust:         intPtr(88),
-		Waist:        intPtr(57),
-		Hips:         intPtr(86),
-		Cup:          intPtr(5),
-		Aliases:      []string{"New Alias", "New Idol", "New Alias"},
+		Name:        "New Idol",
+		RomanName:   "New Roman",
+		ChineseName: "新女优",
+		HeightCM:    nil,
+		BirthDate:   &birth,
+		Bust:        intPtr(88),
+		Waist:       intPtr(57),
+		Hips:        intPtr(86),
+		Cup:         intPtr(5),
+		Aliases:     []string{"New Alias", "New Idol", "New Alias"},
 	}, nil)
 	if err != nil {
 		t.Fatalf("UpdateJavIdol: %v", err)
@@ -3944,8 +3937,13 @@ func TestUpdateJavIdolUpdatesProfileAndAliases(t *testing.T) {
 	if updated.BirthDate == nil || !updated.BirthDate.Equal(birth) {
 		t.Fatalf("birth date = %v, want %v", updated.BirthDate, birth)
 	}
-	if len(updated.Aliases) != 1 || updated.Aliases[0] != "New Alias" {
+	if !reflect.DeepEqual(updated.Aliases, []string{"New Alias"}) {
 		t.Fatalf("aliases = %#v, want New Alias", updated.Aliases)
+	}
+
+	profiles, err := deps.store.ListIdolsMissingProfile(ctx)
+	if err != nil || len(profiles) != 1 || profiles[0].Name != updated.Name || !reflect.DeepEqual(profiles[0].Aliases, updated.Aliases) {
+		t.Fatalf("profile lookup candidates = %#v, err = %v", profiles, err)
 	}
 
 	var oldAliasCount int64
@@ -4027,6 +4025,11 @@ func TestSetJavSampleImagesIfEmpty(t *testing.T) {
 	}
 	if !reflect.DeepEqual(stored.SampleImages, want) {
 		t.Fatalf("stored sample images = %#v, want %#v", stored.SampleImages, want)
+	}
+
+	refreshed, err := deps.store.SaveJavSampleImages(ctx, item.ID, want[1:], true)
+	if err != nil || !reflect.DeepEqual(refreshed, want[1:]) {
+		t.Fatalf("refresh returned %#v, err=%v", refreshed, err)
 	}
 }
 
@@ -4375,5 +4378,32 @@ func TestEnrichmentDiscardsResultsAfterMovieEdit(t *testing.T) {
 		if err := gdb.Model(model).Count(&count).Error; err != nil || count != 0 {
 			t.Fatalf("created stale %T count=%d err=%v", model, count, err)
 		}
+	}
+}
+
+func TestIdolProfileAddsOnlyUnambiguousAliases(t *testing.T) {
+	deps := newTestDependencies()
+	database := openTestDB(deps, t)
+	idols := []models.JavIdol{{Name: "Primary"}, {Name: "Other"}}
+	if err := database.Create(&idols).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "Taken"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{"Primary", false}, {"Other", false}, {"Taken", false}, {" かな ", true}, {"かな", false},
+	} {
+		updated, err := deps.store.UpdateIdolProfile(t.Context(), idols[0].ID, &metadata.ActressInfo{JapaneseName: tc.name})
+		if err != nil || updated != tc.want {
+			t.Fatalf("profile %q: updated=%v err=%v", tc.name, updated, err)
+		}
+	}
+	got, err := deps.store.CreateJavIdol(t.Context(), "かな")
+	if err != nil || got.ID != idols[0].ID {
+		t.Fatalf("alias lookup: %#v, %v", got, err)
 	}
 }

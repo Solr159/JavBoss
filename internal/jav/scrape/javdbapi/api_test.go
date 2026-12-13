@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,7 +81,8 @@ func TestJavDBAPIResolveNumber(t *testing.T) {
 		{"missing id", "ABC-001", []javDBAPIMovie{{Number: "ABC-001"}}, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := resolveJavDBAPIMovieID(tc.movies, tc.code)
+			ids, err := resolveJavDBAPIMovieIDs(tc.movies, tc.code, false)
+			got := strings.Join(ids, ",")
 			if got != tc.want || (err != nil) != (tc.want == "") || errors.Is(err, metadata.ErrNotFound) != tc.notFound {
 				t.Fatalf("got %q, %v", got, err)
 			}
@@ -283,5 +285,24 @@ func TestJavDBAPIUncensoredFromDetailType(t *testing.T) {
 				t.Fatalf("IsUncensored = %v, want %v", info.IsUncensored, tc.want)
 			}
 		})
+	}
+}
+
+func TestJavDBAPIDatedLookupPrefersClosestDetail(t *testing.T) {
+	p := newJavDBAPITestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/search":
+			fmt.Fprint(w, `{"success":1,"data":{"movies":[{"id":"a","number":"ABC-001"},{"id":"b","number":"ABC-001"}]}}`)
+		case "/api/v4/movies/a":
+			fmt.Fprint(w, `{"success":1,"data":{"number":"ABC-001","title":"First","release_date":"2024-01-11"}}`)
+		case "/api/v4/movies/b":
+			fmt.Fprint(w, `{"success":1,"data":{"number":"ABC-001","title":"Closest","release_date":"2023-12-31"}}`)
+		default:
+			t.Errorf("unexpected request: %s", r.URL.Path)
+		}
+	})
+	info, err := p.LookupJavByCode(t.Context(), "ABC-001", 1704067200)
+	if err != nil || info == nil || info.Title != "Closest" {
+		t.Fatalf("info=%+v err=%v", info, err)
 	}
 }

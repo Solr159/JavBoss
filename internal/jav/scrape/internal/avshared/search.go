@@ -23,5 +23,5 @@ func (r MovieSearchResult) Matches(code string, normalize func(string) string, r
 		return true
 	}
 	date := parseutil.ParseDateUnix(r.ReleaseDate)
-	return date == 0 || metadata.MatchesReleaseDate(date, releaseUnix...)
+	return date == 0 || metadata.MatchesProviderReleaseDate(date, releaseUnix...)
 }

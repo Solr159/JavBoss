@@ -25,7 +25,7 @@ import (
 const (
 	localePath       = "/zh-TW"
 	maxResponseBytes = 4 << 20
-	cooldownDuration = 30 * time.Minute
+	cooldownDuration = 3 * time.Hour
 )
 
 // DefaultBaseURL is the official JPHoo origin used without an override.
@@ -49,7 +49,7 @@ type JPHooClient struct {
 
 // New creates a provider using the supplied non-nil HTTP client.
 func New(httpClient *http.Client) *JPHooClient {
-	return &JPHooClient{httpClient: httpClient, limiter: ratelimit.New(time.Second)}
+	return &JPHooClient{httpClient: httpClient, limiter: ratelimit.New(2 * time.Second)}
 }
 
 func (p *JPHooClient) BaseURL() string {
@@ -139,6 +139,9 @@ func (p *JPHooClient) lookup(ctx context.Context, code string, includeActors boo
 	if len(candidates) > 5 {
 		candidates = candidates[:5]
 	}
+	var best *metadata.JavInfo
+	var bestURL string
+	var selection metadata.ReleaseDateSelection
 	for _, target := range candidates {
 		detail, err := p.fetch(ctx, target)
 		if errors.Is(err, metadata.ErrNotFound) {
@@ -154,20 +157,25 @@ func (p *JPHooClient) lookup(ctx context.Context, code string, includeActors boo
 		if err != nil {
 			return nil, "", err
 		}
-		if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
-			continue
-		}
-		if includeActors {
-			info.Actors, err = p.resolveActors(ctx, target, code, len(info.Actors))
-			if err != nil {
-				return nil, "", err
+		if selection.Consider(info.ReleaseUnix, releaseUnix...) {
+			best, bestURL = info, target
+			if selection.Exact() {
+				break
 			}
-		} else {
-			info.Actors = nil
 		}
-		return info, target, nil
 	}
-	return nil, "", metadata.ErrNotFound
+	if best == nil {
+		return nil, "", metadata.ErrNotFound
+	}
+	if includeActors {
+		best.Actors, err = p.resolveActors(ctx, bestURL, code, len(best.Actors))
+		if err != nil {
+			return nil, "", err
+		}
+	} else {
+		best.Actors = nil
+	}
+	return best, bestURL, nil
 }
 
 func (p *JPHooClient) fetch(ctx context.Context, target string) (*goquery.Document, error) {

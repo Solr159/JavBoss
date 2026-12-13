@@ -20,13 +20,14 @@ func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 	}
 	idols := []models.JavIdol{
 		{Name: "A zero"},
-		{Name: "Z popular", ChineseName: "中文名", JapaneseName: "かな", RomanName: "Roman Name"},
+		{Name: "Z popular", ChineseName: "中文名", RomanName: "Roman Name"},
 		{Name: "B one"},
 		{Name: "C disabled"},
 		{Name: "D deleted"},
 	}
 	create(&idols)
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "Former Name"})
+	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "かな"})
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "三上悠亚"})
 	dirs := []models.Directory{{Path: "/sidebar/active"}, {Path: "/sidebar/disabled"}, {Path: "/sidebar/deleted", IsDelete: true}}
 	create(&dirs)

@@ -45,13 +45,14 @@ export function createListResource({
     const background = options.reconcile && (sameQuery || options.background)
     // Revalidate the remaining loaded range without replacing the grid with a spinner.
     if (options.reconcile && sameQuery && waterfall(state) && !random(state)) {
-      params.limit = Math.max(1, state[fields.items]?.length || 0)
+      params.limit = Math.max(1, options.range ?? state[fields.items]?.length ?? 0)
     }
     const request = { generation, key: requestKey, controller: new AbortController() }
+    request.silent = background && options.silent
     pending = request
     set({
       [fields.loading]: !background,
-      [fields.loadingMore]: Boolean(background),
+      [fields.loadingMore]: Boolean(background && !request.silent),
       [fields.error]: null,
     })
     request.promise = (async () => {
@@ -70,7 +71,7 @@ export function createListResource({
           const lastPage = Math.max(1, Math.ceil(total / query(state).limit))
           set({ [fields.total]: total })
           correctPage(lastPage)
-          return load({ force: true, reconcile: true, background })
+          return load({ force: true, reconcile: true, background, silent: options.silent })
         }
         const patch = { [fields.items]: items, [fields.total]: total }
         if (hasNextField)
@@ -96,7 +97,17 @@ export function createListResource({
     const state = get()
     const requestKey = key(state)
     // A background reconciliation must finish before choosing the next offset.
-    if (pending?.key === requestKey) return pending.promise
+    if (pending?.key === requestKey) {
+      const refresh = pending
+      // A silent refresh leaves the waterfall observer active. Honor a scroll
+      // to the bottom once the refreshed rows determine the next offset.
+      if (refresh.silent) {
+        return refresh.promise.then(() => {
+          if (isCurrent(refresh) && successfulKey === requestKey && active(get())) return loadMore()
+        })
+      }
+      return refresh.promise
+    }
     if (pendingMore?.key === requestKey) return pendingMore.promise
     if (
       state[fields.loading] ||
@@ -143,17 +154,19 @@ export function createListResource({
     return request.promise
   }
 
-  const reconcile = (remove = () => false) => {
-    const state = get()
-    const items = (state[fields.items] || []).filter((item) => !remove(item))
-    const removed = (state[fields.items]?.length || 0) - items.length
+  const reconcile = (remove, { silent = false, range } = {}) => {
+    if (remove) {
+      const state = get()
+      const items = (state[fields.items] || []).filter((item) => !remove(item))
+      const removed = (state[fields.items]?.length || 0) - items.length
+      set({
+        [fields.items]: items,
+        [fields.total]: Math.max(0, (state[fields.total] || 0) - removed),
+      })
+    }
+    if (active(get())) return load({ force: true, reconcile: true, silent, range })
     invalidate()
-    set({
-      [fields.items]: items,
-      // Only loaded rows have known membership. The response supplies the filtered total.
-      [fields.total]: Math.max(0, (state[fields.total] || 0) - removed),
-    })
-    return active(get()) ? load({ force: true, reconcile: true }) : Promise.resolve()
+    return Promise.resolve()
   }
 
   return { load, loadMore, invalidate, reconcile }

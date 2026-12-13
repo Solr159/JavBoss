@@ -7,7 +7,7 @@ import {
   optionsByIds,
   SelectedChip,
 } from '@/features/jav/components/JavEditorFields'
-import { createJavTag, updateJavItem } from '@/features/jav/api'
+import { createJavTag } from '@/features/jav/api'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 import AppModal from '@/shared/ui/AppModal'
@@ -102,7 +102,7 @@ export function JavCustomTagModal({ open, item, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      const updated = await updateJavItem(javID, {
+      const updated = await useStore.getState().saveJavItem(javID, {
         tag_ids: selectedTagIds.map((id) => Number(id)).filter((id) => id > 0),
       })
       void loadJavTags?.({ force: true })

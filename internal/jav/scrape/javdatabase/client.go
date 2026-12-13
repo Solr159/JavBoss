@@ -63,7 +63,7 @@ func (p *JavDatabaseClient) LookupJavByCode(ctx context.Context, code string, re
 	}
 	info.CoverURL = parseJavDatabaseCoverURL(doc, movieURL)
 	info.SampleImages = parseutil.ParseSampleImages(doc, movieURL)
-	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+	if !metadata.MatchesProviderReleaseDate(info.ReleaseUnix, releaseUnix...) {
 		return nil, metadata.ErrNotFound
 	}
 	return info, nil

@@ -2,6 +2,7 @@ package enrichment
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -81,5 +82,19 @@ func TestMergeActressInfosUsesProviderPriority(t *testing.T) {
 	info = mergeActressInfosByPriority(nil, javDatabaseInfo, javModelInfo)
 	if info.RomanName != "JavDatabase Roman" || info.HeightCM != 170 || info.Bust != 88 || info.Cup != 5 {
 		t.Fatalf("remaining providers did not fill profile when avwiki was unavailable: %#v", info)
+	}
+}
+
+func TestIdolLookupNames(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		aliases, want []string
+	}{
+		{"Roman", []string{"Alias", "かな", "漢字"}, []string{"かな", "漢字", "Roman", "Alias"}},
+		{"カナ", []string{"別名", " Roman "}, []string{"カナ", "別名", "Roman"}},
+	} {
+		if got := idolLookupNames(tc.name, tc.aliases); !slices.Equal(got, tc.want) {
+			t.Errorf("%q: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

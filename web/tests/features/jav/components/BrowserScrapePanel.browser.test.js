@@ -160,11 +160,18 @@ test(
     )
     assert.equal(await evaluate(`document.querySelector('input[type="date"]').value`), '2024-03-05')
     assert.equal(await evaluate(`${state}.value`), 'false')
-    await evaluate(
-      `${state}.value = ''; ${state}.dispatchEvent(new Event('change', {bubbles:true}))`
-    )
     const submit = `[...document.querySelectorAll('button')].find(b => b.textContent === 'Manual Scrape')`
-    assert.equal(await evaluate(`${submit}.disabled`), false)
+    for (const value of [false, true, null]) {
+      await evaluate(`
+        window.manualSubmission = undefined
+        ${state}.value = '${value ?? ''}'
+        ${state}.dispatchEvent(new Event('change', {bubbles:true}))
+      `)
+      assert.equal(await evaluate(`${submit}.disabled`), false)
+      await evaluate(`${submit}.click()`)
+      const payload = await evaluate('window.manualSubmission')
+      assert.equal(payload.is_uncensored, value)
+    }
   }
 )
 

@@ -14,13 +14,16 @@ type JavIdolAvatarCandidate struct {
 	Names []string
 }
 
-// ListIdolAvatarCandidates includes all idols, regardless of profile completeness
-// or associated works. Local image availability is checked by the caller.
+// ListIdolAvatarCandidates prioritizes idols with more visible works, including
+// idols with no works last. Local image availability is checked by the caller.
 func (store *Store) ListIdolAvatarCandidates(ctx context.Context) ([]JavIdolAvatarCandidate, error) {
 	var idols []models.JavIdol
 	if err := store.conn.WithContext(ctx).
-		Select("id", "name", "japanese_name", "chinese_name", "roman_name").
-		Order("id").Find(&idols).Error; err != nil {
+		Table("jav_idol ji").
+		Select("ji.id, ji.name, ji.chinese_name, ji.roman_name").
+		Joins("LEFT JOIN (?) counts ON counts.jav_idol_id = ji.id", store.buildVisibleIdolWorkCountQuery(ctx, nil)).
+		Order("COALESCE(counts.work_count, 0) DESC, ji.id ASC").
+		Find(&idols).Error; err != nil {
 		return nil, fmt.Errorf("list idol avatar candidates: %w", err)
 	}
 	var aliases []models.JavIdolAlias
@@ -33,7 +36,7 @@ func (store *Store) ListIdolAvatarCandidates(ctx context.Context) ([]JavIdolAvat
 	}
 	items := make([]JavIdolAvatarCandidate, 0, len(idols))
 	for _, idol := range idols {
-		names := append([]string{idol.JapaneseName, idol.Name}, byID[idol.ID]...)
+		names := append([]string{idol.Name}, byID[idol.ID]...)
 		names = append(names, idol.ChineseName, idol.RomanName)
 		item := JavIdolAvatarCandidate{ID: idol.ID}
 		seen := make(map[string]bool)

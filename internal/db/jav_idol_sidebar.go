@@ -22,14 +22,13 @@ type JavIdolSidebarItem struct {
 func (store *Store) ListJavIdolSidebar(ctx context.Context, search string, favoriteGroupID int64) ([]JavIdolSidebarItem, error) {
 	var rows []struct {
 		JavIdolSidebarItem
-		RomanName    string
-		JapaneseName string
-		Aliases      string
+		RomanName string
+		Aliases   string
 	}
 	query := applyJavIdolSearch(store.conn.WithContext(ctx).Table("jav_idol ji"), search)
 	query = applyJavIdolFavoriteGroup(query, favoriteGroupID)
 	if err := query.
-		Select(`ji.id, ji.name, ji.chinese_name, ji.roman_name, ji.japanese_name,
+		Select(`ji.id, ji.name, ji.chinese_name, ji.roman_name,
 			idol_work_counts.work_count,
 			(SELECT GROUP_CONCAT(jia.alias, char(10)) FROM jav_idol_alias jia WHERE jia.jav_idol_id = ji.id) AS aliases`).
 		Joins("JOIN (?) idol_work_counts ON idol_work_counts.jav_idol_id = ji.id", store.buildVisibleIdolWorkCountQuery(ctx, nil)).
@@ -43,7 +42,7 @@ func (store *Store) ListJavIdolSidebar(ctx context.Context, search string, favor
 	readings := make(map[rune]string)
 	for i, row := range rows {
 		items[i] = row.JavIdolSidebarItem
-		names := []string{row.RomanName, row.JapaneseName}
+		names := []string{row.RomanName}
 		if row.Aliases != "" {
 			names = append(names, strings.Split(row.Aliases, "\n")...)
 		}

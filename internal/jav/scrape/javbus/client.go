@@ -79,7 +79,7 @@ func (p *JavBusClient) LookupJavByCode(ctx context.Context, code string, release
 	if rewrite != nil {
 		normalizeJavBusRewrittenInfo(info, rewrite)
 	}
-	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+	if !metadata.MatchesProviderReleaseDate(info.ReleaseUnix, releaseUnix...) {
 		return nil, metadata.ErrNotFound
 	}
 	return info, nil

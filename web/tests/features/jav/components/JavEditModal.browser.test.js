@@ -467,3 +467,65 @@ test(
     ])
   }
 )
+
+for (const matches of [true, false]) {
+  test(
+    `saving a JAV edit immediately ${matches ? 'updates' : 'removes'} the card before list refresh`,
+    { skip: browserUnavailable, timeout: 60000 },
+    async (t) => {
+      const { origin, command, evaluate, waitFor } = await openBrowser(t)
+      await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=jav' })
+      const edit = `document.querySelector('.jav-card [aria-label="Edit JAV"]')`
+      const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
+      await waitFor(edit)
+      await evaluate(`{
+        const originalFetch = window.fetch
+        window.fetch = async (input, init = {}) => {
+          const url = new URL(input, location.origin)
+          if (url.pathname === '/jav' && window.savedItem) {
+            window.filterAfterSave = url.searchParams.get('movie_type')
+            return new Promise(resolve => {
+              const items = ${matches} ? [window.savedItem] : []
+              window.finishRefresh = () => resolve(Response.json({items, total: items.length}))
+            })
+          }
+          if (url.pathname === '/jav/items/1' && init.method === 'PUT') {
+            window.saveFilter = url.searchParams.get('movie_type')
+            window.savedItem = await (await originalFetch(input, init)).json()
+            return Response.json({...window.savedItem, matches_filter: ${matches}})
+          }
+          return originalFetch(input, init)
+        }
+        window.testStore.getState().updateQuery({javMovieType: 'unknown'})
+      }`)
+      await waitFor(
+        `window.testStore.getState().javMovieType === 'unknown' && !window.testStore.getState().javLoading && ${edit}`
+      )
+      await evaluate(`window.originalCard = document.querySelector('.jav-card'); ${edit}.click()`)
+      await waitFor(modal)
+      await evaluate(`{
+        const title = document.querySelector('#jav-title-1')
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(title, 'Updated title')
+        title.dispatchEvent(new Event('input', {bubbles:true}))
+        if (!${matches}) {
+          const select = ${modal}.querySelector('select')
+          select.value = 'false'
+          select.dispatchEvent(new Event('change', {bubbles:true}))
+        }
+      }`)
+      await evaluate(
+        `[...${modal}.querySelectorAll('button')].find(b => b.textContent === 'Save').click()`
+      )
+      await waitFor(`window.finishRefresh && !${modal}`)
+      assert.equal(await evaluate('window.saveFilter'), 'unknown')
+      assert.equal(await evaluate('window.filterAfterSave'), 'unknown')
+      assert.equal(await evaluate('window.testStore.getState().javLoading'), false)
+      assert.equal(await evaluate('window.testStore.getState().javLoadingMore'), false)
+      assert.equal(await evaluate('window.testStore.getState().javTotal'), matches ? 1 : 0)
+      assert.equal(await evaluate('window.originalCard.isConnected'), matches)
+      if (matches) assert.match(await evaluate('window.originalCard.textContent'), /Updated title/)
+      else assert.equal(await evaluate('window.savedItem.is_uncensored'), false)
+      await evaluate('window.finishRefresh()')
+    }
+  )
+}

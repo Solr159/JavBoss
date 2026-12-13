@@ -163,3 +163,33 @@ func TestUpdateJavMovieType(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateJavReportsFilterMembershipAfterSave(t *testing.T) {
+	db := javEditTestDB(t)
+	item := models.Jav{Code: "TEST-100", Title: "Test"}
+	dir := models.Directory{Path: "/media"}
+	video := models.Video{Fingerprint: "test-filter"}
+	for _, row := range []any{&item, &dir, &video} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&models.VideoLocation{VideoID: video.ID, DirectoryID: dir.ID, JavID: &item.ID, Filename: "test.mp4", RelativePath: "test.mp4"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	router.PUT("/jav/items/:id", updateJavItem)
+	for _, tc := range []struct{ query, body, want string }{
+		{"movie_type=unknown", `{"is_uncensored":false}`, "false"},
+		{"movie_type=censored&search=New", `{"title":"New"}`, "true"},
+		{"search=New", `{"title":"Changed"}`, "false"},
+		{"", `{"title":"Original"}`, ""},
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, fmt.Sprintf("/jav/items/%d?%s", item.ID, tc.query), strings.NewReader(tc.body)))
+		var result map[string]json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || rec.Code != 200 || string(result["matches_filter"]) != tc.want || result["id"] == nil {
+			t.Fatalf("%s: %s, err=%v", tc.query, rec.Body.String(), err)
+		}
+	}
+}

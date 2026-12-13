@@ -154,3 +154,99 @@ test(
     await waitFor(`!document.querySelector('[role="dialog"]')`)
   }
 )
+
+test(
+  'sample images can be refreshed from empty and survive a failed retry',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-history-test',
+    })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/javDetailNavigation.html?view=jav`,
+    })
+    await waitFor("document.querySelector('.jav-card button')")
+    await evaluate(`
+    const originalFetch = window.fetch
+    window.refreshCalls = 0
+    window.fetch = (url, options) => {
+      if (url === '/jav/items/1/sample-images') return Promise.resolve(Response.json({sample_images:[]}))
+      if (url === '/jav/items/1/sample-images?refresh=1' && options.method === 'POST') {
+        window.refreshCalls++
+        return new Promise(resolve => { window.finishRefresh = resolve })
+      }
+      return originalFetch(url, options)
+    }
+    document.querySelector('.jav-card button').click()
+  `)
+    const section = `document.querySelector('section[aria-labelledby$="-sample-images"]')`
+    const button = `${section}?.querySelector('button')`
+    const image = `${section}?.querySelector('img')`
+    await waitFor(`${button}?.disabled === false`)
+    assert.deepEqual(
+      await evaluate(
+        `[...${section}.parentElement.querySelectorAll(':scope > section h3')].map(h => h.textContent)`
+      ),
+      ['Stills', 'Video screenshots', 'Related videos']
+    )
+    const hint = `document.querySelector('section[aria-labelledby$="-screenshots"] > div')`
+    await waitFor(`${hint}?.textContent.includes('No screenshots yet. Press E ')`)
+    assert.ok((await evaluate(`${hint}.offsetHeight`)) < 112)
+    await evaluate(`window.testStore.setState(({ config }) => ({
+      config: { ...config, player_hotkeys: [{ action: 'screenshot', key: 'k', amount: 0 }] }
+    }))`)
+    await waitFor(
+      `${hint}.textContent.includes('Press K while playing with the MPV player or web player')`
+    )
+    await evaluate(`${button}.click()`)
+    await waitFor(`window.refreshCalls === 1 && ${button}.disabled`)
+    await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')
+    await waitFor(`${image}?.src.includes('/thumbnail?v=')`)
+    const src = await evaluate(`${image}.src`)
+    await evaluate(`${button}.click()`)
+    await waitFor(`window.refreshCalls === 2 && ${button}.disabled`)
+    assert.equal(await evaluate(`${image}.src`), src)
+    await evaluate('window.finishRefresh(Response.json({error_en:"Unavailable"}, {status:502}))')
+    await waitFor(`${section}.querySelector('[role="alert"]') && !${button}.disabled`)
+    assert.equal(await evaluate(`${image}.src`), src)
+    await evaluate(`${button}.click()`)
+    await waitFor('window.refreshCalls === 3')
+    await evaluate(
+      'window.finishRefresh(Response.json({sample_images:[{detail_url:"other.jpg"}]}))'
+    )
+    await waitFor(
+      `${image}.src !== ${JSON.stringify(src)} && !${section}.querySelector('[role="alert"]')`
+    )
+    await evaluate(`${button}.click()`)
+    await waitFor('window.refreshCalls === 4')
+    await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')
+    await waitFor(`${image}.src === ${JSON.stringify(src)}`)
+
+    // Reopening should show the current card immediately and recheck the server.
+    await evaluate('history.back()')
+    await waitFor(`!${section}`)
+    await evaluate(`
+      window.testStore.setState(({ javItems }) => ({
+        javItems: javItems.map(item => ({...item, sample_images: [{detail_url:'card.jpg'}]}))
+      }))
+      const previousFetch = window.fetch
+      window.stillRequests = 0
+      window.fetch = (url, options) => {
+        if (url !== '/jav/items/1/sample-images') return previousFetch(url, options)
+        window.stillRequests++
+        return new Promise(resolve => { window.finishLoad = resolve })
+      }
+    `)
+    await evaluate("document.querySelector('.jav-card button').click()")
+    await waitFor(`window.finishLoad && ${image}?.src && ${button}.disabled`)
+    assert.notEqual(await evaluate(`${image}.src`), src)
+    await evaluate(
+      'window.finishLoad(Response.json({sample_images:[{detail_url:"one.jpg"},{detail_url:"two.jpg"}]}))'
+    )
+    await waitFor(`${section}.querySelectorAll('img').length === 2 && !${button}.disabled`)
+    assert.equal(await evaluate('window.stillRequests'), 1)
+  }
+)

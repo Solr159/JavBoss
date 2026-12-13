@@ -15,7 +15,7 @@ import (
 
 const (
 	testReleaseUnix = 1704067200 // 2024-01-01 UTC
-	testReleaseKey  = "release:2024-01-01:"
+	testReleaseKey  = "release:v2:2024-01-01:"
 )
 
 type metadataLookupCache struct {

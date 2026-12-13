@@ -26,6 +26,21 @@ import {
   parsePlayerHotkeys,
 } from '@/utils/playerHotkeys'
 
+export function ScreenshotEmptyHint({ playerHotkeys }) {
+  const screenshotKey = useMemo(() => {
+    const hotkeys = parsePlayerHotkeys(playerHotkeys)
+    const screenshotHotkey = hotkeys.find(
+      (item) => item.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
+    )
+    return formatPlayerHotkeyKey(screenshotHotkey?.key || 'e')
+  }, [playerHotkeys])
+
+  return zh(
+    `暂无截图。使用 MPV播放器 或 网页播放器 播放时按 ${screenshotKey} 键截图，会显示在此处。`,
+    `No screenshots yet. Press ${screenshotKey} while playing with the MPV player or web player to capture one, and it will appear here.`
+  )
+}
+
 export default function VideoScreenshotsModal({
   video,
   playerHotkeys,
@@ -50,13 +65,6 @@ export default function VideoScreenshotsModal({
     if (version) params.set('v', version)
     return `/videos/${video.id}/thumbnail?${params.toString()}`
   }, [currentCoverName, video?.id, video?.updated_at])
-  const screenshotKey = useMemo(() => {
-    const hotkeys = parsePlayerHotkeys(playerHotkeys)
-    const screenshotHotkey = hotkeys.find(
-      (item) => item.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
-    )
-    return formatPlayerHotkeyKey(screenshotHotkey?.key || 'e')
-  }, [playerHotkeys])
 
   useEffect(() => {
     let cancelled = false
@@ -234,10 +242,7 @@ export default function VideoScreenshotsModal({
           </div>
         ) : items.length === 0 ? (
           <div className="flex min-h-48 items-center justify-center rounded border border-dashed border-gray-200 px-4 text-center text-sm text-gray-500 dark:border-ui-border dark:text-ui-faint">
-            {zh(
-              `暂无截图。使用 MPV播放器 或 网页播放器 播放时按 ${screenshotKey} 键截图，会显示在此处。`,
-              `No screenshots yet. Press ${screenshotKey} while playing with the MPV player or web player to capture one, and it will appear here.`
-            )}
+            <ScreenshotEmptyHint playerHotkeys={playerHotkeys} />
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

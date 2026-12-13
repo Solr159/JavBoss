@@ -9,19 +9,23 @@ import FavoriteBorderRoundedIcon from '@mui/icons-material/FavoriteBorderRounded
 import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded'
 import { MovieEdit } from '@mui/icons-material'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import RemoveCircleOutlineRoundedIcon from '@mui/icons-material/RemoveCircleOutlineRounded'
 import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import { IconButton, Popper, Rating } from '@mui/material'
 
 import { deleteVideoScreenshot, fetchVideoScreenshotsByIds } from '@/features/video/api'
-import { getResolvedJavSampleImages, resolveJavSampleImages } from '@/features/jav/api'
+import { resolveJavSampleImages } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import { IdolCard, getIdolCardLayoutProps } from '@/features/jav/components/JavIdolGrid'
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
 import { StudioCard } from '@/features/jav/components/JavStudioView'
 import VideoGrid from '@/features/video/components/VideoGrid'
-import { ScreenshotPreviewModal } from '@/features/video/components/VideoScreenshotsModal'
+import {
+  ScreenshotEmptyHint,
+  ScreenshotPreviewModal,
+} from '@/features/video/components/VideoScreenshotsModal'
 import { isUserJavTag } from '@/constants/jav'
 import { getVideoDisplayName } from '@/utils/display'
 import { getIdolDisplayName } from '@/utils/javIdol'
@@ -164,21 +168,92 @@ function JavFavoriteRatingEditor({ value, saving, error, onChange }) {
   )
 }
 
+function JavSampleImages({ itemId, initialImages, titleId }) {
+  const [resolvedImages, setResolvedImages] = useState(null)
+  const images = resolvedImages ?? normalizeSampleImages(initialImages)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const loadImages = useCallback(
+    async (refresh = false) => {
+      setLoading(true)
+      setError('')
+      try {
+        const result = await resolveJavSampleImages(itemId, { refresh })
+        setResolvedImages(normalizeSampleImages(result))
+      } catch (err) {
+        setError(getErrorMessage(err))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [itemId]
+  )
+
+  useEffect(() => {
+    void loadImages()
+  }, [loadImages])
+
+  return (
+    <section
+      className="border-t border-gray-200 pt-5 dark:border-ui-border"
+      aria-labelledby={titleId}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 id={titleId} className="text-base font-semibold text-gray-900 dark:text-ui-text">
+          {zh('剧照', 'Stills')}
+        </h3>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => loadImages(true)}
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:text-ui-muted dark:hover:bg-white/10"
+        >
+          <RefreshRoundedIcon className={loading ? 'animate-spin' : ''} sx={{ fontSize: 16 }} />
+          {zh('重新获取', 'Refresh')}
+        </button>
+      </div>
+      {error ? (
+        <div
+          role="alert"
+          className="mb-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
+        >
+          {error}
+        </div>
+      ) : null}
+      {images.length ? (
+        <JavSampleImageGrid images={images} itemId={itemId} />
+      ) : !error ? (
+        <div className="text-xs text-gray-500 dark:text-ui-faint">
+          {loading ? zh('正在加载剧照…', 'Loading stills...') : zh('暂无剧照', 'No stills')}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+// The proxy path only identifies the index. Keep its cache key stable until the source changes.
+function sampleImageVersion(url) {
+  let hash = 0
+  for (let i = 0; i < url.length; i++) hash = (Math.imul(hash, 31) + url.charCodeAt(i)) | 0
+  return hash >>> 0
+}
+
 /* eslint-disable jsx-a11y/no-noninteractive-element-to-interactive-role */
 function JavSampleImageGrid({ images, itemId }) {
   const [previewItem, setPreviewItem] = useState(null)
   const displayImages = useMemo(
     () =>
-      images.map((_, index) => ({
-        thumbnail_url: `/jav/items/${encodeURIComponent(itemId)}/sample-images/${index}/thumbnail`,
-        detail_url: `/jav/items/${encodeURIComponent(itemId)}/sample-images/${index}/detail`,
+      images.map((image, index) => ({
+        thumbnail_url: `/jav/items/${encodeURIComponent(itemId)}/sample-images/${index}/thumbnail?v=${sampleImageVersion(image.thumbnail_url)}`,
+        detail_url: `/jav/items/${encodeURIComponent(itemId)}/sample-images/${index}/detail?v=${sampleImageVersion(image.detail_url)}`,
       })),
     [images, itemId]
   )
   const previewItems = useMemo(
     () =>
       displayImages.map((image, index) => ({
-        name: zh(`样品图像 ${index + 1}`, `Sample image ${index + 1}`),
+        name: zh(`剧照 ${index + 1}`, `Still ${index + 1}`),
         url: image.detail_url,
       })),
     [displayImages]
@@ -191,12 +266,9 @@ function JavSampleImageGrid({ images, itemId }) {
           <img
             key={`${image.detail_url}-${index}`}
             src={image.thumbnail_url}
-            alt={zh(`样品图像 ${index + 1}`, `Sample image ${index + 1}`)}
+            alt={zh(`剧照 ${index + 1}`, `Still ${index + 1}`)}
             onClick={() => setPreviewItem(previewItems[index])}
-            aria-label={zh(
-              `放大查看第 ${index + 1} 张样品图像`,
-              `Enlarge sample image ${index + 1}`
-            )}
+            aria-label={zh(`放大查看第 ${index + 1} 张剧照`, `Enlarge still ${index + 1}`)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault()
@@ -225,6 +297,7 @@ function JavSampleImageGrid({ images, itemId }) {
 /* eslint-enable jsx-a11y/no-noninteractive-element-to-interactive-role */
 
 function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
+  const playerHotkeys = useStore((state) => state.config?.player_hotkeys)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [failedCount, setFailedCount] = useState(0)
@@ -320,18 +393,16 @@ function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
     }
   }
 
-  if (loading) {
+  if (loading || items.length === 0) {
     return (
-      <div className="flex min-h-28 items-center justify-center rounded-lg border border-dashed border-gray-200 text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
-        {zh('正在加载视频截图…', 'Loading video screenshots...')}
-      </div>
-    )
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="flex min-h-28 items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 text-center text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
-        {failedCount > 0 ? getErrorMessage() : zh('暂无视频截图', 'No video screenshots')}
+      <div className="flex min-h-14 items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-3 text-center text-xs leading-5 text-gray-500 dark:border-ui-border dark:text-ui-faint">
+        {loading ? (
+          zh('正在加载视频截图…', 'Loading video screenshots...')
+        ) : failedCount > 0 ? (
+          getErrorMessage()
+        ) : (
+          <ScreenshotEmptyHint playerHotkeys={playerHotkeys} />
+        )}
       </div>
     )
   }
@@ -541,11 +612,6 @@ export default function JavDetailModal({
   const emptyVideoSelection = useMemo(() => new Set(), [])
   const { coverAspectPercent } = useMemo(() => getIdolCardLayoutProps(), [])
   const [hoverPreview, setHoverPreview] = useState(null)
-  const [sampleImages, setSampleImages] = useState(() =>
-    normalizeSampleImages(getResolvedJavSampleImages(itemId) || itemSampleImages)
-  )
-  const [sampleImagesLoading, setSampleImagesLoading] = useState(false)
-  const [sampleImagesError, setSampleImagesError] = useState('')
   const hoverCloseTimerRef = useRef(null)
   const activeHoverKeyRef = useRef('')
 
@@ -554,43 +620,6 @@ export default function JavDetailModal({
       if (hoverCloseTimerRef.current) window.clearTimeout(hoverCloseTimerRef.current)
     }
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    const initialImages = normalizeSampleImages(itemSampleImages)
-    setSampleImages(initialImages)
-    setSampleImagesError('')
-    if (!itemId) {
-      setSampleImagesLoading(false)
-      return undefined
-    }
-    if (initialImages.length > 0) {
-      setSampleImagesLoading(false)
-      return undefined
-    }
-    const resolvedImages = getResolvedJavSampleImages(itemId)
-    if (resolvedImages) {
-      setSampleImages(normalizeSampleImages(resolvedImages))
-      setSampleImagesLoading(false)
-      return undefined
-    }
-
-    setSampleImagesLoading(true)
-    void resolveJavSampleImages(itemId)
-      .then((images) => {
-        if (!cancelled) setSampleImages(normalizeSampleImages(images))
-      })
-      .catch((error) => {
-        if (!cancelled) setSampleImagesError(getErrorMessage(error))
-      })
-      .finally(() => {
-        if (!cancelled) setSampleImagesLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [itemId, itemSampleImages])
 
   const clearHoverCloseTimer = () => {
     if (!hoverCloseTimerRef.current) return
@@ -883,6 +912,32 @@ export default function JavDetailModal({
         </div>
 
         <div className="mt-7 space-y-7">
+          {itemId ? (
+            <JavSampleImages
+              key={itemId}
+              itemId={itemId}
+              initialImages={itemSampleImages}
+              titleId={`${titleId}-sample-images`}
+            />
+          ) : null}
+
+          <section
+            className="border-t border-gray-200 pt-5 dark:border-ui-border"
+            aria-labelledby={`${titleId}-screenshots`}
+          >
+            <h3
+              id={`${titleId}-screenshots`}
+              className="mb-3 text-base font-semibold text-gray-900 dark:text-ui-text"
+            >
+              {zh('视频截图', 'Video screenshots')}
+            </h3>
+            <JavScreenshotGrid
+              videos={videos}
+              onPlayAtTime={onVideoPlayAtTime}
+              onCoverChanged={onVideoCoverChanged}
+            />
+          </section>
+
           <section
             className="border-t border-gray-200 pt-5 dark:border-ui-border"
             aria-labelledby={`${titleId}-videos`}
@@ -918,48 +973,6 @@ export default function JavDetailModal({
                 {zh('暂无关联视频', 'No related videos')}
               </div>
             )}
-          </section>
-
-          {sampleImagesLoading || sampleImagesError || sampleImages.length > 0 ? (
-            <section
-              className="border-t border-gray-200 pt-5 dark:border-ui-border"
-              aria-labelledby={`${titleId}-sample-images`}
-            >
-              <h3
-                id={`${titleId}-sample-images`}
-                className="mb-3 text-base font-semibold text-gray-900 dark:text-ui-text"
-              >
-                {zh('样品图像', 'Sample images')}
-              </h3>
-              {sampleImagesLoading ? (
-                <div className="flex min-h-28 items-center justify-center rounded-lg border border-dashed border-gray-200 text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
-                  {zh('正在加载样品图像…', 'Loading sample images...')}
-                </div>
-              ) : sampleImages.length > 0 ? (
-                <JavSampleImageGrid images={sampleImages} itemId={itemId} />
-              ) : (
-                <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                  {sampleImagesError}
-                </div>
-              )}
-            </section>
-          ) : null}
-
-          <section
-            className="border-t border-gray-200 pt-5 dark:border-ui-border"
-            aria-labelledby={`${titleId}-screenshots`}
-          >
-            <h3
-              id={`${titleId}-screenshots`}
-              className="mb-3 text-base font-semibold text-gray-900 dark:text-ui-text"
-            >
-              {zh('视频截图', 'Video screenshots')}
-            </h3>
-            <JavScreenshotGrid
-              videos={videos}
-              onPlayAtTime={onVideoPlayAtTime}
-              onCoverChanged={onVideoCoverChanged}
-            />
           </section>
         </div>
       </div>

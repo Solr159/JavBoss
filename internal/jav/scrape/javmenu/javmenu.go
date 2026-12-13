@@ -86,7 +86,7 @@ func (p *JavMenuClient) LookupJavByCode(ctx context.Context, code string, releas
 	if info.Code == "" {
 		info.Code = code
 	}
-	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
+	if !metadata.MatchesProviderReleaseDate(info.ReleaseUnix, releaseUnix...) {
 		return nil, metadata.ErrNotFound
 	}
 	return info, nil
