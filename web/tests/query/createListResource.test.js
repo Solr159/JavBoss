@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createListResource } from '../../src/query/createListResource.js'
 
-function fixture() {
+function fixture({ waterfall = false } = {}) {
   let state = { search: 'first', scope: 1, items: [], total: 0, page: 1, limit: 2 }
   const requests = []
   const get = () => state
@@ -19,6 +19,7 @@ function fixture() {
       loadingMore: 'loadingMore',
       error: 'error',
     },
+    waterfall: () => waterfall,
     key: (s) => JSON.stringify([s.search, s.scope, s.page, s.limit]),
     query: (s) => ({ search: s.search, limit: s.limit, offset: (s.page - 1) * s.limit }),
     fetcher: (params) =>
@@ -176,4 +177,31 @@ test('invalidation cancels an in-flight reload and does not append old data unde
   assert.equal(f.get().loading, true)
   f.requests[2].resolve({ items: [], total: 0 })
   await changed
+})
+
+test('silent edit refresh keeps the waterfall range and honors a concurrent scroll', async () => {
+  const f = fixture({ waterfall: true })
+  const first = f.load()
+  f.requests[0].resolve({ items: [{ id: 1 }, { id: 2 }], total: 6 })
+  await first
+  const more = f.loadMore()
+  f.requests[1].resolve({ items: [{ id: 3 }, { id: 4 }], total: 6 })
+  await more
+
+  const rows = f.get().items
+  const refresh = f.reconcile((item) => item.id === 1, { silent: true, range: rows.length })
+  assert.equal(f.requests[2].params.limit, 4)
+  assert.deepEqual(f.get().items, rows.slice(1))
+  assert.equal(f.get().loadingMore, false)
+  const scroll = f.loadMore()
+  assert.equal(f.requests.length, 3)
+  f.requests[2].resolve({ items: [{ id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }], total: 5 })
+  await refresh
+  assert.equal(f.requests[3].params.offset, 4)
+  f.requests[3].resolve({ items: [{ id: 6 }], total: 5 })
+  await scroll
+  assert.deepEqual(
+    f.get().items.map((item) => item.id),
+    [2, 3, 4, 5, 6]
+  )
 })

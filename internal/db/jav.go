@@ -1241,6 +1241,16 @@ func replaceJavUserTagsTx(tx *gorm.DB, javIDs, tagIDs []int64) error {
 	return nil
 }
 
+// JavMatchesFilter checks one edited record against the list's visibility and filters.
+func (store *Store) JavMatchesFilter(ctx context.Context, id int64, idolIDs, tagIDs []int64, search, prefix string, filters JavSearchFilters) (bool, error) {
+	query := store.buildJavFilter(ctx, uniqueInt64s(idolIDs), uniqueInt64s(tagIDs), strings.TrimSpace(search), normalizeJavCodePrefix(prefix), nil, filters)
+	var ids []int64
+	if err := query.Where("jav.id = ?", id).Pluck("jav.id", &ids).Error; err != nil {
+		return false, fmt.Errorf("check jav filter: %w", err)
+	}
+	return len(ids) > 0, nil
+}
+
 func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs []int64, search, prefix string, directoryIDs []int64, filters JavSearchFilters) *gorm.DB {
 	q := store.conn.WithContext(ctx).Model(&models.Jav{})
 	visibleTagProviders := visibleJavTagProviders()

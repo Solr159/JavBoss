@@ -239,7 +239,7 @@ export async function fetchJavs({
   return res.json()
 }
 
-function javFilterParams({
+export function javFilterParams({
   search = '',
   idolIds = [],
   tagIds = [],
@@ -400,9 +400,9 @@ export async function deleteJavVideos(id) {
   return res.json()
 }
 
-export async function updateJavItem(id, payload) {
+export async function updateJavItem(id, payload, filters = '') {
   const res = await fetchLibraryMutation(
-    `/jav/items/${encodeURIComponent(id)}`,
+    `/jav/items/${encodeURIComponent(id)}${filters ? `?${filters}` : ''}`,
     {
       method: 'PUT',
       headers: jsonHeaders,

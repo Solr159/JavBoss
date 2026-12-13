@@ -39,7 +39,6 @@ import {
   fetchJavStudioOptions,
   fetchJavSeriesOptions,
   fetchJavIdolOptions,
-  updateJavItem,
   translateJavTitle,
   deleteJavVideos,
 } from '@/features/jav/api'
@@ -503,7 +502,7 @@ function JavEditForm({
         release_date: releaseDate,
         duration_min: duration,
       }
-      const updated = await updateJavItem(item.id, payload)
+      const updated = await useStore.getState().saveJavItem(item.id, payload)
       void loadJavTags?.({ force: true })
       const normalizedUpdated = {
         ...updated,

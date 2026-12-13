@@ -41,6 +41,19 @@ type javFilterQuery struct {
 	FavoriteRatingMax *float64
 }
 
+func (q javFilterQuery) filters() dbpkg.JavSearchFilters {
+	return dbpkg.JavSearchFilters{
+		StudioID:          q.StudioID,
+		SeriesID:          q.SeriesID,
+		SoloOnly:          q.SoloOnly,
+		ActorCounts:       q.ActorCounts,
+		MovieType:         q.MovieType,
+		FavoriteGroupID:   q.FavoriteGroupID,
+		FavoriteRatingMin: q.FavoriteRatingMin,
+		FavoriteRatingMax: q.FavoriteRatingMax,
+	}
+}
+
 func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 	query := javFilterQuery{
 		IdolIDs:  parseInt64CSV(c.Query("idol_ids")),
@@ -141,16 +154,7 @@ func searchJav(c *gin.Context) {
 		return
 	}
 
-	items, total, err := dbpkg.Default().SearchJavWithPrefixFilters(c.Request.Context(), filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, sort, limit, offset, seed, nil, dbpkg.JavSearchFilters{
-		StudioID:          filterQuery.StudioID,
-		SeriesID:          filterQuery.SeriesID,
-		SoloOnly:          filterQuery.SoloOnly,
-		ActorCounts:       filterQuery.ActorCounts,
-		MovieType:         filterQuery.MovieType,
-		FavoriteGroupID:   filterQuery.FavoriteGroupID,
-		FavoriteRatingMin: filterQuery.FavoriteRatingMin,
-		FavoriteRatingMax: filterQuery.FavoriteRatingMax,
-	})
+	items, total, err := dbpkg.Default().SearchJavWithPrefixFilters(c.Request.Context(), filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, sort, limit, offset, seed, nil, filterQuery.filters())
 	if err != nil {
 		logging.Error("SearchJav: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "搜索 JAV 作品失败", "Failed to search JAV items")
@@ -174,16 +178,7 @@ func listJavFilterOptions(c *gin.Context) {
 		filterQuery.Search,
 		filterQuery.Prefix,
 		nil,
-		dbpkg.JavSearchFilters{
-			StudioID:          filterQuery.StudioID,
-			SeriesID:          filterQuery.SeriesID,
-			SoloOnly:          filterQuery.SoloOnly,
-			ActorCounts:       filterQuery.ActorCounts,
-			MovieType:         filterQuery.MovieType,
-			FavoriteGroupID:   filterQuery.FavoriteGroupID,
-			FavoriteRatingMin: filterQuery.FavoriteRatingMin,
-			FavoriteRatingMax: filterQuery.FavoriteRatingMax,
-		},
+		filterQuery.filters(),
 		dbpkg.JavFilterOptionSearches{
 			Prefix: strings.TrimSpace(c.Query("prefix_search")),
 			Idol:   strings.TrimSpace(c.Query("idol_search")),
@@ -487,16 +482,7 @@ func listJavTagFilterOptions(c *gin.Context) {
 	if !random {
 		seed = nil
 	}
-	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, dbpkg.JavSearchFilters{
-		StudioID:          query.StudioID,
-		SeriesID:          query.SeriesID,
-		SoloOnly:          query.SoloOnly,
-		ActorCounts:       query.ActorCounts,
-		MovieType:         query.MovieType,
-		FavoriteGroupID:   query.FavoriteGroupID,
-		FavoriteRatingMin: query.FavoriteRatingMin,
-		FavoriteRatingMax: query.FavoriteRatingMax,
-	}, seed, queryInt(c, "limit", 100))
+	tags, err := dbpkg.Default().ListJavTagFilterOptions(c.Request.Context(), query.IdolIDs, query.TagIDs, query.Search, query.Prefix, query.filters(), seed, queryInt(c, "limit", 100))
 	if err != nil {
 		logging.Error("list JAV tag filter options: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载 JAV 标签失败", "Failed to load JAV tags")
@@ -659,6 +645,8 @@ type javItemUpdateRequest struct {
 	CoverCropPosition *float64        `json:"cover_crop_position"`
 }
 
+// PUT accepts the same optional filter parameters as GET /jav. When supplied,
+// matches_filter reports membership after saving, independent of pagination.
 func updateJavItem(c *gin.Context) {
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
 	if err != nil || id <= 0 {
@@ -666,6 +654,10 @@ func updateJavItem(c *gin.Context) {
 		return
 	}
 
+	filterQuery, ok := parseJavFilterQuery(c)
+	if !ok {
+		return
+	}
 	var req javItemUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "修改 JAV 信息请求无效", "Invalid JAV item update request")
@@ -738,6 +730,18 @@ func updateJavItem(c *gin.Context) {
 		logging.Error("update jav item error: %v", err)
 		respondLocalizedError(c, http.StatusBadRequest, "保存 JAV 作品信息失败", "Failed to save JAV item information")
 		return
+	}
+	if c.Request.URL.RawQuery != "" {
+		matches, err := dbpkg.Default().JavMatchesFilter(c.Request.Context(), id, filterQuery.IdolIDs, filterQuery.TagIDs, filterQuery.Search, filterQuery.Prefix, filterQuery.filters())
+		if err == nil {
+			c.JSON(http.StatusOK, struct {
+				*models.Jav
+				MatchesFilter bool `json:"matches_filter"`
+			}{updated, matches})
+			return
+		}
+		// The edit already committed. Let the client recheck the full list.
+		logging.Error("check saved jav filter id=%d: %v", id, err)
 	}
 	c.JSON(http.StatusOK, updated)
 }
