@@ -3531,6 +3531,11 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 // SetJavSampleImagesIfEmpty replaces empty results or a not-found sentinel with
 // sample images, preserving any existing image list.
 func (store *Store) SetJavSampleImagesIfEmpty(ctx context.Context, javID int64, images models.JavSampleImages) (models.JavSampleImages, error) {
+	return store.SaveJavSampleImages(ctx, javID, images, false)
+}
+
+// SaveJavSampleImages allows a manual refresh to replace an existing list.
+func (store *Store) SaveJavSampleImages(ctx context.Context, javID int64, images models.JavSampleImages, replace bool) (models.JavSampleImages, error) {
 	if javID <= 0 {
 		return nil, errors.New("jav id must be positive")
 	}
@@ -3539,11 +3544,11 @@ func (store *Store) SetJavSampleImagesIfEmpty(ctx context.Context, javID int64, 
 		return models.JavSampleImages{}, nil
 	}
 
-	result := store.conn.WithContext(ctx).
-		Model(&models.Jav{}).
-		Where("id = ?", javID).
-		Where(`TRIM(COALESCE(sample_images, '')) IN ('', '[]', 'null') OR sample_images = ?`, models.NewJavSampleImagesNotFound()).
-		UpdateColumn("sample_images", images)
+	query := store.conn.WithContext(ctx).Model(&models.Jav{}).Where("id = ?", javID)
+	if !replace {
+		query = query.Where(`TRIM(COALESCE(sample_images, '')) IN ('', '[]', 'null') OR sample_images = ?`, models.NewJavSampleImagesNotFound())
+	}
+	result := query.UpdateColumn("sample_images", images)
 	if result.Error != nil {
 		return nil, fmt.Errorf("update JAV sample images: %w", result.Error)
 	}

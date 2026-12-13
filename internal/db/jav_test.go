@@ -4026,6 +4026,11 @@ func TestSetJavSampleImagesIfEmpty(t *testing.T) {
 	if !reflect.DeepEqual(stored.SampleImages, want) {
 		t.Fatalf("stored sample images = %#v, want %#v", stored.SampleImages, want)
 	}
+
+	refreshed, err := deps.store.SaveJavSampleImages(ctx, item.ID, want[1:], true)
+	if err != nil || !reflect.DeepEqual(refreshed, want[1:]) {
+		t.Fatalf("refresh returned %#v, err=%v", refreshed, err)
+	}
 }
 
 func TestSaveJavInfoDoesNotWriteSampleImages(t *testing.T) {

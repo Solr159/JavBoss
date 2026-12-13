@@ -154,3 +154,60 @@ test(
     await waitFor(`!document.querySelector('[role="dialog"]')`)
   }
 )
+
+test(
+  'sample images can be refreshed from empty and survive a failed retry',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-history-test',
+    })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/javDetailNavigation.html?view=jav`,
+    })
+    await waitFor("document.querySelector('.jav-card button')")
+    await evaluate(`
+    const originalFetch = window.fetch
+    window.refreshCalls = 0
+    window.fetch = (url, options) => {
+      if (url === '/jav/items/1/sample-images') return Promise.resolve(Response.json({sample_images:[]}))
+      if (url === '/jav/items/1/sample-images?refresh=1' && options.method === 'POST') {
+        window.refreshCalls++
+        return new Promise(resolve => { window.finishRefresh = resolve })
+      }
+      return originalFetch(url, options)
+    }
+    document.querySelector('.jav-card button').click()
+  `)
+    const section = `document.querySelector('section[aria-labelledby$="-sample-images"]')`
+    const button = `${section}?.querySelector('button')`
+    const image = `${section}?.querySelector('img')`
+    await waitFor(`${button}?.disabled === false`)
+    await evaluate(`${button}.click()`)
+    await waitFor(`window.refreshCalls === 1 && ${button}.disabled`)
+    await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')
+    await waitFor(`${image}?.src.includes('/thumbnail?v=')`)
+    const src = await evaluate(`${image}.src`)
+    await evaluate(`${button}.click()`)
+    await waitFor(`window.refreshCalls === 2 && ${button}.disabled`)
+    assert.equal(await evaluate(`${image}.src`), src)
+    await evaluate('window.finishRefresh(Response.json({error_en:"Unavailable"}, {status:502}))')
+    await waitFor(`${section}.querySelector('[role="alert"]') && !${button}.disabled`)
+    assert.equal(await evaluate(`${image}.src`), src)
+    await evaluate(`${button}.click()`)
+    await waitFor('window.refreshCalls === 3')
+    await evaluate(
+      'window.finishRefresh(Response.json({sample_images:[{detail_url:"other.jpg"}]}))'
+    )
+    await waitFor(
+      `${image}.src !== ${JSON.stringify(src)} && !${section}.querySelector('[role="alert"]')`
+    )
+    await evaluate(`${button}.click()`)
+    await waitFor('window.refreshCalls === 4')
+    await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')
+    await waitFor(`${image}.src === ${JSON.stringify(src)}`)
+  }
+)

@@ -346,7 +346,7 @@ func TestLookupJavByCodeFiltersDatesBeforeResolvingCast(t *testing.T) {
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("paths=%v want=%v", paths, want)
 	}
-	if info, err := p.LookupJavByCode(t.Context(), code, release+86400); info != nil || !errors.Is(err, metadata.ErrNotFound) {
+	if info, err := p.LookupJavByCode(t.Context(), code, release+11*86400); info != nil || !errors.Is(err, metadata.ErrNotFound) {
 		t.Fatalf("wrong date: info=%+v err=%v", info, err)
 	}
 }

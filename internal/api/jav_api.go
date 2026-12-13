@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -269,6 +271,7 @@ func getJavItem(c *gin.Context) {
 	c.JSON(http.StatusOK, item)
 }
 
+// POST /jav/items/:id/sample-images?refresh=1 shuffles providers and looks for a different image list.
 func resolveJavSampleImages(c *gin.Context) {
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
 	if err != nil || id <= 0 {
@@ -286,7 +289,8 @@ func resolveJavSampleImages(c *gin.Context) {
 		respondLocalizedError(c, http.StatusInternalServerError, "加载样品图失败", "Failed to load sample images")
 		return
 	}
-	if len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
+	refresh := queryBool(c, "refresh", false)
+	if !refresh && len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
 		c.JSON(http.StatusOK, gin.H{"sample_images": item.SampleImages})
 		return
 	}
@@ -299,8 +303,8 @@ func resolveJavSampleImages(c *gin.Context) {
 	}
 	images, lookupErr := lookupJavSampleImagesByProvider(
 		c.Request.Context(),
-		item.Code,
-		item.IsUncensored,
+		item,
+		refresh,
 		lookup,
 		validateJavSampleImageDetailURL,
 	)
@@ -308,6 +312,14 @@ func resolveJavSampleImages(c *gin.Context) {
 		if lookupErr != nil {
 			logging.Error("lookup JAV sample images code=%s: %v", item.Code, lookupErr)
 			respondLocalizedError(c, http.StatusBadGateway, "样品图来源暂时不可用，请稍后重试", "Sample image providers are temporarily unavailable; try again later")
+			return
+		}
+		if refresh {
+			if len(item.SampleImages) > 0 && !item.SampleImages.IsNotFound() {
+				respondLocalizedError(c, http.StatusNotFound, "未找到其他可用的样品图像", "No alternative sample images found")
+				return
+			}
+			respondLocalizedError(c, http.StatusNotFound, "未找到可用的样品图像", "No sample images found")
 			return
 		}
 		if err := dbpkg.Default().MarkJavSampleImagesNotFound(c.Request.Context(), item.ID); err != nil {
@@ -319,7 +331,7 @@ func resolveJavSampleImages(c *gin.Context) {
 		return
 	}
 
-	stored, err := dbpkg.Default().SetJavSampleImagesIfEmpty(c.Request.Context(), item.ID, images)
+	stored, err := dbpkg.Default().SaveJavSampleImages(c.Request.Context(), item.ID, images, refresh)
 	if err != nil {
 		logging.Error("save JAV sample images id=%d code=%s: %v", item.ID, item.Code, err)
 		respondLocalizedError(c, http.StatusInternalServerError, "保存样品图失败", "Failed to save sample images")
@@ -333,11 +345,12 @@ type javSampleImageURLValidator func(context.Context, string) (bool, error)
 
 func lookupJavSampleImagesByProvider(
 	ctx context.Context,
-	code string,
-	uncensored *bool,
+	item *models.Jav,
+	refresh bool,
 	lookup javSampleImageLookupFunc,
 	validateURL javSampleImageURLValidator,
 ) (models.JavSampleImages, error) {
+	code := item.Code
 	if strings.TrimSpace(code) == "" || lookup == nil {
 		return models.JavSampleImages{}, nil
 	}
@@ -347,8 +360,13 @@ func lookupJavSampleImagesByProvider(
 	if fc2, ok := util.NormalizeFC2Code(code); ok {
 		code = fc2
 		providers = []scrape.Provider{scrape.ProviderJPHoo}
-	} else if uncensored != nil && *uncensored {
+	} else if item.IsUncensored != nil && *item.IsUncensored {
 		providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavMenu}
+	}
+	if refresh {
+		rand.Shuffle(len(providers), func(i, j int) {
+			providers[i], providers[j] = providers[j], providers[i]
+		})
 	}
 	for _, provider := range providers {
 		info, err := lookup(ctx, code, provider)
@@ -359,7 +377,8 @@ func lookupJavSampleImagesByProvider(
 			continue
 		}
 		images := javSampleImagesToModel(info)
-		if len(images) == 0 {
+		// A shuffle can still put the current source first.
+		if len(images) == 0 || (refresh && slices.Equal(images, item.SampleImages)) {
 			continue
 		}
 

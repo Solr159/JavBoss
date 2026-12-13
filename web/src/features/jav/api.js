@@ -310,16 +310,18 @@ export function getResolvedJavSampleImages(id) {
   return javSampleImagesResolved.get(requestKey) || null
 }
 
-export function resolveJavSampleImages(id) {
+export function resolveJavSampleImages(id, { refresh = false, initialImages } = {}) {
   const { javId, requestKey } = javSampleImagesRequest(id)
   if (!Number.isFinite(javId) || javId <= 0) return Promise.resolve([])
-  const resolved = javSampleImagesResolved.get(requestKey)
-  if (resolved) return Promise.resolve(resolved)
-
   const existing = javSampleImagesResolveInFlight.get(requestKey)
   if (existing) return existing
+  if (!refresh) {
+    const resolved = getResolvedJavSampleImages(id) || initialImages
+    if (resolved) return Promise.resolve(resolved)
+  }
 
-  const request = apiFetch(`/jav/items/${encodeURIComponent(javId)}/sample-images`, {
+  const url = `/jav/items/${encodeURIComponent(javId)}/sample-images`
+  const request = apiFetch(refresh ? `${url}?refresh=1` : url, {
     method: 'POST',
     cache: 'no-store',
   })
@@ -327,6 +329,9 @@ export function resolveJavSampleImages(id) {
       if (!res.ok) throw await apiError(res)
       const payload = await res.json()
       const images = Array.isArray(payload?.sample_images) ? payload.sample_images : []
+      if (refresh && (!images.length || images[0]?.detail_url === ':not_found')) {
+        throw new Error(zh('未找到可用的样品图像', 'No sample images found'))
+      }
       javSampleImagesResolved.set(requestKey, images)
       return images
     })

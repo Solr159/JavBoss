@@ -131,7 +131,7 @@ func (p *JavDBClient) LookupJavByCode(ctx context.Context, code string, releaseU
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	doc, detailURL, err := p.fetchJavDBDetailByCode(ctx, code)
+	doc, detailURL, err := p.fetchJavDBDetailByCode(ctx, code, releaseUnix...)
 	if err != nil {
 		return nil, err
 	}
@@ -145,9 +145,6 @@ func (p *JavDBClient) LookupJavByCode(ctx context.Context, code string, releaseU
 	}
 	info.CoverURL = parseJavDBCoverURL(doc, detailURL)
 	info.SampleImages = parseutil.ParseSampleImages(doc, detailURL)
-	if !metadata.MatchesReleaseDate(info.ReleaseUnix, releaseUnix...) {
-		return nil, metadata.ErrNotFound
-	}
 	return info, nil
 }
 

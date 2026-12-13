@@ -64,6 +64,8 @@ func (p *AvmooClient) fetchAvmooMovieWithSession(ctx context.Context, session av
 		return nil, err
 	}
 
+	var best *avmooAPIMovie
+	var selection metadata.ReleaseDateSelection
 	for _, result := range searchResults {
 		if !result.Matches(code, normalizeAvmooCode, releaseUnix...) {
 			continue
@@ -82,13 +84,20 @@ func (p *AvmooClient) fetchAvmooMovieWithSession(ctx context.Context, session av
 		if strings.TrimSpace(movie.MovieID) == "" {
 			movie.MovieID = result.MovieID
 		}
-		if len(releaseUnix) > 0 && (normalizeAvmooCode(movie.MovieFanHao) != normalizeAvmooCode(code) ||
-			!metadata.MatchesReleaseDate(parseutil.ParseDateUnix(movie.ReleaseDate), releaseUnix...)) {
+		if len(releaseUnix) > 0 && normalizeAvmooCode(movie.MovieFanHao) != normalizeAvmooCode(code) {
 			continue
 		}
-		return &movie, nil
+		if selection.Consider(parseutil.ParseDateUnix(movie.ReleaseDate), releaseUnix...) {
+			best = &movie
+			if selection.Exact() {
+				break
+			}
+		}
 	}
-	return nil, metadata.ErrNotFound
+	if best == nil {
+		return nil, metadata.ErrNotFound
+	}
+	return best, nil
 }
 
 func (p *AvmooClient) cachedAvmooSession(ctx context.Context, code string) (avmooSession, error) {

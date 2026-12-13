@@ -92,18 +92,22 @@ func findThePornDBRecordByCode(payload *thePornDBResponse, code string, releaseU
 	if payload == nil {
 		return nil
 	}
+	var best *thePornDBRecord
+	var selection metadata.ReleaseDateSelection
 	wantCode := normalizeThePornDBCode(code)
 	for i := range payload.Data {
 		record := &payload.Data[i]
 		if normalizeThePornDBCode(record.ExternalID) != wantCode {
 			continue
 		}
-		if len(releaseUnix) > 0 && !metadata.MatchesReleaseDate(parseutil.ParseDateUnix(record.Date), releaseUnix...) {
-			continue
+		if selection.Consider(parseutil.ParseDateUnix(record.Date), releaseUnix...) {
+			best = record
+			if selection.Exact() {
+				break
+			}
 		}
-		return record
 	}
-	return nil
+	return best
 }
 
 func parseThePornDBJavInfo(item thePornDBRecord) *metadata.JavInfo {

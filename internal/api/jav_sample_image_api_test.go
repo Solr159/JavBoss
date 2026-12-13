@@ -81,7 +81,7 @@ func TestResolveJavSampleImagesUsesStoredReleaseDate(t *testing.T) {
 			for i, key := range cache.keys {
 				if tc.release > 0 {
 					var ok bool
-					key, ok = strings.CutPrefix(key, "release:2024-01-01:")
+					key, ok = strings.CutPrefix(key, "release:v2:2024-01-01:")
 					if !ok {
 						t.Fatalf("expected dated lookup, got %s", key)
 					}
@@ -159,6 +159,21 @@ func TestFC2SampleImagesRetryAndDisplay(t *testing.T) {
 	router := gin.New()
 	router.GET("/jav/items/:id/sample-images/:index/:variant", getJavSampleImage)
 	base := fmt.Sprintf("/jav/items/%d/sample-images/", item.ID)
+	t.Run("refresh keeps stored images when the only provider has a cached miss", func(t *testing.T) {
+		cache := &sampleImageMissCache{}
+		scrape.SetCache(cache)
+		t.Cleanup(func() { scrape.SetCache(nil) })
+		router.POST("/jav/items/:id/sample-images", resolveJavSampleImages)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, strings.TrimSuffix(base, "/")+"?refresh=1", nil))
+		if rec.Code != http.StatusNotFound || len(cache.keys) != 1 || !strings.Contains(cache.keys[0], ":jav:jphoo:") {
+			t.Fatalf("status=%d lookups=%v", rec.Code, cache.keys)
+		}
+		got, err := dbpkg.Default().GetJav(t.Context(), item.ID, nil)
+		if err != nil || !reflect.DeepEqual(got.SampleImages, want) {
+			t.Fatalf("expected original images, got=%v err=%v", got, err)
+		}
+	})
 	for _, tc := range []struct {
 		suffix string
 		status int
