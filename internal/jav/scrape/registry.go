@@ -66,7 +66,11 @@ func defaultProviders() map[Provider]any {
 // Normal lookups cache failed URLs for every provider. Availability checks use
 // newProviderHTTPClient directly so they always reach the network.
 func newCachedProviderHTTPClient(id Provider) *http.Client {
-	return util.WithNegativeCache(newProviderHTTPClient(id))
+	client := newProviderHTTPClient(id)
+	if id == ProviderJavDatabase {
+		return util.WithNegativeCachePolicy(client, javdatabase.NegativeCachePolicy())
+	}
+	return util.WithNegativeCache(client)
 }
 
 // newProviderHTTPClient creates a new connection pool with the site's settings.

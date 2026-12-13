@@ -2,8 +2,10 @@ package util
 
 import (
 	"crypto/tls"
+	"maps"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +27,22 @@ type negativeURLCacheEntry struct {
 	expiresAt  time.Time
 }
 
+// NegativeCachePolicy selects which HTTP errors can be cached by URL.
+// Only positive TTLs enable caching. Retry-After overrides the configured
+// duration for temporary failures (429 and 503) when enabled.
+type NegativeCachePolicy struct {
+	StatusTTL         map[int]time.Duration
+	RespectRetryAfter bool
+}
+
+// DefaultNegativeCachePolicy returns a fresh policy for customization.
+func DefaultNegativeCachePolicy() NegativeCachePolicy {
+	return NegativeCachePolicy{StatusTTL: map[int]time.Duration{
+		http.StatusForbidden: negativeURLCacheTTL,
+		http.StatusNotFound:  negativeURLCacheTTL,
+	}}
+}
+
 // WithNegativeCache returns a shallow copy of client whose transport caches
 // GET/HEAD 403 and 404 responses for seven days. It shares the original
 // connection pool and cookie jar. Other methods, including POST lookups and
@@ -34,17 +52,48 @@ type negativeURLCacheEntry struct {
 // Configure this once before using the returned client; do not use it for checks
 // that must reach the network regardless of previous responses.
 func WithNegativeCache(client *http.Client) *http.Client {
+	return withNegativeCache(client, DefaultNegativeCachePolicy(), &negativeURLCache)
+}
+
+// WithNegativeCachePolicy wraps client with its own URL cache so policy-specific
+// failures cannot leak to other clients. All users of the returned client share it.
+func WithNegativeCachePolicy(client *http.Client, policy NegativeCachePolicy) *http.Client {
+	policy.StatusTTL = maps.Clone(policy.StatusTTL)
+	return withNegativeCache(client, policy, new(sync.Map))
+}
+
+func withNegativeCache(client *http.Client, policy NegativeCachePolicy, cache *sync.Map) *http.Client {
 	copy := *client
 	transport := client.Transport
 	if transport == nil {
 		transport = http.DefaultTransport
 	}
-	copy.Transport = &negativeCacheTransport{base: transport}
+	copy.Transport = &negativeCacheTransport{base: transport, policy: policy, cache: cache}
 	return &copy
 }
 
 type negativeCacheTransport struct {
-	base http.RoundTripper
+	base   http.RoundTripper
+	policy NegativeCachePolicy
+	cache  *sync.Map
+}
+
+func (p NegativeCachePolicy) ttl(resp *http.Response, now time.Time) time.Duration {
+	fallback := p.StatusTTL[resp.StatusCode]
+	if fallback <= 0 || !p.RespectRetryAfter || (resp.StatusCode != http.StatusServiceUnavailable && resp.StatusCode != http.StatusTooManyRequests) {
+		return fallback
+	}
+	value := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	if value == "" {
+		return fallback
+	}
+	if seconds, err := strconv.ParseUint(value, 10, 64); err == nil && seconds <= uint64((1<<63-1)/time.Second) {
+		return time.Duration(seconds) * time.Second
+	}
+	if deadline, err := http.ParseTime(value); err == nil {
+		return max(0, deadline.Sub(now))
+	}
+	return fallback
 }
 
 func (t *negativeCacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -52,32 +101,29 @@ func (t *negativeCacheTransport) RoundTrip(req *http.Request) (*http.Response, e
 	if req.Method != "" && req.Method != http.MethodGet && req.Method != http.MethodHead {
 		return t.base.RoundTrip(req)
 	}
-	if cached, ok := negativeURLCache.Load(url); ok {
+	if cached, ok := t.cache.Load(url); ok {
 		entry := cached.(negativeURLCacheEntry)
 		if time.Now().Before(entry.expiresAt) {
-			if entry.statusCode == http.StatusNotFound || entry.statusCode == http.StatusForbidden {
-				logging.Info("http response status: %d %s (cached) method=%s url=%s expires_at=%s",
-					entry.statusCode, http.StatusText(entry.statusCode), req.Method, url, entry.expiresAt.Format(time.RFC3339))
-				return &http.Response{
-					StatusCode: entry.statusCode,
-					Status:     strconv.Itoa(entry.statusCode) + " " + http.StatusText(entry.statusCode),
-					Proto:      "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
-					Header: make(http.Header), Body: http.NoBody, ContentLength: 0,
-					Request: req,
-				}, nil
-			}
+			logging.Info("http response status: %d %s (cached) method=%s url=%s expires_at=%s",
+				entry.statusCode, http.StatusText(entry.statusCode), req.Method, url, entry.expiresAt.Format(time.RFC3339))
+			return &http.Response{
+				StatusCode: entry.statusCode,
+				Status:     strconv.Itoa(entry.statusCode) + " " + http.StatusText(entry.statusCode),
+				Proto:      "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+				Header: make(http.Header), Body: http.NoBody, ContentLength: 0,
+				Request: req,
+			}, nil
 		} else {
 			// Preserve a newer entry if another request refreshed it concurrently.
-			negativeURLCache.CompareAndDelete(url, cached)
+			t.cache.CompareAndDelete(url, cached)
 		}
 	}
 	resp, err := t.base.RoundTrip(req)
-	if err == nil && resp != nil && (resp.StatusCode == http.StatusNotFound ||
-		resp.StatusCode == http.StatusForbidden) {
-		negativeURLCache.Store(url, negativeURLCacheEntry{
-			statusCode: resp.StatusCode,
-			expiresAt:  time.Now().Add(negativeURLCacheTTL),
-		})
+	if err == nil && resp != nil {
+		now := time.Now()
+		if ttl := t.policy.ttl(resp, now); ttl > 0 {
+			t.cache.Store(url, negativeURLCacheEntry{statusCode: resp.StatusCode, expiresAt: now.Add(ttl)})
+		}
 	}
 	return resp, err
 }
