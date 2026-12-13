@@ -10,26 +10,28 @@ import (
 	"javboss/internal/util"
 )
 
-func TestResolveFC2PrefersAvsox(t *testing.T) {
-	fallback := []Provider{ProviderAvsox, ProviderJPHoo}
+func TestResolveFC2ProviderOrder(t *testing.T) {
+	fallback := []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox, ProviderJPHoo}
 	for _, tc := range []struct {
-		name      string
-		avsoxErr  error
-		jphooErr  error
-		wantCalls []Provider
+		name               string
+		hit                Provider
+		avsoxErr, jphooErr error
+		wantCalls          []Provider
 	}{
-		{"avsox hit", nil, nil, []Provider{ProviderAvsox}},
-		{"avsox miss", ErrNotFound, nil, fallback},
-		{"avsox timeout", context.DeadlineExceeded, nil, fallback},
-		{"not found", ErrNotFound, ErrNotFound, fallback},
-		{"rate limited", ErrNotFound, jphoo.ErrRateLimited, fallback},
-		{"cooldown", ErrNotFound, jphoo.ErrCooldown, fallback},
-		{"request failed", ErrNotFound, errors.New("request failed"), fallback},
+		{"airav hit", ProviderAirAV, nil, nil, fallback[:1]},
+		{"freejavbt hit", ProviderFreeJavBT, nil, nil, fallback[:2]},
+		{"avsox hit", ProviderAvsox, nil, nil, fallback[:3]},
+		{"avsox miss", ProviderJPHoo, ErrNotFound, nil, fallback},
+		{"avsox timeout", ProviderJPHoo, context.DeadlineExceeded, nil, fallback},
+		{"not found", ProviderUnknown, ErrNotFound, ErrNotFound, fallback},
+		{"rate limited", ProviderUnknown, ErrNotFound, jphoo.ErrRateLimited, fallback},
+		{"cooldown", ProviderUnknown, ErrNotFound, jphoo.ErrCooldown, fallback},
+		{"request failed", ProviderUnknown, ErrNotFound, errors.New("request failed"), fallback},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []Provider
 			providers := make(map[Provider]any)
-			for _, provider := range []Provider{ProviderJPHoo, ProviderAvsox, ProviderJavDBAPI, ProviderJavDB, ProviderJavBus} {
+			for _, provider := range fallback {
 				providers[provider] = movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
 					calls = append(calls, provider)
 					if provider == ProviderAvsox && tc.avsoxErr != nil {
@@ -37,6 +39,9 @@ func TestResolveFC2PrefersAvsox(t *testing.T) {
 					}
 					if provider == ProviderJPHoo && tc.jphooErr != nil {
 						return nil, tc.jphooErr
+					}
+					if provider != tc.hit {
+						return nil, ErrNotFound
 					}
 					return &JavInfo{Code: code, Provider: provider}, nil
 				})

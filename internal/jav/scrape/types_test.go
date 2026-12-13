@@ -21,7 +21,7 @@ func TestLookupProvidersByProviderIncludesMetadataProviders(t *testing.T) {
 		ProviderMinnanoAV,
 		ProviderAVWiki,
 		ProviderJPHoo,
-		ProviderAirAV, ProviderAVBase,
+		ProviderAirAV, ProviderAVBase, ProviderFreeJavBT,
 	}
 
 	for _, provider := range tests {

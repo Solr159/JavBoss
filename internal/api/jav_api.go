@@ -357,13 +357,14 @@ func lookupJavSampleImagesByProvider(
 
 	var lookupErrors []error
 	providers := []scrape.Provider{scrape.ProviderJavMenu, scrape.ProviderJavBus}
-	if fc2, ok := util.NormalizeFC2Code(code); ok {
+	fc2, isFC2 := util.NormalizeFC2Code(code)
+	if isFC2 {
 		code = fc2
-		providers = []scrape.Provider{scrape.ProviderJPHoo}
+		providers = []scrape.Provider{scrape.ProviderFreeJavBT, scrape.ProviderJPHoo}
 	} else if item.IsUncensored != nil && *item.IsUncensored {
 		providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavMenu}
 	}
-	if refresh {
+	if refresh && !isFC2 {
 		rand.Shuffle(len(providers), func(i, j int) {
 			providers[i], providers[j] = providers[j], providers[i]
 		})

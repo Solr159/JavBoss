@@ -1,4 +1,4 @@
-// Package moviepage fetches HTML for the AirAV and AVBASE clients.
+// Package moviepage fetches HTML for AirAV, AVBASE and FreeJavBT.
 package moviepage
 
 import (
@@ -23,7 +23,7 @@ type Client struct {
 
 // NewHTTPClient builds the transport used by both lookups and availability checks.
 func NewHTTPClient() *http.Client {
-	// The application default uses HTTP/1.1, which both sites can reject.
+	// The application default uses HTTP/1.1, which these sites can reject.
 	client := util.NewHTTPClientWithTransport(15*time.Second, func(t *http.Transport) { t.ForceAttemptHTTP2 = true })
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host || len(via) >= 5 {

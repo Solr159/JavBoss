@@ -37,6 +37,7 @@ const providerNames = {
   avwiki: 'AV Wiki',
   airav: 'AirAV',
   avbase: 'AVBASE',
+  freejavbt: 'FreeJavBT',
 }
 
 function resultLabel(result) {

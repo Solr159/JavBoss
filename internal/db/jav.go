@@ -986,6 +986,8 @@ func visibleScrapedJavTagProviders() []int {
 		int(metadata.ProviderAvsox),
 		int(metadata.ProviderJavMenu),
 		int(metadata.ProviderJPHoo),
+		int(metadata.ProviderAirAV),
+		int(metadata.ProviderFreeJavBT),
 		int(metadata.ProviderManualScrape),
 	}
 }

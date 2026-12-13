@@ -271,8 +271,8 @@ func TestCoverProviderOrderByClassification(t *testing.T) {
 		{"censored", "ABC-001", "abc-001", &no, nil, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB, scrape.ProviderJavMenu}},
 		{"uncensored", "ABC-001", "abc-001", &yes, nil, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}},
 		{"unknown", "ABC-001", "abc-001", nil, nil, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox, scrape.ProviderJavMenu}},
-		{"fc2 takes priority", "FC2-PPV-1234567", "FC2-PPV-1234567", &no, nil, []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderAvsox}},
-		{"fc2 alias", "FC2_PPV_0012345", "FC2-PPV-0012345", &no, nil, []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderAvsox}},
+		{"fc2 takes priority", "FC2-PPV-1234567", "FC2-PPV-1234567", &no, nil, []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox, scrape.ProviderJPHoo}},
+		{"fc2 alias", "FC2_PPV_0012345", "FC2-PPV-0012345", &no, nil, []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox, scrape.ProviderJPHoo}},
 		{"lookup failure", "ABC-001", "abc-001", nil, dbErr, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -371,7 +371,7 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 					t.Fatalf("lookup code = %q", code)
 				}
 				switch provider {
-				case scrape.ProviderJPHoo:
+				case scrape.ProviderAirAV:
 					if tc.primaryErr != nil {
 						return nil, tc.primaryErr
 					}
@@ -380,7 +380,7 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 						info.CoverURL = server.URL + tc.primaryPath
 					}
 					return info, nil
-				case scrape.ProviderAvsox:
+				case scrape.ProviderFreeJavBT:
 					return &scrape.JavInfo{CoverURL: server.URL + "/fallback.jpg"}, nil
 				default:
 					t.Fatalf("unexpected FC2 cover provider: %s", provider)
@@ -391,9 +391,9 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 			if err := manager.handleTask(context.Background(), " FC2PPV1234567 "); err != nil {
 				t.Fatal(err)
 			}
-			wantCalls := []scrape.Provider{scrape.ProviderJPHoo}
+			wantCalls := []scrape.Provider{scrape.ProviderAirAV}
 			if tc.fallback {
-				wantCalls = append(wantCalls, scrape.ProviderAvsox)
+				wantCalls = append(wantCalls, scrape.ProviderFreeJavBT)
 			}
 			if !slices.Equal(calls, wantCalls) {
 				t.Fatalf("providers = %v, want %v", calls, wantCalls)

@@ -162,7 +162,7 @@ func (m *queue) handleTask(ctx context.Context, code string) error {
 
 func coverLookup(code string, uncensored *bool) (string, []scrape.Provider) {
 	if fc2, ok := util.NormalizeFC2Code(code); ok {
-		return fc2, []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderAvsox}
+		return fc2, scrape.FC2Providers()
 	}
 	switch {
 	case uncensored == nil:
