@@ -185,8 +185,8 @@ func TestCooldownExpiresWithoutExtendingOnSkippedLookups(t *testing.T) {
 		if _, err := p.LookupJavByCode(t.Context(), "120326_100"); !errors.Is(err, ErrRateLimited) {
 			t.Fatalf("initial error = %v", err)
 		}
-		want := "jphoo: cooldown active until " + time.Now().Add(30*time.Minute).Format(time.RFC3339)
-		time.Sleep(30*time.Minute - time.Second)
+		want := "jphoo: cooldown active until " + time.Now().Add(3*time.Hour).Format(time.RFC3339)
+		time.Sleep(3*time.Hour - time.Second)
 		_, err := p.LookupMovieURLByCode(t.Context(), "FC2-PPV-123")
 		if !errors.Is(err, ErrCooldown) || errors.Is(err, ErrRateLimited) || err.Error() != want || requests != 1 {
 			t.Fatalf("during cooldown: err=%v requests=%d", err, requests)
@@ -205,7 +205,8 @@ func TestQueuedRequestChecksCooldownAfterWaiting(t *testing.T) {
 			requests++
 			return response(req, "", http.StatusTooManyRequests), nil
 		})
-		p.limiter = ratelimit.New(time.Second)
+		p = New(p.httpClient)
+		start := time.Now()
 		if err := p.limiter.Wait(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -218,6 +219,9 @@ func TestQueuedRequestChecksCooldownAfterWaiting(t *testing.T) {
 		p.startCooldown()
 		if err := <-done; !errors.Is(err, ErrCooldown) || requests != 0 {
 			t.Fatalf("queued lookup: err=%v requests=%d", err, requests)
+		}
+		if elapsed := time.Since(start); elapsed != 2*time.Second {
+			t.Fatalf("request interval = %v, want 2s", elapsed)
 		}
 	})
 }

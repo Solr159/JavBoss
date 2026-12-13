@@ -9,19 +9,20 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichmentPrefersJPHooForEachJav(t *testing.T) {
-	const primary = testReleaseKey + "v3:jav:jphoo:lookup_jav:"
+func TestEnrichmentUsesPrimaryProviderForEachJav(t *testing.T) {
+	const idolKey = testReleaseKey + "v3:jav:jphoo:lookup_jav:"
 	deps := newTestDependencies()
 	for _, task := range []struct {
 		name       string
 		uncensored bool
 		run        func(context.Context) error
+		primary    string
 		result     scrape.JavInfo
 	}{
-		{"censored series", false, EnrichCensoredSeries, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "JPHoo Series"}},
-		{"uncensored series", true, EnrichUncensoredSeries, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "JPHoo Series"}},
-		{"uncensored idols", true, EnrichUncensoredIdols, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"JPHoo Idol"}}},
-		{"censored idols", false, EnrichCensoredIdols, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"JPHoo Idol"}}},
+		{"censored series", false, EnrichCensoredSeries, testReleaseKey + "v3:jav:javmenu:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "Menu Series"}},
+		{"uncensored series", true, EnrichUncensoredSeries, testReleaseKey + "v4:jav:avsox:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVSOX Series"}},
+		{"uncensored idols", true, EnrichUncensoredIdols, idolKey, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"JPHoo Idol"}}},
+		{"censored idols", false, EnrichCensoredIdols, idolKey, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"JPHoo Idol"}}},
 	} {
 		t.Run(task.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
@@ -31,7 +32,7 @@ func TestEnrichmentPrefersJPHooForEachJav(t *testing.T) {
 				if err := gdb.Create(&row).Error; err != nil {
 					t.Fatal(err)
 				}
-				cache.values[primary+code] = task.result
+				cache.values[task.primary+code] = task.result
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
@@ -41,12 +42,12 @@ func TestEnrichmentPrefersJPHooForEachJav(t *testing.T) {
 			if len(cache.keys) != 2 {
 				t.Fatalf("lookups=%v, want one provider per JAV", cache.keys)
 			}
-			// Candidate order is shuffled; a JPHoo hit must skip every fallback.
+			// Candidate order is shuffled; a primary hit must skip every fallback.
 			for _, key := range cache.keys {
-				if !strings.HasPrefix(key, primary) {
+				if !strings.HasPrefix(key, task.primary) {
 					t.Fatalf("unexpected provider lookup: %s", key)
 				}
-				code := strings.TrimPrefix(key, primary)
+				code := strings.TrimPrefix(key, task.primary)
 				var got models.Jav
 				if err := gdb.Preload("Series").Preload("Idols").Where("code = ?", code).First(&got).Error; err != nil {
 					t.Fatal(err)

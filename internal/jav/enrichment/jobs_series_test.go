@@ -84,7 +84,10 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := testReleaseKey + "v3:jav:jphoo:lookup_jav:" + tc.code
+				key := testReleaseKey + "v3:jav:javmenu:lookup_jav:" + tc.code
+				if task.uncensored {
+					key = testReleaseKey + "v4:jav:avsox:lookup_jav:" + tc.code
+				}
 				if eligible && tc.lookup && !tc.hasSeries {
 					wantKeys = append(wantKeys, key)
 				}
@@ -99,8 +102,8 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 				for _, code := range []string{"EMPTY-001", "NOTFOUND-001"} {
 					menu := testReleaseKey + "v3:jav:javmenu:lookup_jav:" + code
 					probe := testReleaseKey + "v4:jav:javdatabase:lookup_jav:" + code
-					wantKeys = append(wantKeys, menu, probe)
-					retryKeys = append(retryKeys, testReleaseKey+"v3:jav:jphoo:lookup_jav:"+code, menu, probe)
+					wantKeys = append(wantKeys, probe)
+					retryKeys = append(retryKeys, menu, probe)
 				}
 			}
 			scrape.SetCache(cache)

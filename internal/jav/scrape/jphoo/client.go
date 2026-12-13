@@ -25,7 +25,7 @@ import (
 const (
 	localePath       = "/zh-TW"
 	maxResponseBytes = 4 << 20
-	cooldownDuration = 30 * time.Minute
+	cooldownDuration = 3 * time.Hour
 )
 
 // DefaultBaseURL is the official JPHoo origin used without an override.
@@ -49,7 +49,7 @@ type JPHooClient struct {
 
 // New creates a provider using the supplied non-nil HTTP client.
 func New(httpClient *http.Client) *JPHooClient {
-	return &JPHooClient{httpClient: httpClient, limiter: ratelimit.New(time.Second)}
+	return &JPHooClient{httpClient: httpClient, limiter: ratelimit.New(2 * time.Second)}
 }
 
 func (p *JPHooClient) BaseURL() string {

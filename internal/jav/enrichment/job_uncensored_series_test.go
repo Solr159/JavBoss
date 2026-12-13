@@ -9,7 +9,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichUncensoredSeriesAvsoxFallback(t *testing.T) {
+func TestEnrichUncensoredSeriesAvsox(t *testing.T) {
 	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
@@ -18,8 +18,8 @@ func TestEnrichUncensoredSeriesAvsoxFallback(t *testing.T) {
 		missingField bool
 		wantFilled   bool
 	}{
-		{name: "uncensored JPHoo not found", state: &uncensored, wantFilled: true},
-		{name: "uncensored JPHoo field empty", state: &uncensored, missingField: true, wantFilled: true},
+		{name: "uncensored", state: &uncensored, wantFilled: true},
+		{name: "AVSOX series empty", state: &uncensored, missingField: true},
 		{name: "censored", state: &censored},
 		{name: "unknown censor state"},
 	} {
@@ -33,7 +33,7 @@ func TestEnrichUncensoredSeriesAvsoxFallback(t *testing.T) {
 				testReleaseKey + "v4:jav:avsox:lookup_jav:UNC-001": {ReleaseUnix: testReleaseUnix, Studio: "Unwanted Studio", Series: "AVSOX Series", Actors: []string{"AVSOX Idol"}, Title: "Unwanted title"},
 			}}
 			if tc.missingField {
-				cache.values[testReleaseKey+"v3:jav:jphoo:lookup_jav:UNC-001"] = scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  ", Actors: []string{"Unwanted Idol"}}
+				cache.values[testReleaseKey+"v4:jav:avsox:lookup_jav:UNC-001"] = scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  ", Actors: []string{"Unwanted Idol"}}
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
@@ -49,14 +49,14 @@ func TestEnrichUncensoredSeriesAvsoxFallback(t *testing.T) {
 					t.Fatalf("field not filled: %+v", got)
 				}
 			} else if got.SeriesID != nil {
-				t.Fatalf("unexpected enrichment for non-uncensored JAV: %+v", got)
+				t.Fatalf("unexpected series enrichment: %+v", got)
 			}
 			if got.StudioID != nil || got.Title != row.Title || len(got.Idols) != 0 || !reflect.DeepEqual(got.IsUncensored, tc.state) {
 				t.Fatalf("unrelated metadata changed: %+v", got)
 			}
 			var wantKeys []string
-			if tc.wantFilled {
-				wantKeys = []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:UNC-001", testReleaseKey + "v4:jav:avsox:lookup_jav:UNC-001"}
+			if tc.state == &uncensored {
+				wantKeys = []string{testReleaseKey + "v4:jav:avsox:lookup_jav:UNC-001"}
 			}
 			if !reflect.DeepEqual(cache.keys, wantKeys) {
 				t.Fatalf("lookups=%v, want %v", cache.keys, wantKeys)
