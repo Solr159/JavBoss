@@ -224,5 +224,29 @@ test(
     await waitFor('window.refreshCalls === 4')
     await evaluate('window.finishRefresh(Response.json({sample_images:[{detail_url:"new.jpg"}]}))')
     await waitFor(`${image}.src === ${JSON.stringify(src)}`)
+
+    // Reopening should show the current card immediately and recheck the server.
+    await evaluate('history.back()')
+    await waitFor(`!${section}`)
+    await evaluate(`
+      window.testStore.setState(({ javItems }) => ({
+        javItems: javItems.map(item => ({...item, sample_images: [{detail_url:'card.jpg'}]}))
+      }))
+      const previousFetch = window.fetch
+      window.stillRequests = 0
+      window.fetch = (url, options) => {
+        if (url !== '/jav/items/1/sample-images') return previousFetch(url, options)
+        window.stillRequests++
+        return new Promise(resolve => { window.finishLoad = resolve })
+      }
+    `)
+    await evaluate("document.querySelector('.jav-card button').click()")
+    await waitFor(`window.finishLoad && ${image}?.src && ${button}.disabled`)
+    assert.notEqual(await evaluate(`${image}.src`), src)
+    await evaluate(
+      'window.finishLoad(Response.json({sample_images:[{detail_url:"one.jpg"},{detail_url:"two.jpg"}]}))'
+    )
+    await waitFor(`${section}.querySelectorAll('img').length === 2 && !${button}.disabled`)
+    assert.equal(await evaluate('window.stillRequests'), 1)
   }
 )

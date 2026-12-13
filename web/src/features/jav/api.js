@@ -139,9 +139,7 @@ export async function fetchTitleTranslationBatch({ signal, target = 'title' } = 
 
 export const javIdolResolveInFlight = new Map()
 
-export const javSampleImagesResolveInFlight = new Map()
-
-export const javSampleImagesResolved = new Map()
+const javSampleImagesResolveInFlight = new Map()
 
 export async function updateVideoJavScrapeSettings(videoId, { mode = 'auto', code = '' } = {}) {
   const res = await fetchLibraryMutation(`/videos/${videoId}/jav-scrape`, {
@@ -296,29 +294,11 @@ export async function fetchJavFilterOptions({
   return res.json()
 }
 
-export function javSampleImagesRequest(id) {
+export function resolveJavSampleImages(id, { refresh = false } = {}) {
   const javId = Number(id)
-  return {
-    javId,
-    requestKey: String(javId),
-  }
-}
-
-export function getResolvedJavSampleImages(id) {
-  const { javId, requestKey } = javSampleImagesRequest(id)
-  if (!Number.isFinite(javId) || javId <= 0) return null
-  return javSampleImagesResolved.get(requestKey) || null
-}
-
-export function resolveJavSampleImages(id, { refresh = false, initialImages } = {}) {
-  const { javId, requestKey } = javSampleImagesRequest(id)
   if (!Number.isFinite(javId) || javId <= 0) return Promise.resolve([])
-  const existing = javSampleImagesResolveInFlight.get(requestKey)
+  const existing = javSampleImagesResolveInFlight.get(javId)
   if (existing) return existing
-  if (!refresh) {
-    const resolved = getResolvedJavSampleImages(id) || initialImages
-    if (resolved) return Promise.resolve(resolved)
-  }
 
   const url = `/jav/items/${encodeURIComponent(javId)}/sample-images`
   const request = apiFetch(refresh ? `${url}?refresh=1` : url, {
@@ -332,13 +312,12 @@ export function resolveJavSampleImages(id, { refresh = false, initialImages } = 
       if (refresh && (!images.length || images[0]?.detail_url === ':not_found')) {
         throw new Error(zh('未找到可用的剧照', 'No stills found'))
       }
-      javSampleImagesResolved.set(requestKey, images)
       return images
     })
     .finally(() => {
-      javSampleImagesResolveInFlight.delete(requestKey)
+      javSampleImagesResolveInFlight.delete(javId)
     })
-  javSampleImagesResolveInFlight.set(requestKey, request)
+  javSampleImagesResolveInFlight.set(javId, request)
   return request
 }
 

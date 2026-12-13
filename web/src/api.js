@@ -59,7 +59,6 @@ export {
   fetchJavItem,
   fetchJavs,
   fetchJavFilterOptions,
-  getResolvedJavSampleImages,
   resolveJavSampleImages,
   fetchJavPrefixes,
   fetchJavTags,

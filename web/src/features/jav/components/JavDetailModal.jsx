@@ -16,7 +16,7 @@ import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import { IconButton, Popper, Rating } from '@mui/material'
 
 import { deleteVideoScreenshot, fetchVideoScreenshotsByIds } from '@/features/video/api'
-import { getResolvedJavSampleImages, resolveJavSampleImages } from '@/features/jav/api'
+import { resolveJavSampleImages } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import { IdolCard, getIdolCardLayoutProps } from '@/features/jav/components/JavIdolGrid'
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
@@ -169,9 +169,8 @@ function JavFavoriteRatingEditor({ value, saving, error, onChange }) {
 }
 
 function JavSampleImages({ itemId, initialImages, titleId }) {
-  const [images, setImages] = useState(() =>
-    normalizeSampleImages(getResolvedJavSampleImages(itemId) || initialImages)
-  )
+  const [resolvedImages, setResolvedImages] = useState(null)
+  const images = resolvedImages ?? normalizeSampleImages(initialImages)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -180,19 +179,15 @@ function JavSampleImages({ itemId, initialImages, titleId }) {
       setLoading(true)
       setError('')
       try {
-        const stored = normalizeSampleImages(initialImages)
-        const result = await resolveJavSampleImages(itemId, {
-          refresh,
-          initialImages: stored.length ? stored : null,
-        })
-        setImages(normalizeSampleImages(result))
+        const result = await resolveJavSampleImages(itemId, { refresh })
+        setResolvedImages(normalizeSampleImages(result))
       } catch (err) {
         setError(getErrorMessage(err))
       } finally {
         setLoading(false)
       }
     },
-    [itemId, initialImages]
+    [itemId]
   )
 
   useEffect(() => {
