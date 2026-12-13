@@ -4,10 +4,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"javboss/internal/jav/scrape/metadata"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 type transportFunc func(*http.Request) (*http.Response, error)
@@ -79,6 +82,27 @@ func TestLookupRegularCode(t *testing.T) {
 			}
 			if err != nil || m == nil || m.Code != "IPX-228" || m.Title != "Example" {
 				t.Fatalf("movie=%+v err=%v", m, err)
+			}
+		})
+	}
+}
+
+func TestParseMovieActresses(t *testing.T) {
+	for _, tc := range []struct {
+		name, links string
+		want        []string
+	}{
+		{"mixed cast", `<a class="actress ">A</a><a class="actress text-primary">B</a><a class="text-primary actress">C</a><a class="actress">D</a>`, []string{"A", "D"}},
+		{"only excluded links", `<a class="actress text-primary">B</a>`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := goquery.NewDocumentFromReader(strings.NewReader(`<link rel="canonical" href="/IPX-228"><h1>IPX-228 Example</h1><div class="single-video-meta"><span>女優:</span><div>` + tc.links + `</div></div>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			info := parseMovie(doc, "IPX-228", "IPX-228")
+			if info == nil || !slices.Equal(info.Actors, tc.want) {
+				t.Fatalf("movie=%+v, want actors %v", info, tc.want)
 			}
 		})
 	}

@@ -68,11 +68,13 @@ func parseMovie(doc *goquery.Document, number, code string) *metadata.JavInfo {
 	}
 
 	rows := doc.Find(".single-video-meta")
+	// FreeJavBT uses the same actress class for both groups of cast links.
+	actresses := rows.Find("a.actress:not(.text-primary)")
 	info := &metadata.JavInfo{
 		Provider:     metadata.ProviderFreeJavBT,
 		Code:         code,
 		Title:        title,
-		Actors:       parseutil.DedupeNonEmpty(htmlutil.SelectionTexts(rows.Find("a.actress"))),
+		Actors:       parseutil.DedupeNonEmpty(htmlutil.SelectionTexts(actresses)),
 		Tags:         parseutil.DedupeNonEmpty(htmlutil.SelectionTexts(rows.Find("a.btn-danger"))),
 		Series:       htmlutil.CleanSelectionText(doc.Find("div.series a").First()),
 		CoverURL:     parseutil.ResolveSampleImageURL(origin, htmlutil.SelectionAttr(doc.Find("meta[property='og:image']"), "content")),
