@@ -41,6 +41,7 @@ const catalogFields = {
   idolFavoriteGroupId: ['idol', 'favoriteGroupId'],
   idolProfileFilters: ['idol', 'idolProfileFilters'],
   studioPage: ['studio', 'page'],
+  studioMovieType: ['studio', 'movieType'],
   studioFavoriteGroupId: ['studio', 'favoriteGroupId'],
   seriesPage: ['series', 'page'],
   seriesFavoriteGroupId: ['series', 'favoriteGroupId'],

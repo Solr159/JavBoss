@@ -16,6 +16,8 @@ const studio = {
   name: 'Test studio',
   aliases: ['Alias'],
   work_count: 100,
+  uncensored_count: 100,
+  censored_count: 0,
   code_prefixes: [
     { prefix: 'ABC', work_count: 5 },
     { prefix: 'XYZ', work_count: 12 },
@@ -41,7 +43,12 @@ window.fetch = (url, options) => {
           resolve(
             fail
               ? new Response('Unavailable', { status: 503 })
-              : Response.json({ ...studio, name: 'Updated studio' })
+              : Response.json({
+                  ...studio,
+                  name: 'Updated studio',
+                  uncensored_count: 0,
+                  censored_count: 100,
+                })
           )
         )
       )

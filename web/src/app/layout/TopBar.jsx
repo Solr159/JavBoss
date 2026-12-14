@@ -333,6 +333,8 @@ export default function TopBar({
   favoriteRatingMin = 0.5,
   favoriteRatingMax = 5,
   idolProfileFilters = {},
+  studioMovieType = '',
+  onStudioMovieTypeChange,
   buildFavoriteGroupUrl,
   filterItems = [],
   hasActiveControlFilter = false,
@@ -468,7 +470,9 @@ export default function TopBar({
         >
           JavBoss
         </button>
-        <div className="filter-topbar__controls">
+        <div
+          className={`filter-topbar__controls ${isJavMode && javTab === 'studio' ? 'flex-wrap' : ''}`}
+        >
           {!isJavMode ? (
             <div className="relative -ml-1 mr-4 shrink-0 border-r border-slate-200 pr-4 dark:border-ui-border">
               <VideoDirectoryFilter />
@@ -574,6 +578,30 @@ export default function TopBar({
           ) : null}
 
           {isJavMode && javTab === 'list' ? <JavTagFilter onApply={onApplyJavTags} /> : null}
+
+          {isJavMode && javTab === 'studio' ? (
+            <div
+              role="group"
+              aria-label={zh('片商作品类型', 'Studio movie type')}
+              className="inline-flex h-[34px] shrink-0 divide-x overflow-hidden rounded-lg border border-gray-200 bg-white text-xs dark:divide-ui-border dark:border-ui-border dark:bg-ui-surface"
+            >
+              {[
+                ['', zh('全部', 'All')],
+                ['censored', zh('有码', 'Censored')],
+                ['uncensored', zh('无码', 'Uncensored')],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={studioMovieType === value}
+                  onClick={() => onStudioMovieTypeChange(value)}
+                  className="px-2 font-medium text-gray-600 hover:bg-gray-50 focus-visible:outline-offset-[-2px] aria-pressed:bg-blue-50 aria-pressed:text-ui-primary-hover dark:text-ui-secondary dark:hover:bg-ui-hover dark:aria-pressed:bg-ui-blue-surface dark:aria-pressed:text-blue-300 sm:px-3"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           {isJavMode && javTab === 'idol' ? (
             <IdolProfileFilters

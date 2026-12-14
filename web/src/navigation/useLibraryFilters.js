@@ -565,7 +565,7 @@ export default function useLibraryFilters({
         idolProfileFilters: createDefaultIdolProfileFilters(),
       })
     } else if (javTab === 'studio') {
-      Object.assign(updates, { studioPage: 1 })
+      Object.assign(updates, { studioPage: 1, studioMovieType: '' })
     } else {
       Object.assign(updates, { seriesPage: 1 })
     }

@@ -1546,7 +1546,7 @@ func TestListJavStudiosAndSearchByStudio(t *testing.T) {
 	}
 	createVideoLocationsForVideos(t, db, videos...)
 
-	studios, total, err := deps.store.ListJavStudios(ctx, "", 20, 0, nil)
+	studios, total, err := deps.store.ListJavStudios(ctx, "", "", 20, 0, nil)
 	if err != nil {
 		t.Fatalf("ListJavStudios: %v", err)
 	}
@@ -3579,7 +3579,7 @@ func TestUpdateJavStudioProfileUpdatesAliasesAndResolvesScrapedName(t *testing.T
 		t.Fatalf("studio aliases = %#v, want Alias Studio", updated.Aliases)
 	}
 
-	items, total, err := deps.store.ListJavStudios(ctx, "Alias Studio", 20, 0, nil)
+	items, total, err := deps.store.ListJavStudios(ctx, "Alias Studio", "", 20, 0, nil)
 	if err != nil {
 		t.Fatalf("ListJavStudios by alias: %v", err)
 	}

@@ -657,6 +657,7 @@ export async function updateJavIdolCover(id, { javId = 0, cropLeft = 0.53 } = {}
 }
 
 export async function fetchJavStudios({
+  movieType = '',
   limit = 25,
   offset = 0,
   search = '',
@@ -668,6 +669,7 @@ export async function fetchJavStudios({
   params.set('offset', String(offset))
   if (search) params.set('search', search)
   if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
+  if (movieType) params.set('movie_type', movieType)
   const res = await apiFetch(`/jav/studios?${params.toString()}`, { signal })
   if (!res.ok) {
     throw await apiError(res)

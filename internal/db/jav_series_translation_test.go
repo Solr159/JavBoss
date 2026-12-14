@@ -38,7 +38,7 @@ func TestSeriesTranslationAppearsInSummariesAndSearch(t *testing.T) {
 	if err != nil || summary.ZhName != series.ZhName {
 		t.Fatalf("summary=%+v err=%v", summary, err)
 	}
-	studios, _, err := deps.store.ListJavStudios(ctx, "", 10, 0, nil)
+	studios, _, err := deps.store.ListJavStudios(ctx, "", "", 10, 0, nil)
 	if err != nil || len(studios) != 1 || len(studios[0].Series) != 1 || studios[0].Series[0].ZhName != series.ZhName {
 		t.Fatalf("studio series=%+v err=%v", studios, err)
 	}
