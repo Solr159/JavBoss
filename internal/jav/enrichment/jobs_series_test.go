@@ -100,11 +100,11 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 			var retryKeys []string
 			if !task.uncensored {
 				menu := testReleaseKey + "v5:jav:javmenu:lookup_jav:NOTFOUND-001"
-				probe := testReleaseKey + "v4:jav:javdatabase:lookup_jav:NOTFOUND-001"
-				wantKeys = append(wantKeys, menu, probe)
+				freeJavBT := testReleaseKey + "v3:jav:freejavbt:lookup_jav:NOTFOUND-001"
+				wantKeys = append(wantKeys, menu, freeJavBT)
 				retryKeys = []string{
 					testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001",
-					testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001", menu, probe,
+					testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001", menu, freeJavBT,
 				}
 			}
 			scrape.SetCache(cache)

@@ -16,7 +16,8 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 		{Code: "NO-DATE"},
 		{Code: "NO-MATCH", ReleaseUnix: testReleaseUnix},
 		{Code: "FALLBACK", ReleaseUnix: testReleaseUnix, IsUncensored: &uncensored},
-		{Code: "PROBE", ReleaseUnix: testReleaseUnix},
+		{Code: "STUDIO-ONLY", ReleaseUnix: testReleaseUnix},
+		{Code: "SERIES-ONLY", ReleaseUnix: testReleaseUnix},
 	}
 	if err := gdb.Create(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -26,15 +27,16 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 	unknown.ReleaseUnix = 0
 	match := scrape.JavInfo{ReleaseUnix: testReleaseUnix + 10*86400, Studio: "Right Studio", Series: "Right Series", Actors: []string{"Right Idol"}}
 	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
-		testReleaseKey + "v1:jav:avbase:lookup_jav:NO-MATCH":      wrong,
-		testReleaseKey + "v5:jav:javmenu:lookup_jav:NO-MATCH":     unknown,
-		testReleaseKey + "v4:jav:javdatabase:lookup_jav:NO-MATCH": wrong,
-		testReleaseKey + "v7:jav:avmoo:lookup_jav:NO-MATCH":       match,
-		testReleaseKey + "v3:jav:jphoo:lookup_jav:FALLBACK":       unknown,
-		testReleaseKey + "v4:jav:avsox:lookup_jav:FALLBACK":       match,
-		testReleaseKey + "v8:jav:javbus:lookup_jav:FALLBACK":      wrong,
-		testReleaseKey + "v4:jav:javdatabase:lookup_jav:PROBE":    match,
-		testReleaseKey + "v7:jav:avmoo:lookup_jav:PROBE":          wrong,
+		testReleaseKey + "v3:jav:freejavbt:lookup_jav:SERIES-ONLY":   match,
+		testReleaseKey + "v1:jav:avbase:lookup_jav:NO-MATCH":         wrong,
+		testReleaseKey + "v5:jav:javmenu:lookup_jav:NO-MATCH":        unknown,
+		testReleaseKey + "v4:jav:javdatabase:lookup_jav:NO-MATCH":    wrong,
+		testReleaseKey + "v3:jav:freejavbt:lookup_jav:NO-MATCH":      wrong,
+		testReleaseKey + "v3:jav:jphoo:lookup_jav:FALLBACK":          unknown,
+		testReleaseKey + "v4:jav:avsox:lookup_jav:FALLBACK":          match,
+		testReleaseKey + "v8:jav:javbus:lookup_jav:FALLBACK":         wrong,
+		testReleaseKey + "v4:jav:javdatabase:lookup_jav:STUDIO-ONLY": match,
+		testReleaseKey + "v3:jav:freejavbt:lookup_jav:STUDIO-ONLY":   wrong,
 	}}
 	scrape.SetCache(cache)
 	t.Cleanup(func() { scrape.SetCache(nil) })
@@ -46,7 +48,7 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 		}
 	}
 	for _, key := range cache.keys {
-		if !strings.HasPrefix(key, testReleaseKey) || strings.HasSuffix(key, ":NO-DATE") || strings.HasSuffix(key, ":avmoo:lookup_jav:NO-MATCH") {
+		if !strings.HasPrefix(key, testReleaseKey) || strings.HasSuffix(key, ":NO-DATE") || strings.Contains(key, ":avmoo:lookup_jav:") {
 			t.Fatalf("unexpected lookup %s", key)
 		}
 	}
@@ -60,9 +62,13 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 			if got.Studio == nil || got.Studio.Name != match.Studio || got.Series == nil || got.Series.Name != match.Series || len(got.Idols) != 1 || got.Idols[0].Name != match.Actors[0] {
 				t.Fatalf("matching fallback lost: %+v", got)
 			}
-		case "PROBE":
+		case "SERIES-ONLY":
+			if got.Series == nil || got.Series.Name != match.Series || got.StudioID != nil || len(got.Idols) != 0 {
+				t.Fatalf("unexpected FreeJavBT result: %+v", got)
+			}
+		case "STUDIO-ONLY":
 			if got.Studio == nil || got.Studio.Name != match.Studio || got.SeriesID != nil {
-				t.Fatalf("probe or wrong series persisted: %+v", got)
+				t.Fatalf("unexpected studio or mismatched series: %+v", got)
 			}
 		default:
 			if got.StudioID != nil || got.SeriesID != nil || len(got.Idols) != 0 {
