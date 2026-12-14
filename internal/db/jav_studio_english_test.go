@@ -2,8 +2,6 @@ package db
 
 import (
 	"context"
-	"reflect"
-	"sort"
 	"testing"
 
 	"javboss/internal/models"
@@ -13,17 +11,18 @@ func TestReconcileJavStudioNames(t *testing.T) {
 	deps := newTestDependencies()
 	for _, tc := range []struct {
 		name, current, want string
-		names, aliases      []string
+		names               []string
 	}{
-		{"fill English", "", "English Studio", []string{"日本語", " English Studio ", "Other English"}, []string{"Other English", "日本語"}},
-		{"promote current", "元の片商", "English Studio", []string{"別の片商", "English Studio"}, []string{"元の片商", "別の片商"}},
-		{"first English wins", "", "First Studio", []string{"First Studio", "Second Studio"}, []string{"Second Studio"}},
-		{"non-English fallback", "", "第一片商", []string{"第一片商", "第二片商"}, []string{"第二片商"}},
-		{"keep current without English", "元の片商", "元の片商", []string{"別の片商"}, []string{"別の片商"}},
-		{"deduplicate", "", "English Studio", []string{"", " ", " English Studio ", "English Studio", "日本語", "日本語"}, []string{"日本語"}},
-		{"keep existing English", "Stable Studio", "Stable Studio", []string{"Different Studio"}, nil},
-		{"empty results", "元の片商", "元の片商", []string{"", " "}, nil},
-		{"accented Latin", "元の片商", "Café Studio", []string{"Café Studio"}, []string{"元の片商"}},
+		{"fill English", "", "English Studio", []string{"日本語", " English Studio "}},
+		{"English first", "", "English Studio", []string{"English Studio", "日本語"}},
+		{"fill local", "", "一本道", []string{"", " 一本道 "}},
+		{"English conflict", "", "", []string{"First Studio", "Second Studio"}},
+		{"local conflict", "", "", []string{"カリビアンコム", "一本道"}},
+		{"keep local", "元の片商", "元の片商", []string{"English Studio"}},
+		{"deduplicate", "", "English Studio", []string{"", " ", " English Studio ", "English Studio"}},
+		{"keep existing English", "Stable Studio", "Stable Studio", []string{"Different Studio"}},
+		{"empty results", "", "", []string{"", " "}},
+		{"accented Latin", "", "Café Studio", []string{"片商", "Café Studio"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openTestDB(deps, t)
@@ -38,18 +37,23 @@ func TestReconcileJavStudioNames(t *testing.T) {
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			if _, err := deps.store.ReconcileJavStudioNames(context.Background(), enrichmentItem(row), tc.names); err != nil {
-				t.Fatal(err)
+			updated, err := deps.store.ReconcileJavStudioNames(t.Context(), enrichmentItem(row), tc.names)
+			if err != nil || updated != (tc.want != "" && tc.current == "") {
+				t.Fatalf("updated=%v err=%v", updated, err)
 			}
-			assertJavStudio(t, gdb, row.Code, tc.want)
-			var aliases []string
-			if err := gdb.Model(&models.JavStudioAlias{}).Pluck("alias", &aliases).Error; err != nil {
-				t.Fatal(err)
+			if tc.want != "" {
+				assertJavStudio(t, gdb, row.Code, tc.want)
 			}
-			sort.Strings(aliases)
-			sort.Strings(tc.aliases)
-			if len(aliases) != len(tc.aliases) || (len(aliases) > 0 && !reflect.DeepEqual(aliases, tc.aliases)) {
-				t.Fatalf("aliases=%v want=%v", aliases, tc.aliases)
+			var aliases, studios int64
+			if err := gdb.Model(&models.JavStudioAlias{}).Count(&aliases).Error; err != nil || aliases != 0 {
+				t.Fatalf("aliases=%d err=%v", aliases, err)
+			}
+			wantCount := int64(0)
+			if tc.want != "" {
+				wantCount = 1
+			}
+			if err := gdb.Model(&models.JavStudio{}).Count(&studios).Error; err != nil || studios != wantCount {
+				t.Fatalf("studios=%d err=%v", studios, err)
 			}
 			if err := gdb.First(&row, row.ID).Error; err != nil {
 				t.Fatal(err)
@@ -61,7 +65,7 @@ func TestReconcileJavStudioNames(t *testing.T) {
 	}
 }
 
-func TestReconcileJavStudioNamesMergesRelationships(t *testing.T) {
+func TestReconcileJavStudioNamesPreservesRelationships(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openTestDB(deps, t)
 	ctx := context.Background()
@@ -97,54 +101,72 @@ func TestReconcileJavStudioNamesMergesRelationships(t *testing.T) {
 	if err := gdb.Create(&favorite).Error; err != nil {
 		t.Fatal(err)
 	}
-	if updated, err := deps.store.ReconcileJavStudioNames(ctx, enrichmentItem(rows[0]), []string{"Provider English", "Other English", "元の片商", "New Alias"}); err != nil || !updated {
-		t.Fatalf("merge updated=%v err=%v", updated, err)
+	if updated, err := deps.store.ReconcileJavStudioNames(ctx, enrichmentItem(rows[0]), []string{"Provider English", "Other English", "元の片商", "New Alias"}); err != nil || updated {
+		t.Fatalf("updated=%v err=%v", updated, err)
 	}
-	for _, tc := range []struct {
-		model any
-		where string
-		value int64
-		count int64
-	}{
-		{&models.JavStudio{}, "id <> ?", canonical.ID, 0},
-		{&models.Jav{}, "studio_id = ?", canonical.ID, 2},
-		{&models.JavSeries{}, "studio_id = ?", canonical.ID, 1},
-		{&models.JavFavoriteMap{}, "entity_id = ?", canonical.ID, 1},
-	} {
-		var count int64
-		if err := gdb.Model(tc.model).Where(tc.where, tc.value).Count(&count).Error; err != nil || count != tc.count {
-			t.Fatalf("%T count=%d want=%d err=%v", tc.model, count, tc.count, err)
-		}
+	assertJavStudio(t, gdb, rows[0].Code, local.Name)
+	assertJavStudio(t, gdb, rows[1].Code, other.Name)
+	var gotSeries models.JavSeries
+	if err := gdb.First(&gotSeries, series.ID).Error; err != nil || gotSeries.StudioID == nil || *gotSeries.StudioID != local.ID {
+		t.Fatalf("series=%+v err=%v", gotSeries, err)
 	}
-	assertJavStudio(t, gdb, rows[0].Code, "Stable English")
-	for _, name := range []string{"Provider English", "Other English", "元の片商", "New Alias", "旧別名", "Other Alias"} {
-		var alias models.JavStudioAlias
-		if err := gdb.Where("alias = ?", name).First(&alias).Error; err != nil || alias.JavStudioID != canonical.ID {
-			t.Fatalf("alias %q=%+v err=%v", name, alias, err)
-		}
+	var gotFavorite models.JavFavoriteMap
+	if err := gdb.First(&gotFavorite).Error; err != nil || gotFavorite.EntityID != other.ID {
+		t.Fatalf("favorite=%+v err=%v", gotFavorite, err)
+	}
+	var aliases []models.JavStudioAlias
+	if err := gdb.Order("id").Find(&aliases).Error; err != nil || len(aliases) != 3 || aliases[0].JavStudioID != canonical.ID || aliases[1].JavStudioID != local.ID || aliases[2].JavStudioID != other.ID {
+		t.Fatalf("aliases=%+v err=%v", aliases, err)
 	}
 }
 
-func TestReconcileJavStudioNamesPromotesExistingAlias(t *testing.T) {
+func TestReconcileJavStudioNamesUsesExistingAliasesWithoutRenaming(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openTestDB(deps, t)
-	studio := models.JavStudio{Name: "日本語"}
+	studio := models.JavStudio{Name: "1Pondo"}
 	if err := gdb.Create(&studio).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := gdb.Create(&models.JavStudioAlias{JavStudioID: studio.ID, Alias: "English Studio"}).Error; err != nil {
+	if err := gdb.Create(&models.JavStudioAlias{JavStudioID: studio.ID, Alias: "一本道"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	row := models.Jav{Code: "STUDIO-001", ReleaseUnix: 1704067200}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deps.store.ReconcileJavStudioNames(context.Background(), enrichmentItem(row), []string{"English Studio"}); err != nil {
+	if _, err := deps.store.ReconcileJavStudioNames(context.Background(), enrichmentItem(row), []string{"一本道"}); err != nil {
 		t.Fatal(err)
 	}
-	assertJavStudio(t, gdb, row.Code, "English Studio")
+	assertJavStudio(t, gdb, row.Code, "1Pondo")
 	var aliases []models.JavStudioAlias
-	if err := gdb.Find(&aliases).Error; err != nil || len(aliases) != 1 || aliases[0].Alias != "日本語" {
+	if err := gdb.Find(&aliases).Error; err != nil || len(aliases) != 1 || aliases[0].Alias != "一本道" {
 		t.Fatalf("aliases=%+v err=%v", aliases, err)
 	}
+}
+
+func TestStudioConflictRequiresSharedIdentity(t *testing.T) {
+	deps := newTestDependencies()
+	gdb := openTestDB(deps, t)
+	studio := models.JavStudio{Name: "1Pondo"}
+	if err := gdb.Create(&studio).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, alias := range []string{"一本道", "いっぽんどう"} {
+		if err := gdb.Create(&models.JavStudioAlias{JavStudioID: studio.ID, Alias: alias}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := models.Jav{Code: "053026_001", ReleaseUnix: 1780099200}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, names := range [][]string{{"一本道", "カリビアンコム"}, {"カリビアンコム", "一本道"}} {
+		if updated, err := deps.store.ReconcileJavStudioNames(t.Context(), enrichmentItem(row), names); err != nil || updated {
+			t.Fatalf("conflict updated=%v err=%v", updated, err)
+		}
+	}
+	if updated, err := deps.store.ReconcileJavStudioNames(t.Context(), enrichmentItem(row), []string{"一本道", "いっぽんどう"}); err != nil || !updated {
+		t.Fatalf("shared aliases updated=%v err=%v", updated, err)
+	}
+	assertJavStudio(t, gdb, row.Code, studio.Name)
 }

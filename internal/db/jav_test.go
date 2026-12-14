@@ -2628,10 +2628,10 @@ func TestListJavsNeedingStudioNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 3 || items[0].Code != "MISSING-STUDIO" || items[1].Code != "LOCAL-STUDIO" || items[2].Code != "UNCENSORED" {
+	if len(items) != 2 || items[0].Code != "MISSING-STUDIO" || items[1].Code != "UNCENSORED" {
 		t.Fatalf("unexpected candidates: %+v", items)
 	}
-	if items[0].IsUncensored != nil || items[2].IsUncensored == nil || !*items[2].IsUncensored {
+	if items[0].IsUncensored != nil || items[1].IsUncensored == nil || !*items[1].IsUncensored {
 		t.Fatalf("censor states not preserved: %+v", items)
 	}
 }

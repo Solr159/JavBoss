@@ -52,7 +52,7 @@ func saveStudioNames(ctx context.Context, item db.JavEnrichmentItem, names []str
 	if updated, err := db.Default().ReconcileJavStudioNames(ctx, item, names); err != nil {
 		return err
 	} else if updated {
-		logging.Info("jav studio names reconciled id=%d code=%s names=%q", item.ID, item.Code, names)
+		logging.Info("jav studio filled id=%d code=%s names=%q", item.ID, item.Code, names)
 	}
 	return nil
 }

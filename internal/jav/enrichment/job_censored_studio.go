@@ -13,7 +13,7 @@ func StartCensoredStudioEnrichment(ctx context.Context, interval time.Duration) 
 	startPeriodicJob(ctx, interval, "censored jav studios", EnrichCensoredStudios)
 }
 
-// EnrichCensoredStudios reconciles studio names, preferring English canonical names.
+// EnrichCensoredStudios fills missing studio links, preferring English names.
 // Unknown censor states are treated as censored.
 func EnrichCensoredStudios(ctx context.Context) error {
 	return enrichCensoredStudios(ctx, scrape.LookupJavByCodeAndDate)
@@ -33,13 +33,11 @@ func enrichCensoredStudios(ctx context.Context, lookup movieLookup) error {
 			continue
 		}
 		name := lookupStudioName(ctx, item, scrape.ProviderJavDatabase, lookup)
+		names := []string{name}
 		if !db.IsEnglishStudioName(name) {
-			fallback := lookupStudioName(ctx, item, scrape.ProviderR18Dev, lookup)
-			if name == "" || db.IsEnglishStudioName(fallback) {
-				name = fallback
-			}
+			names = append(names, lookupStudioName(ctx, item, scrape.ProviderR18Dev, lookup))
 		}
-		if err := saveStudioNames(ctx, item, []string{name}); err != nil {
+		if err := saveStudioNames(ctx, item, names); err != nil {
 			return err
 		}
 	}

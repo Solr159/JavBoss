@@ -3163,25 +3163,15 @@ func (store *Store) ListJavCodesForDirectory(ctx context.Context, directoryID in
 	return codes, nil
 }
 
-// ListJavsNeedingStudioNames returns dated, coded JAVs whose studio is missing or non-English.
+// ListJavsNeedingStudioNames returns dated, coded JAVs with no linked studio.
 func (store *Store) ListJavsNeedingStudioNames(ctx context.Context) ([]JavEnrichmentItem, error) {
-	var studios []models.JavStudio
-	if err := store.conn.WithContext(ctx).Select("id", "name").Find(&studios).Error; err != nil {
-		return nil, fmt.Errorf("list studios for name reconciliation: %w", err)
-	}
-	var localIDs []int64
-	for _, studio := range studios {
-		if !IsEnglishStudioName(studio.Name) {
-			localIDs = append(localIDs, studio.ID)
-		}
-	}
 	var items []JavEnrichmentItem
 	if err := store.conn.WithContext(ctx).
 		Model(&models.Jav{}).
 		Select("id, code, release_unix, studio_id, is_uncensored").
 		Where("release_unix > 0").
 		Where("TRIM(COALESCE(code, '')) <> ''").
-		Where("studio_id IS NULL OR studio_id IN ?", localIDs).
+		Where("studio_id IS NULL").
 		Order("created_at ASC, id ASC").
 		Find(&items).Error; err != nil {
 		return nil, fmt.Errorf("list javs needing studio names: %w", err)
