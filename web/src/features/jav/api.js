@@ -861,3 +861,12 @@ export async function updateJavSeriesTranslation(id, { name, zh_name }) {
   if (!res.ok) throw await apiError(res)
   return res.json()
 }
+
+export async function rebuildJavStudios() {
+  const res = await fetchLibraryMutation('/jav/studios/rebuild', {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ confirm: true }),
+  })
+  if (!res.ok) throw await apiError(res)
+}

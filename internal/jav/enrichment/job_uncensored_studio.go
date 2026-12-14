@@ -2,16 +2,10 @@ package enrichment
 
 import (
 	"context"
-	"time"
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 )
-
-// StartUncensoredStudioEnrichment periodically enriches uncensored JAV studios.
-func StartUncensoredStudioEnrichment(ctx context.Context, interval time.Duration) {
-	startPeriodicJob(ctx, interval, "uncensored jav studios", EnrichUncensoredStudios)
-}
 
 // EnrichUncensoredStudios fills missing studio links, preferring English names.
 // Only JAVs explicitly marked uncensored are eligible.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -90,4 +91,66 @@ func TestStudioMovieTypeFilter(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRebuildJavStudios(t *testing.T) {
+	database := javEditTestDB(t)
+	create := func(v any) {
+		t.Helper()
+		if err := database.Create(v).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	studios := []models.JavStudio{{Name: "One"}, {Name: "Two"}}
+	create(&studios)
+	create(&models.JavStudioAlias{JavStudioID: studios[0].ID, Alias: "Alias"})
+	series := models.JavSeries{Name: "Series", StudioID: &studios[1].ID}
+	create(&series)
+	create(&models.Jav{Code: "ABC-123", StudioID: &studios[0].ID, SeriesID: &series.ID})
+	for _, kind := range []string{"studio", "jav"} {
+		group := models.JavFavoriteGroup{Name: kind, EntityType: kind}
+		create(&group)
+		create(&models.JavFavoriteMap{JavFavoriteGroupID: group.ID, EntityType: kind, EntityID: 1})
+	}
+	router := gin.New()
+	router.POST("/jav/studios/rebuild", rebuildJavStudios)
+	post := func(body string, status int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/jav/studios/rebuild", strings.NewReader(body)))
+		if w.Code != status {
+			t.Fatalf("status %d: %s", w.Code, w.Body.String())
+		}
+	}
+	check := func(query string, want int) {
+		t.Helper()
+		var got int
+		if err := database.Raw("SELECT COUNT(*) FROM " + query).Scan(&got).Error; err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("%s: got %d, want %d", query, got, want)
+		}
+	}
+	post("{}", http.StatusBadRequest)
+	check("jav_studio", 2)
+	if err := database.Exec("CREATE TRIGGER block_reset BEFORE DELETE ON jav_studio BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	post(`{"confirm":true}`, http.StatusInternalServerError)
+	check("jav_studio_alias", 1)
+	check("jav WHERE studio_id IS NOT NULL", 1)
+	check("jav_series WHERE studio_id IS NOT NULL", 1)
+	check("jav_favorite_map", 2)
+	if err := database.Exec("DROP TRIGGER block_reset").Error; err != nil {
+		t.Fatal(err)
+	}
+	post(`{"confirm":true}`, http.StatusNoContent)
+	check("jav_studio", 0)
+	check("jav_studio_alias", 0)
+	check("jav WHERE studio_id IS NULL AND series_id IS NOT NULL AND code='ABC-123'", 1)
+	check("jav_series WHERE studio_id IS NULL AND name='Series'", 1)
+	check("jav_favorite_map WHERE entity_type='studio'", 0)
+	check("jav_favorite_map WHERE entity_type='jav'", 1)
+	check("jav_favorite_group", 2)
 }

@@ -13,6 +13,7 @@ import (
 	"javboss/internal/common"
 	"javboss/internal/common/logging"
 	dbpkg "javboss/internal/db"
+	"javboss/internal/jav/enrichment"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/scrape/cover"
 )
@@ -378,4 +379,20 @@ func enrichJavSeriesSummary(ctx context.Context, item *dbpkg.JavSeriesSummary, c
 			cover.Enqueue(chosen)
 		}
 	}
+}
+
+func rebuildJavStudios(c *gin.Context) {
+	var input struct {
+		Confirm bool `json:"confirm"`
+	}
+	if c.ShouldBindJSON(&input) != nil || !input.Confirm {
+		respondLocalizedError(c, http.StatusBadRequest, "请确认重建全部片商数据", "Confirm rebuilding all studios")
+		return
+	}
+	if err := enrichment.RebuildStudios(c.Request.Context()); err != nil {
+		logging.Error("rebuild jav studios: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "重建片商数据失败", "Failed to rebuild studios")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

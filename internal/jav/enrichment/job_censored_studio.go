@@ -2,16 +2,10 @@ package enrichment
 
 import (
 	"context"
-	"time"
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 )
-
-// StartCensoredStudioEnrichment periodically enriches censored JAV studios.
-func StartCensoredStudioEnrichment(ctx context.Context, interval time.Duration) {
-	startPeriodicJob(ctx, interval, "censored jav studios", EnrichCensoredStudios)
-}
 
 // EnrichCensoredStudios fills missing studio links, preferring English names.
 // Unknown censor states are treated as censored.

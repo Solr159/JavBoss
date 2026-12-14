@@ -1,3 +1,4 @@
+import StudioRebuildSettings from '@/features/settings/components/StudioRebuildSettings'
 import SubtitleSettings from '@/features/settings/components/SubtitleSettings'
 import { useEffect, useState } from 'react'
 import { Switch } from '@mui/material'
@@ -54,7 +55,7 @@ const SETTINGS_SECTIONS = [
   {
     id: 'tools',
     title: { zh: '工具', en: 'Tools' },
-    summary: { zh: '下载与管理运行工具', en: 'Download and manage runtime tools' },
+    summary: { zh: '运行工具与片商数据维护', en: 'Runtime tools and studio maintenance' },
   },
   {
     id: 'player',
@@ -1326,6 +1327,7 @@ export default function GlobalSettingsModal({
             ) : null}
           </div>
         </section>
+        <StudioRebuildSettings />
       </div>
     )
   }
