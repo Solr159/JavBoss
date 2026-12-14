@@ -97,6 +97,13 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					cache.values[key] = info
 				}
 			}
+			var retryKeys []string
+			if !task.uncensored {
+				fallback := testReleaseKey + "v3:jav:freejavbt:lookup_jav:EMPTY-001"
+				wantKeys = append(wantKeys, fallback)
+				retryKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001", testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001", fallback}
+				sort.Strings(retryKeys)
+			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
 			if err := task.run(context.Background()); err != nil {
@@ -137,12 +144,8 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 				t.Fatal(err)
 			}
 			sort.Strings(cache.keys)
-			var want []string
-			if !task.uncensored {
-				want = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001", testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001"}
-			}
-			if !reflect.DeepEqual(cache.keys, want) {
-				t.Fatalf("second scan lookups=%v, want %v", cache.keys, want)
+			if !reflect.DeepEqual(cache.keys, retryKeys) {
+				t.Fatalf("second scan lookups=%v, want %v", cache.keys, retryKeys)
 			}
 
 		})

@@ -3,23 +3,25 @@ package enrichment
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"javboss/internal/jav/scrape"
 	"javboss/internal/models"
 )
 
-func TestEnrichCensoredIdolsContinuesAfterEmptyOrFailedLookup(t *testing.T) {
+func TestEnrichCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		info *scrape.JavInfo
-		err  error
+		name     string
+		info     *scrape.JavInfo
+		err      error
+		fallback bool
 	}{
 		{name: "not found", err: scrape.ErrNotFound},
 		{name: "provider unavailable", err: errors.New("avbase: http 503")},
 		{name: "nil result"},
-		{name: "empty actors", info: &scrape.JavInfo{}},
-		{name: "blank actors", info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"", "  "}}},
+		{name: "empty actors", fallback: true, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix}},
+		{name: "blank actors", fallback: true, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"", "  "}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(newTestDependencies(), t)
@@ -28,29 +30,40 @@ func TestEnrichCensoredIdolsContinuesAfterEmptyOrFailedLookup(t *testing.T) {
 			if err := gdb.Create(&rows).Error; err != nil {
 				t.Fatal(err)
 			}
-			calls := 0
-			err := enrichCensoredIdols(t.Context(), func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
-				calls++
-				if provider != scrape.ProviderAVBase {
-					t.Fatalf("provider=%s, want avbase", provider)
+			calls := map[string][]scrape.Provider{}
+			err := enrichCensoredIdols(t.Context(), func(_ context.Context, code string, provider scrape.Provider, release int64) (*scrape.JavInfo, error) {
+				if release != testReleaseUnix {
+					t.Fatalf("unexpected release %d", release)
 				}
-				if code == "EMPTY-001" {
+				calls[code] = append(calls[code], provider)
+				if code == "EMPTY-001" && provider == scrape.ProviderAVBase {
 					return tc.info, tc.err
 				}
-				if code != "HIT-001" {
-					t.Fatalf("unexpected code %q", code)
+				if provider == scrape.ProviderFreeJavBT {
+					return &scrape.JavInfo{Actors: []string{"Fallback Idol"}}, nil
 				}
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{" 女優 ", "女優", "  "}}, nil
 			})
-			if err != nil || calls != 2 {
-				t.Fatalf("err=%v calls=%d", err, calls)
+			wantCalls := []scrape.Provider{scrape.ProviderAVBase}
+			if tc.fallback {
+				wantCalls = append(wantCalls, scrape.ProviderFreeJavBT)
 			}
+			if err != nil || len(calls) != 2 || !slices.Equal(calls["EMPTY-001"], wantCalls) || !slices.Equal(calls["HIT-001"], []scrape.Provider{scrape.ProviderAVBase}) {
+				t.Fatalf("err=%v calls=%v", err, calls)
+			}
+			want := []string{"Fallback Idol", "女優"}
 			for i, row := range rows {
 				var got models.Jav
 				if err := gdb.Preload("Idols").First(&got, row.ID).Error; err != nil {
 					t.Fatal(err)
 				}
-				if len(got.Idols) != i || (i == 1 && got.Idols[0].Name != "女優") {
+				if i == 0 && !tc.fallback {
+					if len(got.Idols) != 0 {
+						t.Fatalf("unexpected idols: %+v", got.Idols)
+					}
+					continue
+				}
+				if len(got.Idols) != 1 || got.Idols[0].Name != want[i] {
 					t.Fatalf("code=%s idols=%+v", row.Code, got.Idols)
 				}
 			}
