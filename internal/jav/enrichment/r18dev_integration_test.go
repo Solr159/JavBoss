@@ -29,7 +29,7 @@ func TestR18DevStudioLive(t *testing.T) {
 	if err := EnrichCensoredStudios(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := kv.Get("release:v2:2020-09-12:v1:jav:r18dev:lookup_jav:IPX-536", time.Now()); err != nil || !ok {
+	if _, ok, err := kv.Get("release:v2:2020-09-12:v3:jav:r18dev:lookup_jav:IPX-536", time.Now()); err != nil || !ok {
 		t.Fatalf("missing R18.dev fallback in lookup cache: %v", err)
 	}
 	var got models.Jav

@@ -17,6 +17,7 @@ const (
 )
 
 var lookupJavCacheKeyVersionByProvider = map[Provider]string{
+	ProviderR18Dev:      "v3", // Only metadata from the DVD detail endpoint.
 	ProviderFreeJavBT:   "v4", // Parse dates and runtimes with full-width separators.
 	ProviderAirAV:       "v4", // Skip stale detail links before caching a miss.
 	ProviderJavBus:      "v8", // Use the producer for uncensored studios and the publisher for censored studios.
