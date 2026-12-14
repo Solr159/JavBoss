@@ -271,8 +271,8 @@ func TestCoverProviderOrderByClassification(t *testing.T) {
 		{"censored", "ABC-001", "abc-001", &no, nil, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB, scrape.ProviderJavMenu}},
 		{"uncensored", "ABC-001", "abc-001", &yes, nil, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}},
 		{"unknown", "ABC-001", "abc-001", nil, nil, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox, scrape.ProviderJavMenu}},
-		{"fc2 takes priority", "FC2-PPV-1234567", "FC2-PPV-1234567", &no, nil, []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox, scrape.ProviderJPHoo}},
-		{"fc2 alias", "FC2_PPV_0012345", "FC2-PPV-0012345", &no, nil, []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox, scrape.ProviderJPHoo}},
+		{"fc2 takes priority", "FC2-PPV-1234567", "FC2-PPV-1234567", &no, nil, []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox}},
+		{"fc2 alias", "FC2_PPV_0012345", "FC2-PPV-0012345", &no, nil, []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox}},
 		{"lookup failure", "ABC-001", "abc-001", nil, dbErr, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -27,8 +27,8 @@ func TestResolveJavByCodes(t *testing.T) {
 	seventh := attempt{ProviderJavBus, "123456_002"}
 	eighth := attempt{ProviderAvsox, "123456_002"}
 	fc2 := attempt{ProviderAirAV, "FC2-PPV-1234567"}
-	fc2Fallback := attempt{ProviderJPHoo, fc2.code}
-	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2, {ProviderFreeJavBT, fc2.code}, {ProviderAvsox, fc2.code}, fc2Fallback}
+	fc2Fallback := attempt{ProviderAvsox, fc2.code}
+	all := []attempt{first, second, third, fourth, fifth, sixth, seventh, eighth, fc2, {ProviderFreeJavBT, fc2.code}, fc2Fallback}
 	for _, tc := range []struct {
 		name       string
 		hit        attempt
@@ -54,7 +54,7 @@ func TestResolveJavByCodes(t *testing.T) {
 			var calls []attempt
 			providers := make(map[Provider]any)
 			want := &JavInfo{Code: tc.hit.code, Provider: tc.hit.provider, Title: "matched"}
-			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAirAV, ProviderFreeJavBT, ProviderAvsox, ProviderJPHoo} {
+			for _, provider := range []Provider{ProviderJavMenu, ProviderJavBus, ProviderAvmoo, ProviderAirAV, ProviderFreeJavBT, ProviderAvsox} {
 				providers[provider] = movieLookupFunc(func(ctx context.Context, code string) (*JavInfo, error) {
 					call := attempt{provider, code}
 					calls = append(calls, call)
@@ -265,7 +265,7 @@ func TestProvidersForCode(t *testing.T) {
 			name:  "fc2 provider order",
 			group: fc2Group,
 			code:  "FC2-PPV-123",
-			want:  []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox, ProviderJPHoo},
+			want:  []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox},
 		},
 		{
 			name:  "uncensored ignores censored prefix rules",

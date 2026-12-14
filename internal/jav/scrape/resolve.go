@@ -72,7 +72,7 @@ func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, candidates util.
 
 // FC2Providers returns the lookup order shared by metadata and cover downloads.
 func FC2Providers() []Provider {
-	return []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox, ProviderJPHoo}
+	return []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox}
 }
 
 func providersForCode(code string, group codeGroup) []Provider {

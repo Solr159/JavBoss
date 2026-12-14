@@ -21,11 +21,11 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 		want     string
 		wantKeys []string
 	}{
-		{"AVBASE not found", &censored, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"AVBASE not found", &censored, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 		{"AVBASE series empty", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, false, "", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
-		{"AVBASE release mismatch", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Series: "Wrong series"}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"AVBASE release mismatch", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Series: "Wrong series"}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 		{"AVBASE preferred", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVBASE Series"}, false, "AVBASE Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
-		{"unknown censor state", nil, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001"}},
+		{"unknown censor state", nil, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 		{"uncensored excluded", &uncensored, nil, false, "", nil},
 		{"existing series preserved", &censored, nil, true, "Existing Series", nil},
 	} {
@@ -47,7 +47,7 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 				t.Fatal(err)
 			}
 			cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
-				testReleaseKey + "v3:jav:javmenu:lookup_jav:SER-001": {ReleaseUnix: testReleaseUnix, Series: " Menu Series ", Studio: "Unwanted Studio", Title: "Unwanted", Actors: []string{"Unwanted Idol"}},
+				testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001": {ReleaseUnix: testReleaseUnix, Series: " Menu Series ", Studio: "Unwanted Studio", Title: "Unwanted", Actors: []string{"Unwanted Idol"}},
 			}}
 			if tc.avbase != nil {
 				cache.values[testReleaseKey+"v1:jav:avbase:lookup_jav:SER-001"] = *tc.avbase

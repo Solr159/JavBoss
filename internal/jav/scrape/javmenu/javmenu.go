@@ -194,6 +194,7 @@ func parseJavMenuMovieInfo(root *html.Node, detailURL string) *metadata.JavInfo 
 		CoverURL:     parseJavMenuCoverURL(root, detailURL),
 		SampleImages: parseutil.ParseSampleImages(root, detailURL),
 		Provider:     metadata.ProviderJavMenu,
+		IsUncensored: parseutil.CensorStateFromLinks(htmlutil.DocumentSelection(cardBody)),
 	}
 	if info.Title == "" && info.Code == "" && info.Studio == "" && info.Series == "" && info.ReleaseUnix == 0 && info.DurationMin == 0 && len(info.Tags) == 0 && len(info.Actors) == 0 {
 		return nil
@@ -256,7 +257,7 @@ func extractJavMenuMovieFields(cardBody *html.Node) javMenuMovieFields {
 		case "類別", "类别", "主題", "主题", "genre", "genres", "tags":
 			out.Tags = append(out.Tags, htmlutil.SelectionTexts(row.Find("a.genre"))...)
 		case "女優", "女优", "演員", "演员", "actress", "actor", "actors":
-			out.Actors = append(out.Actors, htmlutil.SelectionTexts(row.Find("a.actress"))...)
+			out.Actors = append(out.Actors, htmlutil.SelectionTexts(row.Find("a.actress:not(.text-primary)"))...)
 		}
 	})
 	return out

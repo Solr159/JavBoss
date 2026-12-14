@@ -60,20 +60,34 @@ func parseMovie(doc *goquery.Document, number, code string) *metadata.JavInfo {
 	if err != nil || !strings.EqualFold(path.Base(u.Path), number) {
 		return nil
 	}
-	heading := htmlutil.CleanSelectionText(doc.Find("h1").First())
-	token, title, _ := strings.Cut(heading, " ")
-	title = strings.TrimSpace(titleSuffix.ReplaceAllString(title, ""))
-	if !strings.EqualFold(token, number) || title == "" {
+	// The code row splits the prefix and numeric suffix across elements.
+	rows := doc.Find(".single-video-meta")
+	row := rows.Filter(".code").First().Text()
+	_, value, _ := strings.Cut(strings.ReplaceAll(row, "：", ":"), ":")
+	if !strings.EqualFold(strings.Join(strings.Fields(value), ""), number) {
 		return nil
 	}
 
-	rows := doc.Find(".single-video-meta")
+	// Some titles contain the number in the middle or omit it entirely.
+	heading := htmlutil.CleanSelectionText(doc.Find("h1").First())
+	title := strings.TrimSpace(titleSuffix.ReplaceAllString(heading, ""))
+	if len(title) > len(number) && strings.EqualFold(title[:len(number)], number) {
+		rest := title[len(number):]
+		if rest[0] == ' ' || rest[0] == '-' {
+			title = strings.TrimSpace(rest[1:])
+		}
+	}
+	if title == "" || strings.EqualFold(title, number) {
+		return nil
+	}
+
 	// FreeJavBT uses the same actress class for both groups of cast links.
 	actresses := rows.Find("a.actress:not(.text-primary)")
 	info := &metadata.JavInfo{
 		Provider:     metadata.ProviderFreeJavBT,
 		Code:         code,
 		Title:        title,
+		IsUncensored: parseCensorState(rows, strings.HasPrefix(code, "FC2-PPV-")),
 		Actors:       parseutil.DedupeNonEmpty(htmlutil.SelectionTexts(actresses)),
 		Tags:         parseutil.DedupeNonEmpty(htmlutil.SelectionTexts(rows.Find("a.btn-danger"))),
 		Series:       htmlutil.CleanSelectionText(doc.Find("div.series a").First()),
@@ -96,4 +110,35 @@ func parseMovie(doc *goquery.Document, number, code string) *metadata.JavInfo {
 		}
 	})
 	return info
+}
+
+// FC2 is a separate category. Only explicit genre labels establish its censor state.
+func parseCensorState(rows *goquery.Selection, fc2 bool) *bool {
+	if !fc2 {
+		return parseutil.CensorStateFromLinks(rows)
+	}
+	var censored, uncensored bool
+	rows.Find("a[href]").Each(func(_ int, link *goquery.Selection) {
+		u, err := url.Parse(htmlutil.SelectionAttr(link, "href"))
+		if err != nil {
+			return
+		}
+		p := strings.Trim(u.Path, "/")
+		if !strings.HasPrefix(p, "fc2/genre/") && !link.HasClass("btn-danger") {
+			return
+		}
+		if p == "fc2/genre/1492" {
+			uncensored = true
+		}
+		switch strings.ToLower(htmlutil.CleanSelectionText(link)) {
+		case "無碼", "无码", "uncensored":
+			uncensored = true
+		case "有碼", "有码", "censored":
+			censored = true
+		}
+	})
+	if censored == uncensored {
+		return nil
+	}
+	return &uncensored
 }

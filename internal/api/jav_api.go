@@ -360,7 +360,7 @@ func lookupJavSampleImagesByProvider(
 	fc2, isFC2 := util.NormalizeFC2Code(code)
 	if isFC2 {
 		code = fc2
-		providers = []scrape.Provider{scrape.ProviderFreeJavBT, scrape.ProviderJPHoo}
+		providers = []scrape.Provider{scrape.ProviderFreeJavBT}
 	} else if item.IsUncensored != nil && *item.IsUncensored {
 		providers = []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavMenu}
 	}

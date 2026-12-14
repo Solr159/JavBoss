@@ -17,6 +17,7 @@ const (
 )
 
 var lookupJavCacheKeyVersionByProvider = map[Provider]string{
+	ProviderFreeJavBT:   "v3", // Validate the detail code independently of the heading.
 	ProviderAirAV:       "v3", // Distinguish original and localized AirAV titles.
 	ProviderJavBus:      "v8", // Use the producer for uncensored studios and the publisher for censored studios.
 	ProviderJavDatabase: "v4",
@@ -24,7 +25,7 @@ var lookupJavCacheKeyVersionByProvider = map[Provider]string{
 	ProviderJavDBAPI:    "v6", // Drop the localized title from movie metadata.
 	ProviderAvmoo:       "v7", // Resolve relative poster URLs.
 	ProviderAvsox:       "v4", // Resolve relative poster URLs.
-	ProviderJavMenu:     "v3", // Include the detail page cover URL.
+	ProviderJavMenu:     "v5", // Exclude male cast links.
 	ProviderThePornDB:   "v2",
 	ProviderJPHoo:       "v3", // Use original actor names from the English work page.
 }
