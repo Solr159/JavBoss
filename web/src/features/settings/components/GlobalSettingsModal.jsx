@@ -473,28 +473,23 @@ export default function GlobalSettingsModal({
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className="text-sm font-semibold text-zinc-800 dark:text-ui-text">
                 {zh('默认播放器', 'Default Player')}
               </h4>
-              <span className="relative inline-block">
-                <select
-                  value={defaultPlayerInput}
-                  onChange={(event) => handleChangeDefaultPlayer(event.target.value)}
-                  disabled={savingDefaultPlayer || !onSaveDefaultPlayer}
-                  className="form-field w-auto appearance-none rounded-xl border border-zinc-200 bg-white py-1.5 pl-3 pr-7 text-sm text-zinc-800 outline-none focus:border-zinc-200 focus:outline-none focus:ring-0"
-                >
-                  <option value="mpv">MPV</option>
-                  <option value="browser">{zh('网页播放器', 'Web Player')}</option>
-                  {desktopIntegrationEnabled ? (
-                    <option value="system">{zh('系统播放器', 'System Player')}</option>
-                  ) : null}
-                </select>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-4 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rotate-45 border-b border-r border-zinc-500 dark:border-ui-secondary"
-                />
-              </span>
+              <SegmentedControl
+                label={zh('默认播放器', 'Default Player')}
+                value={defaultPlayerInput}
+                onChange={handleChangeDefaultPlayer}
+                disabled={savingDefaultPlayer || !onSaveDefaultPlayer}
+                options={[
+                  { value: 'mpv', label: 'MPV' },
+                  { value: 'browser', label: zh('网页播放器', 'Web Player') },
+                  ...(desktopIntegrationEnabled
+                    ? [{ value: 'system', label: zh('系统播放器', 'System Player') }]
+                    : []),
+                ]}
+              />
             </div>
             {defaultPlayerInput === 'mpv' ? (
               <p className="mt-1 text-sm text-zinc-500 dark:text-ui-faint">
