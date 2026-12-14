@@ -1,3 +1,4 @@
+import SettingsTabs from '@/features/settings/components/SettingsTabs'
 import { useState } from 'react'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -448,7 +449,7 @@ export default function DisplaySettingsModal({
       contentClassName="flex h-[860px] max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-slate-50 dark:bg-ui-canvas shadow-2xl shadow-slate-900/20"
       onClose={onClose}
     >
-      <header className="flex shrink-0 items-center justify-between px-5 pb-3 pt-5">
+      <header className="flex shrink-0 items-center justify-between px-5 pb-1 pt-5">
         <h2
           id="display-settings-title"
           className="text-xl font-bold tracking-tight text-slate-900 dark:text-ui-text"
@@ -465,26 +466,13 @@ export default function DisplaySettingsModal({
         </button>
       </header>
 
-      <div className="flex shrink-0 flex-wrap gap-2 px-5 pb-4" role="tablist">
-        {tabs.map((tab) => {
-          const active = activeTab === tab.key
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.key)}
-              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition focus:outline-none ${
-                active
-                  ? 'border-ui-primary bg-ui-primary text-white shadow-md shadow-blue-200 dark:border-ui-blue-border dark:bg-ui-blue-surface dark:text-blue-300 dark:shadow-none'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-ui-primary-hover dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary dark:hover:border-blue-400 dark:hover:bg-ui-blue-hover dark:hover:text-blue-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          )
-        })}
+      <div className="shrink-0 px-5 pb-4">
+        <SettingsTabs
+          label={zh('显示设置', 'Display settings')}
+          tabs={tabs}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-4">

@@ -17,6 +17,20 @@ test(
     )
     const checkbox = `${modal}.querySelector('input[name="enabled"]')`
     await waitFor(checkbox)
+    const scrollResult = await evaluate(`(() => {
+      const dialog = ${modal}
+      const tabs = dialog.querySelector('[role="tablist"]')
+      const content = ${checkbox}.form.parentElement
+      const height = dialog.style.height
+      dialog.style.height = '400px'
+      const top = tabs.getBoundingClientRect().top
+      content.scrollTop = 100
+      const result = [content.scrollTop > 0, tabs.getBoundingClientRect().top === top]
+      content.scrollTop = 0
+      dialog.style.height = height
+      return result
+    })()`)
+    assert.deepEqual(scrollResult, [true, true])
     assert.equal(
       await evaluate(
         `[...${modal}.querySelectorAll('button')].some(b => b.textContent === 'Subtitle Settings')`
