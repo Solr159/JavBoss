@@ -12,7 +12,7 @@ test(
     await command('Page.navigate', { url: origin + '/tests/fixtures/app.html' })
     const settings = `[...document.querySelectorAll('button')].find(b=>/^(设置|Settings)$/.test(b.textContent.trim()) || /^(设置|Settings)$/.test(b.getAttribute('aria-label')))`
     const tools = `[...document.querySelectorAll('aside button')].find(b=>/^(工具|Tools)/.test(b.textContent.trim()))`
-    const rebuild = `[...document.querySelectorAll('button')].find(b=>/^(重建片商数据|Rebuild studios)$/.test(b.textContent.trim()))`
+    const rebuild = `[...document.querySelectorAll('button')].find(b=>/^(重置片商数据|Reset studio data)$/.test(b.textContent.trim()))`
     const calls = `window.requests.filter(r=>r.url==='/jav/studios/rebuild')`
     await waitFor('!!' + settings)
     await evaluate(settings + '.click()')

@@ -386,12 +386,12 @@ func rebuildJavStudios(c *gin.Context) {
 		Confirm bool `json:"confirm"`
 	}
 	if c.ShouldBindJSON(&input) != nil || !input.Confirm {
-		respondLocalizedError(c, http.StatusBadRequest, "请确认重建全部片商数据", "Confirm rebuilding all studios")
+		respondLocalizedError(c, http.StatusBadRequest, "请确认重置全部片商数据", "Confirm resetting all studio data")
 		return
 	}
 	if err := enrichment.RebuildStudios(c.Request.Context()); err != nil {
 		logging.Error("rebuild jav studios: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "重建片商数据失败", "Failed to rebuild studios")
+		respondLocalizedError(c, http.StatusInternalServerError, "重置片商数据失败", "Failed to reset studio data")
 		return
 	}
 	c.Status(http.StatusNoContent)

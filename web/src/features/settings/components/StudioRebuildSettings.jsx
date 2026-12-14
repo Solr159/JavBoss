@@ -11,8 +11,8 @@ export default function StudioRebuildSettings() {
     if (
       !window.confirm(
         zh(
-          '确定重建全库片商数据？所有片商、别名、片商收藏以及作品和系列的片商关联都会被清空。不会自动备份，操作无法撤销。部分片商信息可能无法重新获取。',
-          'Rebuild studios for the entire library? All studios, aliases, studio favorites and studio links on works and series will be removed. There is no automatic backup or undo. Some studio information may not be recovered.'
+          '确定重置全库片商数据？所有片商、别名、片商收藏以及作品和系列的片商关联都会被清空。不会自动备份，操作无法撤销。部分片商信息可能无法重新获取。',
+          'Reset studio data for the entire library? All studios, aliases, studio favorites and studio links on works and series will be removed. There is no automatic backup or undo. Some studio information may not be recovered.'
         )
       )
     )
@@ -39,12 +39,12 @@ export default function StudioRebuildSettings() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl flex-1 basis-64">
           <h4 className="text-sm font-semibold text-zinc-900 dark:text-ui-text">
-            {zh('片商数据维护', 'Studio maintenance')}
+            {zh('重置片商数据', 'Reset studio data')}
           </h4>
           <p className="mt-2 text-sm text-zinc-500 dark:text-ui-faint">
             {zh(
-              '清空全库片商数据后，后台会重新识别作品和系列的片商。手动修改、别名和片商收藏会丢失，不会自动备份。',
-              'Clear all studio data and let background jobs identify studios for works and series again. Manual edits, aliases and studio favorites will be lost. No automatic backup is made.'
+              'v2.2.0 及更早版本可能误合并部分片商导致数据有误，重置将清除所有片商相关数据并自动重新识别。',
+              'Version 2.2.0 and earlier may have incorrectly merged some studios, resulting in inaccurate data. Resetting clears all studio-related data and automatically identifies studios again.'
             )}
           </p>
         </div>
@@ -54,7 +54,7 @@ export default function StudioRebuildSettings() {
           disabled={busy}
           className="rounded-xl border border-red-300 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-60 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
         >
-          {busy ? zh('正在清空…', 'Clearing…') : zh('重建片商数据', 'Rebuild studios')}
+          {busy ? zh('正在清空…', 'Clearing…') : zh('重置片商数据', 'Reset studio data')}
         </button>
       </div>
       {message && (
