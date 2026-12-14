@@ -77,8 +77,8 @@ export default function StudioRebuildSettings() {
         >
           <p>
             {zh(
-              '将清空所有片商、别名和片商收藏，并解除作品和系列与片商的关联。后台会重新识别片商，部分信息可能无法恢复。',
-              'All studios, aliases, studio favorites and studio links on works and series will be cleared. Background jobs will identify studios again, but some information may not be recovered.'
+              '将清空所有片商相关数据，清空后后台会逐渐自动重建片商数据，片商收藏夹无法恢复。',
+              'All studio-related data will be cleared. Studio data will gradually be rebuilt in the background, but studio favorites cannot be restored.'
             )}
           </p>
         </div>

@@ -162,7 +162,6 @@ export async function saveJavSettings(draft, onWaterfallChange, tab) {
         idol_page_size: idolSize,
         idol_waterfall_default: waterfallDefaults.idol,
         idol_sort: normalizedIdolSort,
-        jav_idol_prefer_chinese_name: Boolean(javIdolPreferChineseNameInput),
       },
       state: {
         idolPageSize: idolSize,
@@ -191,8 +190,11 @@ export async function saveJavSettings(draft, onWaterfallChange, tab) {
         seriesPage: Math.min(seriesPage, Math.max(1, Math.ceil((seriesTotal || 0) / seriesSize))),
       },
     },
-    tag: {
-      config: { jav_tag_show_simplified: Boolean(javTagShowSimplifiedInput) },
+    general: {
+      config: {
+        jav_tag_show_simplified: Boolean(javTagShowSimplifiedInput),
+        jav_idol_prefer_chinese_name: Boolean(javIdolPreferChineseNameInput),
+      },
       state: {},
     },
   }

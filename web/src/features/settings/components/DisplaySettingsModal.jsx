@@ -81,7 +81,7 @@ function SectionTitle({ children }) {
 function SettingsSection({ title, children }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100/70 dark:border-ui-border dark:bg-ui-surface dark:shadow-black/20">
-      <SectionTitle>{title}</SectionTitle>
+      {title && <SectionTitle>{title}</SectionTitle>}
       {children}
     </section>
   )
@@ -318,7 +318,7 @@ const controlClassName =
   'form-field h-9 w-32 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition hover:border-slate-300 dark:hover:border-ui-faint focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
 
 function normalizeSettingsTab(tab) {
-  return ['video', 'jav', 'idol', 'studio', 'series', 'tag'].includes(tab) ? tab : 'jav'
+  return ['general', 'video', 'jav', 'idol', 'studio', 'series'].includes(tab) ? tab : 'jav'
 }
 
 export default function DisplaySettingsModal({
@@ -386,12 +386,12 @@ export default function DisplaySettingsModal({
   if (!open) return null
 
   const tabs = [
+    { key: 'general', label: zh('通用', 'General') },
     { key: 'video', label: zh('视频', 'Videos') },
     { key: 'jav', label: zh('JAV', 'JAV') },
     { key: 'idol', label: zh('女优', 'Idols') },
     { key: 'studio', label: zh('片商', 'Studios') },
     { key: 'series', label: zh('系列', 'Series') },
-    { key: 'tag', label: zh('标签', 'Tags') },
   ]
 
   const resetActiveTab = () => {
@@ -408,7 +408,6 @@ export default function DisplaySettingsModal({
         onIdolPageSizeChange?.(24)
         onIdolWaterfallDefaultChange?.(false)
         onIdolSortChange?.(IDOL_SORT_OPTIONS[0]?.defaultValue || 'recent')
-        onJavIdolPreferChineseNameChange?.(false)
         break
       case 'studio':
         onStudioPageSizeChange?.(25)
@@ -418,7 +417,8 @@ export default function DisplaySettingsModal({
         onSeriesPageSizeChange?.(25)
         onSeriesWaterfallDefaultChange?.(false)
         break
-      case 'tag':
+      case 'general':
+        onJavIdolPreferChineseNameChange?.(false)
         onJavTagShowSimplifiedChange?.(false)
         break
       default:
@@ -480,6 +480,34 @@ export default function DisplaySettingsModal({
           disabled={saving}
           className="min-w-0 [&_:disabled]:cursor-default [&_button:disabled]:opacity-50 [&_input:disabled]:bg-slate-100 dark:[&_input:disabled]:bg-ui-muted [&_select:disabled]:bg-slate-100 dark:[&_select:disabled]:bg-ui-muted"
         >
+          {activeTab === 'general' ? (
+            <SettingsSection>
+              <div className="divide-y divide-slate-100 px-1 dark:divide-ui-border max-sm:[&>div]:flex-wrap max-sm:[&>div]:gap-y-2">
+                <SettingsRow label={zh('刮削标签显示语言', 'Scraped tag display language')}>
+                  <SegmentedControl
+                    label={zh('刮削标签显示语言', 'Scraped tag display language')}
+                    value={javTagShowSimplifiedInput ? 'simplified' : 'traditional'}
+                    onChange={(value) => onJavTagShowSimplifiedChange?.(value === 'simplified')}
+                    options={[
+                      { value: 'traditional', label: zh('繁体中文', 'Traditional') },
+                      { value: 'simplified', label: zh('简体中文', 'Simplified') },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow label={zh('女优显示名称', 'Idol display name')}>
+                  <SegmentedControl
+                    label={zh('女优显示名称', 'Idol display name')}
+                    value={javIdolPreferChineseNameInput ? 'chinese' : 'original'}
+                    onChange={(value) => onJavIdolPreferChineseNameChange?.(value === 'chinese')}
+                    options={[
+                      { value: 'original', label: zh('日文原名', 'Japanese name') },
+                      { value: 'chinese', label: zh('中文名', 'Chinese name') },
+                    ]}
+                  />
+                </SettingsRow>
+              </div>
+            </SettingsSection>
+          ) : null}
           {activeTab === 'video' ? <VideoDisplaySettings {...videoSettings} /> : null}
           {activeTab === 'jav' ? (
             <div className="space-y-3">
@@ -764,15 +792,6 @@ export default function DisplaySettingsModal({
                   </SettingsRow>
                 </div>
               </SettingsSection>
-              <SettingsSection title={zh('名称显示', 'Name display')}>
-                <SettingsRow label={zh('优先显示中文名', 'Prefer Chinese name')}>
-                  <SettingsSwitch
-                    label={zh('优先显示中文名', 'Prefer Chinese name')}
-                    checked={javIdolPreferChineseNameInput}
-                    onChange={onJavIdolPreferChineseNameChange}
-                  />
-                </SettingsRow>
-              </SettingsSection>
               <SettingsSection title={zh('默认排序', 'Default sort')}>
                 <div className="space-y-2">
                   {IDOL_SORT_OPTIONS.map((option) => (
@@ -832,24 +851,6 @@ export default function DisplaySettingsModal({
                   />
                 </SettingsRow>
               </div>
-            </SettingsSection>
-          ) : null}
-
-          {activeTab === 'tag' ? (
-            <SettingsSection title={zh('标签设置', 'Tag settings')}>
-              <SettingsRow label={zh('刮削标签显示语言', 'Scraped tag display language')}>
-                <select
-                  aria-label={zh('刮削标签显示语言', 'Scraped tag display language')}
-                  value={javTagShowSimplifiedInput ? 'simplified' : 'traditional'}
-                  onChange={(event) =>
-                    onJavTagShowSimplifiedChange?.(event.target.value === 'simplified')
-                  }
-                  className={controlClassName}
-                >
-                  <option value="traditional">{zh('繁体中文', 'Traditional Chinese')}</option>
-                  <option value="simplified">{zh('简体中文', 'Simplified Chinese')}</option>
-                </select>
-              </SettingsRow>
             </SettingsSection>
           ) : null}
         </fieldset>
