@@ -34,9 +34,25 @@ test(
     }
     await waitFor(rebuild + '.checkVisibility()')
     assert.equal(await evaluate(ffmpeg + '.checkVisibility()'), false)
-    await evaluate(`window.confirm=()=>false; ${rebuild}.click()`)
+    const dialog = `document.querySelector('[role="dialog"][aria-labelledby="studio-reset-title"]')`
+    const cancel = `[...${dialog}.querySelectorAll('button')].find(b=>/^(取消|Cancel)$/.test(b.textContent))`
+    const confirm = `[...${dialog}.querySelectorAll('button')].find(b=>/^(确认重置|Confirm reset)$/.test(b.textContent))`
+    await evaluate(rebuild + '.click()')
+    await waitFor(dialog)
+    await waitFor(`${dialog}.contains(document.activeElement)`)
+    await evaluate(cancel + '.click()')
+    await waitFor('!' + dialog)
     assert.equal(await evaluate(calls + '.length'), 0)
-    await evaluate(`window.confirm=()=>true; ${rebuild}.click()`)
+    await evaluate(rebuild + '.click()')
+    await waitFor(dialog)
+    await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+    await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' })
+    await waitFor('!' + dialog)
+    assert.equal(await evaluate(calls + '.length'), 0)
+    await evaluate(rebuild + '.click()')
+    await waitFor(dialog)
+    await evaluate(confirm + '.click()')
+    await waitFor('!' + dialog)
     await waitFor(`/已清空片商数据|Studio data cleared/.test(document.body.innerText)`)
     assert.deepEqual(await evaluate(calls), [{ url: '/jav/studios/rebuild', method: 'POST' }])
     await evaluate(runtime + '.click()')
