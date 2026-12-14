@@ -63,12 +63,12 @@ func TestJavDBAPILookup(t *testing.T) {
 
 	lookupCacheSetHit(client, "v1:jav:javdb-api:lookup_jav:ABC-001", &JavInfo{Code: "ABC-001", Title: "旧中文标题"})
 	lookupCacheSetHit(client, "v2:jav:javdb-api:lookup_jav:ABC-001", &JavInfo{Code: "ABC-001", Title: "日本語の原題"})
-	lookupCacheSetHit(client, "v3:jav:javdb-api:lookup_jav:ABC-001", &JavInfo{Code: "ABC-001", Title: "日本語の原題", ZhTitle: "中文译名"})
+	lookupCacheSetHit(client, "v5:jav:javdb-api:lookup_jav:ABC-001", &JavInfo{Code: "ABC-001", Title: "日本語の原題", ZhTitle: "中文译名"})
 	info, err := client.LookupJavByCode(context.Background(), " abc-001 ", ProviderJavDBAPI)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 2 || info.Provider != ProviderJavDBAPI || info.Code != "ABC-001" || info.Title != "日本語の原題" || info.ZhTitle != "中文译名" || info.Studio != "Maker" || info.Series != "Series" || info.DurationMin != 120 || info.ReleaseUnix != parseutil.ParseDateUnix("2025-01-02") || info.CoverURL != "https://images.test/cover.jpg" {
+	if calls != 2 || info.Provider != ProviderJavDBAPI || info.Code != "ABC-001" || info.Title != "日本語の原題" || info.ZhTitle != "" || info.Studio != "Maker" || info.Series != "Series" || info.DurationMin != 120 || info.ReleaseUnix != parseutil.ParseDateUnix("2025-01-02") || info.CoverURL != "https://images.test/cover.jpg" {
 		t.Fatalf("bad metadata: %+v, calls %d", info, calls)
 	}
 	cached, err := client.LookupJavByCode(context.Background(), "ABC-001", ProviderJavDBAPI)

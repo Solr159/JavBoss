@@ -192,7 +192,7 @@ func TestRefreshJavSampleImagesSkipsCurrentList(t *testing.T) {
 	}
 }
 
-func TestLookupFC2SampleImagesUsesOnlyJPHoo(t *testing.T) {
+func TestLookupFC2SampleImagesUsesOnlyFreeJavBT(t *testing.T) {
 	timeout := errors.New("timeout")
 	for _, tc := range []struct {
 		name, code         string
@@ -209,10 +209,10 @@ func TestLookupFC2SampleImagesUsesOnlyJPHoo(t *testing.T) {
 		{name: "invalid image", code: "FC2-PPV-0012345", invalid: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			calls := 0
+			var calls []scrape.Provider
 			images, err := lookupJavSampleImagesByProvider(t.Context(), &models.Jav{Code: tc.code}, false, func(_ context.Context, code string, provider scrape.Provider) (*scrape.JavInfo, error) {
-				calls++
-				if provider != scrape.ProviderJPHoo || code != "FC2-PPV-0012345" {
+				calls = append(calls, provider)
+				if code != "FC2-PPV-0012345" {
 					t.Fatalf("unexpected lookup: %s %q", provider, code)
 				}
 				if tc.lookupErr != nil {
@@ -225,8 +225,9 @@ func TestLookupFC2SampleImagesUsesOnlyJPHoo(t *testing.T) {
 			}, func(context.Context, string) (bool, error) {
 				return !tc.invalid, nil
 			})
-			if calls != 1 || !errors.Is(err, tc.wantErr) || len(images) != tc.wantImages {
-				t.Fatalf("calls = %d, images = %v, err = %v", calls, images, err)
+			wantCalls := []scrape.Provider{scrape.ProviderFreeJavBT}
+			if !reflect.DeepEqual(calls, wantCalls) || !errors.Is(err, tc.wantErr) || len(images) != tc.wantImages {
+				t.Fatalf("calls = %v, images = %v, err = %v", calls, images, err)
 			}
 		})
 	}

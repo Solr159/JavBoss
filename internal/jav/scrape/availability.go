@@ -177,7 +177,13 @@ func (c *MetadataClient) CheckAvailability(ctx context.Context, provider Provide
 	case MovieLookup:
 		var info *JavInfo
 		info, lookupErr = lookup.LookupJavByCode(ctx, sample)
-		valid = info != nil && strings.EqualFold(strings.TrimSpace(info.Code), sample) && strings.TrimSpace(info.Title) != "" && !strings.EqualFold(strings.TrimSpace(info.Title), sample)
+		if info != nil && strings.EqualFold(strings.TrimSpace(info.Code), sample) {
+			validTitle := func(title string) bool {
+				title = strings.TrimSpace(title)
+				return title != "" && !strings.EqualFold(title, sample)
+			}
+			valid = validTitle(info.Title) || validTitle(info.ZhTitle)
+		}
 	case ActressNameLookup:
 		var info *ActressInfo
 		info, lookupErr = lookup.LookupActressByName(ctx, sample)
@@ -239,6 +245,8 @@ func availabilitySample(provider Provider) string {
 		return "波多野結衣"
 	case ProviderMinnanoAV, ProviderAVWiki:
 		return "三上悠亜"
+	case ProviderFreeJavBT:
+		return "FC2-PPV-2608885"
 	case ProviderAvsox:
 		return "030919_047"
 	default:

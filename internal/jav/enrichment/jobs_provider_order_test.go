@@ -10,7 +10,7 @@ import (
 )
 
 func TestEnrichmentUsesPrimaryProviderForEachJav(t *testing.T) {
-	const idolKey = testReleaseKey + "v3:jav:jphoo:lookup_jav:"
+	const idolKey = testReleaseKey + "v4:jav:avsox:lookup_jav:"
 	deps := newTestDependencies()
 	for _, task := range []struct {
 		name       string
@@ -19,10 +19,10 @@ func TestEnrichmentUsesPrimaryProviderForEachJav(t *testing.T) {
 		primary    string
 		result     scrape.JavInfo
 	}{
-		{"censored series", false, EnrichCensoredSeries, testReleaseKey + "v3:jav:javmenu:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "Menu Series"}},
+		{"censored series", false, EnrichCensoredSeries, testReleaseKey + "v1:jav:avbase:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVBASE Series"}},
 		{"uncensored series", true, EnrichUncensoredSeries, testReleaseKey + "v4:jav:avsox:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVSOX Series"}},
-		{"uncensored idols", true, EnrichUncensoredIdols, idolKey, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"JPHoo Idol"}}},
-		{"censored idols", false, EnrichCensoredIdols, idolKey, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"JPHoo Idol"}}},
+		{"uncensored idols", true, EnrichUncensoredIdols, idolKey, scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"AVSOX Idol"}}},
+		{"censored idols", false, EnrichCensoredIdols, testReleaseKey + "v1:jav:avbase:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"AVBASE Idol"}}},
 	} {
 		t.Run(task.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)

@@ -17,13 +17,15 @@ const (
 )
 
 var lookupJavCacheKeyVersionByProvider = map[Provider]string{
+	ProviderFreeJavBT:   "v4", // Parse dates and runtimes with full-width separators.
+	ProviderAirAV:       "v4", // Skip stale detail links before caching a miss.
 	ProviderJavBus:      "v8", // Use the producer for uncensored studios and the publisher for censored studios.
 	ProviderJavDatabase: "v4",
 	ProviderJavDB:       "v4",
-	ProviderJavDBAPI:    "v5", // Preserve separators when validating movie numbers.
+	ProviderJavDBAPI:    "v6", // Drop the localized title from movie metadata.
 	ProviderAvmoo:       "v7", // Resolve relative poster URLs.
 	ProviderAvsox:       "v4", // Resolve relative poster URLs.
-	ProviderJavMenu:     "v3", // Include the detail page cover URL.
+	ProviderJavMenu:     "v5", // Exclude male cast links.
 	ProviderThePornDB:   "v2",
 	ProviderJPHoo:       "v3", // Use original actor names from the English work page.
 }

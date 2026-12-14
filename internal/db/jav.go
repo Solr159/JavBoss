@@ -986,6 +986,8 @@ func visibleScrapedJavTagProviders() []int {
 		int(metadata.ProviderAvsox),
 		int(metadata.ProviderJavMenu),
 		int(metadata.ProviderJPHoo),
+		int(metadata.ProviderAirAV),
+		int(metadata.ProviderFreeJavBT),
 		int(metadata.ProviderManualScrape),
 	}
 }
@@ -3448,12 +3450,13 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 	if provider == metadata.ProviderJavDatabase || provider == metadata.ProviderThePornDB {
 		return nil, errors.New("english JAV metadata cannot be persisted")
 	}
-	if javRec.Title != info.Title {
+	if title := strings.TrimSpace(info.Title); title != "" && title != javRec.Title {
+		javRec.Title = title
 		javRec.ZhTitle = ""
 	}
-	javRec.Title = info.Title
-	// Chinese titles belong to manual editing and AI translation. Scraped
-	// localized titles (including cached JavDB results) must not replace them.
+	if zhTitle := strings.TrimSpace(info.ZhTitle); zhTitle != "" && strings.TrimSpace(javRec.ZhTitle) == "" {
+		javRec.ZhTitle = zhTitle
+	}
 	javRec.ReleaseUnix = info.ReleaseUnix
 	javRec.DurationMin = info.DurationMin
 	javRec.FetchedAt = ts

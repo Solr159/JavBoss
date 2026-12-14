@@ -6,37 +6,34 @@ import (
 	"slices"
 	"testing"
 
-	"javboss/internal/jav/scrape/jphoo"
 	"javboss/internal/util"
 )
 
-func TestResolveFC2PrefersAvsox(t *testing.T) {
-	fallback := []Provider{ProviderAvsox, ProviderJPHoo}
+func TestResolveFC2ProviderOrder(t *testing.T) {
+	fallback := []Provider{ProviderAirAV, ProviderFreeJavBT, ProviderAvsox}
 	for _, tc := range []struct {
 		name      string
+		hit       Provider
 		avsoxErr  error
-		jphooErr  error
 		wantCalls []Provider
 	}{
-		{"avsox hit", nil, nil, []Provider{ProviderAvsox}},
-		{"avsox miss", ErrNotFound, nil, fallback},
-		{"avsox timeout", context.DeadlineExceeded, nil, fallback},
-		{"not found", ErrNotFound, ErrNotFound, fallback},
-		{"rate limited", ErrNotFound, jphoo.ErrRateLimited, fallback},
-		{"cooldown", ErrNotFound, jphoo.ErrCooldown, fallback},
-		{"request failed", ErrNotFound, errors.New("request failed"), fallback},
+		{"airav hit", ProviderAirAV, nil, fallback[:1]},
+		{"freejavbt hit", ProviderFreeJavBT, nil, fallback[:2]},
+		{"avsox hit", ProviderAvsox, nil, fallback[:3]},
+		{"not found", ProviderUnknown, ErrNotFound, fallback},
+		{"avsox timeout", ProviderUnknown, context.DeadlineExceeded, fallback},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []Provider
 			providers := make(map[Provider]any)
-			for _, provider := range []Provider{ProviderJPHoo, ProviderAvsox, ProviderJavDBAPI, ProviderJavDB, ProviderJavBus} {
+			for _, provider := range fallback {
 				providers[provider] = movieLookupFunc(func(_ context.Context, code string) (*JavInfo, error) {
 					calls = append(calls, provider)
 					if provider == ProviderAvsox && tc.avsoxErr != nil {
 						return nil, tc.avsoxErr
 					}
-					if provider == ProviderJPHoo && tc.jphooErr != nil {
-						return nil, tc.jphooErr
+					if provider != tc.hit {
+						return nil, ErrNotFound
 					}
 					return &JavInfo{Code: code, Provider: provider}, nil
 				})
@@ -44,10 +41,10 @@ func TestResolveFC2PrefersAvsox(t *testing.T) {
 			client := NewMetadataClient(providers, nil)
 			candidates := util.ExtractJavCodeCandidates("FC2PPV-4810487.mp4")
 			info, err := client.ResolveJavByCodes(t.Context(), candidates)
-			if !slices.Equal(calls, tc.wantCalls) || !errors.Is(err, tc.jphooErr) {
-				t.Fatalf("calls=%v err=%v, want calls=%v err=%v", calls, err, tc.wantCalls, tc.jphooErr)
+			if !slices.Equal(calls, tc.wantCalls) || !errors.Is(err, tc.avsoxErr) {
+				t.Fatalf("calls=%v err=%v, want calls=%v err=%v", calls, err, tc.wantCalls, tc.avsoxErr)
 			}
-			if tc.jphooErr != nil {
+			if tc.avsoxErr != nil {
 				if info != nil {
 					t.Fatalf("unexpected result: %+v", info)
 				}

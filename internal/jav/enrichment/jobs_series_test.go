@@ -84,7 +84,7 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := testReleaseKey + "v3:jav:javmenu:lookup_jav:" + tc.code
+				key := testReleaseKey + "v1:jav:avbase:lookup_jav:" + tc.code
 				if task.uncensored {
 					key = testReleaseKey + "v4:jav:avsox:lookup_jav:" + tc.code
 				}
@@ -99,11 +99,12 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 			}
 			var retryKeys []string
 			if !task.uncensored {
-				for _, code := range []string{"EMPTY-001", "NOTFOUND-001"} {
-					menu := testReleaseKey + "v3:jav:javmenu:lookup_jav:" + code
-					probe := testReleaseKey + "v4:jav:javdatabase:lookup_jav:" + code
-					wantKeys = append(wantKeys, probe)
-					retryKeys = append(retryKeys, menu, probe)
+				menu := testReleaseKey + "v5:jav:javmenu:lookup_jav:NOTFOUND-001"
+				freeJavBT := testReleaseKey + "v4:jav:freejavbt:lookup_jav:NOTFOUND-001"
+				wantKeys = append(wantKeys, menu, freeJavBT)
+				retryKeys = []string{
+					testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001",
+					testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001", menu, freeJavBT,
 				}
 			}
 			scrape.SetCache(cache)

@@ -5,12 +5,23 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"javboss/internal/common/logging"
 	"javboss/internal/jav/scrape/internal/htmlutil"
+	"javboss/internal/util"
 
 	"golang.org/x/net/html"
 )
+
+// NegativeCachePolicy backs off individual unavailable pages without
+// treating temporary failures as missing movies.
+func NegativeCachePolicy() util.NegativeCachePolicy {
+	policy := util.DefaultNegativeCachePolicy()
+	policy.StatusTTL[http.StatusServiceUnavailable] = time.Hour
+	policy.RespectRetryAfter = true
+	return policy
+}
 
 func (p *JavDatabaseClient) fetchJavDatabaseHTML(ctx context.Context, targetURL, referer string) (*html.Node, int, error) {
 	req, err := buildJavDatabaseRequest(ctx, targetURL, referer)

@@ -58,9 +58,9 @@ func TestResolveJavSampleImagesUsesStoredReleaseDate(t *testing.T) {
 		uncensored *bool
 		providers  []string
 	}{
-		{"FC2_PPV_0012345", day, &uncensored, []string{"jphoo"}},
+		{"FC2_PPV_0012345", day, &uncensored, []string{"freejavbt"}},
 		{"ABC-001", day, &censored, []string{"javmenu", "javbus"}},
-		{"FC2-PPV-0012346", 0, nil, []string{"jphoo"}},
+		{"FC2-PPV-0012346", 0, nil, []string{"freejavbt"}},
 		{"ABC-002", 0, nil, []string{"javmenu", "javbus"}},
 		{"ABC-003", day, &uncensored, []string{"javbus", "javmenu"}},
 		{"ABC-004", 0, &uncensored, []string{"javbus", "javmenu"}},
@@ -159,14 +159,14 @@ func TestFC2SampleImagesRetryAndDisplay(t *testing.T) {
 	router := gin.New()
 	router.GET("/jav/items/:id/sample-images/:index/:variant", getJavSampleImage)
 	base := fmt.Sprintf("/jav/items/%d/sample-images/", item.ID)
-	t.Run("refresh keeps stored images when the only provider has a cached miss", func(t *testing.T) {
+	t.Run("refresh keeps stored images when FreeJavBT has a cached miss", func(t *testing.T) {
 		cache := &sampleImageMissCache{}
 		scrape.SetCache(cache)
 		t.Cleanup(func() { scrape.SetCache(nil) })
 		router.POST("/jav/items/:id/sample-images", resolveJavSampleImages)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, strings.TrimSuffix(base, "/")+"?refresh=1", nil))
-		if rec.Code != http.StatusNotFound || len(cache.keys) != 1 || !strings.Contains(cache.keys[0], ":jav:jphoo:") {
+		if rec.Code != http.StatusNotFound || len(cache.keys) != 1 || !strings.Contains(cache.keys[0], ":jav:freejavbt:") {
 			t.Fatalf("status=%d lookups=%v", rec.Code, cache.keys)
 		}
 		got, err := dbpkg.Default().GetJav(t.Context(), item.ID, nil)

@@ -84,7 +84,10 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					}
 				}
 				rows = append(rows, row)
-				key := testReleaseKey + "v3:jav:jphoo:lookup_jav:" + tc.code
+				key := testReleaseKey + "v1:jav:avbase:lookup_jav:" + tc.code
+				if task.uncensored {
+					key = testReleaseKey + "v4:jav:avsox:lookup_jav:" + tc.code
+				}
 				if eligible && tc.lookup && !tc.hasIdols {
 					wantKeys = append(wantKeys, key)
 				}
@@ -93,6 +96,13 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 					info.Title, info.Studio, info.IsUncensored = "Replacement title", "Replacement Studio", &uncensored
 					cache.values[key] = info
 				}
+			}
+			var retryKeys []string
+			if !task.uncensored {
+				fallback := testReleaseKey + "v4:jav:freejavbt:lookup_jav:EMPTY-001"
+				wantKeys = append(wantKeys, fallback)
+				retryKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001", testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001", fallback}
+				sort.Strings(retryKeys)
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
@@ -134,12 +144,8 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 				t.Fatal(err)
 			}
 			sort.Strings(cache.keys)
-			var want []string
-			if !task.uncensored {
-				want = []string{testReleaseKey + "v3:jav:jphoo:lookup_jav:EMPTY-001", testReleaseKey + "v3:jav:jphoo:lookup_jav:NOTFOUND-001"}
-			}
-			if !reflect.DeepEqual(cache.keys, want) {
-				t.Fatalf("second scan lookups=%v, want %v", cache.keys, want)
+			if !reflect.DeepEqual(cache.keys, retryKeys) {
+				t.Fatalf("second scan lookups=%v, want %v", cache.keys, retryKeys)
 			}
 
 		})

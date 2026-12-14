@@ -104,7 +104,7 @@ func TestProviderHTTPClientsAreFresh(t *testing.T) {
 			}
 			wantTimeout := 10 * time.Second
 			switch provider.ID {
-			case ProviderJavDB:
+			case ProviderJavDB, ProviderAirAV, ProviderAVBase, ProviderFreeJavBT:
 				wantTimeout = 15 * time.Second
 			case ProviderJavDBAPI:
 				wantTimeout = 20 * time.Second
@@ -162,6 +162,43 @@ func TestNewlyCachedProvidersPreserveLookupErrors(t *testing.T) {
 					t.Fatalf("lookup made %d requests, want 1", calls)
 				}
 			})
+		}
+	}
+}
+
+func TestJavDatabaseCaches503OnlyForFailedURL(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path == "/failed" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	client := newCachedProviderHTTPClient(ProviderJavDatabase)
+	other := newCachedProviderHTTPClient(ProviderJavBus)
+	probe := newProviderHTTPClient(ProviderJavDatabase)
+	for _, tc := range []struct {
+		client *http.Client
+		path   string
+		status int
+		calls  int32
+	}{
+		{client, "/failed", 503, 1},
+		{client, "/failed", 503, 1},
+		{client, "/available", 200, 2},
+		{other, "/failed", 503, 3},
+		{other, "/failed", 503, 4},
+		{probe, "/failed", 503, 5},
+		{client, "/failed", 503, 5},
+	} {
+		resp, err := tc.client.Get(server.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tc.status || calls.Load() != tc.calls {
+			t.Fatalf("%s status=%d calls=%d, want %d and %d", tc.path, resp.StatusCode, calls.Load(), tc.status, tc.calls)
 		}
 	}
 }

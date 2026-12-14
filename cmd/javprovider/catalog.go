@@ -26,11 +26,12 @@ type command struct {
 }
 
 func newCommand() command {
-	providers := make([]providerOption, 0, 12)
+	providers := make([]providerOption, 0, 15)
 	for _, provider := range []scrape.Provider{
 		scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderJavDB, scrape.ProviderJavDBAPI,
 		scrape.ProviderAvmoo, scrape.ProviderAvsox, scrape.ProviderJavMenu, scrape.ProviderJavModel,
 		scrape.ProviderThePornDB, scrape.ProviderMinnanoAV, scrape.ProviderAVWiki, scrape.ProviderJPHoo,
+		scrape.ProviderAirAV, scrape.ProviderAVBase, scrape.ProviderFreeJavBT,
 	} {
 		providers = append(providers, providerOption{name: provider.String(), provider: provider})
 	}

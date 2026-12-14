@@ -236,3 +236,86 @@ func TestForbiddenURLCacheOnlyAppliesToGetAndHead(t *testing.T) {
 		})
 	}
 }
+
+func TestNegativeCachePolicyRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	policy := DefaultNegativeCachePolicy()
+	policy.StatusTTL[http.StatusServiceUnavailable] = time.Hour
+	policy.RespectRetryAfter = true
+	for _, tc := range []struct {
+		name   string
+		status int
+		retry  string
+		want   time.Duration
+	}{
+		{"seconds", 503, "120", 2 * time.Minute},
+		{"date", 503, now.Add(2 * time.Hour).Format(http.TimeFormat), 2 * time.Hour},
+		{"zero", 503, "0", 0},
+		{"past", 503, now.Add(-time.Minute).Format(http.TimeFormat), 0},
+		{"missing", 503, "", time.Hour},
+		{"invalid", 503, "later", time.Hour},
+		{"negative", 503, "-1", time.Hour},
+		{"overflow", 503, "18446744073709551615", time.Hour},
+		{"unconfigured", 429, "120", 0},
+		{"forbidden", 403, "120", 7 * 24 * time.Hour},
+		{"missing page", 404, "120", 7 * 24 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{StatusCode: tc.status, Header: make(http.Header)}
+			resp.Header.Set("Retry-After", tc.retry)
+			if got := policy.ttl(resp, now); got != tc.want {
+				t.Fatalf("ttl=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCustomNegativeCacheExpiry(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	policy := NegativeCachePolicy{StatusTTL: map[int]time.Duration{503: time.Hour}, RespectRetryAfter: true}
+	client := WithNegativeCachePolicy(server.Client(), policy)
+	delete(policy.StatusTTL, 503)
+	cache := client.Transport.(*negativeCacheTransport).cache
+	before := time.Now()
+	resp, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	cached, ok := cache.Load(server.URL)
+	if !ok {
+		t.Fatal("missing 503 cache entry")
+	}
+	entry := cached.(negativeURLCacheEntry)
+	if entry.expiresAt.Before(before.Add(2*time.Minute)) || entry.expiresAt.After(time.Now().Add(2*time.Minute)) {
+		t.Fatalf("expiry=%s", entry.expiresAt)
+	}
+	resp, err = client.Head(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 503 || calls.Load() != 1 {
+		t.Fatalf("HEAD status=%d calls=%d", resp.StatusCode, calls.Load())
+	}
+	entry.expiresAt = before
+	cache.Store(server.URL, entry)
+	resp, err = client.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 || calls.Load() != 2 {
+		t.Fatalf("after expiry status=%d calls=%d", resp.StatusCode, calls.Load())
+	}
+	if _, ok := cache.Load(server.URL); ok {
+		t.Fatal("expired 503 retained after recovery")
+	}
+}

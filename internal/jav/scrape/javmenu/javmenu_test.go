@@ -54,7 +54,7 @@ func TestParseJavMenuMovieInfoFromFixture(t *testing.T) {
 		}
 	}
 
-	wantActors := []string{"岬奈奈美"}
+	wantActors := []string{"岬奈奈美", "Actress B"}
 	if len(info.Actors) != len(wantActors) {
 		t.Fatalf("unexpected actors length: got %d want %d %#v", len(info.Actors), len(wantActors), info.Actors)
 	}
@@ -148,6 +148,9 @@ func mustParseJavMenuFixture(t *testing.T) *html.Node {
 						<div>
 							<span>女優:</span>
 							<a class="actress" href="/actress/nanami-misaki">岬奈奈美</a>
+							<a class="actress text-primary" href="/actor/2">Actor</a>
+							<a class="actress" href="/actor/3">Actress B</a>
+							<a class="text-primary actress" href="/actor/4">Another actor</a>
 						</div>
 					</div>
 				</div>
@@ -157,4 +160,36 @@ func mustParseJavMenuFixture(t *testing.T) *html.Node {
 		t.Fatalf("parse fixture: %v", err)
 	}
 	return doc
+}
+
+func TestJavMenuCensorState(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		name, links string
+		want        *bool
+	}{
+		{"censored despite tag text", `<a class="genre" href="https://javmenu.com/censored/genre/1533">無碼破解</a>`, &no},
+		{"uncensored series", `<a href="/uncensored/series/EVKuMilH">Series</a>`, &yes},
+		{"uncensored maker", `<a href="/uncensored/maker/441">Studio</a>`, &yes},
+		{"conflicting", `<a href="/uncensored/genre/1">A</a><a href="/censored/director/1">B</a>`, nil},
+		{"unrelated path", `<a href="/actor/a?next=/uncensored/genre/1">Actor</a>`, nil},
+		{"FC2", `<a href="/fc2/genre/1492">無碼</a>`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := html.Parse(strings.NewReader(`<nav><a href="/censored/play">有碼</a></nav>
+ <h1>Example</h1><div class="card rounded"><div class="card-body">
+ <h5>影片資料</h5><div>` + tc.links + `</div></div></div>
+ <a href="/uncensored/play">無碼</a>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			info := parseJavMenuMovieInfo(doc, DefaultBaseURL+"/ABC-001")
+			if info == nil {
+				t.Fatal("missing movie")
+			}
+			if (info.IsUncensored == nil) != (tc.want == nil) || tc.want != nil && *info.IsUncensored != *tc.want {
+				t.Fatalf("IsUncensored=%v, want %v", info.IsUncensored, tc.want)
+			}
+		})
+	}
 }

@@ -4,6 +4,7 @@ package metadata
 type JavInfo struct {
 	Title        string
 	ZhTitle      string
+	Synopsis     string `json:",omitempty"`
 	Code         string
 	Studio       string
 	Series       string
