@@ -99,7 +99,7 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 			}
 			var retryKeys []string
 			if !task.uncensored {
-				fallback := testReleaseKey + "v3:jav:freejavbt:lookup_jav:EMPTY-001"
+				fallback := testReleaseKey + "v4:jav:freejavbt:lookup_jav:EMPTY-001"
 				wantKeys = append(wantKeys, fallback)
 				retryKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001", testReleaseKey + "v1:jav:avbase:lookup_jav:NOTFOUND-001", fallback}
 				sort.Strings(retryKeys)

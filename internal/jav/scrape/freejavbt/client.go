@@ -51,6 +51,11 @@ func (c *Client) LookupJavByCode(ctx context.Context, code string, releaseUnix .
 	return info, nil
 }
 
+func metadataValue(row string) string {
+	_, value, _ := strings.Cut(strings.ReplaceAll(row, "：", ":"), ":")
+	return strings.TrimSpace(value)
+}
+
 func parseMovie(doc *goquery.Document, number, code string) *metadata.JavInfo {
 	// An unlisted number can return a recommendations page with HTTP 200.
 	canonical := parseutil.FirstNonEmpty(
@@ -62,8 +67,7 @@ func parseMovie(doc *goquery.Document, number, code string) *metadata.JavInfo {
 	}
 	// The code row splits the prefix and numeric suffix across elements.
 	rows := doc.Find(".single-video-meta")
-	row := rows.Filter(".code").First().Text()
-	_, value, _ := strings.Cut(strings.ReplaceAll(row, "：", ":"), ":")
+	value := metadataValue(rows.Filter(".code").First().Text())
 	if !strings.EqualFold(strings.Join(strings.Fields(value), ""), number) {
 		return nil
 	}
@@ -98,11 +102,10 @@ func parseMovie(doc *goquery.Document, number, code string) *metadata.JavInfo {
 		if row.Find("a").Length() != 0 {
 			return
 		}
-		_, value, ok := strings.Cut(htmlutil.CleanSelectionText(row), ":")
-		if !ok {
+		value := metadataValue(htmlutil.CleanSelectionText(row))
+		if value == "" {
 			return
 		}
-		value = strings.TrimSpace(value)
 		if minutes := runtime.FindStringSubmatch(value); minutes != nil {
 			info.DurationMin = parseutil.ParseRuntimeMinutes(minutes[1])
 		} else if date := parseutil.ParseDateUnix(value); date != 0 {

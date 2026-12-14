@@ -19,7 +19,8 @@ func TestAirAVAndAVBaseLive(t *testing.T) {
 					continue
 				}
 				t.Logf("%s: actors=%d tags=%d duration=%d images=%d cover=%t studio=%t date=%d", code, len(movie.Actors), len(movie.Tags), movie.DurationMin, len(movie.SampleImages), movie.CoverURL != "", movie.Studio != "", movie.ReleaseUnix)
-				if movie.Code != code || movie.Title == "" || movie.CoverURL == "" || len(movie.Actors) == 0 || movie.ReleaseUnix == 0 {
+				hasTitle := movie.Title != "" || (id == scrape.ProviderAirAV && movie.ZhTitle != "")
+				if movie.Code != code || !hasTitle || movie.CoverURL == "" || len(movie.Actors) == 0 || movie.ReleaseUnix == 0 {
 					t.Errorf("incomplete result for %s", code)
 				}
 			}

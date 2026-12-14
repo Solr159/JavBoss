@@ -32,7 +32,7 @@ func TestEnrichUncensoredIdolsFreeJavBTFallback(t *testing.T) {
 				code = "FC2-PPV-1234567"
 			}
 			avsoxKey := testReleaseKey + "v4:jav:avsox:lookup_jav:" + code
-			freeKey := testReleaseKey + "v3:jav:freejavbt:lookup_jav:" + code
+			freeKey := testReleaseKey + "v4:jav:freejavbt:lookup_jav:" + code
 			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: code, Title: "Original", IsUncensored: tc.state}
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)

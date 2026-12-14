@@ -3,6 +3,7 @@ package airav
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -51,6 +52,9 @@ func (c *Client) LookupJavByCode(ctx context.Context, code string, releaseUnix .
 	var selection metadata.ReleaseDateSelection
 	for _, target := range candidates(doc, code) {
 		detail, err := c.pages.Get(ctx, target)
+		if errors.Is(err, metadata.ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("airav detail: %w", err)
 		}

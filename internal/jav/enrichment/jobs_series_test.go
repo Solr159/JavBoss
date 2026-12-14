@@ -100,7 +100,7 @@ func TestEnrichSeriesOnlyFillsMissingField(t *testing.T) {
 			var retryKeys []string
 			if !task.uncensored {
 				menu := testReleaseKey + "v5:jav:javmenu:lookup_jav:NOTFOUND-001"
-				freeJavBT := testReleaseKey + "v3:jav:freejavbt:lookup_jav:NOTFOUND-001"
+				freeJavBT := testReleaseKey + "v4:jav:freejavbt:lookup_jav:NOTFOUND-001"
 				wantKeys = append(wantKeys, menu, freeJavBT)
 				retryKeys = []string{
 					testReleaseKey + "v1:jav:avbase:lookup_jav:EMPTY-001",

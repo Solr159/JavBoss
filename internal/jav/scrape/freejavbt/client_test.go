@@ -32,6 +32,7 @@ func TestLookupFC2(t *testing.T) {
 		hit              bool
 	}{
 		{"hit", "FC2-PPV-00123", detail, []int64{day + 10*86400}, true},
+		{"full-width colons", "FC2-PPV-00123", strings.NewReplacer("番號:", "番號：", "日期: ", "日期：", "時長: ", "時長：").Replace(detail), []int64{day}, true},
 		{"short form", "fc2-00123", detail, nil, true},
 		{"date mismatch", "FC2PPV00123", detail, []int64{day + 11*86400}, false},
 		{"wrong canonical", "FC2_PPV_00123", strings.Replace(detail, "/FC2-00123", "/FC2-001234", 1), nil, false},

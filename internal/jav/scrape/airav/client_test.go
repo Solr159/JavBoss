@@ -1,8 +1,12 @@
 package airav
 
 import (
+	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"javboss/internal/jav/scrape/metadata"
 
@@ -73,6 +77,62 @@ func TestDetailTitleLanguage(t *testing.T) {
 			if m == nil || m.Title != original || m.ZhTitle != zh {
 				t.Fatalf("movie=%+v, want titles (%q,%q)", m, original, zh)
 			}
+		})
+	}
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestLookupDetailFailures(t *testing.T) {
+	const search = `<div class="oneVideo"><a href="/video?hid=first"></a><h5>ABC-001 A</h5></div>
+ <div class="oneVideo"><a href="/video?hid=second"></a><h5>ABC-001 B</h5></div>`
+	const detail = `<li>番號：<span>ABC-001</span></li><div class="video-title"><h1>ABC-001 Example</h1></div>
+ <div class="video-item"><div><i class="fa-clock"></i>2024-01-01</div></div>`
+	const day = 1704067200
+	for _, tc := range []struct {
+		name          string
+		first, second int
+	}{
+		{"stale link before valid detail", 404, 200},
+		{"stale link after inexact match", 200, 404},
+		{"all links stale", 404, 404},
+		{"temporary failure", 503, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := New(&http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+					status, body := http.StatusOK, search
+					if req.URL.Path == "/video" {
+						body = detail
+						switch req.URL.Query().Get("hid") {
+						case "first":
+							status = tc.first
+						case "second":
+							status = tc.second
+						default:
+							t.Fatalf("unexpected request %s", req.URL)
+						}
+					}
+					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+				})})
+				movie, err := client.LookupJavByCode(t.Context(), "ABC-001", day+86400)
+				switch {
+				case tc.first == 503:
+					if movie != nil || err == nil || errors.Is(err, metadata.ErrNotFound) {
+						t.Fatalf("expected temporary error, got %+v %v", movie, err)
+					}
+				case tc.first == 404 && tc.second == 404:
+					if movie != nil || !errors.Is(err, metadata.ErrNotFound) {
+						t.Fatalf("expected miss, got %+v %v", movie, err)
+					}
+				default:
+					if err != nil || movie == nil || movie.ReleaseUnix != day {
+						t.Fatalf("expected inexact match, got %+v %v", movie, err)
+					}
+				}
+			})
 		})
 	}
 }

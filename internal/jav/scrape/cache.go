@@ -17,8 +17,8 @@ const (
 )
 
 var lookupJavCacheKeyVersionByProvider = map[Provider]string{
-	ProviderFreeJavBT:   "v3", // Validate the detail code independently of the heading.
-	ProviderAirAV:       "v3", // Distinguish original and localized AirAV titles.
+	ProviderFreeJavBT:   "v4", // Parse dates and runtimes with full-width separators.
+	ProviderAirAV:       "v4", // Skip stale detail links before caching a miss.
 	ProviderJavBus:      "v8", // Use the producer for uncensored studios and the publisher for censored studios.
 	ProviderJavDatabase: "v4",
 	ProviderJavDB:       "v4",
