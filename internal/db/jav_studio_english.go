@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Accept Latin-script names, but not mixed Japanese names or punctuation alone.
-func isEnglishStudioName(name string) bool {
+// IsEnglishStudioName accepts names with at least one letter and only Latin-script letters.
+func IsEnglishStudioName(name string) bool {
 	hasLetter := false
 	for _, r := range strings.TrimSpace(name) {
 		if unicode.IsLetter(r) {
@@ -64,7 +64,7 @@ func (store *Store) ReconcileJavStudioNames(ctx context.Context, expected JavEnr
 				return fmt.Errorf("load current studio: %w", err)
 			}
 			// Another scan or manual edit may already have promoted this studio.
-			if isEnglishStudioName(current.Name) {
+			if IsEnglishStudioName(current.Name) {
 				return nil
 			}
 			candidates = append(candidates, *current)
@@ -84,13 +84,13 @@ func (store *Store) ReconcileJavStudioNames(ctx context.Context, expected JavEnr
 				seenIDs[studio.ID] = true
 			}
 			// Preserve an existing English canonical name even when matched by alias.
-			if target == nil && isEnglishStudioName(studio.Name) {
+			if target == nil && IsEnglishStudioName(studio.Name) {
 				target = studio
 			}
 		}
 		preferred := cleanNames[0]
 		for _, name := range cleanNames {
-			if isEnglishStudioName(name) {
+			if IsEnglishStudioName(name) {
 				preferred = name
 				break
 			}
@@ -121,7 +121,7 @@ func (store *Store) ReconcileJavStudioNames(ctx context.Context, expected JavEnr
 			}
 			updated = true
 		}
-		if !isEnglishStudioName(target.Name) && isEnglishStudioName(preferred) {
+		if !IsEnglishStudioName(target.Name) && IsEnglishStudioName(preferred) {
 			oldName := target.Name
 			if err := tx.Model(target).Update("name", preferred).Error; err != nil {
 				return fmt.Errorf("promote studio name: %w", err)

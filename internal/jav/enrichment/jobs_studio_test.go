@@ -19,12 +19,13 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
-		name    string
-		state   *bool
-		studios map[scrape.Provider]string
-		errors  map[scrape.Provider]error
-		want    string
-		retry   bool
+		name     string
+		state    *bool
+		studios  map[scrape.Provider]string
+		errors   map[scrape.Provider]error
+		want     string
+		retry    bool
+		fallback bool
 	}{
 		{
 			name: "censored prefers javdatabase", state: &censored,
@@ -32,18 +33,29 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 			want:    "First Studio",
 		},
 		{
-			name: "censored whitespace remains missing", state: &censored,
+			name: "censored prefers English fallback", state: &censored, fallback: true,
+			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "片商", scrape.ProviderR18Dev: "English Studio"},
+			want:    "English Studio",
+		},
+		{
+			name: "censored fallback on failure", state: &censored, fallback: true,
+			errors:  map[scrape.Provider]error{scrape.ProviderJavDatabase: errors.New("http 503")},
+			studios: map[scrape.Provider]string{scrape.ProviderR18Dev: "English Studio"},
+			want:    "English Studio",
+		},
+		{
+			name: "censored whitespace remains missing", fallback: true, state: &censored,
 			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "  "},
 			want:    "",
 		},
 		{
-			name: "censored not found remains missing", state: &censored,
+			name: "censored not found remains missing", fallback: true, state: &censored,
 			errors:  map[scrape.Provider]error{scrape.ProviderJavDatabase: scrape.ErrNotFound},
 			studios: map[scrape.Provider]string{},
 			want:    "", retry: true,
 		},
 		{
-			name: "censored never falls back to javbus", state: &censored,
+			name: "censored never falls back to javbus", fallback: true, state: &censored,
 			studios: map[scrape.Provider]string{scrape.ProviderJavBus: "Unwanted Studio"},
 		},
 		{
@@ -73,6 +85,9 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wantCalls := []scrape.Provider{scrape.ProviderJavDatabase}
+			if tc.fallback {
+				wantCalls = append(wantCalls, scrape.ProviderR18Dev)
+			}
 			if tc.state != nil && *tc.state {
 				wantCalls = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}
 			}

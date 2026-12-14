@@ -3171,7 +3171,7 @@ func (store *Store) ListJavsNeedingStudioNames(ctx context.Context) ([]JavEnrich
 	}
 	var localIDs []int64
 	for _, studio := range studios {
-		if !isEnglishStudioName(studio.Name) {
+		if !IsEnglishStudioName(studio.Name) {
 			localIDs = append(localIDs, studio.ID)
 		}
 	}

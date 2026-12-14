@@ -104,7 +104,7 @@ func TestProviderHTTPClientsAreFresh(t *testing.T) {
 			}
 			wantTimeout := 10 * time.Second
 			switch provider.ID {
-			case ProviderJavDB, ProviderAirAV, ProviderAVBase, ProviderFreeJavBT:
+			case ProviderJavDB, ProviderAirAV, ProviderAVBase, ProviderFreeJavBT, ProviderR18Dev:
 				wantTimeout = 15 * time.Second
 			case ProviderJavDBAPI:
 				wantTimeout = 20 * time.Second

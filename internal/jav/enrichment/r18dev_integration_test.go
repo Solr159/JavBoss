@@ -1,0 +1,42 @@
+//go:build integration
+
+package enrichment
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"javboss/internal/cache"
+	"javboss/internal/jav/scrape"
+	"javboss/internal/models"
+)
+
+func TestR18DevStudioLive(t *testing.T) {
+	gdb := openEnrichmentTestDB(newTestDependencies(), t)
+	kv, err := cache.OpenSQLiteKV(filepath.Join(t.TempDir(), "lookup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kv.Close()
+	scrape.SetCache(kv)
+	defer scrape.SetCache(nil)
+	censored := false
+	row := models.Jav{Code: "IPX-536", Title: "Original", ReleaseUnix: time.Date(2020, 9, 12, 0, 0, 0, 0, time.UTC).Unix(), IsUncensored: &censored}
+	if err := gdb.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := EnrichCensoredStudios(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := kv.Get("release:v2:2020-09-12:v1:jav:r18dev:lookup_jav:IPX-536", time.Now()); err != nil || !ok {
+		t.Fatalf("missing R18.dev fallback in lookup cache: %v", err)
+	}
+	var got models.Jav
+	if err := gdb.Preload("Studio").First(&got, row.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got.Studio == nil || got.Studio.Name != "Idea Pocket" || got.Title != row.Title || got.ReleaseUnix != row.ReleaseUnix || got.SeriesID != nil {
+		t.Fatalf("unexpected studio enrichment: %+v", got)
+	}
+}

@@ -29,10 +29,17 @@ func enrichCensoredStudios(ctx context.Context, lookup movieLookup) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if (item.IsUncensored != nil && *item.IsUncensored) != false {
+		if item.IsUncensored != nil && *item.IsUncensored {
 			continue
 		}
-		if err := enrichJavStudio(ctx, item, []scrape.Provider{scrape.ProviderJavDatabase}, lookup); err != nil {
+		name := lookupStudioName(ctx, item, scrape.ProviderJavDatabase, lookup)
+		if !db.IsEnglishStudioName(name) {
+			fallback := lookupStudioName(ctx, item, scrape.ProviderR18Dev, lookup)
+			if name == "" || db.IsEnglishStudioName(fallback) {
+				name = fallback
+			}
+		}
+		if err := saveStudioNames(ctx, item, []string{name}); err != nil {
 			return err
 		}
 	}

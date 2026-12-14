@@ -83,6 +83,11 @@ func (p NegativeCachePolicy) ttl(resp *http.Response, now time.Time) time.Durati
 	if fallback <= 0 || !p.RespectRetryAfter || (resp.StatusCode != http.StatusServiceUnavailable && resp.StatusCode != http.StatusTooManyRequests) {
 		return fallback
 	}
+	return RetryAfter(resp, now, fallback)
+}
+
+// RetryAfter parses an HTTP Retry-After delay or date, falling back for missing or invalid values.
+func RetryAfter(resp *http.Response, now time.Time, fallback time.Duration) time.Duration {
 	value := strings.TrimSpace(resp.Header.Get("Retry-After"))
 	if value == "" {
 		return fallback

@@ -38,6 +38,7 @@ const providerNames = {
   airav: 'AirAV',
   avbase: 'AVBASE',
   freejavbt: 'FreeJavBT',
+  r18dev: 'R18.dev',
 }
 
 function resultLabel(result) {

@@ -24,6 +24,7 @@ import (
 	"javboss/internal/jav/scrape/javmodel"
 	"javboss/internal/jav/scrape/jphoo"
 	"javboss/internal/jav/scrape/minnanoav"
+	"javboss/internal/jav/scrape/r18dev"
 	"javboss/internal/jav/scrape/theporndb"
 	"javboss/internal/util"
 )
@@ -57,7 +58,7 @@ var defaultMetadataClient = NewMetadataClient(nil, nil)
 
 func defaultProviders() map[Provider]any {
 	result := make(map[Provider]any)
-	for _, id := range []Provider{ProviderJavBus, ProviderJavDatabase, ProviderJavDB, ProviderJavDBAPI, ProviderAvmoo, ProviderAvsox, ProviderJavMenu, ProviderJavModel, ProviderMinnanoAV, ProviderThePornDB, ProviderAVWiki, ProviderJPHoo, ProviderAirAV, ProviderAVBase, ProviderFreeJavBT} {
+	for _, id := range []Provider{ProviderJavBus, ProviderJavDatabase, ProviderJavDB, ProviderJavDBAPI, ProviderAvmoo, ProviderAvsox, ProviderJavMenu, ProviderJavModel, ProviderMinnanoAV, ProviderThePornDB, ProviderAVWiki, ProviderJPHoo, ProviderAirAV, ProviderAVBase, ProviderFreeJavBT, ProviderR18Dev} {
 		httpClient := newCachedProviderHTTPClient(id)
 		result[id], _ = newProvider(id, httpClient)
 	}
@@ -82,7 +83,7 @@ func newProviderHTTPClient(id Provider) *http.Client {
 		return javdb.NewHTTPClient()
 	case ProviderJavDBAPI:
 		return util.NewHTTPClient(20 * time.Second)
-	case ProviderAirAV, ProviderAVBase, ProviderFreeJavBT:
+	case ProviderAirAV, ProviderAVBase, ProviderFreeJavBT, ProviderR18Dev:
 		return moviepage.NewHTTPClient()
 	case ProviderAvmoo:
 		return avmoo.NewHTTPClient()
@@ -123,6 +124,8 @@ func newProvider(id Provider, httpClient *http.Client) (any, error) {
 		return freejavbt.New(httpClient), nil
 	case ProviderAirAV:
 		return airav.New(httpClient), nil
+	case ProviderR18Dev:
+		return r18dev.New(httpClient), nil
 	case ProviderAVBase:
 		return avbase.New(httpClient), nil
 	default:

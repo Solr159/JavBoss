@@ -30,6 +30,7 @@ const (
 	ProviderAirAV        = metadata.ProviderAirAV
 	ProviderAVBase       = metadata.ProviderAVBase
 	ProviderFreeJavBT    = metadata.ProviderFreeJavBT
+	ProviderR18Dev       = metadata.ProviderR18Dev
 )
 
 func ParseProvider(value int) Provider { return metadata.ParseProvider(value) }
