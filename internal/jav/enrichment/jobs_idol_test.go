@@ -86,7 +86,7 @@ func TestEnrichIdolsOnlyFillsMissingField(t *testing.T) {
 				rows = append(rows, row)
 				key := testReleaseKey + "v1:jav:avbase:lookup_jav:" + tc.code
 				if task.uncensored {
-					key = testReleaseKey + "v3:jav:jphoo:lookup_jav:" + tc.code
+					key = testReleaseKey + "v4:jav:avsox:lookup_jav:" + tc.code
 				}
 				if eligible && tc.lookup && !tc.hasIdols {
 					wantKeys = append(wantKeys, key)

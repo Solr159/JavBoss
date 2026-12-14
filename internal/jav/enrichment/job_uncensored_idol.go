@@ -17,7 +17,7 @@ func StartUncensoredIdolEnrichment(ctx context.Context, interval time.Duration) 
 	startPeriodicJob(ctx, interval, "uncensored jav idols", EnrichUncensoredIdols)
 }
 
-// EnrichUncensoredIdols fills missing idols through JPHoo, then AVSOX. FC2 uses AVSOX alone.
+// EnrichUncensoredIdols fills missing idols through AVSOX, then FreeJavBT.
 // Only JAVs explicitly marked uncensored are eligible.
 func EnrichUncensoredIdols(ctx context.Context) error {
 	items, err := db.Default().ListJavsMissingIdols(ctx)
@@ -29,19 +29,17 @@ func EnrichUncensoredIdols(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if (item.IsUncensored != nil && *item.IsUncensored) != true {
+		if item.IsUncensored == nil || !*item.IsUncensored {
 			continue
 		}
 		code := strings.TrimSpace(item.Code)
 		if code == "" {
 			continue
 		}
-		providers := []scrape.Provider{scrape.ProviderJPHoo, scrape.ProviderAvsox}
 		if fc2, ok := util.NormalizeFC2Code(code); ok {
 			code = fc2
-			providers = []scrape.Provider{scrape.ProviderAvsox}
 		}
-		for _, provider := range providers {
+		for _, provider := range []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderFreeJavBT} {
 			info, err := scrape.LookupJavByCodeAndDate(ctx, code, provider, item.ReleaseUnix)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
