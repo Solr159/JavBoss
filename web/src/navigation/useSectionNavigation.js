@@ -51,7 +51,8 @@ export default function useSectionNavigation({
         seriesPage: 1,
       }
       if (javTab === 'idol') updates.idolFavoriteGroupId = null
-      else if (javTab === 'studio') updates.studioFavoriteGroupId = null
+      else if (javTab === 'studio')
+        Object.assign(updates, { studioFavoriteGroupId: null, studioMovieType: '' })
       else if (javTab === 'series') updates.seriesFavoriteGroupId = null
       else updates.javFavoriteGroupId = null
       useStore.getState().updateQuery(updates)

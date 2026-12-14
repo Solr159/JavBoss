@@ -83,8 +83,8 @@ test(
     }
 
     for (const [view, tabs] of [
-      ['video', ['Videos', 'JAV', 'Idols', 'Studios', 'Series', 'Tags']],
-      ['jav', ['Videos', 'JAV', 'Idols', 'Studios', 'Series', 'Tags']],
+      ['video', ['General', 'Videos', 'JAV', 'Idols', 'Studios', 'Series']],
+      ['jav', ['General', 'Videos', 'JAV', 'Idols', 'Studios', 'Series']],
     ]) {
       await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=${view}` })
       await waitFor(`document.querySelector('aside button[aria-label="Display"]')`)
@@ -94,7 +94,7 @@ test(
         await evaluate(
           `[...${dialog}.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)`
         ),
-        ['Videos', 'JAV', 'Idols', 'Studios', 'Series', 'Tags']
+        ['General', 'Videos', 'JAV', 'Idols', 'Studios', 'Series']
       )
       assert.equal(
         await evaluate(`${dialog}.querySelector('[role="tab"][aria-selected="true"]').textContent`),
@@ -140,12 +140,19 @@ test(
           await waitFor(`${toggle}.getAttribute('aria-checked') === 'false'`)
           await evaluate(`${toggle}.click()`)
           await waitFor(`${toggle}.getAttribute('aria-checked') === 'true'`)
-        } else {
-          await evaluate(`{
-            const select = ${fields}.querySelector('select');
-            select.value = 'simplified';
-            select.dispatchEvent(new Event('change', {bubbles: true}));
-          }`)
+        }
+        if (tab === 'General') {
+          const checked = `[...${fields}.querySelectorAll('input:checked')].map(input => input.value)`
+          assert.equal(await evaluate(`${fields}.querySelectorAll('section').length`), 1)
+          for (const value of ['simplified', 'chinese']) {
+            await evaluate(
+              `${fields}.querySelector('input[value="${value}"]').closest('label').click()`
+            )
+          }
+          assert.deepEqual(await evaluate(checked), ['simplified', 'chinese'])
+          await clickFooter('Restore defaults')
+          assert.deepEqual(await evaluate(checked), ['traditional', 'original'])
+          await evaluate(`${fields}.querySelector('input[value="simplified"]').click()`)
         }
         draftValues.set(tab, await evaluate(values))
       }
@@ -217,7 +224,6 @@ test(
       'idol_page_size',
       'idol_sort',
       'idol_waterfall_default',
-      'jav_idol_prefer_chinese_name',
     ])
     await evaluate(`document.querySelector('aside button[aria-label="Display"]').click()`)
     await waitFor(dialog)
@@ -247,6 +253,17 @@ test(
     await click('Idols')
     assert.equal(await evaluate(`${input}.value`), '48')
     assert.equal(await evaluate('window.settingsSaves.length'), 3)
+    await setPageSize(72)
+    await click('General')
+    await evaluate(`${fields}.querySelector('input[value="simplified"]').click()`)
+    await evaluate(`${fields}.querySelector('input[value="chinese"]').click()`)
+    await click('Save')
+    await waitFor(`!${dialog} && window.settingsSaves.length === 4`)
+    assert.deepEqual(await evaluate('window.settingsSaves[3]'), {
+      jav_tag_show_simplified: true,
+      jav_idol_prefer_chinese_name: true,
+    })
+    assert.equal(await evaluate('window.testStore.getState().idolPageSize'), 48)
   }
 )
 

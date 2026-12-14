@@ -51,7 +51,7 @@ func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provi
 		// Only direct detail endpoints can safely reuse an inexact hit.
 		matches := metadata.MatchesReleaseDate
 		switch provider {
-		case ProviderJavMenu, ProviderJavBus, ProviderJavDatabase:
+		case ProviderJavMenu, ProviderJavBus, ProviderJavDatabase, ProviderR18Dev:
 			matches = metadata.MatchesProviderReleaseDate
 		}
 		cached, ok, err := lookupCacheGet[JavInfo](c, codeKey)

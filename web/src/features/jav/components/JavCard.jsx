@@ -1,3 +1,4 @@
+import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
 import { useState } from 'react'
 import Tooltip from '@/shared/ui/Tooltip'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
@@ -473,13 +474,7 @@ export default function JavCard(props) {
                       {codeText}
                     </span>
                   ) : null}
-                  {item?.is_uncensored === true ? (
-                    <span
-                      className={`whitespace-nowrap rounded bg-rose-100 px-1 py-1 font-medium leading-none text-rose-700 [text-box:trim-both_cap_alphabetic] dark:bg-rose-900 dark:text-rose-300 ${portrait ? 'text-[10px]' : 'text-[12px]'}`}
-                    >
-                      {zh('无码', 'Uncensored')}
-                    </span>
-                  ) : null}
+                  {item?.is_uncensored === true ? <UncensoredBadge portrait={portrait} /> : null}
                   {videoCount > 1 ? (
                     <span
                       role="img"

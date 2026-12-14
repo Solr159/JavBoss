@@ -20,6 +20,12 @@ test(
     const fixture = `${origin}/tests/fixtures/studioDetailNavigation.html`
     await command('Page.navigate', { url: `${fixture}?view=jav&tab=studio&page=2` })
     await waitFor(`document.querySelector('[aria-haspopup="dialog"]')`)
+    assert.equal(
+      await evaluate(
+        `document.querySelector('[aria-haspopup="dialog"] a').nextElementSibling.textContent`
+      ),
+      'Uncensored'
+    )
     await evaluate(
       `window.holdStudioResponses = true; window.scrollTo(0, 420); document.querySelector('[aria-haspopup="dialog"]').click()`
     )
@@ -27,6 +33,10 @@ test(
     assert.ok((await evaluate('location.search')).includes('studio_detail=1'))
     assert.ok(await evaluate('window.pendingStudioResponses.length > 0'))
     assert.equal(await evaluate(`${modal}.querySelector('a').textContent`), 'Test studio')
+    assert.equal(
+      await evaluate(`${modal}.querySelector('a').nextElementSibling.textContent`),
+      'Uncensored'
+    )
     await waitFor(`document.title === 'Test studio'`)
 
     await evaluate(
@@ -35,6 +45,10 @@ test(
     await waitFor(`history.state.usr.__javbossStudioDetail?.scrollTop === 350`)
     await evaluate('window.releaseStudioResponses()')
     await waitFor(`${modal}.querySelector('a').textContent === 'Updated studio'`)
+    assert.equal(
+      await evaluate(`${modal}.querySelector('a').nextElementSibling.textContent`),
+      '100 works'
+    )
     await waitFor(`document.title === 'Updated studio'`)
     assert.equal(
       await evaluate(`${scroll}.scrollTop`),

@@ -110,6 +110,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/jav/studios/options", listJavStudioOptions)
 	router.GET("/jav/studios/javdb-url", getJavStudioJavDBURL)
 	router.POST("/jav/studios/merge", mergeJavStudios)
+	router.POST("/jav/studios/rebuild", rebuildJavStudios)
 	router.PATCH("/jav/studios/:id", updateJavStudio)
 	router.GET("/jav/studios/:id", getJavStudio)
 	router.GET("/jav/series", listJavSeries)

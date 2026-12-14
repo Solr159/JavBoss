@@ -124,26 +124,25 @@ export default function SideTabs({
             onClick={() => onSelectTab?.(tab.id)}
           />
         ))}
-        <div className="side-tabs__nav-tools">
-          <RailButton
-            icon={LocalOfferOutlinedIcon}
-            label={zh('标签', 'Tags')}
-            onClick={onOpenJavTagModal}
-          />
-          <RailButton
-            icon={NumbersRoundedIcon}
-            label={zh('番号', 'JAV codes')}
-            onClick={() => setPrefixModalOpen(true)}
-          />
-          <RailButton
-            icon={DisplaySettingsOutlinedIcon}
-            label={zh('显示', 'Display')}
-            onClick={onOpenDisplaySettings}
-          />
-        </div>
+        <RailButton
+          icon={LocalOfferOutlinedIcon}
+          label={zh('标签', 'Tags')}
+          onClick={onOpenJavTagModal}
+        />
+        <RailButton
+          icon={NumbersRoundedIcon}
+          label={zh('番号', 'JAV codes')}
+          onClick={() => setPrefixModalOpen(true)}
+        />
       </nav>
 
       <div className="side-tabs__tools">
+        <RailButton
+          className="w-full"
+          icon={DisplaySettingsOutlinedIcon}
+          label={zh('显示', 'Display')}
+          onClick={onOpenDisplaySettings}
+        />
         <RailButton
           className="w-full"
           icon={DownloadOutlinedIcon}

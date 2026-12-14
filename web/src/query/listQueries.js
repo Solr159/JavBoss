@@ -61,6 +61,7 @@ export const studioQuery = (state) => ({
   offset: (state.studioPage - 1) * state.studioPageSize,
   search: state.navigation?.pages['jav-studio'].search ?? state.javSearchTerm ?? '',
   favoriteGroupId: state.studioFavoriteGroupId,
+  movieType: state.studioMovieType,
 })
 export const seriesQuery = (state) => ({
   limit: state.seriesPageSize,

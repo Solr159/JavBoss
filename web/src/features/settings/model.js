@@ -40,15 +40,10 @@ const javSettingsFieldsByTab = {
     'javSortInput',
     'javSortRulesInput',
   ],
-  idol: [
-    'idolPageSizeInput',
-    'idolWaterfallDefaultInput',
-    'idolSortInput',
-    'javIdolPreferChineseNameInput',
-  ],
+  idol: ['idolPageSizeInput', 'idolWaterfallDefaultInput', 'idolSortInput'],
   studio: ['studioPageSizeInput', 'studioWaterfallDefaultInput'],
   series: ['seriesPageSizeInput', 'seriesWaterfallDefaultInput'],
-  tag: ['javTagShowSimplifiedInput'],
+  general: ['javTagShowSimplifiedInput', 'javIdolPreferChineseNameInput'],
 }
 
 export function createJavSettingsDraft(state, tab) {

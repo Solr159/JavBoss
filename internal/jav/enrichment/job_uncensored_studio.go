@@ -2,18 +2,12 @@ package enrichment
 
 import (
 	"context"
-	"time"
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 )
 
-// StartUncensoredStudioEnrichment periodically enriches uncensored JAV studios.
-func StartUncensoredStudioEnrichment(ctx context.Context, interval time.Duration) {
-	startPeriodicJob(ctx, interval, "uncensored jav studios", EnrichUncensoredStudios)
-}
-
-// EnrichUncensoredStudios reconciles studio names, preferring English canonical names.
+// EnrichUncensoredStudios fills missing studio links, preferring English names.
 // Only JAVs explicitly marked uncensored are eligible.
 func EnrichUncensoredStudios(ctx context.Context) error {
 	return enrichUncensoredStudios(ctx, scrape.LookupJavByCodeAndDate)
@@ -29,7 +23,7 @@ func enrichUncensoredStudios(ctx context.Context, lookup movieLookup) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if (item.IsUncensored != nil && *item.IsUncensored) != true {
+		if item.IsUncensored == nil || !*item.IsUncensored {
 			continue
 		}
 		if err := enrichJavStudio(ctx, item, []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}, lookup); err != nil {
