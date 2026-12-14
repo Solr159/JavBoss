@@ -382,10 +382,12 @@ func TestAvailabilityCacheDiscardsStaleInFlightResults(t *testing.T) {
 	}
 }
 
-func TestAirAVAvailabilityUsesChineseTitle(t *testing.T) {
+func TestAirAVAvailabilityAcceptsEitherTitle(t *testing.T) {
 	for _, tc := range []struct{ name, original, chinese, want string }{
 		{"localized title", "", "中文标题", "ok"},
-		{"original only", "Original", "", "invalid_response"},
+		{"original only", "Original", "", "ok"},
+		{"code and localized title", "SSIS-001", "中文标题", "ok"},
+		{"empty", "", " ", "invalid_response"},
 		{"code only", "", " SSIS-001 ", "invalid_response"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

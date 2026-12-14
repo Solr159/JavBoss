@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"javboss/internal/jav/scrape/internal/htmlutil"
 	"javboss/internal/jav/scrape/internal/moviepage"
@@ -102,10 +103,9 @@ func parseMovie(doc *goquery.Document, code string) *metadata.JavInfo {
 	names := func(selector string) []string {
 		return parseutil.DedupeNonEmpty(htmlutil.SelectionTexts(info.Find(selector)))
 	}
-	return &metadata.JavInfo{
+	movie := &metadata.JavInfo{
 		Provider:    metadata.ProviderAirAV,
 		Code:        code,
-		ZhTitle:     title,
 		Synopsis:    text(info.Find("p").First()),
 		Studio:      text(info.Find("a[href*='tag?fid=']").First()),
 		Actors:      names("a[href*='actor?id=']"),
@@ -113,4 +113,28 @@ func parseMovie(doc *goquery.Document, code string) *metadata.JavInfo {
 		CoverURL:    parseutil.ResolveSampleImageURL(origin, htmlutil.SelectionAttr(doc.Find("meta[property='og:image']"), "content")),
 		ReleaseUnix: parseutil.ParseDateUnix(text(doc.Find(".video-item .fa-clock").First().Parent())),
 	}
+	if isChineseTitle(title, movie.Actors) {
+		movie.ZhTitle = title
+	} else {
+		movie.Title = title
+	}
+	return movie
+}
+
+// AirAV mixes Chinese translations and original titles on the same site.
+// Ignore credited names only for detection. Han-only titles default to Chinese.
+func isChineseTitle(title string, actors []string) bool {
+	for _, name := range actors {
+		title = strings.ReplaceAll(title, name, "")
+	}
+	hasHan := false
+	for _, r := range title {
+		if unicode.In(r, unicode.Hiragana, unicode.Katakana) {
+			return false
+		}
+		if unicode.Is(unicode.Han, r) {
+			hasHan = true
+		}
+	}
+	return hasHan
 }

@@ -178,12 +178,11 @@ func (c *MetadataClient) CheckAvailability(ctx context.Context, provider Provide
 		var info *JavInfo
 		info, lookupErr = lookup.LookupJavByCode(ctx, sample)
 		if info != nil && strings.EqualFold(strings.TrimSpace(info.Code), sample) {
-			title := info.Title
-			if provider == ProviderAirAV {
-				title = info.ZhTitle
+			validTitle := func(title string) bool {
+				title = strings.TrimSpace(title)
+				return title != "" && !strings.EqualFold(title, sample)
 			}
-			title = strings.TrimSpace(title)
-			valid = title != "" && !strings.EqualFold(title, sample)
+			valid = validTitle(info.Title) || validTitle(info.ZhTitle)
 		}
 	case ActressNameLookup:
 		var info *ActressInfo

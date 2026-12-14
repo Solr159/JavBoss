@@ -42,3 +42,37 @@ func TestDetail(t *testing.T) {
 		t.Fatalf("movie: %+v", m)
 	}
 }
+
+func TestDetailTitleLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		name, title string
+		chinese     bool
+	}{
+		{"hiragana", "雨の日", false},
+		{"katakana", "夏メロディー", false},
+		{"halfwidth katakana", "夏 ﾒﾛﾃﾞｨ", false},
+		{"han only", "春夏秋冬", true},
+		{"Chinese with Japanese names", "中文標題 星あかり アキ", true},
+		{"Japanese with names", "夏の旅 星あかり アキ", false},
+		{"English with Japanese name", "Summer Trip 星あかり", false},
+		{"punctuation", "春・夏", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := goquery.NewDocumentFromReader(strings.NewReader(`
+ <div class="video-title"><h1>ABC-001 ` + tc.title + `</h1></div>
+ <div class="video-info"><ul><li>番號：<span>ABC-001</span></li></ul>
+ <a href="/actor?id=1">星あかり</a><a href="/actor?id=2">アキ</a></div>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := parseMovie(doc, "ABC-001")
+			original, zh := tc.title, ""
+			if tc.chinese {
+				original, zh = "", tc.title
+			}
+			if m == nil || m.Title != original || m.ZhTitle != zh {
+				t.Fatalf("movie=%+v, want titles (%q,%q)", m, original, zh)
+			}
+		})
+	}
+}
