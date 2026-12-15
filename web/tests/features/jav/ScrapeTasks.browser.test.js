@@ -34,7 +34,7 @@ test(
     await waitFor(button('ABC-001-CD2.mp4'))
     await evaluate(button('ABC-001-CD2.mp4') + '.click()')
     await waitFor(
-      "document.body.innerText.includes('Steps marked') && document.body.innerText.includes('JavBus')"
+      "document.body.innerText.includes('Steps marked “Shared” run once') && document.body.innerText.includes('JavBus')"
     )
     await evaluate('window.done=true; window.events.onmessage()')
     await waitFor(button('Retry task'))
@@ -196,7 +196,7 @@ test(
       '查到影片',
       '已关联演员 A, B',
       '重试任务',
-      '共用结果',
+      '结果会同步到每个文件的任务中',
     ])
       assert.ok(text.includes(expected), text)
     assert.ok(text.indexOf('此文件已关联到') < text.indexOf('已关联演员'))

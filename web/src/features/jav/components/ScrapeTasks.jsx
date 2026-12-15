@@ -196,8 +196,8 @@ function Details({ task, action, busy }) {
       {shared && (
         <p className="mt-0.5 text-blue-700 dark:text-blue-300">
           {zh(
-            '标有“共享”的步骤与同一影片的其他文件共用结果。',
-            'Steps marked “Shared” apply to all files of this movie.'
+            '这部影片有多个视频文件。标有“共享”的步骤只需执行一次，结果会同步到每个文件的任务中。',
+            'This movie has multiple files. Steps marked “Shared” run once, and each file’s task shows the latest result.'
           )}
         </p>
       )}
