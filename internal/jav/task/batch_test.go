@@ -44,6 +44,34 @@ func newBatch(t *testing.T) *Batch {
 	return b
 }
 
+func TestScanFinishDistinguishesCancellationFromFailure(t *testing.T) {
+	taskDB(t)
+	for _, tc := range []struct {
+		name            string
+		cancel          bool
+		err             error
+		status, message string
+	}{
+		{"manual cancel", true, context.Canceled, "canceled", ""},
+		{"wrapped cancellation", false, fmt.Errorf("walk: %w", context.Canceled), "canceled", ""},
+		{"directory failure", false, errors.New("directory read failed"), "failed", "directory read failed"},
+		{"timeout", false, context.DeadlineExceeded, "failed", context.DeadlineExceeded.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBatch(t)
+			if tc.cancel {
+				Cancel(b.ID())
+			}
+			if err := b.Finish(tc.err); err != nil {
+				t.Fatal(err)
+			}
+			if b.row.Status != tc.status || b.row.Error != tc.message {
+				t.Fatalf("finished scan %+v", b.row)
+			}
+		})
+	}
+}
+
 func TestCrossBatchCancellation(t *testing.T) {
 	taskDB(t)
 	for _, last := range []bool{false, true} {
@@ -191,6 +219,13 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 		if err != nil || !d.Shared || len(d.Steps) != 11 {
 			t.Fatalf("unexpected steps: %+v %v", d, err)
 		}
+		var names []string
+		for _, step := range d.Steps[d.FileStepCount:] {
+			names = append(names, step.Name)
+		}
+		if !slices.Equal(names, []string{"cover", "studio", "series", "idols", "series_studio"}) {
+			t.Fatalf("unexpected shared step order: %v", names)
+		}
 		for _, step := range d.Steps {
 			if step.Status == "failed" {
 				t.Errorf("step: %+v", step)
@@ -229,7 +264,7 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 	}
 	for index, row := range rows {
 		detail, err := store.ScrapeDetail(ctx, row.ID)
-		if err != nil || detail.ScanID != b.ID() || detail.Sequence != int64(index+1) || detail.JobStarted <= 1 || len(detail.Steps) != detail.FileStepCount+5 || detail.Steps[detail.FileStepCount+1].Status != "skipped" {
+		if err != nil || detail.ScanID != b.ID() || detail.Sequence != int64(index+1) || detail.JobStarted <= 1 || len(detail.Steps) != detail.FileStepCount+5 || detail.Steps[detail.FileStepCount+2].Status != "skipped" {
 			t.Fatalf("retry detail %+v err %v", detail, err)
 		}
 		if index > 0 && (detail.Finished != row.Finished || detail.FileStepCount != 6) {

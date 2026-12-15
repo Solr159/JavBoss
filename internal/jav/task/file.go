@@ -65,20 +65,21 @@ func (b *Batch) runStage(t *models.JavScrapeTask, slots chan struct{}, run func(
 		ctx = scrape.RefreshMovie(ctx)
 	}
 	defer func() {
-		if err != nil {
-			t.Error = displayError(err)
-			t.Status = "failed"
-			if errors.Is(err, errUnmatched) {
-				t.Status = "unmatched"
-			}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			err = ctxErr
 		}
-		if ctx.Err() != nil {
+		if errors.Is(err, context.Canceled) {
 			t.Status = "canceled"
 			if n := len(t.Steps); n > 0 && t.Steps[n-1].Status == "running" {
 				t.Steps[n-1].Status = "canceled"
 				t.Steps[n-1].Finished = now()
 			}
-			err = ctx.Err()
+		} else if err != nil {
+			t.Error = displayError(err)
+			t.Status = "failed"
+			if errors.Is(err, errUnmatched) {
+				t.Status = "unmatched"
+			}
 		}
 		if t.Status != "pending" {
 			t.Finished = now()

@@ -33,7 +33,7 @@ test(
  const path=new URL(input,location.origin).pathname;
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,trigger:'manual',status:window.done?'partial':'running',started:Date.now()};
- const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',job_started:1,file_step_count:0,shared:true,status:batch.status,started:batch.started,finished:window.done?Date.now():0};
+ const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,status:batch.status,started:batch.started,finished:window.done?Date.now():0};
  if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1}});
  if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'cover',status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
@@ -77,7 +77,9 @@ test(
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
  const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
- return Response.json({scan:window.updated?{...batch,status:"partial"}:batch,tasks,total:601,counts:{[batch.status]:601}})
+ if(window.scanResult?.status==='canceled')Object.assign(tasks[0],{status:'unmatched',jav_id:0,code:'XYZ-999'})
+ const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:{[batch.status]:601}
+ return Response.json({scan:window.updated?{...batch,status:"partial",...window.scanResult}:batch,tasks,total:Object.values(counts).reduce((a,b)=>a+b,0),counts})
  }
  return original(input,init)
  }
@@ -156,6 +158,20 @@ test(
     )
     await evaluate('window.newScan=true;window.events.onmessage()')
     await waitFor('dialog.textContent.includes("new-0.mp4")')
+    await evaluate(
+      'window.scanResult={status:"canceled",error:"context canceled"};window.events.onmessage()'
+    )
+    await waitFor('dialog.textContent.includes("Scan canceled")')
+    assert.doesNotMatch(await evaluate('dialog.textContent'), /context canceled/)
+    assert.doesNotMatch(await evaluate('list.textContent'), /XYZ-999/)
+    assert.match(await evaluate('list.textContent'), /ABC-001/)
+    assert.match(await evaluate('dialog.textContent'), /Finished 677 \/ 1685/)
+    assert.equal(await evaluate("dialog.querySelector('progress').value"), 677)
+    assert.equal(await evaluate("dialog.querySelector('progress').max"), 1685)
+    await evaluate(
+      'window.scanResult={status:"failed",error:"directory read failed"};window.events.onmessage()'
+    )
+    await waitFor('dialog.textContent.includes("directory read failed")')
     await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
     await waitFor('!' + modal + ' && ' + openTask)
   }
@@ -177,7 +193,7 @@ test(
     await evaluate(`{
  const original=window.fetch
  const batch={id:1,status:'partial',trigger:'manual',started:1000,finished:10000}
- const row={id:22,filename:'ABC-001.mp4',scan_id:1,job_started:1,file_step_count:1,shared:true,status:'partial',finished:10000}
+ const row={id:22,filename:'ABC-001.mp4',scan_id:1,jav_id:1,job_started:1,file_step_count:1,shared:true,status:'partial',finished:10000}
  const steps=[
  {name:'cover',status:'failed',detail:'context deadline exceeded '+ 'x'.repeat(150)},
  {name:'idols',status:'success',detail:'A, B'},

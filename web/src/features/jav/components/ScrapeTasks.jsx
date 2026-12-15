@@ -386,7 +386,7 @@ export default function ScrapeTasks({ directoryId, video }) {
   }
   const counts = page?.counts || {}
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
-  const done = total - (counts.running || 0) - (counts.pending || 0)
+  const done = total - (counts.running || 0) - (counts.pending || 0) - (counts.canceled || 0)
   const active = page?.scan?.status === 'running'
   const notices = (
     <>
@@ -438,8 +438,10 @@ export default function ScrapeTasks({ directoryId, video }) {
             <div className="flex min-h-6 items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
                 <strong className="min-w-0 flex-1 truncate">
-                  {active ? zh('正在扫描', 'Scanning') : zh('最近扫描', 'Last scan')} ·{' '}
-                  {new Date(page.scan.started).toLocaleString()}
+                  {active
+                    ? zh('刮削任务执行中', 'Scrape tasks running')
+                    : zh('最近扫描', 'Last scan')}{' '}
+                  · {new Date(page.scan.started).toLocaleString()}
                   {page.scan.status === 'canceled' && zh(' · 扫描已取消', ' · Scan canceled')}
                   {page.scan.status === 'failed' && zh(' · 扫描异常', ' · Scan failed')}
                 </strong>
@@ -451,7 +453,7 @@ export default function ScrapeTasks({ directoryId, video }) {
                   disabled={busy}
                   onClick={() => action('scans/' + page.scan.id + '/cancel')}
                 >
-                  {zh('停止扫描', 'Stop scan')}
+                  {zh('停止', 'Stop')}
                 </button>
               )}
               <span className="shrink-0">
@@ -462,12 +464,14 @@ export default function ScrapeTasks({ directoryId, video }) {
               )}
             </div>
             <progress
-              className="block h-1.5 w-full accent-blue-600"
+              className="block h-1.5 w-full appearance-none overflow-hidden rounded-full border-0 bg-zinc-200 text-blue-700 dark:bg-zinc-700 dark:text-sky-400 [&::-moz-progress-bar]:bg-current [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-current"
               value={done}
               max={total || 1}
               aria-label={zh('已完成', 'Finished')}
             />
-            {page.scan?.error && <p className="break-all text-red-500">{page.scan?.error}</p>}
+            {page.scan?.status === 'failed' && page.scan.error && (
+              <p className="break-all text-red-500">{page.scan.error}</p>
+            )}
             <div className="hidden flex-wrap gap-1 lg:flex [@media(max-height:550px)]:hidden">
               {filters.map((k) => (
                 <button
@@ -544,7 +548,7 @@ export default function ScrapeTasks({ directoryId, video }) {
                     >
                       {t.filename}
                     </span>
-                    {(t.code || t.shared) && (
+                    {t.jav_id > 0 && (t.code || t.shared) && (
                       <span className="flex min-w-0 items-center gap-1.5 text-zinc-500 dark:text-ui-secondary sm:max-w-[38%]">
                         {t.code && (
                           <span className="truncate font-mono" title={t.code}>

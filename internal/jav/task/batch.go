@@ -104,17 +104,20 @@ func (b *Batch) Finish(err error) error {
 	delete(coordinator.batches, b.ID())
 	coordinator.Unlock()
 	defer b.cancel()
-	b.row.Status = "success"
-	// File and movie results can change after the directory scan ends.
-	if b.row.DirectoryID != 0 {
-		b.row.Status = "completed"
+	if ctxErr := b.ctx.Err(); ctxErr != nil {
+		err = ctxErr
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, context.Canceled):
+		b.row.Status = "canceled"
+	case err != nil:
 		b.row.Status = "failed"
 		b.row.Error = displayError(err)
-	}
-	if b.ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		b.row.Status = "canceled"
+	case b.row.DirectoryID != 0:
+		// File and movie results can change after the directory scan ends.
+		b.row.Status = "completed"
+	default:
+		b.row.Status = "success"
 	}
 	b.row.Finished = now()
 	return progress(b.store.SaveScan(b.row))
@@ -183,11 +186,11 @@ func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeJob,
 			if j.Status == "running" {
 				j.Status = "success"
 			}
-			if err != nil {
+			if errors.Is(err, context.Canceled) {
+				j.Status = "canceled"
+			} else if err != nil {
 				j.Status = "failed"
-				if errors.Is(err, context.Canceled) {
-					j.Status = "canceled"
-				} else if errors.Is(err, errUnmatched) {
+				if errors.Is(err, errUnmatched) {
 					j.Status = "unmatched"
 				}
 				j.Error = displayError(err)

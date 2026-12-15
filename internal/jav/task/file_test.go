@@ -211,7 +211,10 @@ func TestRecheckAutomaticLinks(t *testing.T) {
 			if row.Status != tc.status || len(row.Steps) == 0 || row.Steps[len(row.Steps)-1].Name != tc.step || (tc.status == "unmatched" && !errors.Is(err, errUnmatched)) {
 				t.Fatalf("task %+v, err %v", row, err)
 			}
-			if tc.status == "failed" && !errors.Is(err, context.DeadlineExceeded) {
+			if tc.status == "canceled" && (row.Error != "" || !errors.Is(err, context.Canceled)) {
+				t.Fatalf("unexpected cancellation: task error %q, returned %v", row.Error, err)
+			}
+			if tc.status == "failed" && (!errors.Is(err, context.DeadlineExceeded) || row.Error == "") {
 				t.Fatalf("original failure lost: %v", err)
 			}
 			got, err := store.GetVideoForJavScan(t.Context(), loc.ID)

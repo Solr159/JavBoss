@@ -66,7 +66,7 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 	}
 	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveJob(j)) }}
 	partial := false
-	for _, name := range []string{"studio", "series", "idols", "series_studio", "cover"} {
+	for _, name := range []string{"cover", "studio", "series", "idols", "series_studio"} {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

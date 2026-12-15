@@ -136,7 +136,20 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			if err != nil || page.Counts[want] != count {
 				t.Fatalf("finished counts=%v err=%v", page.Counts, err)
 			}
-			if !stop {
+			if stop {
+				for _, row := range page.Tasks {
+					if row.Error != "" {
+						t.Fatalf("canceled file error: %q", row.Error)
+					}
+					if row.JobStarted == 0 {
+						continue // Canceled before a movie worker picked it up.
+					}
+					job, err := store.MovieJob(t.Context(), row.JavID)
+					if err != nil || job.Error != "" {
+						t.Fatalf("movie job error %q, read error %v", job.Error, err)
+					}
+				}
+			} else {
 				var n int64
 				if err := conn.Table("jav").Joins("JOIN jav_series ON jav_series.id=jav.series_id").Where("jav_series.name=?", "Preferred").Count(&n).Error; err != nil || n != count {
 					t.Fatalf("preferred series count=%d err=%v", n, err)
