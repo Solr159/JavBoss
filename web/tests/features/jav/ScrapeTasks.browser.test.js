@@ -33,7 +33,7 @@ test(
  const path=new URL(input,location.origin).pathname;
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,trigger:'manual',status:window.done?'partial':'running',started:Date.now()};
- const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,status:batch.status,started:batch.started,finished:window.done?Date.now():0};
+ const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,file_status:window.done?"success":"running",status:batch.status,started:batch.started,finished:window.done?Date.now():0};
  if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1}});
  if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'cover',status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
@@ -49,6 +49,8 @@ test(
     await waitFor(
       "document.body.innerText.includes('Steps marked “Shared” run once') && document.body.innerText.includes('JavBus')"
     )
+    assert.equal(await evaluate(button('Cancel task') + '===undefined'), true)
+    assert.equal(await evaluate(button('Stop') + '!==undefined'), true)
     await evaluate('window.done=true; window.events.onmessage()')
     await waitFor(button('Retry task'))
     await evaluate(button('Retry task') + '.click()')

@@ -26,15 +26,6 @@ func scrapeRoutes(r gin.IRoutes) {
 	})
 	r.GET("/jav/scrape/tasks/:id", scrapeDetail)
 	r.POST("/jav/scrape/tasks/:id/retry", retryScrape)
-	r.POST("/jav/scrape/tasks/:id/cancel", func(c *gin.Context) {
-		if id := scrapeID(c); id != 0 {
-			if !task.CancelTask(id) {
-				c.Status(http.StatusConflict)
-				return
-			}
-			c.Status(http.StatusNoContent)
-		}
-	})
 	r.POST("/jav/scrape/scans/:id/cancel", cancelScrape)
 	r.POST("/jav/scrape/library", scrapeLibrary)
 }

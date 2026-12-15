@@ -59,6 +59,7 @@ func TestScrapeSnapshotsRetryAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := fmt.Sprintf("tasks/%d", row.ID)
+	request("POST", path+"/cancel", http.StatusNotFound, nil)
 	request("POST", path+"/retry", 409, nil)
 	if err := b.Run(row); err != nil {
 		t.Fatal(err)

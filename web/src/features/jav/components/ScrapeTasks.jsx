@@ -212,28 +212,16 @@ function Details({ task, action, busy }) {
         >
           {task.filename}
         </p>
-        <div className="ml-auto">
-          {task.file_status === 'running' && (
-            <button
-              type="button"
-              className={button + ' !py-1'}
-              disabled={busy}
-              onClick={() => action('tasks/' + task.id + '/cancel')}
-            >
-              {zh('取消任务', 'Cancel task')}
-            </button>
-          )}
-          {task.finished > 0 && !activeStatuses.includes(task.status) && (
-            <button
-              type="button"
-              className={button + ' !py-1'}
-              disabled={busy}
-              onClick={() => action('tasks/' + task.id + '/retry')}
-            >
-              {zh('重试任务', 'Retry task')}
-            </button>
-          )}
-        </div>
+        {task.finished > 0 && !activeStatuses.includes(task.status) && (
+          <button
+            type="button"
+            className={button + ' ml-auto !py-1'}
+            disabled={busy}
+            onClick={() => action('tasks/' + task.id + '/retry')}
+          >
+            {zh('重试任务', 'Retry task')}
+          </button>
+        )}
       </div>
       {shared && (
         <p className="mt-0.5 text-blue-700 dark:text-blue-300">

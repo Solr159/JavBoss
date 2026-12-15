@@ -77,16 +77,6 @@ func Start(ctx context.Context, dir int64, trigger string, stop context.CancelFu
 }
 
 func (b *Batch) ID() int64 { return b.row.ID }
-func CancelTask(id int64) bool {
-	coordinator.Lock()
-	file := coordinator.tasks[id]
-	coordinator.Unlock()
-	if file == nil {
-		return false
-	}
-	file.cancel()
-	return true
-}
 
 func Cancel(id int64) bool {
 	coordinator.Lock()
