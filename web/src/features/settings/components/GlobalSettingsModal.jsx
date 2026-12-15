@@ -9,6 +9,7 @@ import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 
 import ExtensionTokenSettings from '@/features/auth/components/ExtensionTokenSettings'
+import ScrapeTasks from '@/features/jav/components/ScrapeTasks'
 import DirectoryManager from '@/features/directories/components/DirectoryManager'
 import AppModal from '@/shared/ui/AppModal'
 import SegmentedControl from '@/shared/ui/SegmentedControl'
@@ -29,6 +30,10 @@ const SETTINGS_SECTIONS = [
     id: 'directories',
     title: { zh: '目录管理', en: 'Directory Management' },
     summary: { zh: '管理扫描目录与路径', en: 'Manage watched folders and paths' },
+  },
+  {
+    id: 'scrapes',
+    title: { zh: '刮削任务', en: 'Scrape tasks' },
   },
   {
     id: 'display',
@@ -1600,11 +1605,13 @@ export default function GlobalSettingsModal({
 
         <section
           className={
-            hasSettingsTabs
-              ? 'min-h-0 min-w-0 flex-1 overflow-hidden'
-              : `min-h-0 flex-1 overflow-y-auto px-4 pb-4 md:px-6 md:pb-6 ${
-                  currentSection === 'directories' ? 'pt-4 md:pt-3' : 'pt-4 md:pt-6'
-                }`
+            currentSection === 'scrapes'
+              ? 'min-h-0 min-w-0 flex-1 overflow-hidden p-3 md:p-5'
+              : hasSettingsTabs
+                ? 'min-h-0 min-w-0 flex-1 overflow-hidden'
+                : `min-h-0 flex-1 overflow-y-auto px-4 pb-4 md:px-6 md:pb-6 ${
+                    currentSection === 'directories' ? 'pt-4 md:pt-3' : 'pt-4 md:pt-6'
+                  }`
           }
         >
           {currentSection === 'display' && renderDisplayPanel()}
@@ -1620,6 +1627,7 @@ export default function GlobalSettingsModal({
           {currentSection === 'tools' && renderToolsPanel()}
           {currentSection === 'player' && renderPlayerPanel()}
           {currentSection === 'directories' && renderDirectoriesPanel()}
+          {currentSection === 'scrapes' && open && <ScrapeTasks directories={directories} />}
           {currentSection === 'security' && (
             <div className="space-y-6">
               <ExtensionTokenSettings onToast={onToast} />

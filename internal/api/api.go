@@ -32,6 +32,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.GET("/videos/directories", listVideoDirectories)
 	router.GET("/videos/watched-time", getWatchedTime)
 	router.GET("/videos/watched-time/events", streamWatchedTime)
+	scrapeRoutes(router)
 	router.GET("/videos/screenshots", listVideosScreenshots)
 	router.GET("/videos/:id", getVideo)
 	router.GET("/videos/:id/streams", getVideoStreams)

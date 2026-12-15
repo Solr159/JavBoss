@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 
+	"javboss/internal/common/logging"
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 )
@@ -26,8 +27,11 @@ func enrichUncensoredStudios(ctx context.Context, lookup movieLookup) error {
 		if item.IsUncensored == nil || !*item.IsUncensored {
 			continue
 		}
-		if err := enrichJavStudio(ctx, item, []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}, lookup); err != nil {
-			return err
+		if _, err := fillMovie(ctx, item, "studio", lookup); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			logging.Error("enrich studio id=%d: %v", item.ID, err)
 		}
 	}
 	_, err = db.Default().UpdateMissingJavSeriesStudios(ctx)

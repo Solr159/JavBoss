@@ -1,0 +1,204 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
+
+test(
+  'shared movie steps update live and retry keeps the same file open',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
+    const settings = 'document.querySelector(\'aside button[aria-label="Settings"]\')'
+    await waitFor(settings + ' && window.testStore.getState().config.video_page_size')
+    await evaluate(`{
+ const originalFetch=window.fetch;
+ const Original=window.EventSource;
+ window.EventSource=class {constructor(url){if(url!='/jav/scrape/events')return new Original(url);window.events=this}close(){}};
+ window.done=false;
+ window.batch=3;
+ window.fetch=async(input,init={})=>{
+ const path=new URL(input,location.origin).pathname;
+ const batch={id:window.batch,trigger:'manual',status:window.done?'partial':'running',started:Date.now()};
+ const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',job_started:1,file_step_count:0,shared:true,status:batch.status,started:batch.started,finished:window.done?Date.now():0};
+ if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,movies:1,counts:{[row.status]:1}});
+ if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'cover',status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
+ if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
+ return originalFetch(input,init)
+ };
+ ${settings}.click()
+ }`)
+    const button = (text) =>
+      `Array.from(document.querySelectorAll('[aria-labelledby="global-settings-title"] button')).find(b=>b.textContent.includes('${text}'))`
+    await waitFor(button('Scrape tasks'))
+    await evaluate(button('Scrape tasks') + '.click()')
+    await waitFor(button('ABC-001-CD2.mp4'))
+    await evaluate(button('ABC-001-CD2.mp4') + '.click()')
+    await waitFor(
+      "document.body.innerText.includes('Steps marked') && document.body.innerText.includes('JavBus')"
+    )
+    await evaluate('window.done=true; window.events.onmessage()')
+    await waitFor(button('Retry task'))
+    await evaluate(button('Retry task') + '.click()')
+    await waitFor("window.retried && document.body.innerText.includes('Scrape details')")
+    assert.equal(await evaluate('window.batch'), 3)
+    assert.equal(await evaluate(button('Retry step') + '===undefined'), true)
+  }
+)
+
+test(
+  'directory scrape modal keeps controls fixed and preserves scroll within a scan during live updates',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
+    const settings = 'document.querySelector(\'aside button[aria-label="Settings"]\')'
+    await waitFor(settings + ' && window.testStore.getState().config.video_page_size')
+    await evaluate(`{
+ const original=window.fetch, Source=window.EventSource;
+ window.EventSource=class {constructor(url){if(url!='/jav/scrape/events')return new Source(url);window.events=this}close(){}};
+ window.updated=false;
+ window.fetch=async (input,init)=>{
+ const url=new URL(input,location.origin)
+ if(url.pathname==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
+ const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:Date.now()}
+ if(url.pathname==='/jav/scrape/tasks'){
+ const offset=Number(url.searchParams.get('offset'))
+ const tasks=Array.from({length:offset?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,code:window.updated?'ABC-001':''}))
+ return Response.json({scan:batch,tasks,total:51,movies:1,counts:{[batch.status]:51}})
+ }
+ return original(input,init)
+ }
+ ${settings}.click()
+ }`)
+    const openTask =
+      'Array.from(document.querySelectorAll(\'[aria-labelledby="global-settings-title"] section button\')).find(b=>b.textContent==="Scrape tasks")'
+    await waitFor(openTask)
+    await evaluate(openTask + '.click()')
+    const modal = 'document.querySelector(\'[aria-labelledby="directory-scrapes-title"]\')'
+    await waitFor(modal + '?.textContent.includes("video-49.mp4")')
+    await evaluate(`{
+ window.dialog=${modal}
+ window.list=dialog.querySelector('[aria-label="Task list"]')
+ window.nextPage=Array.from(dialog.querySelectorAll("button")).find(b=>b.textContent==="Next")
+ window.topBefore=nextPage.getBoundingClientRect().top
+ list.scrollTop=420
+ }`)
+    assert.equal(
+      await evaluate(
+        'dialog.textContent.includes("/media/test") && !dialog.querySelector(\'[aria-label="Directory"]\') && list.clientHeight>0 && list.scrollTop===420 && topBefore<list.getBoundingClientRect().top'
+      ),
+      true
+    )
+    await evaluate('window.updated=true;window.events.onmessage()')
+    await waitFor('list.textContent.includes("ABC-001")')
+    assert.equal(
+      await evaluate(
+        'nextPage.getBoundingClientRect().top===topBefore && list.scrollTop===420 && dialog.scrollTop===0'
+      ),
+      true
+    )
+    await evaluate('nextPage.click()')
+    await waitFor('dialog.textContent.includes("video-50.mp4")')
+    assert.equal(
+      await evaluate('dialog.querySelector(\'[aria-label="Task list"] button span\').textContent'),
+      '51'
+    )
+    await evaluate('window.newScan=true;window.events.onmessage()')
+    await waitFor('dialog.textContent.includes("new-0.mp4")')
+    await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
+    await waitFor('!' + modal + ' && ' + openTask)
+  }
+)
+
+test(
+  'Chinese step details explain shared results, missing metadata, and errors',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    const { result: version } = await command('Browser.getVersion')
+    await command('Emulation.setUserAgentOverride', {
+      userAgent: version.userAgent,
+      acceptLanguage: 'zh-CN,zh',
+    })
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
+    const settings = 'document.querySelector(\'aside button[aria-label="设置"]\')'
+    await waitFor(settings + ' && window.testStore.getState().config.video_page_size')
+    await evaluate(`{
+ const original=window.fetch
+ const batch={id:1,status:'partial',trigger:'manual',started:1000,finished:10000}
+ const row={id:22,filename:'ABC-001.mp4',scan_id:1,job_started:1,file_step_count:1,shared:true,status:'partial',finished:10000}
+ const steps=[
+ {name:'cover',status:'failed',detail:'context deadline exceeded'},
+ {name:'idols',status:'success',detail:'A, B'},
+ {name:'series',status:'not_found',attempts:[{provider:'avbase',code:'ABC-001',status:'success',duration_ms:21}]},
+ {name:'studio',status:'skipped',detail:'exists'},
+ {name:'link',status:'success',detail:'ABC-001'},
+ ].reverse().map((s,id)=>({id:id+1,started:1000,finished:1100,...s}))
+ window.fetch=async (input,init)=>{
+ const path=new URL(input,location.origin).pathname
+ if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1},movies:1})
+ if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps})
+ return original(input,init)
+ }
+ ${settings}.click()
+ }`)
+    const button = (text) =>
+      `[...document.querySelectorAll('[aria-labelledby="global-settings-title"] button')].find(b=>b.textContent.includes('${text}'))`
+    await waitFor(button('刮削任务'))
+    await evaluate(button('刮削任务') + '.click()')
+    await waitFor(button('ABC-001.mp4'))
+    await evaluate(button('ABC-001.mp4') + '.click()')
+    const list = 'document.querySelector(\'[aria-label="任务列表"]\')'
+    await waitFor(list + '?.innerText.includes("等待响应超时")')
+    const text = await evaluate(list + '.innerText')
+    for (const expected of [
+      '此文件已关联到 ABC-001',
+
+      '未找到系列名称',
+      'AVBASE',
+      '查到影片',
+      '已关联演员 A, B',
+      '重试任务',
+      '共用结果',
+    ])
+      assert.ok(text.includes(expected), text)
+    assert.ok(text.indexOf('此文件已关联到') < text.indexOf('已关联演员'))
+    assert.doesNotMatch(text, /cooldown|1 小时|24 小时|context deadline exceeded|Job #|not_found/)
+    await evaluate(list + '.querySelector("summary").click()')
+    await waitFor(list + '.innerText.includes("context deadline exceeded")')
+  }
+)
+
+test(
+  'video card opens the current location and switches between latest file tasks',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
+    await waitFor('document.querySelector(\'aside button[aria-label="JAV codes"]\')')
+    await evaluate(`{
+ const original=window.fetch
+ const files=[1,2].map(id=>({id,location_id:id,video_id:9,filename:'copy-'+id+'.mp4',directory_path:'/videos',status:'success',finished:100,steps:[]}))
+ window.fetch=async(input,init)=>{
+ const path=new URL(input,location.origin).pathname
+ if(path==='/videos')return Response.json({items:[{id:9,location_id:2,filename:'copy-2.mp4',path:'copy-2.mp4',directory:{id:1,path:'/videos'},tags:[]}],total:1})
+ if(path==='/jav/scrape/videos/9/tasks')return Response.json(files)
+ if(path.startsWith('/jav/scrape/tasks/'))return Response.json(files[Number(path.split('/').at(-1))-1])
+ return original(input,init)
+ }
+ window.testStore.getState().loadVideos({force:true})
+ }`)
+    const edit = `document.querySelector('.video-card [aria-label="Edit video"]')`
+    await waitFor(edit)
+    await evaluate(edit + '.click()')
+    const show = `[...document.querySelectorAll('button')].find(b=>b.textContent==='Scrape tasks')`
+    await waitFor(show)
+    await evaluate(show + '.click()')
+    const dialog = `document.querySelector('[aria-labelledby="video-task-title"]')`
+    await waitFor(dialog + `?.querySelector('p')?.textContent==='copy-2.mp4'`)
+    await evaluate(
+      `{const select=${dialog}.querySelector('select');select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}))}`
+    )
+    await waitFor(dialog + `?.querySelector('p')?.textContent==='copy-1.mp4'`)
+  }
+)

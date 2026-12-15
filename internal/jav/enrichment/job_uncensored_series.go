@@ -2,19 +2,11 @@ package enrichment
 
 import (
 	"context"
-	"errors"
-	"strings"
-	"time"
 
 	"javboss/internal/common/logging"
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 )
-
-// StartUncensoredSeriesEnrichment periodically enriches uncensored JAV series.
-func StartUncensoredSeriesEnrichment(ctx context.Context, interval time.Duration) {
-	startPeriodicJob(ctx, interval, "uncensored jav series", EnrichUncensoredSeries)
-}
 
 // EnrichUncensoredSeries fills missing series through AVSOX.
 // Only JAVs explicitly marked uncensored are eligible.
@@ -31,32 +23,11 @@ func EnrichUncensoredSeries(ctx context.Context) error {
 		if item.IsUncensored == nil || !*item.IsUncensored {
 			continue
 		}
-		code := strings.TrimSpace(item.Code)
-		if code == "" {
-			continue
-		}
-		const provider = scrape.ProviderAvsox
-		info, err := scrape.LookupJavByCodeAndDate(ctx, code, provider, item.ReleaseUnix)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
-		if err != nil {
-			if !errors.Is(err, scrape.ErrNotFound) {
-				logging.Error("lookup jav series failed provider=%s id=%d code=%s err=%v", provider, item.ID, code, err)
+		if _, err := fillMovie(ctx, item, "series", scrape.LookupJavByCodeAndDate); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
-			continue
-		}
-		if info == nil {
-			continue
-		}
-		series := strings.TrimSpace(info.Series)
-		if series == "" {
-			continue
-		}
-		if updated, err := db.Default().UpdateJavSeriesIfMissing(ctx, item, series); err != nil {
-			logging.Error("update jav series failed provider=%s id=%d code=%s err=%v", provider, item.ID, code, err)
-		} else if updated {
-			logging.Info("jav series updated provider=%s id=%d code=%s", provider, item.ID, code)
+			logging.Error("enrich series id=%d: %v", item.ID, err)
 		}
 	}
 	return nil

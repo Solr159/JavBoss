@@ -1,4 +1,4 @@
-package directory
+package task
 
 import (
 	"path/filepath"
@@ -64,9 +64,8 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	deps := newTestDependencies()
-	deps.database = conn
-	deps.bindDatabase(t)
+	prev := db.SetDefault(db.NewStore(conn))
+	t.Cleanup(func() { db.SetDefault(prev) })
 
 	dir := models.Directory{Path: t.TempDir()}
 	video := models.Video{Fingerprint: "manual-fc2"}
@@ -106,7 +105,16 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 			if err := conn.Model(loc).UpdateColumn("jav_id", tc.linked).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := processVideoLocationJavLink(t.Context(), loc.ID); err != nil {
+			b, err := Start(t.Context(), dir.ID, "test", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Finish(nil)
+			row, err := b.Queue(loc.ID, video.ID, loc.RelativePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := b.Run(row); err != nil {
 				t.Fatal(err)
 			}
 			got, err := db.Default().GetVideoForJavScan(t.Context(), loc.ID)

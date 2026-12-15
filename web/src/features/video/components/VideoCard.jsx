@@ -1,3 +1,5 @@
+import AppModal from '@/shared/ui/AppModal'
+import ScrapeTasks from '@/features/jav/components/ScrapeTasks'
 import Tooltip from '@/shared/ui/Tooltip'
 import { useState } from 'react'
 import { Popover } from '@mui/material'
@@ -19,7 +21,7 @@ import {
 } from '@/utils/display'
 import { zh } from '@/utils/i18n'
 import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
-import { MovieEdit } from '@mui/icons-material'
+import { Checklist as ChecklistIcon, MovieEdit } from '@mui/icons-material'
 import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 import VideoThumbnail from '@/features/video/components/VideoThumbnail'
 
@@ -44,6 +46,7 @@ export default function VideoCard({
   onTagClick,
 }) {
   const useHostPaths = useStore((state) => hostPathsEnabled(state.config))
+  const [showTasks, setShowTasks] = useState(false)
   const [editAnchorEl, setEditAnchorEl] = useState(null)
   const displayName = getVideoDisplayName(video)
   const durationSec = Number(video?.duration_sec)
@@ -374,6 +377,29 @@ export default function VideoCard({
           </div>
         ) : null}
       </div>
+      {showTasks && (
+        <AppModal
+          ariaLabelledby="video-task-title"
+          className="p-3"
+          contentClassName="flex max-h-[90dvh] w-full max-w-2xl flex-col gap-3 overflow-hidden rounded-2xl bg-white p-4 shadow-xl dark:bg-ui-surface dark:text-ui-text"
+          onClose={() => setShowTasks(false)}
+          zIndex={1400}
+        >
+          <header className="flex items-center justify-between">
+            <h3 id="video-task-title" className="font-semibold">
+              {zh('最近一次刮削任务', 'Latest scrape task')}
+            </h3>
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-ui-hover"
+              onClick={() => setShowTasks(false)}
+            >
+              {zh('关闭', 'Close')}
+            </button>
+          </header>
+          <ScrapeTasks video={video} />
+        </AppModal>
+      )}
       <Popover
         open={Boolean(editAnchorEl)}
         anchorEl={editAnchorEl}
@@ -383,6 +409,17 @@ export default function VideoCard({
         transformOrigin={{ vertical: 'center', horizontal: 'left' }}
       >
         <div className="flex min-w-[112px] flex-col p-1">
+          <button
+            type="button"
+            onClick={() => {
+              closeEditMenu()
+              setShowTasks(true)
+            }}
+            className="inline-flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-50 dark:text-ui-secondary dark:hover:bg-ui-hover"
+          >
+            <ChecklistIcon className="h-4 w-4" fontSize="inherit" />
+            <span>{zh('刮削任务', 'Scrape tasks')}</span>
+          </button>
           <button
             type="button"
             onClick={handleRename}

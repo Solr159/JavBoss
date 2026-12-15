@@ -33,6 +33,7 @@ type queue struct {
 	lookupMetadata metadataLookup
 	mu             sync.Mutex
 	scheduled      map[string]struct{}
+	downloads      map[string]*download
 }
 
 const (
@@ -133,7 +134,62 @@ func (m *queue) clearScheduled(code string) {
 	m.mu.Unlock()
 }
 
+type download struct {
+	done chan struct{}
+	err  error
+}
+
+// Ensure waits for an existing download, including covers requested by the API.
+func Ensure(ctx context.Context, code string) error {
+	q := active.Load()
+	if q == nil {
+		return nil
+	}
+	err := q.ensure(ctx, code)
+	if errors.Is(err, errCoverNotFound) {
+		return scrape.ErrNotFound
+	}
+	return err
+}
+
 func (m *queue) handleTask(ctx context.Context, code string) error {
+	err := m.ensure(ctx, code)
+	if errors.Is(err, errCoverNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (m *queue) ensure(ctx context.Context, code string) error {
+	code = normalizeCode(code)
+	m.mu.Lock()
+	if m.downloads == nil {
+		m.downloads = make(map[string]*download)
+	}
+	if d := m.downloads[code]; d != nil {
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-d.done:
+			if errors.Is(d.err, context.Canceled) && ctx.Err() == nil {
+				return m.ensure(ctx, code)
+			}
+			return d.err
+		}
+	}
+	d := &download{done: make(chan struct{})}
+	m.downloads[code] = d
+	m.mu.Unlock()
+	d.err = m.fetch(ctx, code)
+	m.mu.Lock()
+	delete(m.downloads, code)
+	close(d.done)
+	m.mu.Unlock()
+	return d.err
+}
+
+func (m *queue) fetch(ctx context.Context, code string) error {
 	code = normalizeCode(code)
 	if code == "" {
 		return errors.New("empty code")
@@ -151,13 +207,7 @@ func (m *queue) handleTask(ctx context.Context, code string) error {
 			return fmt.Errorf("lookup cover metadata: %w", err)
 		}
 	}
-	if err := downloadCoverFromProviders(ctx, m.coverDir, code, uncensored, releaseUnix); err != nil {
-		if errors.Is(err, errCoverNotFound) {
-			return nil
-		}
-		return err
-	}
-	return nil
+	return downloadCoverFromProviders(ctx, m.coverDir, code, uncensored, releaseUnix)
 }
 
 func coverLookup(code string, uncensored *bool) (string, []scrape.Provider) {

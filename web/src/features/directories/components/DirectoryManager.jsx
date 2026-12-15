@@ -10,6 +10,7 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
 import StopRoundedIcon from '@mui/icons-material/StopRounded'
 import { CircularProgress, IconButton, Switch } from '@mui/material'
 
+import ScrapeTasks from '@/features/jav/components/ScrapeTasks'
 import DirectoryPickerModal from '@/features/directories/components/DirectoryPickerModal'
 import DirectoryCleanupPanel from '@/features/directories/components/DirectoryCleanupPanel'
 import DirectoryDuplicatesPanel from '@/features/directories/components/DirectoryDuplicatesPanel'
@@ -271,6 +272,7 @@ export default function DirectoryManager({
   serverOS = '',
 }) {
   const useHostPaths = useStore((state) => hostPathsEnabled(state.config))
+  const [scrapeDirectory, setScrapeDirectory] = useState(null)
   const [path, setPath] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [pickerTarget, setPickerTarget] = useState(null)
@@ -331,6 +333,7 @@ export default function DirectoryManager({
 
   useEffect(() => {
     if (open) {
+      setScrapeDirectory(null)
       setPickerTarget(null)
       setPath('')
       setError('')
@@ -719,6 +722,15 @@ export default function DirectoryManager({
                       </div>
                     )}
                     {!isEditing && (
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-ui-primary-hover hover:underline dark:text-blue-300"
+                        onClick={() => setScrapeDirectory(d)}
+                      >
+                        {zh('刮削任务', 'Scrape tasks')}
+                      </button>
+                    )}
+                    {!isEditing && (
                       <span
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusDisplay.badge}`}
                       >
@@ -990,6 +1002,37 @@ export default function DirectoryManager({
             {zh('添加目录', 'Add Directory')}
           </button>
         </div>
+      )}
+      {open && scrapeDirectory && (
+        <AppModal
+          ariaLabelledby="directory-scrapes-title"
+          className="p-2 sm:p-5"
+          contentClassName="flex h-[90dvh] max-h-[960px] w-full max-w-5xl flex-col gap-3 overflow-hidden rounded-2xl bg-white p-3 shadow-xl sm:p-5 dark:bg-ui-surface"
+          onClose={() => setScrapeDirectory(null)}
+          zIndex={1400}
+        >
+          <header className="flex shrink-0 items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 id="directory-scrapes-title" className="font-semibold dark:text-ui-text">
+                {zh('刮削任务', 'Scrape tasks')}
+              </h3>
+              <p
+                className="truncate text-xs text-zinc-500 dark:text-ui-secondary"
+                title={displayPath(scrapeDirectory.path)}
+              >
+                {displayPath(scrapeDirectory.path)}
+              </p>
+            </div>
+            <IconButton
+              aria-label={zh('关闭', 'Close')}
+              onClick={() => setScrapeDirectory(null)}
+              size="small"
+            >
+              <CloseRoundedIcon fontSize="small" />
+            </IconButton>
+          </header>
+          <ScrapeTasks directoryId={scrapeDirectory.id} />
+        </AppModal>
       )}
       {ffmpegPrompt && (
         <AppModal

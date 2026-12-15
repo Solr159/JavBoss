@@ -80,6 +80,7 @@ func javCodePrefixSQL(column string) string {
 
 // JavScanVideo contains the fields the scanner needs to resolve or refresh JAV metadata.
 type JavScanVideo struct {
+	Revision          string    `gorm:"column:revision"`
 	LocationID        int64     `gorm:"column:location_id"`
 	VideoID           int64     `gorm:"column:video_id"`
 	Filename          string    `gorm:"column:filename"`
@@ -2910,7 +2911,7 @@ func (store *Store) videosForJavScanQuery(ctx context.Context) *gorm.DB {
 		Joins("LEFT JOIN jav j ON j.id = vl.jav_id").
 		Where("COALESCE(d.is_delete, 0) = 0").
 		Where("COALESCE(d.missing, 0) = 0").
-		Select("vl.id AS location_id, vl.video_id, COALESCE(NULLIF(vl.filename, ''), vl.relative_path) AS filename, vl.jav_id, j.code AS jav_code, vl.updated_at, v.duration_sec, v.jav_scrape_override")
+		Select("vl.id AS location_id, vl.video_id, COALESCE(NULLIF(vl.filename, ''), vl.relative_path) AS filename, vl.jav_id, j.code AS jav_code, vl.updated_at, coalesce(CAST(vl.updated_at AS TEXT),'') AS revision, v.duration_sec, v.jav_scrape_override")
 }
 
 // GetJavByCode fetches a jav record by code.
@@ -3373,7 +3374,7 @@ func (store *Store) updateJavSeriesIfMissing(ctx context.Context, item JavEnrich
 		return false, nil
 	}
 	var updated bool
-	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := store.movieWrite(ctx, func(tx *gorm.DB) error {
 		var javRec models.Jav
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Select("id", "code", "release_unix", "studio_id", "series_id", "series_en_id").
@@ -3858,7 +3859,7 @@ func (store *Store) appendJavIdolsIfMissingForProvider(ctx context.Context, item
 	}
 
 	var updated bool
-	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := store.movieWrite(ctx, func(tx *gorm.DB) error {
 		var javRec models.Jav
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "code", "release_unix").First(&javRec, item.ID).Error; err != nil {
 			return fmt.Errorf("get jav for idol append: %w", err)

@@ -47,7 +47,7 @@ func (store *Store) ReconcileJavStudioNames(ctx context.Context, expected JavEnr
 		return false, nil
 	}
 	var updated bool
-	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := store.movieWrite(ctx, func(tx *gorm.DB) error {
 		var item models.Jav
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "code", "release_unix", "studio_id").First(&item, expected.ID).Error; err != nil {
 			return fmt.Errorf("load jav for studio enrichment: %w", err)

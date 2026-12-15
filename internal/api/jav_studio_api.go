@@ -13,9 +13,10 @@ import (
 	"javboss/internal/common"
 	"javboss/internal/common/logging"
 	dbpkg "javboss/internal/db"
-	"javboss/internal/jav/enrichment"
+	"javboss/internal/directory"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/scrape/cover"
+	"javboss/internal/jav/task"
 )
 
 func listJavStudios(c *gin.Context) {
@@ -389,7 +390,7 @@ func rebuildJavStudios(c *gin.Context) {
 		respondLocalizedError(c, http.StatusBadRequest, "请确认重置全部片商数据", "Confirm resetting all studio data")
 		return
 	}
-	if err := enrichment.RebuildStudios(c.Request.Context()); err != nil {
+	if _, err := task.Library(directory.Context(), true); err != nil {
 		logging.Error("rebuild jav studios: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "重置片商数据失败", "Failed to reset studio data")
 		return

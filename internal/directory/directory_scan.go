@@ -99,9 +99,11 @@ func (m *Manager) scanDirectory(ctx context.Context, directory models.Directory,
 	}
 	defer finish()
 
-	javLinks := newJavLinkBatch(scanCtx)
-	summary, err := runDirectoryScanWithSession(scanCtx, directory, javLinks)
-	return summary, err
+	trigger := "scan"
+	if automatic {
+		trigger = "automatic"
+	}
+	return m.runScan(scanCtx, directory, trigger)
 }
 
 // runDirectoryScanWithSession 在已取得目录扫描会话的前提下执行文件对账、等待 JAV 关联，最后保存扫描摘要。
@@ -111,7 +113,7 @@ func runDirectoryScanWithSession(scanCtx context.Context, directory models.Direc
 	javLinksFinished := false
 	defer func() {
 		if !javLinksFinished {
-			finishJavLinkBatch(javLinks)
+			javLinks.Wait()
 		}
 	}()
 	logging.Info("sync directory start: id=%d path=%s", directory.ID, directory.Path)
@@ -138,7 +140,7 @@ func runDirectoryScanWithSession(scanCtx context.Context, directory models.Direc
 
 	// JAV 关联属于本次目录扫描的一部分。必须等待该目录自己的批次完成后，
 	// 才记录完成时间并允许外层释放扫描会话。
-	finishJavLinkBatch(javLinks)
+	javLinks.Wait()
 	javLinksFinished = true
 	if err := scanCtx.Err(); err != nil {
 		return nil, err
@@ -185,18 +187,9 @@ func (m *Manager) StartManualDirectoryScan(directory models.Directory) error {
 	}
 	go func() {
 		defer finish()
-		javLinks := newJavLinkBatch(scanCtx)
-		_, scanErr := runDirectoryScanWithSession(scanCtx, directory, javLinks)
-		// 封面补漏是扫描完成后的目录级维护任务，不应继续占用扫描会话。
-		finish()
+		_, scanErr := m.runScan(scanCtx, directory, "manual")
 		if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
 			logging.Error("manual directory scan failed: id=%d path=%s err=%v", directory.ID, directory.Path, scanErr)
-			return
-		}
-		if scanErr == nil {
-			if err := enqueueMissingCoversForDirectory(m.ctx, directory.ID); err != nil && !errors.Is(err, context.Canceled) {
-				logging.Error("jav cover enqueue after manual scan failed: id=%d err=%v", directory.ID, err)
-			}
 		}
 	}()
 	return nil
@@ -293,7 +286,9 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 			existingVideo := state.existingByID[existingLoc.VideoID]
 			if existingVideo != nil && existingVideo.Size == info.Size() && existingLoc.ModifiedAt.Equal(modTime) {
 				state.processedLocationIDs[existingLoc.ID] = struct{}{}
-				state.javLinks.Enqueue(existingLoc.ID)
+				if err := state.javLinks.Enqueue(existingLoc); err != nil {
+					return err
+				}
 				if directory.CloudScanMode {
 					screenshot.EnqueueCloudThumbnail(existingVideo, existingLoc)
 				}
@@ -411,7 +406,9 @@ func upsertLocationForEntry(ctx context.Context, video *models.Video, entry *Fil
 	if loc != nil {
 		state.processedLocationIDs[loc.ID] = struct{}{}
 		state.existingLocationByPath[makePathKey(loc.DirectoryID, loc.RelativePath)] = loc
-		state.javLinks.Enqueue(loc.ID)
+		if err := state.javLinks.Enqueue(loc); err != nil {
+			return err
+		}
 		if entry.CloudScanMode {
 			screenshot.EnqueueCloudThumbnail(video, loc)
 		}

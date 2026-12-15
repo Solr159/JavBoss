@@ -416,3 +416,44 @@ func TestDatedLookupChecksOtherEditionsAfterInexactCodeHit(t *testing.T) {
 		t.Fatalf("got=%+v calls=%d err=%v", got, provider.javCalls, err)
 	}
 }
+
+func TestRefreshMovieBypassesCachedLookupsAndUpdatesCache(t *testing.T) {
+	const day int64 = 1704067200
+	for _, tc := range []struct {
+		name             string
+		seedDates, dates []int64
+		miss             bool
+	}{
+		{"dated hit", []int64{day}, []int64{day}, false},
+		{"code-only fallback", nil, []int64{day}, false},
+		{"undated hit", nil, nil, false},
+		{"dated miss", []int64{day}, []int64{day}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &countingLookupProvider{javInfo: &JavInfo{Code: "ABC-001", ReleaseUnix: day}}
+			if tc.miss {
+				p.javInfo = nil
+				p.err = ErrNotFound
+			}
+			client := NewMetadataClient(map[Provider]any{ProviderJavBus: p}, newMemoryLookupCache())
+			lookup := func(ctx context.Context, dates []int64) *JavInfo {
+				info, err := client.LookupJavByCode(ctx, "ABC-001", ProviderJavBus, dates...)
+				if err != nil && !errors.Is(err, ErrNotFound) {
+					t.Fatal(err)
+				}
+				return info
+			}
+			lookup(t.Context(), tc.seedDates)
+			p.err = nil
+			p.javInfo = &JavInfo{Code: "ABC-001", ReleaseUnix: day, Series: "Updated"}
+			if got := lookup(t.Context(), tc.dates); p.javCalls != 1 || (got == nil) != tc.miss || got != nil && got.Series != "" {
+				t.Fatalf("ordinary scan did not reuse cache: %+v calls=%d", got, p.javCalls)
+			}
+			for _, ctx := range []context.Context{RefreshMovie(t.Context()), t.Context()} {
+				if got := lookup(ctx, tc.dates); got == nil || got.Series != "Updated" || p.javCalls != 2 {
+					t.Fatalf("refresh: %+v calls=%d", got, p.javCalls)
+				}
+			}
+		})
+	}
+}

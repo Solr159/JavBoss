@@ -1,0 +1,47 @@
+package models
+
+// Each location keeps its last file run. JavID joins the current movie progress.
+type JavScrapeTask struct {
+	ID          int64           `json:"id" gorm:"primaryKey"`
+	LocationID  int64           `json:"location_id" gorm:"uniqueIndex"`
+	Location    *VideoLocation  `json:"-" gorm:"foreignKey:LocationID;constraint:OnDelete:CASCADE"`
+	DirectoryID int64           `json:"directory_id" gorm:"index:idx_scrape_scan"`
+	ScanID      int64           `json:"scan_id" gorm:"index:idx_scrape_scan"`
+	Sequence    int64           `json:"sequence" gorm:"index:idx_scrape_scan"`
+	VideoID     int64           `json:"video_id" gorm:"index"`
+	Filename    string          `json:"filename"`
+	Code        string          `json:"code"`
+	JavID       int64           `json:"jav_id" gorm:"index"`
+	Status      string          `json:"status"`
+	Started     int64           `json:"started"`
+	Finished    int64           `json:"finished"`
+	Error       string          `json:"error"`
+	Steps       []JavScrapeStep `json:"steps,omitempty" gorm:"serializer:json;type:text"`
+}
+
+type JavScrapeJob struct {
+	JavID    int64           `json:"jav_id" gorm:"primaryKey;autoIncrement:false"`
+	Movie    *Jav            `json:"-" gorm:"foreignKey:JavID;constraint:OnDelete:CASCADE"`
+	Code     string          `json:"code"`
+	Status   string          `json:"status"`
+	Started  int64           `json:"started"`
+	Finished int64           `json:"finished"`
+	Error    string          `json:"error"`
+	Steps    []JavScrapeStep `json:"steps" gorm:"serializer:json;type:text"`
+}
+
+type JavScrapeStep struct {
+	Name     string          `json:"name"`
+	Status   string          `json:"status"`
+	Detail   string          `json:"detail,omitempty"`
+	Attempts []ScrapeAttempt `json:"attempts,omitempty"`
+	Started  int64           `json:"started"`
+	Finished int64           `json:"finished"`
+}
+
+type ScrapeAttempt struct {
+	Provider string `json:"provider"`
+	Code     string `json:"code"`
+	Status   string `json:"status"`
+	Duration int64  `json:"duration_ms"`
+}
