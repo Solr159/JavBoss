@@ -231,7 +231,7 @@ func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T)
 	}
 	batch.start()
 	batch.Wait()
-	assertProgress(5, 3, 2)
+	assertProgress(5, 3, 1) // already-linked.mp4 lost its unrecognizable automatic link.
 	if status, progress := deps.DirectoryWorkSnapshot(dir.ID + 1); status != DirectoryWorkIdle || progress != nil {
 		t.Fatalf("another directory inherited scan progress: %s %+v", status, progress)
 	}

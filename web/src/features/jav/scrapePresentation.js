@@ -7,6 +7,9 @@ const steps = {
   local: ['查找本地影片', 'Search library'],
   metadata: ['获取影片信息', 'Look up movie'],
   save: ['保存影片信息', 'Save movie'],
+  link_mismatch: ['检查已有关联', 'Check existing link'],
+  replace_link: ['更新影片关联', 'Update movie link'],
+  clear_link: ['解除影片关联', 'Remove movie link'],
   existing_link: ['沿用已有关联', 'Reuse existing link'],
   link: ['关联视频文件', 'Link video file'],
   studio: ['补全片商', 'Find studio'],
@@ -100,6 +103,10 @@ export function describeStep(step) {
     switch (name) {
       case 'existing_link':
         return zh('正在确认此视频之前的关联。', 'Checking the existing movie link…')
+      case 'clear_link':
+        return zh('正在解除此视频与原影片的关联。', 'Removing the previous movie link…')
+      case 'replace_link':
+        return zh('正在将此视频关联到新匹配的影片。', 'Updating the movie link…')
       case 'link':
         return zh('正在把文件与影片库中的记录关联。', 'Linking this file to the library record…')
       case 'metadata':
@@ -201,6 +208,18 @@ export function describeStep(step) {
       return zh(
         '此视频之前已关联 ' + value + '。',
         'This video was already linked to ' + value + '.'
+      )
+    case 'link_mismatch':
+      return zh(
+        '原关联番号 ' + value + ' 与本次识别的番号不匹配，需重新查找影片。',
+        'The previous code ' + value + ' no longer matches. A new lookup is needed.'
+      )
+    case 'replace_link':
+      return zh('此视频的关联已更新（' + value + '）。', 'Movie link updated (' + value + ').')
+    case 'clear_link':
+      return zh(
+        '已解除此视频与 ' + value + ' 的关联。',
+        'This video was unlinked from ' + value + '.'
       )
     case 'link':
       return zh('此文件已关联到 ' + value, 'File linked to ' + value)

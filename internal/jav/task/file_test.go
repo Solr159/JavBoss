@@ -1,6 +1,9 @@
 package task
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -121,6 +124,10 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 				if len(row.Steps) != 2 || row.Steps[1].Name != "existing_link" || row.Steps[1].Status != "success" || row.Steps[1].Detail != row.Code {
 					t.Fatalf("expected a single existing link check after eligibility, got %+v", row.Steps)
 				}
+			} else if tc.linked != nil {
+				if len(row.Steps) != 5 || row.Steps[2].Name != "link_mismatch" || row.Steps[4].Name != "replace_link" {
+					t.Fatalf("expected replacement, got %+v", row.Steps)
+				}
 			} else if len(row.Steps) != 4 || row.Steps[2].Name != "local" || row.Steps[3].Name != "link" {
 				t.Fatalf("expected local lookup and new link, got %+v", row.Steps)
 			}
@@ -129,5 +136,116 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 				t.Fatalf("scan result = %+v, err = %v, want jav_id %d", got, err, tc.want)
 			}
 		})
+	}
+}
+
+type noMatchCache struct {
+	fakeCache
+	onLookup func()
+}
+
+func (c *noMatchCache) Get(string, time.Time) ([]byte, bool, error) {
+	if c.onLookup != nil {
+		c.onLookup()
+	}
+	return []byte(`{"status":"not_found"}`), true, nil
+}
+
+func TestRecheckAutomaticLinks(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "links.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := db.NewStore(conn)
+	prev := db.SetDefault(store)
+	defer func() { db.SetDefault(prev); sqlDB, _ := conn.DB(); sqlDB.Close() }()
+	defer scrape.SetCache(nil)
+	dir := models.Directory{Path: t.TempDir()}
+	video := models.Video{Fingerprint: "rescan"}
+	old, replacement := models.Jav{Code: "ABC-001"}, models.Jav{Code: "DEF-002"}
+	copyLoc := models.VideoLocation{Filename: "ABC-001.mp4", RelativePath: "ABC-001.mp4"}
+	for _, row := range []any{&dir, &video, &old, &replacement} {
+		if err := conn.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	copyLoc.VideoID, copyLoc.DirectoryID, copyLoc.JavID = video.ID, dir.ID, &old.ID
+	if err := conn.Create(&copyLoc).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		filename, status, step string
+		want                   int64
+	}{
+		{"DEF-002 ABC-001-CD1.mp4", "pending", "existing_link", old.ID},
+		{"DEF-002.mp4", "pending", "replace_link", replacement.ID},
+		{"收藏.mp4", "unmatched", "clear_link", 0},
+		{"XYZ-900.mp4", "unmatched", "clear_link", 0},
+		{"XYZ-901.mp4", "canceled", "metadata", old.ID},
+		{"XYZ-902.mp4", "failed", "clear_link", 0},
+	} {
+		t.Run(tc.filename, func(t *testing.T) {
+			loc := models.VideoLocation{VideoID: video.ID, DirectoryID: dir.ID, Filename: tc.filename, RelativePath: tc.filename, JavID: &old.ID}
+			if err := conn.Create(&loc).Error; err != nil {
+				t.Fatal(err)
+			}
+			b := newBatch(t)
+			cache := &noMatchCache{}
+			if tc.status == "canceled" {
+				cache.onLookup = b.cancel
+			}
+			if tc.status == "failed" {
+				// Simulate a lookup that timed out for another file in this batch.
+				key, _ := json.Marshal([]any{"", javScrapeCodesForVideo(tc.filename, "")})
+				_, _ = b.shared(t.Context(), "resolve:"+string(key), models.JavScrapeJob{}, nil, func(context.Context, *models.JavScrapeJob, *flight) error {
+					return context.DeadlineExceeded
+				})
+			}
+			scrape.SetCache(cache)
+			row, err := b.Queue(loc.ID, video.ID, loc.RelativePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = b.Link(row)
+			if row.Status != tc.status || len(row.Steps) == 0 || row.Steps[len(row.Steps)-1].Name != tc.step || (tc.status == "unmatched" && !errors.Is(err, errUnmatched)) {
+				t.Fatalf("task %+v, err %v", row, err)
+			}
+			if tc.status == "failed" && !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("original failure lost: %v", err)
+			}
+			got, err := store.GetVideoForJavScan(t.Context(), loc.ID)
+			if err != nil || got == nil || (tc.want == 0 && got.JavID != nil) || (tc.want != 0 && (got.JavID == nil || *got.JavID != tc.want)) {
+				t.Fatalf("location %+v, err %v, want %d", got, err, tc.want)
+			}
+			if tc.status == "failed" {
+				// A retry should read the current filename and discard the old failure.
+				if err := conn.Model(&loc).Update("filename", "DEF-002.mp4").Error; err != nil {
+					t.Fatal(err)
+				}
+				retry, err := store.ClaimScrape(t.Context(), row.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				batch, err := Start(t.Context(), 0, "retry", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer batch.Finish(nil)
+				if err := batch.Link(&retry); err != nil || retry.JavID != replacement.ID || retry.Error != "" {
+					t.Fatalf("retry %+v, err %v", retry, err)
+				}
+			}
+		})
+	}
+	snapshot, err := store.GetVideoForJavScan(t.Context(), copyLoc.ID)
+	if err != nil || snapshot == nil || snapshot.JavID == nil || *snapshot.JavID != old.ID {
+		t.Fatalf("other file changed: %+v, err %v", snapshot, err)
+	}
+	if err := conn.Model(&video).UpdateColumn("jav_scrape_override", ":manual:ABC-001").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ClearScanLocationLink(t.Context(), snapshot); err == nil {
+		t.Fatal("stale unlink accepted")
 	}
 }

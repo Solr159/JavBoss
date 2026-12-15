@@ -189,6 +189,7 @@ test(
  const path=new URL(input,location.origin).pathname
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1},movies:1})
+ if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',detail:'ABC-002'},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',detail:'ABC-002'}],file_step_count:3})
  if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(1)] : steps,file_step_count:window.rescan?2:1})
  return original(input,init)
  }
@@ -232,6 +233,11 @@ test(
     const rescan = await evaluate(list + '.innerText')
     assert.doesNotMatch(rescan, /查找本地影片|关联视频文件/)
     assert.match(rescan, /未找到系列名称/)
+    await evaluate(button('ABC-001.mp4') + '.click()')
+    await waitFor('!' + list + '.querySelector("ol")')
+    await evaluate('window.unmatched=true;' + button('ABC-001.mp4') + '.click()')
+    await waitFor(list + '.innerText.includes("已解除此视频与 ABC-002 的关联。")')
+    assert.match(await evaluate(list + '.innerText'), /原关联番号 ABC-002 与本次识别的番号不匹配/)
   }
 )
 

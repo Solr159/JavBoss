@@ -39,12 +39,27 @@ func (s *Store) CreateScanJav(ctx context.Context, info *metadata.JavInfo) (*mod
 	return j, err
 }
 
-// LinkScanLocation also guards edits to the video's scrape override while a request ran.
-func (s *Store) LinkScanLocation(ctx context.Context, v *JavScanVideo, id int64) error {
-	q := s.conn.WithContext(ctx).Model(&models.VideoLocation{}).
+// Both linking and clearing must respect manual edits made during a lookup.
+func (s *Store) scanLocationQuery(ctx context.Context, v *JavScanVideo) *gorm.DB {
+	return s.conn.WithContext(ctx).Model(&models.VideoLocation{}).
 		Where("id=? AND video_id=? AND coalesce(CAST(updated_at AS TEXT),'')=?", v.LocationID, v.VideoID, v.Revision).
 		Where("EXISTS (SELECT 1 FROM video WHERE id=? AND coalesce(jav_scrape_override,'')=?)", v.VideoID, v.JavScrapeOverride).
 		Where("jav_id IS ?", v.JavID)
+}
+
+func (s *Store) ClearScanLocationLink(ctx context.Context, v *JavScanVideo) error {
+	result := s.scanLocationQuery(ctx, v).Update("jav_id", nil)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errors.New("video location changed during scrape")
+	}
+	return nil
+}
+
+func (s *Store) LinkScanLocation(ctx context.Context, v *JavScanVideo, id int64) error {
+	q := s.scanLocationQuery(ctx, v)
 	if v.JavID != nil && *v.JavID == id {
 		var n int64
 		if err := q.Count(&n).Error; err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"javboss/internal/jav/scrape"
@@ -128,32 +129,61 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 	if err = r.record("check", "success", forced); err != nil {
 		return err
 	}
-	var movieID int64
-	linkStep := "link"
-	if v.JavID != nil && (forced == "" || matchesForcedJavCode(v.JavCode, forced)) {
-		movieID, t.Code = *v.JavID, v.JavCode
-		linkStep = "existing_link"
-	} else {
-		candidates := javScrapeCodesForVideo(filepath.Base(filepath.FromSlash(v.Filename)), forced)
-		local := candidates.All()
-		if len(local) == 0 {
-			if err = r.record("identify", "not_found", ""); err != nil {
-				return err
-			}
-			return errUnmatched
+	candidates := javScrapeCodesForVideo(filepath.Base(filepath.FromSlash(v.Filename)), forced)
+	local := candidates.All()
+	clearInvalidLink := func(cause error) error {
+		if v.JavID == nil || ctx.Err() != nil {
+			return cause
 		}
-		if forced != "" && forced != local[0] {
-			local = append([]string{forced}, local...)
+		if err := r.run(ctx, "clear_link", func(ctx context.Context) (string, error) {
+			return v.JavCode, b.store.ClearScanLocationLink(ctx, v)
+		}); err != nil {
+			return err
 		}
-		t.Code = local[0]
+		return cause
+	}
+	if len(local) == 0 {
+		if err = r.record("identify", "not_found", ""); err != nil {
+			return err
+		}
+		return clearInvalidLink(errUnmatched)
+	}
+	if forced != "" && forced != local[0] {
+		local = append([]string{forced}, local...)
+	}
+	reuse := v.JavID != nil && slices.ContainsFunc(local, func(code string) bool {
+		return matchesJavCode(v.JavCode, code)
+	})
+	t.Code = local[0]
+	if reuse {
+		t.Code = v.JavCode
+	}
+	if forced == "" || !reuse {
 		if err = r.record("identify", "success", strings.Join(local, ", ")); err != nil {
 			return err
+		}
+	}
+
+	var movieID int64
+	linkStep := "link"
+	if reuse {
+		movieID = *v.JavID
+		linkStep = "existing_link"
+	} else {
+		if v.JavID != nil {
+			if err = r.record("link_mismatch", "success", v.JavCode); err != nil {
+				return err
+			}
+			linkStep = "replace_link"
 		}
 		key, _ := json.Marshal([]any{forced, candidates})
 		job, err := b.shared(ctx, "resolve:"+string(key), models.JavScrapeJob{Code: t.Code}, t, func(work context.Context, j *models.JavScrapeJob, f *flight) error {
 			return b.resolve(work, j, local, candidates, f)
 		})
 		if err != nil {
+			if job.Status == "unmatched" || job.Status == "failed" {
+				return clearInvalidLink(err)
+			}
 			return err
 		}
 		movieID, t.Code = job.JavID, job.Code
@@ -161,6 +191,9 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 	if err = r.run(ctx, linkStep, func(ctx context.Context) (string, error) {
 		if err := b.store.LinkScanLocation(ctx, v, movieID); err != nil {
 			return "", err
+		}
+		if linkStep == "replace_link" {
+			return v.JavCode + " → " + t.Code, nil
 		}
 		return t.Code, nil
 	}); err != nil {
@@ -226,11 +259,11 @@ func (b *Batch) resolve(ctx context.Context, j *models.JavScrapeJob, codes []str
 	})
 }
 
-func matchesForcedJavCode(linked, forced string) bool {
-	if strings.EqualFold(strings.TrimSpace(linked), forced) {
+func matchesJavCode(linked, candidate string) bool {
+	if strings.EqualFold(strings.TrimSpace(linked), candidate) {
 		return true
 	}
-	fc2, ok := util.NormalizeFC2Code(forced)
+	fc2, ok := util.NormalizeFC2Code(candidate)
 	if !ok {
 		return false
 	}
