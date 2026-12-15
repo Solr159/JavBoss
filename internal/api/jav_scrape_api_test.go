@@ -54,7 +54,7 @@ func TestScrapeSnapshotsRetryAndRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := b.Queue(loc.ID, v.ID, loc.RelativePath)
+	row, err := b.Queue(loc.ID, v.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestScrapeSnapshotsRetryAndRecovery(t *testing.T) {
 	if len(files) != 1 || files[0].ID != row.ID {
 		t.Fatalf("files %+v", files)
 	}
-	again, err := next.Queue(loc.ID, v.ID, loc.RelativePath)
+	again, err := next.Queue(loc.ID, v.ID)
 	if err != nil || again.ID != row.ID {
 		t.Fatalf("requeue %+v %v", again, err)
 	}

@@ -16,13 +16,13 @@ import (
 var errUnmatched = errors.New("no matching movie")
 var linkSlots = make(chan struct{}, 8)
 
-func (b *Batch) Queue(location, video int64, path string) (*models.JavScrapeTask, error) {
-	t := &models.JavScrapeTask{DirectoryID: b.row.DirectoryID, ScanID: b.ID(), Sequence: b.sequence.Add(1), LocationID: location, VideoID: video, Filename: path, Status: "pending"}
+func (b *Batch) Queue(location, video int64) (*models.JavScrapeFileTask, error) {
+	t := &models.JavScrapeFileTask{DirectoryID: b.row.DirectoryID, ScanID: b.ID(), Sequence: b.sequence.Add(1), LocationID: location, VideoID: video, Status: "pending"}
 	return t, progress(b.store.QueueScrape(t))
 }
 
 // Run keeps individual retries synchronous through both stages.
-func (b *Batch) Run(t *models.JavScrapeTask) error {
+func (b *Batch) Run(t *models.JavScrapeFileTask) error {
 	if err := b.Link(t); err != nil || t.JavID == 0 {
 		return err
 	}
@@ -30,15 +30,15 @@ func (b *Batch) Run(t *models.JavScrapeTask) error {
 }
 
 // Link hands successfully linked files back to the scanner for the movie queue.
-func (b *Batch) Link(t *models.JavScrapeTask) error {
+func (b *Batch) Link(t *models.JavScrapeFileTask) error {
 	return b.runStage(t, b.link)
 }
 
-func (b *Batch) Complete(t *models.JavScrapeTask) error {
+func (b *Batch) Complete(t *models.JavScrapeFileTask) error {
 	return b.runStage(t, b.complete)
 }
 
-func (b *Batch) runStage(t *models.JavScrapeTask, run func(context.Context, *models.JavScrapeTask) error) (err error) {
+func (b *Batch) runStage(t *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) (err error) {
 	ctx, cancel := context.WithCancel(b.ctx)
 	defer cancel()
 	coordinator.Lock()
@@ -82,7 +82,7 @@ func (b *Batch) runStage(t *models.JavScrapeTask, run func(context.Context, *mod
 		if t.Status != "pending" {
 			t.Finished = now()
 		}
-		if e := progress(b.store.SaveTask(t)); e != nil {
+		if e := progress(b.store.SaveFileTask(t)); e != nil {
 			err = e
 		}
 	}()
@@ -90,7 +90,7 @@ func (b *Batch) runStage(t *models.JavScrapeTask, run func(context.Context, *mod
 	return run(ctx, t)
 }
 
-func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
+func (b *Batch) link(ctx context.Context, t *models.JavScrapeFileTask) error {
 	select {
 	case linkSlots <- struct{}{}:
 		defer func() { <-linkSlots }()
@@ -98,7 +98,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		return ctx.Err()
 	}
 	t.Started = now()
-	if err := progress(b.store.SaveTask(t)); err != nil {
+	if err := progress(b.store.SaveFileTask(t)); err != nil {
 		return err
 	}
 
@@ -110,12 +110,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		return errors.New("video location missing or replaced")
 	}
 
-	t.VideoID = v.VideoID
-	t.Filename = v.RelativePath
-	if t.Filename == "" {
-		t.Filename = v.Filename
-	}
-	r := steps{list: &t.Steps, flush: func() error { return progress(b.store.SaveTask(t)) }}
+	r := steps{list: &t.Steps, flush: func() error { return progress(b.store.SaveFileTask(t)) }}
 	forced := forcedJavScrapeCode(v.JavScrapeOverride)
 	if strings.EqualFold(strings.TrimSpace(v.JavScrapeOverride), models.JavScrapeOverrideSkip) {
 		t.Status = "skipped"
@@ -181,7 +176,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 			linkStep = "replace_link"
 		}
 		key, _ := json.Marshal([]any{forced, candidates})
-		job, err := b.shared(ctx, "resolve:"+string(key), models.JavScrapeJob{Code: t.Code}, t, func(work context.Context, j *models.JavScrapeJob, f *flight) error {
+		job, err := b.shared(ctx, "resolve:"+string(key), models.JavScrapeMovieTask{Code: t.Code}, t, func(work context.Context, j *models.JavScrapeMovieTask, f *flight) error {
 			return b.resolve(work, j, local, candidates, f)
 		})
 		if err != nil {
@@ -206,12 +201,12 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 	return nil
 }
 
-func (b *Batch) complete(ctx context.Context, t *models.JavScrapeTask) error {
+func (b *Batch) complete(ctx context.Context, t *models.JavScrapeFileTask) error {
 	if _, err := b.enrich(ctx, t); err != nil {
 		// A saved movie error follows the shared job on subsequent retries.
 		// Storage failures without a movie result belong to this file run.
 		if ctx.Err() == nil {
-			j, readErr := b.store.MovieJob(ctx, t.JavID)
+			j, readErr := b.store.MovieTask(ctx, t.JavID)
 			if readErr != nil || j.Finished == 0 || j.Status != "failed" {
 				return err
 			}
@@ -221,7 +216,7 @@ func (b *Batch) complete(ctx context.Context, t *models.JavScrapeTask) error {
 	return ctx.Err()
 }
 
-func (b *Batch) resolve(ctx context.Context, j *models.JavScrapeJob, codes []string, candidates util.JavCodeCandidates, f *flight) error {
+func (b *Batch) resolve(ctx context.Context, j *models.JavScrapeMovieTask, codes []string, candidates util.JavCodeCandidates, f *flight) error {
 	r := steps{list: &j.Steps, flush: func() error { return f.publish(j.Steps) }}
 	for _, c := range codes {
 		existing, err := b.store.GetJavByCode(ctx, c)

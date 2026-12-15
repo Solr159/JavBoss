@@ -109,7 +109,7 @@ func TestRebuildJavStudios(t *testing.T) {
 	create(&series)
 	movie := models.Jav{Code: "ABC-123", ReleaseUnix: 1704067200, StudioID: &studios[0].ID, SeriesID: &series.ID}
 	create(&movie)
-	create(&models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: "partial", Started: 1, Finished: 2,
+	create(&models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code, Status: "partial", Started: 1, Finished: 2,
 		Steps: []models.JavScrapeStep{{Name: "cover", Status: "failed", Error: "timeout"}}})
 	for _, kind := range []string{"studio", "jav"} {
 		group := models.JavFavoriteGroup{Name: kind, EntityType: kind}
@@ -159,7 +159,7 @@ func TestRebuildJavStudios(t *testing.T) {
 	}
 	post(`{"confirm":true}`, http.StatusNoContent)
 	check("jav_studio", 0)
-	check("jav_scrape_job WHERE status='partial' AND finished=2 AND json_extract(steps, '$[0].error')='timeout'", 1)
+	check("jav_scrape_movie_task WHERE status='partial' AND finished=2 AND json_extract(steps, '$[0].error')='timeout'", 1)
 	check("jav_studio_alias", 0)
 	check("jav WHERE studio_id IS NULL AND series_id IS NOT NULL AND code='ABC-123'", 1)
 	check("jav_series WHERE studio_id IS NULL AND name='Series'", 1)

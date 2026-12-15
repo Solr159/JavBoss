@@ -116,12 +116,12 @@ func (b *Batch) Finish(err error) error {
 type flight struct {
 	mu          sync.Mutex
 	snapshot    []models.JavScrapeStep
-	listeners   map[*models.JavScrapeTask]func([]models.JavScrapeStep) error
+	listeners   map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error
 	done        chan struct{}
 	cancel      context.CancelFunc
 	subscribers int
 	abandoned   bool
-	result      models.JavScrapeJob
+	result      models.JavScrapeMovieTask
 	err         error
 }
 
@@ -139,7 +139,7 @@ func (f *flight) publish(rows []models.JavScrapeStep) error {
 
 // Reuse running work across directories and completed work within one scan.
 // Only the last departing subscriber can cancel the underlying operation.
-func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeJob, t *models.JavScrapeTask, run func(context.Context, *models.JavScrapeJob, *flight) error) (models.JavScrapeJob, error) {
+func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeMovieTask, t *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeMovieTask, *flight) error) (models.JavScrapeMovieTask, error) {
 	if err := ctx.Err(); err != nil {
 		return job, err
 	}
@@ -155,9 +155,9 @@ func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeJob,
 		job.Started = now()
 		job.Status = "running"
 		work, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		f = &flight{listeners: make(map[*models.JavScrapeTask]func([]models.JavScrapeStep) error), done: make(chan struct{}), cancel: cancel}
+		f = &flight{listeners: make(map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error), done: make(chan struct{}), cancel: cancel}
 		coordinator.running[key] = f
-		go func(j models.JavScrapeJob) {
+		go func(j models.JavScrapeMovieTask) {
 			defer cancel()
 			var err error
 			persistent := j.JavID != 0
@@ -167,7 +167,7 @@ func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeJob,
 				if err == nil {
 					defer release()
 					j.Started = now()
-					err = progress(b.store.SaveJob(&j))
+					err = progress(b.store.SaveMovieTask(&j))
 				}
 			}
 			if err == nil {
@@ -187,7 +187,7 @@ func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeJob,
 			}
 			j.Finished = now()
 			if release != nil {
-				if e := progress(b.store.SaveJob(&j)); e != nil {
+				if e := progress(b.store.SaveMovieTask(&j)); e != nil {
 					err = e
 				}
 			}
@@ -223,14 +223,14 @@ func (b *Batch) shared(ctx context.Context, key string, job models.JavScrapeJob,
 	}()
 	if t != nil {
 		if job.JavID != 0 {
-			if err := progress(b.store.SaveTask(t)); err != nil {
+			if err := progress(b.store.SaveFileTask(t)); err != nil {
 				return job, err
 			}
 		} else {
 			base := len(t.Steps)
 			update := func(rows []models.JavScrapeStep) error {
 				t.Steps = append(t.Steps[:base], rows...)
-				return progress(b.store.SaveTask(t))
+				return progress(b.store.SaveFileTask(t))
 			}
 			f.mu.Lock()
 			f.listeners[t] = update

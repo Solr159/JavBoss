@@ -88,7 +88,7 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer batch.Finish(nil)
-			links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeTask, count), seen: make(map[int64]struct{})}
+			links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeFileTask, count), seen: make(map[int64]struct{})}
 			for i := range count {
 				code := fmt.Sprintf("ABC-%03d", i+101)
 				v := models.Video{Fingerprint: code, DurationSec: 1800}
@@ -182,7 +182,7 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 					if row.JobStarted == 0 {
 						continue // Canceled before a movie worker picked it up.
 					}
-					job, err := store.MovieJob(t.Context(), row.JavID)
+					job, err := store.MovieTask(t.Context(), row.JavID)
 					if err != nil || job.Error != "" {
 						t.Fatalf("movie job error %q, read error %v", job.Error, err)
 					}

@@ -113,7 +113,7 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer b.Finish(nil)
-			row, err := b.Queue(loc.ID, video.ID, loc.RelativePath)
+			row, err := b.Queue(loc.ID, video.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,12 +198,12 @@ func TestRecheckAutomaticLinks(t *testing.T) {
 			if tc.status == "failed" {
 				// Simulate a lookup that timed out for another file in this batch.
 				key, _ := json.Marshal([]any{"", javScrapeCodesForVideo(tc.filename, "")})
-				_, _ = b.shared(t.Context(), "resolve:"+string(key), models.JavScrapeJob{}, nil, func(context.Context, *models.JavScrapeJob, *flight) error {
+				_, _ = b.shared(t.Context(), "resolve:"+string(key), models.JavScrapeMovieTask{}, nil, func(context.Context, *models.JavScrapeMovieTask, *flight) error {
 					return context.DeadlineExceeded
 				})
 			}
 			scrape.SetCache(cache)
-			row, err := b.Queue(loc.ID, video.ID, loc.RelativePath)
+			row, err := b.Queue(loc.ID, video.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -227,6 +227,21 @@ func TestRecheckAutomaticLinks(t *testing.T) {
 				if _, err := store.UpdateVideoLocationPath(t.Context(), loc.ID, newPath, time.Now()); err != nil {
 					t.Fatal(err)
 				}
+				// A rename is visible even before the user retries the task.
+				files, err := store.VideoScrapes(t.Context(), video.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				index := slices.IndexFunc(files, func(f db.ScrapeListItem) bool { return f.ID == row.ID })
+				if index < 0 || files[index].Filename != newPath || files[index].VideoID != video.ID {
+					t.Fatalf("missing renamed file in video tasks: %+v", files)
+				}
+				for query, want := range map[string]int64{newPath: 1, tc.filename: 0} {
+					page, err := store.ScrapePage(t.Context(), dir.ID, "", query, 0)
+					if err != nil || page.Total != want {
+						t.Fatalf("search %q: total %d, want %d, err %v", query, page.Total, want, err)
+					}
+				}
 				retry, err := store.ClaimScrape(t.Context(), row.ID)
 				if err != nil {
 					t.Fatal(err)
@@ -236,18 +251,15 @@ func TestRecheckAutomaticLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer batch.Finish(nil)
+				if retry.VideoID != video.ID {
+					t.Fatalf("retry video id: %d", retry.VideoID)
+				}
 				if err := batch.Link(&retry); err != nil || retry.JavID != replacement.ID || retry.Error != "" {
 					t.Fatalf("retry %+v, err %v", retry, err)
 				}
 				detail, err := store.ScrapeDetail(t.Context(), row.ID)
 				if err != nil || detail.Filename != newPath {
 					t.Fatalf("retry path %q, err %v", detail.Filename, err)
-				}
-				for query, want := range map[string]int64{newPath: 1, tc.filename: 0} {
-					page, err := store.ScrapePage(t.Context(), dir.ID, "", query, 0)
-					if err != nil || page.Total != want {
-						t.Fatalf("search %q: total %d, want %d, err %v", query, page.Total, want, err)
-					}
 				}
 			}
 		})

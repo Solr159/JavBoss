@@ -21,10 +21,10 @@ const (
 type javLinkBatch struct {
 	ctx          context.Context
 	batch        *task.Batch
-	tasks        chan *models.JavScrapeTask
+	tasks        chan *models.JavScrapeFileTask
 	seen         map[int64]struct{}
 	workers      sync.WaitGroup
-	movies       chan *models.JavScrapeTask
+	movies       chan *models.JavScrapeFileTask
 	movieWorkers sync.WaitGroup
 }
 
@@ -33,7 +33,7 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 	if err != nil {
 		return nil, err
 	}
-	links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeTask, javLinkQueueSize), seen: make(map[int64]struct{})}
+	links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeFileTask, javLinkQueueSize), seen: make(map[int64]struct{})}
 	links.start()
 	summary, err := runDirectoryScanWithSession(ctx, dir, links)
 	return summary, errors.Join(err, batch.Finish(err))
@@ -42,7 +42,7 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 // Keep slow provider and cover requests out of the file lookup pool. The
 // shared job limits cover and metadata concurrency independently.
 func (b *javLinkBatch) start() {
-	b.movies = make(chan *models.JavScrapeTask, javLinkQueueSize)
+	b.movies = make(chan *models.JavScrapeFileTask, javLinkQueueSize)
 	for range javMovieWindow {
 		b.movieWorkers.Go(func() {
 			for t := range b.movies {
@@ -67,7 +67,7 @@ func (b *javLinkBatch) Enqueue(loc *models.VideoLocation) error {
 		return nil
 	}
 	b.seen[loc.ID] = struct{}{}
-	t, err := b.batch.Queue(loc.ID, loc.VideoID, loc.RelativePath)
+	t, err := b.batch.Queue(loc.ID, loc.VideoID)
 	if err != nil {
 		return err
 	}

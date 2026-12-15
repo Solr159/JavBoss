@@ -46,14 +46,14 @@ var metadataSlots = make(chan struct{}, MetadataConcurrency)
 
 // Queue the shared movie once, regardless of how many files are waiting for it.
 // Publish pending only when a stage actually has to wait for capacity.
-func (b *Batch) enterStage(ctx context.Context, j *models.JavScrapeJob, slots chan struct{}) error {
+func (b *Batch) enterStage(ctx context.Context, j *models.JavScrapeMovieTask, slots chan struct{}) error {
 	select {
 	case slots <- struct{}{}:
 		return nil
 	default:
 	}
 	j.Status = "pending"
-	if err := progress(b.store.SaveJob(j)); err != nil {
+	if err := progress(b.store.SaveMovieTask(j)); err != nil {
 		return err
 	}
 	select {
@@ -65,7 +65,7 @@ func (b *Batch) enterStage(ctx context.Context, j *models.JavScrapeJob, slots ch
 	}
 }
 
-func (b *Batch) downloadCover(ctx context.Context, j *models.JavScrapeJob, r steps) error {
+func (b *Batch) downloadCover(ctx context.Context, j *models.JavScrapeMovieTask, r steps) error {
 	if !cover.Enabled() {
 		return r.skip("cover", "disabled")
 	}
@@ -81,19 +81,19 @@ func (b *Batch) downloadCover(ctx context.Context, j *models.JavScrapeJob, r ste
 	})
 }
 
-func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeTask) (string, error) {
+func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeFileTask) (string, error) {
 	key := fmt.Sprintf("movie:%d", t.JavID)
-	var file *models.JavScrapeTask
+	var file *models.JavScrapeFileTask
 	if t.LocationID != 0 {
 		file = t
 	}
-	job, err := b.shared(ctx, key, models.JavScrapeJob{JavID: t.JavID, Code: t.Code}, file, func(work context.Context, j *models.JavScrapeJob, _ *flight) error {
+	job, err := b.shared(ctx, key, models.JavScrapeMovieTask{JavID: t.JavID, Code: t.Code}, file, func(work context.Context, j *models.JavScrapeMovieTask, _ *flight) error {
 		return b.fill(work, j)
 	})
 	return job.Status, err
 }
 
-func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
+func (b *Batch) fill(ctx context.Context, j *models.JavScrapeMovieTask) error {
 	m, err := b.store.ScrapeMovie(ctx, j.JavID)
 	if err != nil {
 		return err
@@ -101,7 +101,7 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 	if m.Code != j.Code {
 		return errors.New("movie code changed during scrape")
 	}
-	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveJob(j)) }}
+	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveMovieTask(j)) }}
 	err = b.downloadCover(ctx, j, r)
 	partial := err != nil && !errors.Is(err, scrape.ErrNotFound)
 	if err := ctx.Err(); err != nil {

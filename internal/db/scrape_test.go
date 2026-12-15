@@ -27,18 +27,18 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 	for _, r := range []any{&dirs, &movie, &videos} {
 		check(conn.Create(r).Error)
 	}
-	var rows []models.JavScrapeTask
+	var rows []models.JavScrapeFileTask
 	for i, dir := range dirs {
 		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: videos[0].ID, RelativePath: "ABC-001.mp4"}
 		check(conn.Create(&loc).Error)
-		row := models.JavScrapeTask{DirectoryID: dir.ID, ScanID: dir.LastScanID, Sequence: 1, LocationID: loc.ID, VideoID: loc.VideoID, JavID: movie.ID, Status: "success", Finished: int64(i + 1), Steps: []models.JavScrapeStep{{Name: "link", Status: "success"}}}
+		row := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: dir.LastScanID, Sequence: 1, LocationID: loc.ID, JavID: movie.ID, Status: "success", Finished: int64(i + 1), Steps: []models.JavScrapeStep{{Name: "link", Status: "success"}}}
 		check(store.QueueScrape(&row))
 		rows = append(rows, row)
 	}
 	check(conn.Model(&dirs[0]).UpdateColumn("is_delete", nil).Error)
 	for _, status := range []string{"partial", "running", "pending", "success"} {
-		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: status, Started: 10, Steps: []models.JavScrapeStep{{Name: "series", Status: status}}}
-		check(store.SaveJob(&job))
+		job := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code, Status: status, Started: 10, Steps: []models.JavScrapeStep{{Name: "series", Status: status}}}
+		check(store.SaveMovieTask(&job))
 		want := status
 		if status == "pending" {
 			want = "pending_enrichment"
@@ -104,22 +104,22 @@ func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
 		if err := conn.Create(&loc).Error; err != nil {
 			t.Fatal(err)
 		}
-		old := models.JavScrapeTask{LocationID: loc.ID, VideoID: video.ID, DirectoryID: dir.ID, ScanID: 1, Sequence: 52 - i, Status: "failed", Finished: 1}
+		old := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 1, Sequence: 52 - i, Status: "failed", Finished: 1}
 		if err := store.QueueScrape(&old); err != nil {
 			t.Fatal(err)
 		}
-		current := models.JavScrapeTask{LocationID: loc.ID, VideoID: video.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Filename: loc.RelativePath, Status: "pending"}
+		current := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Status: "pending"}
 		if i == 1 {
 			current.JavID = 5
 		}
 		if err := store.QueueScrape(&current); err != nil || current.ID != old.ID {
 			t.Fatalf("upsert %v %+v", err, current)
 		}
-		if err := store.SaveTask(&old); !errors.Is(err, context.Canceled) {
+		if err := store.SaveFileTask(&old); !errors.Is(err, context.Canceled) {
 			t.Fatalf("stale update %v", err)
 		}
 	}
-	if err := conn.Model(&models.JavScrapeTask{}).Where("directory_id=? AND sequence=51", dir.ID).Update("status", "failed").Error; err != nil {
+	if err := conn.Model(&models.JavScrapeFileTask{}).Where("directory_id=? AND sequence=51", dir.ID).Update("status", "failed").Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

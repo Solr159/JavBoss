@@ -80,7 +80,7 @@ func TestCrossBatchCancellation(t *testing.T) {
 
 			release := make(chan struct{})
 			var calls atomic.Int32
-			run := func(ctx context.Context, j *models.JavScrapeJob, _ *flight) error {
+			run := func(ctx context.Context, j *models.JavScrapeMovieTask, _ *flight) error {
 				calls.Add(1)
 				select {
 				case <-ctx.Done():
@@ -90,7 +90,7 @@ func TestCrossBatchCancellation(t *testing.T) {
 				}
 			}
 			wait := func(batch *Batch, done chan error) {
-				_, err := batch.shared(batch.ctx, "test", models.JavScrapeJob{}, nil, run)
+				_, err := batch.shared(batch.ctx, "test", models.JavScrapeMovieTask{}, nil, run)
 				done <- err
 			}
 			first, second := make(chan error, 1), make(chan error, 1)
@@ -166,7 +166,7 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := newBatch(t)
-	var rows []*models.JavScrapeTask
+	var rows []*models.JavScrapeFileTask
 	for i := range 5 {
 		v := models.Video{Fingerprint: fmt.Sprintf("file-%d", i)}
 		if err := conn.Create(&v).Error; err != nil {
@@ -176,7 +176,7 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		row, err := b.Queue(loc.ID, v.ID, loc.RelativePath)
+		row, err := b.Queue(loc.ID, v.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,8 +250,8 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 	}
 	// Simulate a previous incomplete shared result. Only one file is retried.
 	ctx := t.Context()
-	failed := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: "partial", Started: 1, Finished: 2, Steps: []models.JavScrapeStep{{Name: "series", Status: "failed"}}}
-	if err := store.SaveJob(&failed); err != nil {
+	failed := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code, Status: "partial", Started: 1, Finished: 2, Steps: []models.JavScrapeStep{{Name: "series", Status: "failed"}}}
+	if err := store.SaveMovieTask(&failed); err != nil {
 		t.Fatal(err)
 	}
 	if err := Retry(ctx, rows[0].ID); err != nil {
@@ -352,7 +352,7 @@ func TestSeriesStudioStepOutcomes(t *testing.T) {
 	b := Batch{store: db.NewStore(conn)}
 	check := func(status, detail string) {
 		t.Helper()
-		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code}
+		job := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code}
 		if err := b.fill(t.Context(), &job); err != nil {
 			t.Fatal(err)
 		}
@@ -431,7 +431,7 @@ func TestRescanRestoresResetStudios(t *testing.T) {
 		if err := database.Create(&loc).Error; err != nil {
 			t.Fatal(err)
 		}
-		row, err := b.Queue(loc.ID, video.ID, loc.RelativePath)
+		row, err := b.Queue(loc.ID, video.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -466,11 +466,11 @@ func TestRescanImmediatelyRetriesMissingSeries(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Finished: now()}
-			if err := store.SaveJob(&job); err != nil {
+			job := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code, Finished: now()}
+			if err := store.SaveMovieTask(&job); err != nil {
 				t.Fatal(err)
 			}
-			if err := (steps{list: &job.Steps, flush: func() error { return store.SaveJob(&job) }}).record(models.JavScrapeStep{Name: "series", Status: previous}); err != nil {
+			if err := (steps{list: &job.Steps, flush: func() error { return store.SaveMovieTask(&job) }}).record(models.JavScrapeStep{Name: "series", Status: previous}); err != nil {
 				t.Fatal(err)
 			}
 			triggers := []string{"manual", "automatic"}
@@ -482,12 +482,12 @@ func TestRescanImmediatelyRetriesMissingSeries(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				row := models.JavScrapeTask{Code: movie.Code, JavID: movie.ID}
+				row := models.JavScrapeFileTask{Code: movie.Code, JavID: movie.ID}
 				_, err = b.enrich(ctx, &row)
 				if finishErr := b.Finish(err); finishErr != nil || err != nil {
 					t.Fatalf("run %v finish %v", err, finishErr)
 				}
-				detail, err := store.MovieJob(ctx, row.JavID)
+				detail, err := store.MovieTask(ctx, row.JavID)
 				if err != nil {
 					t.Fatal(err)
 				}

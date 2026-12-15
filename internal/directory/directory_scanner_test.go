@@ -217,7 +217,7 @@ func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T)
 		t.Fatal(e)
 	}
 	defer history.Finish(nil)
-	batch := &javLinkBatch{ctx: scanCtx, batch: history, tasks: make(chan *models.JavScrapeTask, 10), seen: make(map[int64]struct{})}
+	batch := &javLinkBatch{ctx: scanCtx, batch: history, tasks: make(chan *models.JavScrapeFileTask, 10), seen: make(map[int64]struct{})}
 	state, err := loadDirectorySyncState(scanCtx, dir.ID, batch)
 	if err != nil {
 		t.Fatal(err)
@@ -442,7 +442,7 @@ func TestDirectoryScanStaysActiveUntilJAVBatchCompletes(t *testing.T) {
 	}
 	defer history.Finish(nil)
 	batch := &javLinkBatch{ctx: scanCtx, batch: history,
-		tasks: make(chan *models.JavScrapeTask),
+		tasks: make(chan *models.JavScrapeFileTask),
 		seen:  make(map[int64]struct{}),
 	}
 	batch.workers.Add(1)
