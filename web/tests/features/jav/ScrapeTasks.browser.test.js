@@ -168,7 +168,7 @@ test(
  window.fetch=async (input,init)=>{
  const path=new URL(input,location.origin).pathname
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1},movies:1})
- if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps})
+ if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(1)] : steps,file_step_count:window.rescan?2:1})
  return original(input,init)
  }
  ${settings}.click()
@@ -205,6 +205,13 @@ test(
     await evaluate(list + '.querySelector("summary").click()')
     await waitFor(list + '.innerText.includes("context deadline exceeded")')
     assert.ok(await evaluate(list + '.scrollWidth <= ' + list + '.clientWidth'))
+    await evaluate(button('ABC-001.mp4') + '.click()')
+    await waitFor('!' + list + '.querySelector("ol")')
+    await evaluate('window.rescan=true;' + button('ABC-001.mp4') + '.click()')
+    await waitFor(list + '.innerText.includes("此视频之前已关联 ABC-001。")')
+    const rescan = await evaluate(list + '.innerText')
+    assert.doesNotMatch(rescan, /查找本地影片|关联视频文件/)
+    assert.match(rescan, /未找到系列名称/)
   }
 )
 

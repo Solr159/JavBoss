@@ -133,11 +133,10 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		return err
 	}
 	var movieID int64
+	linkStep := "link"
 	if v.JavID != nil && (forced == "" || matchesForcedJavCode(v.JavCode, forced)) {
 		movieID, t.Code = *v.JavID, v.JavCode
-		if err = r.record("local", "success", v.JavCode); err != nil {
-			return err
-		}
+		linkStep = "existing_link"
 	} else {
 		candidates := javScrapeCodesForVideo(filepath.Base(filepath.FromSlash(v.Filename)), forced)
 		local := candidates.All()
@@ -163,7 +162,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		}
 		movieID, t.Code = job.JavID, job.Code
 	}
-	if err = r.run(ctx, "link", func(ctx context.Context) (string, error) {
+	if err = r.run(ctx, linkStep, func(ctx context.Context) (string, error) {
 		if err := b.store.LinkScanLocation(ctx, v, movieID); err != nil {
 			return "", err
 		}

@@ -7,6 +7,7 @@ const steps = {
   local: ['查找本地影片', 'Search library'],
   metadata: ['获取影片信息', 'Look up movie'],
   save: ['保存影片信息', 'Save movie'],
+  existing_link: ['沿用已有关联', 'Reuse existing link'],
   link: ['关联视频文件', 'Link video file'],
   studio: ['补全片商', 'Find studio'],
   series: ['补全系列', 'Find series'],
@@ -97,6 +98,8 @@ export function describeStep(step) {
   if (status === 'pending') return zh('等待执行。', 'Waiting to start.')
   if (status === 'running') {
     switch (name) {
+      case 'existing_link':
+        return zh('正在确认此视频之前的关联。', 'Checking the existing movie link…')
       case 'link':
         return zh('正在把文件与影片库中的记录关联。', 'Linking this file to the library record…')
       case 'metadata':
@@ -194,6 +197,11 @@ export function describeStep(step) {
       return value.replace(/\s*·\s*$/, '') || zh('已获取影片信息。', 'Movie information found.')
     case 'save':
       return zh(value + ' 的信息已保存到影片库。', value + ' is saved in the library.')
+    case 'existing_link':
+      return zh(
+        '此视频之前已关联 ' + value + '。',
+        'This video was already linked to ' + value + '.'
+      )
     case 'link':
       return zh('此文件已关联到 ' + value, 'File linked to ' + value)
     case 'studio':

@@ -117,6 +117,13 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 			if err := b.Run(row); err != nil {
 				t.Fatal(err)
 			}
+			if tc.linked != nil && *tc.linked == tc.want {
+				if len(row.Steps) != 2 || row.Steps[1].Name != "existing_link" || row.Steps[1].Status != "success" || row.Steps[1].Detail != row.Code {
+					t.Fatalf("expected a single existing link check after eligibility, got %+v", row.Steps)
+				}
+			} else if len(row.Steps) != 4 || row.Steps[2].Name != "local" || row.Steps[3].Name != "link" {
+				t.Fatalf("expected local lookup and new link, got %+v", row.Steps)
+			}
 			got, err := db.Default().GetVideoForJavScan(t.Context(), loc.ID)
 			if err != nil || got == nil || got.JavID == nil || *got.JavID != tc.want {
 				t.Fatalf("scan result = %+v, err = %v, want jav_id %d", got, err, tc.want)
