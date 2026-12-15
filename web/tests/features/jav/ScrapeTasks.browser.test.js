@@ -70,13 +70,19 @@ test(
  const original=window.fetch, Source=window.EventSource;
  window.EventSource=class {constructor(url){if(url!='/jav/scrape/events')return new Source(url);window.events=this}close(){}};
  window.updated=false;
+ window.directoryReads=0;
+ const started=Date.now()-5000;
  window.fetch=async (input,init)=>{
  const url=new URL(input,location.origin)
- if(url.pathname==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
- const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:Date.now()}
+ if(url.pathname==='/directories'){
+ window.directoryReads++
+ return Response.json([{id:8,path:'/media/test',enabled:true}])
+ }
+ const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started,finished:window.updated?started+7000:0}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
  const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
+ Object.assign(tasks[0],{started,finished:batch.finished})
  if(window.scanResult?.status==='canceled')Object.assign(tasks[0],{status:'unmatched',jav_id:0,code:'XYZ-999'})
  const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:{[batch.status]:601}
  return Response.json({scan:window.updated?{...batch,status:"partial",...window.scanResult}:batch,tasks,total:Object.values(counts).reduce((a,b)=>a+b,0),counts})
@@ -91,6 +97,9 @@ test(
     await evaluate(`{
  window.dialog=${modal}
  window.list=dialog.querySelector('[aria-label="Task list"]')
+ window.readsOnOpen=window.directoryReads
+ window.timerText=()=>list.querySelector('button').lastElementChild.textContent
+ window.firstTime=timerText()
  window.nextPage=dialog.querySelector('[aria-label="Next page"]')
  window.topBefore=nextPage.getBoundingClientRect().top
  list.scrollTop=420
@@ -104,8 +113,11 @@ test(
     assert.equal(await evaluate('list.textContent.includes("Waiting for movie enrichment")'), true)
     assert.ok(await evaluate("list.querySelector('button').offsetHeight <= 44"))
     assert.ok(await evaluate("dialog.querySelector('input[type=search]').offsetWidth <= 224"))
+    await waitFor('timerText()!==firstTime')
+    assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
+    assert.equal(await evaluate('timerText()'), '7.00s')
     assert.doesNotMatch(
       await evaluate("dialog.querySelector('section strong').textContent"),
       /Partial|Success/
@@ -172,8 +184,10 @@ test(
       'window.scanResult={status:"failed",error:"directory read failed"};window.events.onmessage()'
     )
     await waitFor('dialog.textContent.includes("directory read failed")')
+    assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
     await waitFor('!' + modal + ' && ' + openTask)
+    await waitFor('window.directoryReads > window.readsOnOpen')
   }
 )
 

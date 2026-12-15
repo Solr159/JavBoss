@@ -47,6 +47,24 @@ test(
     const stopping = `${modal}.querySelector('button[aria-label="Stopping..."]')`
     const start = `${modal}.querySelector('button[aria-label^="Manual scan"]')`
     await waitFor(stop)
+    const text = await evaluate(`${modal}.textContent`)
+    assert.match(text, /Status: Scanning/)
+    assert.match(text, /Scraped videos/)
+    const taskPlacement = `(() => {
+      const settings = ${modal}.querySelector('button[aria-label="Edit scan settings"]').getBoundingClientRect()
+      const tasks = [...${modal}.querySelectorAll('button')].find(b => b.textContent === 'Scrape tasks').getBoundingClientRect()
+      return tasks.left > settings.right && tasks.top < settings.bottom && tasks.bottom > settings.top && tasks.right <= innerWidth
+    })()`
+    for (const width of [1280, 375]) {
+      await command('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      await waitFor(taskPlacement)
+    }
+    await command('Emulation.clearDeviceMetricsOverride')
     await evaluate(`${stop}.click()`)
     await waitFor(`${stopping}?.disabled && window.releaseStopRequest`)
     assert.equal(await evaluate(`Boolean(${start})`), false)

@@ -359,7 +359,7 @@ export default function DirectoryManager({
   }, [open])
 
   useEffect(() => {
-    if (!open || !onRefresh) return undefined
+    if (!open || !onRefresh || scrapeDirectory) return undefined
 
     let refreshing = false
     const refresh = async () => {
@@ -377,7 +377,7 @@ export default function DirectoryManager({
     refresh()
     const timer = window.setInterval(refresh, 1000)
     return () => window.clearInterval(timer)
-  }, [onRefresh, open])
+  }, [onRefresh, open, scrapeDirectory])
 
   const checkFFmpeg = async () => {
     if (!onOpenFFmpegTools) return true
@@ -708,7 +708,7 @@ export default function DirectoryManager({
                           </span>
                         )}
                         <span className={scanActive ? 'px-3' : 'pr-3'}>
-                          {zh('已扫描视频', 'Scanned videos')}{' '}
+                          {zh('已入库视频', 'Videos in library')}{' '}
                           <strong className="font-semibold tabular-nums text-zinc-800 dark:text-ui-text">
                             {Number(d.scanned_video_count) || 0}
                           </strong>
@@ -720,15 +720,6 @@ export default function DirectoryManager({
                           </strong>
                         </span>
                       </div>
-                    )}
-                    {!isEditing && (
-                      <button
-                        type="button"
-                        className="text-xs font-medium text-ui-primary-hover hover:underline dark:text-blue-300"
-                        onClick={() => setScrapeDirectory(d)}
-                      >
-                        {zh('刮削任务', 'Scrape tasks')}
-                      </button>
                     )}
                     {!isEditing && (
                       <span
@@ -788,7 +779,7 @@ export default function DirectoryManager({
                           </IconButton>
                         </Tooltip>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1 text-xs font-normal text-zinc-500 dark:text-ui-faint">
+                      <div className="flex min-w-0 items-center gap-1">
                         <span>{scanSettingsDisplay}</span>
                         <Tooltip title={zh('编辑扫描设置', 'Edit scan settings')} arrow>
                           <span className="inline-flex">
@@ -808,6 +799,13 @@ export default function DirectoryManager({
                             </IconButton>
                           </span>
                         </Tooltip>
+                        <button
+                          type="button"
+                          className="ml-2 shrink-0 text-xs font-medium text-ui-primary-hover hover:underline dark:text-blue-300"
+                          onClick={() => setScrapeDirectory(d)}
+                        >
+                          {zh('刮削任务', 'Scrape tasks')}
+                        </button>
                       </div>
                     </div>
                   )}

@@ -1,5 +1,14 @@
 import { Pagination, useMediaQuery } from '@mui/material'
-import { useEffect, useState, useRef } from 'react'
+import {
+  createContext,
+  memo,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+} from 'react'
 import {
   describeStep,
   elapsed,
@@ -13,7 +22,7 @@ import { getErrorMessage } from '@/utils/errors'
 
 const pageSize = 50
 
-function TaskPagination({ total, offset, onChange }) {
+const TaskPagination = memo(function TaskPagination({ total, offset, onChange }) {
   const wide = useMediaQuery('(min-width: 900px)')
   const start = total ? offset + 1 : 0
   const end = Math.min(offset + pageSize, total)
@@ -48,7 +57,7 @@ function TaskPagination({ total, offset, onChange }) {
       />
     </div>
   )
-}
+})
 
 const names = {
   pending: ['等待中', 'Pending'],
@@ -94,10 +103,33 @@ const tone = (s) =>
     running: 'text-blue-600 dark:text-blue-300',
     partial: 'text-amber-700 dark:text-amber-400',
   })[s] || 'text-zinc-500 dark:text-ui-secondary'
-const duration = (row) =>
-  row.started
-    ? (Math.max(0, (row.finished || Date.now()) - row.started) / 1000).toFixed(2) + 's'
-    : '—'
+const Clock = createContext(0)
+
+// SSE only reports changes. One clock keeps active durations moving between events.
+function TaskClock({ active, children }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => startTransition(() => setNow(Date.now())), 1000)
+    return () => window.clearInterval(timer)
+  }, [active])
+  return <Clock.Provider value={now}>{children}</Clock.Provider>
+}
+
+function LiveDuration({ started }) {
+  const now = useContext(Clock)
+  return formatDuration(started, now)
+}
+
+function formatDuration(started, finished) {
+  return (Math.max(0, finished - started) / 1000).toFixed(2) + 's'
+}
+
+function Duration({ started, finished }) {
+  if (!started) return '—'
+  return finished ? formatDuration(started, finished) : <LiveDuration started={started} />
+}
 
 function SourceLookups({ attempts, ordered }) {
   const List = ordered ? 'ol' : 'ul'
@@ -264,6 +296,69 @@ function Details({ task, action, busy }) {
   )
 }
 
+const TaskRow = memo(function TaskRow({
+  id,
+  sequence,
+  filename,
+  code,
+  shared,
+  status,
+  statusText,
+  started,
+  finished,
+  expanded,
+  setExpanded,
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={() => {
+        setExpanded(expanded ? 0 : id)
+      }}
+      className="flex h-11 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs hover:bg-zinc-50 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:hover:bg-ui-hover dark:aria-expanded:bg-blue-500/10 dark:aria-expanded:text-blue-300 sm:h-9 sm:gap-3 sm:px-2"
+    >
+      <span className="w-8 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-10">
+        {sequence}
+      </span>
+      <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
+        <span
+          className="block min-w-0 flex-1 truncate text-[13px] font-medium leading-5"
+          title={filename}
+        >
+          {filename}
+        </span>
+        {(code || shared) && (
+          <span className="flex min-w-0 items-center gap-1.5 text-zinc-500 dark:text-ui-secondary sm:max-w-[38%]">
+            {code && (
+              <span className="truncate font-mono" title={code}>
+                {code}
+              </span>
+            )}
+            {shared && (
+              <span
+                className="shrink-0 rounded bg-blue-50 px-1 text-[11px] text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+                title={zh('共享影片信息', 'Shared movie data')}
+              >
+                {zh('共享', 'Shared')}
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+      <span
+        className={'max-w-[32%] truncate text-right sm:w-36 ' + tone(status)}
+        title={statusText}
+      >
+        {statusText}
+      </span>
+      <span className="w-14 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-16">
+        <Duration started={started} finished={finished} />
+      </span>
+    </button>
+  )
+})
+
 export default function ScrapeTasks({ directoryId, video }) {
   const [location, setLocation] = useState(video?.location_id)
   const scan = useRef()
@@ -287,7 +382,12 @@ export default function ScrapeTasks({ directoryId, video }) {
     // Coalesce notifications while a snapshot is loading, without starving slow clients.
     let loading = false,
       again = false
-    async function load() {
+    async function load(background = false) {
+      const publish = (next) => {
+        if (background) startTransition(() => setSnapshot(next))
+        else setSnapshot(next)
+        setError('')
+      }
       if (loading) {
         again = true
         return
@@ -308,8 +408,7 @@ export default function ScrapeTasks({ directoryId, video }) {
           const detail = file?.id ? await get('tasks/' + file.id) : null
           if (!signal.aborted) {
             if (file && !location) setLocation(file.location_id)
-            setSnapshot({ files, detail, empty: !file?.id })
-            setError('')
+            publish({ files, detail, empty: !file?.id })
           }
           return
         }
@@ -329,12 +428,11 @@ export default function ScrapeTasks({ directoryId, video }) {
         const row = !changed && page.tasks?.find((t) => t.id === expanded)
         const detail = row ? await get('tasks/' + expanded) : null
         if (!signal.aborted) {
-          setSnapshot({
+          publish({
             page,
             listKey: JSON.stringify([directoryId, id, status, query, offset]),
             detail: detail?.scan_id === row?.scan_id ? detail : null,
           })
-          setError('')
         }
       } catch (e) {
         if (!signal.aborted) setError(getErrorMessage(e))
@@ -342,12 +440,12 @@ export default function ScrapeTasks({ directoryId, video }) {
         loading = false
         if (again && !signal.aborted) {
           again = false
-          load()
+          load(true)
         }
       }
     }
     load()
-    reload.current = load
+    reload.current = () => load(true)
     return () => {
       reload.current = null
       controller.abort()
@@ -367,6 +465,10 @@ export default function ScrapeTasks({ directoryId, video }) {
     return () => events.close()
   }, [])
 
+  const changePage = useCallback((next) => {
+    setOffset(next)
+    setExpanded(0)
+  }, [])
   const filter = (value) => {
     setStatus(value)
     setOffset(0)
@@ -433,7 +535,7 @@ export default function ScrapeTasks({ directoryId, video }) {
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden text-sm text-zinc-800 dark:text-ui-text">
       {notices}
       {page && (
-        <>
+        <TaskClock active={active || page.tasks?.some((t) => t.started && !t.finished)}>
           <section className="shrink-0 space-y-1.5 rounded-lg border px-2.5 py-2 text-xs dark:border-ui-border">
             <div className="flex min-h-6 items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
@@ -460,7 +562,9 @@ export default function ScrapeTasks({ directoryId, video }) {
                 {zh('已完成', 'Finished')} {done} / {total}
               </span>
               {page.scan && (
-                <span className="ml-auto hidden tabular-nums sm:inline">{duration(page.scan)}</span>
+                <span className="ml-auto hidden tabular-nums sm:inline">
+                  <Duration started={page.scan.started} finished={page.scan.finished} />
+                </span>
               )}
             </div>
             <progress
@@ -513,14 +617,7 @@ export default function ScrapeTasks({ directoryId, video }) {
                 setExpanded(0)
               }}
             />
-            <TaskPagination
-              total={page.total}
-              offset={offset}
-              onChange={(next) => {
-                setOffset(next)
-                setExpanded(0)
-              }}
-            />
+            <TaskPagination total={page.total} offset={offset} onChange={changePage} />
           </div>
           <div
             key={listKey}
@@ -530,52 +627,19 @@ export default function ScrapeTasks({ directoryId, video }) {
           >
             {page.tasks?.map((t) => (
               <div key={t.id}>
-                <button
-                  type="button"
-                  aria-expanded={expanded === t.id}
-                  onClick={() => {
-                    setExpanded(expanded === t.id ? 0 : t.id)
-                  }}
-                  className="flex h-11 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs hover:bg-zinc-50 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:hover:bg-ui-hover dark:aria-expanded:bg-blue-500/10 dark:aria-expanded:text-blue-300 sm:h-9 sm:gap-3 sm:px-2"
-                >
-                  <span className="w-8 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-10">
-                    {t.sequence}
-                  </span>
-                  <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
-                    <span
-                      className="block min-w-0 flex-1 truncate text-[13px] font-medium leading-5"
-                      title={t.filename}
-                    >
-                      {t.filename}
-                    </span>
-                    {t.jav_id > 0 && (t.code || t.shared) && (
-                      <span className="flex min-w-0 items-center gap-1.5 text-zinc-500 dark:text-ui-secondary sm:max-w-[38%]">
-                        {t.code && (
-                          <span className="truncate font-mono" title={t.code}>
-                            {t.code}
-                          </span>
-                        )}
-                        {t.shared && (
-                          <span
-                            className="shrink-0 rounded bg-blue-50 px-1 text-[11px] text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
-                            title={zh('共享影片信息', 'Shared movie data')}
-                          >
-                            {zh('共享', 'Shared')}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    className={'max-w-[32%] truncate text-right sm:w-36 ' + tone(t.status)}
-                    title={t.current ? stepTitle(t.current) : taskLabel(t)}
-                  >
-                    {t.current ? stepTitle(t.current) : taskLabel(t)}
-                  </span>
-                  <span className="w-14 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-16">
-                    {duration(t)}
-                  </span>
-                </button>
+                <TaskRow
+                  id={t.id}
+                  sequence={t.sequence}
+                  filename={t.filename}
+                  code={t.jav_id > 0 ? t.code : ''}
+                  shared={t.jav_id > 0 && t.shared}
+                  status={t.status}
+                  statusText={t.current ? stepTitle(t.current) : taskLabel(t)}
+                  started={t.started}
+                  finished={t.finished}
+                  expanded={expanded === t.id}
+                  setExpanded={setExpanded}
+                />
                 {expanded === t.id && detail?.id === t.id && (
                   <Details task={detail} action={action} busy={busy} />
                 )}
@@ -585,7 +649,7 @@ export default function ScrapeTasks({ directoryId, video }) {
               <p className="py-4 text-center">{zh('暂无匹配文件', 'No matching files')}</p>
             )}
           </div>
-        </>
+        </TaskClock>
       )}
     </div>
   )
