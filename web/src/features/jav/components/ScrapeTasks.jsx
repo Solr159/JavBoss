@@ -458,7 +458,9 @@ export default function ScrapeTasks({ directoryId, video }) {
               {page.scan?.id > 0 && (
                 <strong className="min-w-0 flex-1 truncate">
                   {active ? zh('正在扫描', 'Scanning') : zh('最近扫描', 'Last scan')} ·{' '}
-                  {new Date(page.scan.started).toLocaleString()} · {label(page.scan.status)}
+                  {new Date(page.scan.started).toLocaleString()}
+                  {page.scan.status === 'canceled' && zh(' · 扫描已取消', ' · Scan canceled')}
+                  {page.scan.status === 'failed' && zh(' · 扫描异常', ' · Scan failed')}
                 </strong>
               )}
               {active && (

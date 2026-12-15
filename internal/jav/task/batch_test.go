@@ -366,7 +366,7 @@ func TestRescanImmediatelyRetriesMissingSeries(t *testing.T) {
 					t.Fatal(err)
 				}
 				row := models.JavScrapeTask{Code: movie.Code, JavID: movie.ID}
-				err = b.enrich(ctx, &row)
+				_, err = b.enrich(ctx, &row)
 				if finishErr := b.Finish(err); finishErr != nil || err != nil {
 					t.Fatalf("run %v finish %v", err, finishErr)
 				}

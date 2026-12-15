@@ -14,7 +14,7 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 	conn := openTestDB(newTestDependencies(), t)
 	store := NewStore(conn)
 	ctx := t.Context()
-	dirs := []models.Directory{{Path: "/one", LastScanID: 1}, {Path: "/two", LastScanID: 2}}
+	dirs := []models.Directory{{Path: "/one", LastScanID: 1, ScrapeStatus: "partial"}, {Path: "/two", LastScanID: 2}}
 	movie := models.Jav{Code: "ABC-001"}
 	videos := []models.Video{{Fingerprint: "first"}, {Fingerprint: "second"}}
 	check := func(err error) {
@@ -41,6 +41,11 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 		check(err)
 		if page.Total != 2 || page.Movies != 1 || page.Counts[status] != 2 {
 			t.Fatalf("shared status %+v", page)
+		}
+		directory, err := store.ScrapePage(ctx, dirs[0].ID, "", "", 0)
+		check(err)
+		if directory.Scan.Status != "completed" || directory.Counts[status] != 1 {
+			t.Fatalf("scan status %q, counts %v", directory.Scan.Status, directory.Counts)
 		}
 		for _, row := range rows {
 			d, err := store.ScrapeDetail(ctx, row.ID)
@@ -108,6 +113,57 @@ func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
 			if row.Sequence != int64(offset+i+1) {
 				t.Fatalf("sequence %d at %d", row.Sequence, offset+i)
 			}
+		}
+	}
+}
+
+func TestDirectoryScanLifecycle(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	dir := models.Directory{Path: "/test"}
+	if err := conn.Create(&dir).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	read := func() *ScrapeScan {
+		t.Helper()
+		p, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Scan
+	}
+	if got := read(); got != nil && got.ID != 0 {
+		t.Fatal("unscanned directory has a scan")
+	}
+	for i, tc := range []struct {
+		status, message string
+		recover         bool
+	}{
+		{"failed", "read failure", false},
+		{"canceled", "", false},
+		{"canceled", "", true},
+		{"completed", "", false},
+	} {
+		scan := ScrapeScan{ID: int64(i + 1), DirectoryID: dir.ID, Started: 10, Status: "running"}
+		if err := store.SaveScan(scan); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(); got.Status != "running" || got.Error != "" {
+			t.Fatalf("start: %+v", got)
+		}
+		if tc.recover {
+			if err := store.RecoverScrapes(ctx); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			scan.Status, scan.Error, scan.Finished = tc.status, tc.message, 20
+			if err := store.SaveScan(scan); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := read(); got.Status != tc.status || got.Error != tc.message || got.Finished == 0 {
+			t.Fatalf("want %+v, got %+v", tc, got)
 		}
 	}
 }

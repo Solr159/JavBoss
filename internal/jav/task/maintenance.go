@@ -63,6 +63,7 @@ func Library(ctx context.Context, rebuild bool) (int64, error) {
 	maintenance.latest[trigger] = m
 	revision.Add(1)
 	go func() {
+		partial := false
 		publish := func() {
 			maintenance.Lock()
 			maintenance.latest[trigger] = m
@@ -72,14 +73,17 @@ func Library(ctx context.Context, rebuild bool) (int64, error) {
 		defer func() {
 			b.Finish(nil)
 			m.ScrapeScan = b.row
+			if partial && m.Status == "success" {
+				m.Status = "partial"
+			}
 			publish()
 		}()
 		for i := range rows {
 			if b.ctx.Err() != nil {
 				return
 			}
-			if err := b.enrich(b.ctx, &rows[i]); err != nil {
-				b.partial.Store(true)
+			if status, err := b.enrich(b.ctx, &rows[i]); err != nil || status == "partial" {
+				partial = true
 			}
 			if b.ctx.Err() == nil {
 				m.Done++

@@ -19,7 +19,6 @@ type Batch struct {
 	cancel   context.CancelFunc
 	store    *db.Store
 	cache    map[string]*flight // guarded by coordinator.mu
-	partial  atomic.Bool
 	sequence atomic.Int64
 }
 
@@ -106,8 +105,9 @@ func (b *Batch) Finish(err error) error {
 	coordinator.Unlock()
 	defer b.cancel()
 	b.row.Status = "success"
-	if b.partial.Load() {
-		b.row.Status = "partial"
+	// File and movie results can change after the directory scan ends.
+	if b.row.DirectoryID != 0 {
+		b.row.Status = "completed"
 	}
 	if err != nil {
 		b.row.Status = "failed"

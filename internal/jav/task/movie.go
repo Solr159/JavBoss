@@ -41,7 +41,7 @@ func acquireMovie(ctx context.Context, id int64) (func(), error) {
 
 var coverSlots = make(chan struct{}, 3)
 
-func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeTask) error {
+func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeTask) (string, error) {
 	key := fmt.Sprintf("movie:%d", t.JavID)
 	if b.row.Trigger == "rebuild" {
 		key += fmt.Sprintf(":rebuild:%d", b.ID())
@@ -53,10 +53,7 @@ func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeTask) error {
 	job, err := b.shared(ctx, key, models.JavScrapeJob{JavID: t.JavID, Code: t.Code}, file, func(work context.Context, j *models.JavScrapeJob, _ *flight) error {
 		return b.fill(work, j)
 	})
-	if job.Status == "partial" {
-		b.partial.Store(true)
-	}
-	return err
+	return job.Status, err
 }
 
 func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {

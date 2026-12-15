@@ -79,14 +79,10 @@ func (b *Batch) runStage(t *models.JavScrapeTask, slots chan struct{}, run func(
 			}
 			err = ctx.Err()
 		}
-		if t.Status == "failed" || t.Status == "canceled" {
-			b.partial.Store(true)
-		}
 		if t.Status != "pending" {
 			t.Finished = now()
 		}
 		if e := progress(b.store.SaveTask(t)); e != nil {
-			b.partial.Store(true)
 			err = e
 		}
 	}()
@@ -176,10 +172,9 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 }
 
 func (b *Batch) complete(ctx context.Context, t *models.JavScrapeTask) error {
-	if err := b.enrich(ctx, t); err != nil {
+	if _, err := b.enrich(ctx, t); err != nil {
 		// A saved movie error follows the shared job on subsequent retries.
 		// Storage failures without a movie result belong to this file run.
-		b.partial.Store(true)
 		if ctx.Err() == nil {
 			j, readErr := b.store.MovieJob(ctx, t.JavID)
 			if readErr != nil || j.Finished == 0 || j.Status != "failed" {

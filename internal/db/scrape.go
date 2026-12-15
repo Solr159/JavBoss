@@ -208,6 +208,10 @@ func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string,
 			if err := tx.First(&d, dir).Error; err != nil {
 				return err
 			}
+			// Older scans stored a snapshot of the individual task outcomes.
+			if d.ScrapeStatus == "partial" || d.ScrapeStatus == "success" {
+				d.ScrapeStatus = "completed"
+			}
 			p.Scan = &ScrapeScan{ID: d.LastScanID, DirectoryID: dir, Started: d.ScrapeStarted, Finished: d.ScrapeFinished, Status: d.ScrapeStatus, Error: d.ScrapeError}
 			q = q.Where("t.directory_id=?", dir)
 		}

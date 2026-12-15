@@ -77,7 +77,7 @@ test(
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
  const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
- return Response.json({scan:batch,tasks,total:601,movies:1,counts:{[batch.status]:601}})
+ return Response.json({scan:window.updated?{...batch,status:"partial"}:batch,tasks,total:601,movies:1,counts:{[batch.status]:601}})
  }
  return original(input,init)
  }
@@ -104,6 +104,10 @@ test(
     assert.ok(await evaluate("dialog.querySelector('input[type=search]').offsetWidth <= 224"))
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
+    assert.doesNotMatch(
+      await evaluate("dialog.querySelector('section strong').textContent"),
+      /Partial|Success/
+    )
     assert.equal(
       await evaluate(
         'nextPage.getBoundingClientRect().top===topBefore && list.scrollTop===420 && dialog.scrollTop===0'
