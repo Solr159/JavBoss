@@ -218,7 +218,7 @@ function Details({ task, action, busy }) {
               {zh('取消任务', 'Cancel task')}
             </button>
           )}
-          {task.finished > 0 && task.status !== 'running' && (
+          {task.finished > 0 && task.status !== 'running' && task.status !== 'pending' && (
             <button
               type="button"
               className={button + ' !py-1'}

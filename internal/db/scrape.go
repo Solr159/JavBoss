@@ -160,7 +160,7 @@ func (s *Store) ClaimScrape(ctx context.Context, id int64) (models.JavScrapeTask
 	err := s.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		q := tx.Model(&models.JavScrapeTask{}).
 			Where("id=? AND finished>0", id).
-			Where("NOT EXISTS (SELECT 1 FROM jav_scrape_job j WHERE j.jav_id=jav_scrape_task.jav_id AND j.status='running')").
+			Where("NOT EXISTS (SELECT 1 FROM jav_scrape_job j WHERE j.jav_id=jav_scrape_task.jav_id AND j.status IN ('running','pending'))").
 			Updates(map[string]any{
 				"status": "pending", "finished": 0, "started": 0, "steps": nil,
 				"error": "", "jav_id": 0, "code": "",
@@ -212,13 +212,16 @@ type ScrapeListItem struct {
 
 // Never copy the movie outcome into the file status. Every reader sees retries
 // through this join, including tasks outside the directory's latest scan.
-const effectiveStatus = "CASE WHEN t.status='success' THEN coalesce(j.status,t.status) ELSE t.status END"
+const effectiveStatus = `CASE
+ WHEN t.status='running' AND j.status='pending' THEN 'pending'
+ WHEN t.status='success' THEN coalesce(j.status,t.status)
+ ELSE t.status END`
 const scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,t.video_id,t.filename,t.code,t.jav_id,
  t.jav_id>0 AND EXISTS(SELECT 1 FROM jav_scrape_task sibling WHERE sibling.jav_id=t.jav_id AND sibling.id<>t.id) AS shared,
  t.started,t.finished,t.status AS file_status,d.path AS directory_path,j.started AS job_started,j.finished AS job_finished,
  CASE WHEN t.status='success' THEN coalesce(j.error,'') ELSE t.error END AS error,` + effectiveStatus + ` AS status,
  CASE WHEN j.status='running' AND t.status IN ('running','success') THEN json_extract(j.steps,'$[#-1].name')
- WHEN t.status='running' THEN json_extract(t.steps,'$[#-1].name') END AS current`
+ WHEN t.status='running' AND j.status IS NOT 'pending' THEN json_extract(t.steps,'$[#-1].name') END AS current`
 
 func scrapeQuery(conn *gorm.DB) *gorm.DB {
 	return conn.Table("jav_scrape_task t").Joins("JOIN directory d ON d.id=t.directory_id LEFT JOIN jav_scrape_job j ON j.jav_id=t.jav_id AND t.status<>'pending'")

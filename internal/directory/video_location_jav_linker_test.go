@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -12,14 +14,16 @@ import (
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
+	"javboss/internal/jav/scrape/cover"
 	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
 // The initial response includes a series, but the scan must still use AVBASE.
 type delayedSeriesCache struct {
-	blocked chan struct{}
-	release chan struct{}
+	coverURL string
+	blocked  chan struct{}
+	release  chan struct{}
 }
 
 func (*delayedSeriesCache) Set(string, []byte, time.Time) error { return nil }
@@ -31,6 +35,7 @@ func (c *delayedSeriesCache) Get(key string, _ time.Time) ([]byte, bool, error) 
 	case strings.Contains(key, ":javbus:"):
 		info.Provider = scrape.ProviderJavBus
 		info.Series = "Initial"
+		info.CoverURL = c.coverURL
 	case strings.Contains(key, ":javdatabase:"):
 		info.Studio = "Studio"
 	case strings.Contains(key, ":avbase:"):
@@ -47,7 +52,7 @@ func (c *delayedSeriesCache) Get(key string, _ time.Time) ([]byte, bool, error) 
 func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 	for _, stop := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancel=%t", stop), func(t *testing.T) {
-			const count = javMovieWorkerCount + 4
+			const count = task.MetadataConcurrency + 4
 			conn, err := db.Open(filepath.Join(t.TempDir(), "links.db"))
 			if err != nil {
 				t.Fatal(err)
@@ -64,7 +69,14 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			if err := conn.Create(&dir).Error; err != nil {
 				t.Fatal(err)
 			}
-			cache := &delayedSeriesCache{make(chan struct{}, count), make(chan struct{})}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "image/jpeg")
+				_, _ = w.Write([]byte(strings.Repeat("x", 8192)))
+			}))
+			defer server.Close()
+			cover.Start(t.Context(), t.TempDir(), nil)
+			defer cover.Start(t.Context(), "", nil)
+			cache := &delayedSeriesCache{server.URL + "/cover.jpg", make(chan struct{}, count), make(chan struct{})}
 			scrape.SetCache(cache)
 			defer scrape.SetCache(nil)
 			release := sync.OnceFunc(func() { close(cache.release) })
@@ -96,7 +108,7 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			go func() { links.Wait(); close(done) }()
 			defer func() { release(); <-done }()
 			deadline := time.After(5 * time.Second)
-			for range javMovieWorkerCount {
+			for range task.MetadataConcurrency {
 				select {
 				case <-cache.blocked:
 				case <-deadline:
@@ -121,9 +133,35 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 				t.Fatal("scan finished before enrichment")
 			default:
 			}
-			page, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
-			if err != nil || page.Total != count || page.Counts["pending"] != count-javMovieWorkerCount || page.Counts["running"] != javMovieWorkerCount {
-				t.Fatalf("in progress counts=%v total=%d err=%v", page.Counts, page.Total, err)
+			// All covers must finish even while all metadata slots are blocked.
+			for {
+				page, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ready := 0
+				for _, row := range page.Tasks {
+					if cover.Exists(row.Code) {
+						ready++
+					}
+				}
+				if ready == count && page.Counts["pending"] == count-task.MetadataConcurrency && page.Counts["running"] == task.MetadataConcurrency {
+					for _, row := range page.Tasks {
+						if row.Status != "pending" {
+							continue
+						}
+						d, err := store.ScrapeDetail(ctx, row.ID)
+						if err != nil || d.Current != "" || len(d.Steps) != d.FileStepCount+1 || d.Steps[d.FileStepCount].Name != "cover" || d.Steps[d.FileStepCount].Status != "success" {
+							t.Fatalf("queued metadata detail=%+v err=%v", d, err)
+						}
+					}
+					break
+				}
+				select {
+				case <-deadline:
+					t.Fatalf("covers=%d/%d counts=%v", ready, count, page.Counts)
+				case <-time.After(10 * time.Millisecond):
+				}
 			}
 			want := "success"
 			if stop {
@@ -132,7 +170,7 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			}
 			release()
 			<-done
-			page, err = store.ScrapePage(t.Context(), dir.ID, "", "", 0)
+			page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
 			if err != nil || page.Counts[want] != count {
 				t.Fatalf("finished counts=%v err=%v", page.Counts, err)
 			}

@@ -39,7 +39,47 @@ func acquireMovie(ctx context.Context, id int64) (func(), error) {
 	}
 }
 
+const MetadataConcurrency = 8
+
 var coverSlots = make(chan struct{}, 3)
+var metadataSlots = make(chan struct{}, MetadataConcurrency)
+
+// Queue the shared movie once, regardless of how many files are waiting for it.
+// Publish pending only when a stage actually has to wait for capacity.
+func (b *Batch) enterStage(ctx context.Context, j *models.JavScrapeJob, slots chan struct{}) error {
+	select {
+	case slots <- struct{}{}:
+		return nil
+	default:
+	}
+	j.Status = "pending"
+	if err := progress(b.store.SaveJob(j)); err != nil {
+		return err
+	}
+	select {
+	case slots <- struct{}{}:
+		j.Status = "running"
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (b *Batch) downloadCover(ctx context.Context, j *models.JavScrapeJob, r steps) error {
+	if !cover.Enabled() {
+		return r.skip("cover", "disabled")
+	}
+	if cover.Exists(j.Code) {
+		return r.skip("cover", "exists")
+	}
+	if err := b.enterStage(ctx, j, coverSlots); err != nil {
+		return err
+	}
+	defer func() { <-coverSlots }()
+	return r.run(ctx, "cover", func(ctx context.Context) (stepResult, error) {
+		return stepResult{data: map[string]any{"code": j.Code}}, cover.Ensure(ctx, j.Code)
+	})
+}
 
 func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeTask) (string, error) {
 	key := fmt.Sprintf("movie:%d", t.JavID)
@@ -66,9 +106,20 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 	}
 	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveJob(j)) }}
 	partial := false
+	if b.row.Trigger != "rebuild" {
+		err = b.downloadCover(ctx, j, r)
+		partial = err != nil && !errors.Is(err, scrape.ErrNotFound)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := b.enterStage(ctx, j, metadataSlots); err != nil {
+		return err
+	}
+	defer func() { <-metadataSlots }()
 	hasStudio := m.StudioID != nil
 	hasSeries := m.SeriesID != nil || m.SeriesEnID != nil
-	for _, name := range []string{"cover", "studio", "series", "series_studio", "idols"} {
+	for _, name := range []string{"studio", "series", "series_studio", "idols"} {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -81,11 +132,9 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 			reason = "no_series"
 		case name == "series_studio" && !hasStudio:
 			reason = "no_studio"
-		case name == "cover" && !cover.Enabled():
-			reason = "disabled"
-		case name == "cover" && cover.Exists(m.Code), name == "studio" && m.StudioID != nil, name == "series" && m.SeriesID != nil, name == "idols" && m.HasIdols:
+		case name == "studio" && m.StudioID != nil, name == "series" && m.SeriesID != nil, name == "idols" && m.HasIdols:
 			reason = "exists"
-		case name != "cover" && name != "series_studio" && m.ReleaseUnix <= 0:
+		case name != "series_studio" && m.ReleaseUnix <= 0:
 			reason = "undated"
 		}
 		if reason != "" {
@@ -95,29 +144,19 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 			continue
 		}
 		err = r.run(ctx, name, func(ctx context.Context) (stepResult, error) {
-			switch name {
-			case "series_studio":
+			if name == "series_studio" {
 				return b.linkSeriesStudio(ctx, m.ID)
-			case "cover":
-				select {
-				case coverSlots <- struct{}{}:
-					defer func() { <-coverSlots }()
-				case <-ctx.Done():
-					return stepResult{}, ctx.Err()
-				}
-				return stepResult{data: map[string]any{"code": m.Code}}, cover.Ensure(ctx, m.Code)
-			default:
-				data, err := enrichment.FillMovie(ctx, m.JavEnrichmentItem, name)
-				if err != nil {
-					return stepResult{}, err
-				}
-				if len(data) == 0 {
-					return stepResult{}, scrape.ErrNotFound
-				}
-				hasStudio = hasStudio || name == "studio"
-				hasSeries = hasSeries || name == "series"
-				return stepResult{data: data}, nil
 			}
+			data, err := enrichment.FillMovie(ctx, m.JavEnrichmentItem, name)
+			if err != nil {
+				return stepResult{}, err
+			}
+			if len(data) == 0 {
+				return stepResult{}, scrape.ErrNotFound
+			}
+			hasStudio = hasStudio || name == "studio"
+			hasSeries = hasSeries || name == "series"
+			return stepResult{data: data}, nil
 		})
 		if err != nil && !errors.Is(err, scrape.ErrNotFound) {
 			partial = true

@@ -15,7 +15,6 @@ import (
 
 var errUnmatched = errors.New("no matching movie")
 var linkSlots = make(chan struct{}, 8)
-var movieSlots = make(chan struct{}, 8)
 
 func (b *Batch) Queue(location, video int64, path string) (*models.JavScrapeTask, error) {
 	t := &models.JavScrapeTask{DirectoryID: b.row.DirectoryID, ScanID: b.ID(), Sequence: b.sequence.Add(1), LocationID: location, VideoID: video, Filename: path, Status: "pending"}
@@ -32,14 +31,14 @@ func (b *Batch) Run(t *models.JavScrapeTask) error {
 
 // Link hands successfully linked files back to the scanner for the movie queue.
 func (b *Batch) Link(t *models.JavScrapeTask) error {
-	return b.runStage(t, linkSlots, b.link)
+	return b.runStage(t, b.link)
 }
 
 func (b *Batch) Complete(t *models.JavScrapeTask) error {
-	return b.runStage(t, movieSlots, b.complete)
+	return b.runStage(t, b.complete)
 }
 
-func (b *Batch) runStage(t *models.JavScrapeTask, slots chan struct{}, run func(context.Context, *models.JavScrapeTask) error) (err error) {
+func (b *Batch) runStage(t *models.JavScrapeTask, run func(context.Context, *models.JavScrapeTask) error) (err error) {
 	ctx, cancel := context.WithCancel(b.ctx)
 	defer cancel()
 	coordinator.Lock()
@@ -87,17 +86,17 @@ func (b *Batch) runStage(t *models.JavScrapeTask, slots chan struct{}, run func(
 			err = e
 		}
 	}()
-	select {
-	case slots <- struct{}{}:
-		defer func() { <-slots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 	t.Status = "running"
 	return run(ctx, t)
 }
 
 func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
+	select {
+	case linkSlots <- struct{}{}:
+		defer func() { <-linkSlots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	t.Started = now()
 	if err := progress(b.store.SaveTask(t)); err != nil {
 		return err

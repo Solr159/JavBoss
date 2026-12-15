@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	javLinkWorkerCount  = 4
-	javLinkQueueSize    = 4096
-	javMovieWorkerCount = 8
+	javLinkWorkerCount = 4
+	javLinkQueueSize   = 4096
+	// Bound the number of files holding a shared job while metadata lags behind covers.
+	javMovieWindow = 256
 )
 
 type javLinkBatch struct {
@@ -39,10 +40,10 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 }
 
 // Keep slow provider and cover requests out of the file lookup pool. The
-// bounded second queue belongs to the scan and is drained before it finishes.
+// shared job limits cover and metadata concurrency independently.
 func (b *javLinkBatch) start() {
 	b.movies = make(chan *models.JavScrapeTask, javLinkQueueSize)
-	for range javMovieWorkerCount {
+	for range javMovieWindow {
 		b.movieWorkers.Go(func() {
 			for t := range b.movies {
 				if err := b.batch.Complete(t); err != nil && !errors.Is(err, context.Canceled) {

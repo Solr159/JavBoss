@@ -35,7 +35,7 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 		check(store.QueueScrape(&row))
 		rows = append(rows, row)
 	}
-	for _, status := range []string{"partial", "running", "success"} {
+	for _, status := range []string{"partial", "running", "pending", "success"} {
 		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: status, Started: 10, Steps: []models.JavScrapeStep{{Name: "series", Status: status}}}
 		check(store.SaveJob(&job))
 		page, err := store.ScrapePage(ctx, 0, status, "", 0)
@@ -54,7 +54,7 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 			if d.Status != status || d.Finished != row.Finished || len(d.Steps) != 2 || d.Steps[1].Status != status || d.FileStepCount != 1 {
 				t.Fatalf("detail %+v", d)
 			}
-			if status == "running" {
+			if status == "running" || status == "pending" {
 				if _, err := store.ClaimScrape(ctx, row.ID); !errors.Is(err, ErrScrapeBusy) {
 					t.Fatalf("duplicate retry %v", err)
 				}
