@@ -184,13 +184,14 @@ test(
  {name:'series',status:'not_found',attempts:[{provider:'avbase',code:'ABC-001',status:'success',duration_ms:21}]},
  {name:'studio',status:'skipped',detail:'exists'},
  {name:'link',status:'success',detail:'ABC-001'},
+ {name:'metadata',status:'success',attempts:[{provider:'javbus',status:'not_found'},{provider:'avmoo',status:'success'}]},
  ].reverse().map((s,id)=>({id:id+1,started:1000,finished:1100,...s}))
  window.fetch=async (input,init)=>{
  const path=new URL(input,location.origin).pathname
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1},movies:1})
  if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',detail:'ABC-002'},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',detail:'ABC-002'}],file_step_count:3})
- if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(1)] : steps,file_step_count:window.rescan?2:1})
+ if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(2)] : steps,file_step_count:2})
  return original(input,init)
  }
  ${settings}.click()
@@ -202,7 +203,18 @@ test(
     await evaluate(button('ABC-001.mp4') + '.click()')
     const list = 'document.querySelector(\'[aria-label="任务列表"]\')'
     await waitFor(list + '?.innerText.includes("等待响应超时")')
-    const step = list + '.querySelector("ol > li")'
+    assert.ok(!(await evaluate('document.body.textContent.includes("独立影片")')))
+    const lookups = list + `.querySelectorAll('ol[aria-label="数据源查询记录"] > li')`
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(${lookups}, item => [item.children[0].textContent, item.children[1].textContent])`
+      ),
+      [
+        ['1', 'JavBus'],
+        ['2', 'Avmoo'],
+      ]
+    )
+    const step = list + '.querySelector("ol:not([aria-label]) > li:nth-child(2)")'
     await evaluate(list + '.style.width="780px"')
     assert.ok(await evaluate(step + '.offsetHeight <= 32'))
     await evaluate(list + '.style.width="320px"')
@@ -221,7 +233,10 @@ test(
     ])
       assert.ok(text.includes(expected), text)
     assert.ok(text.indexOf('此文件已关联到') < text.indexOf('已关联演员'))
-    assert.doesNotMatch(text, /cooldown|1 小时|24 小时|context deadline exceeded|Job #|not_found/)
+    assert.doesNotMatch(
+      text,
+      /cooldown|1 小时|24 小时|context deadline exceeded|执行时间与任务编号|Job #|not_found/
+    )
     await evaluate(list + '.style.width="320px"')
     await evaluate(list + '.querySelector("summary").click()')
     await waitFor(list + '.innerText.includes("context deadline exceeded")')

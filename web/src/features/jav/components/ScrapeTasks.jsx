@@ -99,7 +99,8 @@ const duration = (row) =>
     ? (Math.max(0, (row.finished || Date.now()) - row.started) / 1000).toFixed(2) + 's'
     : '—'
 
-function SourceLookups({ attempts }) {
+function SourceLookups({ attempts, ordered }) {
+  const List = ordered ? 'ol' : 'ul'
   if (!attempts.length) return null
   const results = {
     success: zh('查到影片', 'Movie found'),
@@ -109,7 +110,7 @@ function SourceLookups({ attempts }) {
     canceled: zh('已取消', 'Canceled'),
   }
   return (
-    <ul
+    <List
       aria-label={zh('数据源查询记录', 'Source lookups')}
       className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-4"
     >
@@ -118,6 +119,11 @@ function SourceLookups({ attempts }) {
           key={i}
           className="flex max-w-full flex-wrap items-center gap-x-1 border-l-2 border-zinc-300 pl-1.5 dark:border-ui-border"
         >
+          {ordered && (
+            <span className="min-w-4 rounded bg-zinc-100 px-1 text-center font-medium tabular-nums text-zinc-600 dark:bg-white/10 dark:text-ui-secondary">
+              {i + 1}
+            </span>
+          )}
           <span className="font-medium">{a.provider}</span>
           {a.code && (
             <span className="break-all text-zinc-500 dark:text-ui-secondary">{a.code}</span>
@@ -130,7 +136,7 @@ function SourceLookups({ attempts }) {
           )}
         </li>
       ))}
-    </ul>
+    </List>
   )
 }
 
@@ -238,7 +244,10 @@ function Details({ task, action, busy }) {
               </div>
               <div className="col-span-3 col-start-2 row-start-2 min-w-0 [overflow-wrap:anywhere] [@container(min-width:36rem)]:col-span-1 [@container(min-width:36rem)]:col-start-3 [@container(min-width:36rem)]:row-start-1">
                 <p className="text-zinc-600 dark:text-ui-secondary">{describeStep(s)}</p>
-                <SourceLookups attempts={readAttempts(s.attempts)} />
+                <SourceLookups
+                  attempts={readAttempts(s.attempts)}
+                  ordered={s.name === 'metadata'}
+                />
                 {s.status === 'failed' && <ErrorDetails error={s.detail} />}
               </div>
               <span className={'text-right font-medium ' + tone(s.status)}>
@@ -251,34 +260,6 @@ function Details({ task, action, busy }) {
           )
         })}
       </ol>
-      <details className="pt-1 text-zinc-500 dark:text-ui-secondary">
-        <summary className="cursor-pointer hover:underline">
-          {zh('执行时间与任务编号', 'Run times and task IDs')}
-        </summary>
-        <p className="mt-1 break-all">{task.filename}</p>
-        <div className="mt-1 flex flex-wrap gap-x-4 text-zinc-500 dark:text-ui-secondary">
-          {!!task.started && (
-            <span>
-              {zh('文件执行时间', 'File run')} {new Date(task.started).toLocaleString()}
-            </span>
-          )}
-          {!!task.job_started && (
-            <span>
-              {zh('影片补全时间', 'Movie run')} {new Date(task.job_started).toLocaleString()}
-            </span>
-          )}
-        </div>
-        <div className="mt-1 flex flex-wrap gap-x-3">
-          <span>
-            {zh('文件任务', 'Task')} #{task.id}
-          </span>
-          {!!task.jav_id && (
-            <span>
-              {zh('影片补全', 'Movie enrichment')} #{task.jav_id}
-            </span>
-          )}
-        </div>
-      </details>
     </div>
   )
 }
@@ -475,9 +456,6 @@ export default function ScrapeTasks({ directoryId, video }) {
               )}
               <span className="shrink-0">
                 {zh('已完成', 'Finished')} {done} / {total}
-              </span>
-              <span className="hidden shrink-0 sm:inline">
-                {zh('独立影片', 'Movies')} {page.movies}
               </span>
               {page.scan && (
                 <span className="ml-auto hidden tabular-nums sm:inline">{duration(page.scan)}</span>
