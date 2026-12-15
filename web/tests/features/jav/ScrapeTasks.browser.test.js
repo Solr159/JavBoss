@@ -173,7 +173,9 @@ test(
     await evaluate(
       'window.scanResult={status:"canceled",error:"context canceled"};window.events.onmessage()'
     )
-    await waitFor('dialog.textContent.includes("Scan canceled")')
+    const heading = "dialog.querySelector('section strong').textContent"
+    await waitFor(heading + '.endsWith(" · Canceled")')
+    assert.match(await evaluate(heading), /^Last scrape · /)
     assert.doesNotMatch(await evaluate('dialog.textContent'), /context canceled/)
     assert.doesNotMatch(await evaluate('list.textContent'), /XYZ-999/)
     assert.match(await evaluate('list.textContent'), /ABC-001/)
@@ -184,6 +186,7 @@ test(
       'window.scanResult={status:"failed",error:"directory read failed"};window.events.onmessage()'
     )
     await waitFor('dialog.textContent.includes("directory read failed")')
+    assert.match(await evaluate(heading), / · Failed$/)
     assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
     await waitFor('!' + modal + ' && ' + openTask)

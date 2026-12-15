@@ -48,7 +48,7 @@ test(
     const start = `${modal}.querySelector('button[aria-label^="Manual scan"]')`
     await waitFor(stop)
     const text = await evaluate(`${modal}.textContent`)
-    assert.match(text, /Status: Scanning/)
+    assert.match(text, /Status: Scanning and scraping/)
     assert.match(text, /Scraped videos/)
     const taskPlacement = `(() => {
       const settings = ${modal}.querySelector('button[aria-label="Edit scan settings"]').getBoundingClientRect()

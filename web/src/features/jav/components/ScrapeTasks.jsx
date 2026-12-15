@@ -542,10 +542,10 @@ export default function ScrapeTasks({ directoryId, video }) {
                 <strong className="min-w-0 flex-1 truncate">
                   {active
                     ? zh('刮削任务执行中', 'Scrape tasks running')
-                    : zh('最近扫描', 'Last scan')}{' '}
+                    : zh('最近一次刮削', 'Last scrape')}{' '}
                   · {new Date(page.scan.started).toLocaleString()}
-                  {page.scan.status === 'canceled' && zh(' · 扫描已取消', ' · Scan canceled')}
-                  {page.scan.status === 'failed' && zh(' · 扫描异常', ' · Scan failed')}
+                  {page.scan.status === 'canceled' && zh(' · 已取消', ' · Canceled')}
+                  {page.scan.status === 'failed' && zh(' · 异常', ' · Failed')}
                 </strong>
               )}
               {active && (

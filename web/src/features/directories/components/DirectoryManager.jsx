@@ -151,7 +151,7 @@ const directoryWorkStatusDisplay = (status) => {
       }
     case 'scanning':
       return {
-        label: zh('当前状态：扫描中', 'Status: Scanning'),
+        label: zh('当前状态：扫描及刮削中', 'Status: Scanning and scraping'),
         badge: 'bg-blue-50 dark:bg-ui-blue-surface text-ui-primary-hover dark:text-blue-300',
         dot: 'animate-pulse bg-blue-500',
       }
