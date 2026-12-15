@@ -35,6 +35,7 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 		check(store.QueueScrape(&row))
 		rows = append(rows, row)
 	}
+	check(conn.Model(&dirs[0]).UpdateColumn("is_delete", nil).Error)
 	for _, status := range []string{"partial", "running", "pending", "success"} {
 		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: status, Started: 10, Steps: []models.JavScrapeStep{{Name: "series", Status: status}}}
 		check(store.SaveJob(&job))
@@ -72,6 +73,12 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 	check(err)
 	if page.Total != 1 || len(files) != 2 {
 		t.Fatalf("page %+v files %+v", page, files)
+	}
+	check(conn.Model(&dirs[1]).UpdateColumn("is_delete", true).Error)
+	page, err = store.ScrapePage(ctx, 0, "", "", 0)
+	check(err)
+	if page.Total != 0 {
+		t.Fatalf("deleted directory still visible: %+v", page)
 	}
 	check(conn.Model(&models.VideoLocation{}).Where("id=?", rows[0].LocationID).Update("video_id", videos[1].ID).Error)
 	check(conn.Delete(&models.VideoLocation{}, rows[1].LocationID).Error)

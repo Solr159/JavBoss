@@ -111,6 +111,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 	}
 
 	t.VideoID = v.VideoID
+	t.Filename = v.RelativePath
 	if t.Filename == "" {
 		t.Filename = v.Filename
 	}

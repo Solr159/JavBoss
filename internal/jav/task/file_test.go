@@ -223,7 +223,8 @@ func TestRecheckAutomaticLinks(t *testing.T) {
 			}
 			if tc.status == "failed" {
 				// A retry should read the current filename and discard the old failure.
-				if err := conn.Model(&loc).Update("filename", "DEF-002.mp4").Error; err != nil {
+				const newPath = "renamed/DEF-002.mp4"
+				if _, err := store.UpdateVideoLocationPath(t.Context(), loc.ID, newPath, time.Now()); err != nil {
 					t.Fatal(err)
 				}
 				retry, err := store.ClaimScrape(t.Context(), row.ID)
@@ -237,6 +238,16 @@ func TestRecheckAutomaticLinks(t *testing.T) {
 				defer batch.Finish(nil)
 				if err := batch.Link(&retry); err != nil || retry.JavID != replacement.ID || retry.Error != "" {
 					t.Fatalf("retry %+v, err %v", retry, err)
+				}
+				detail, err := store.ScrapeDetail(t.Context(), row.ID)
+				if err != nil || detail.Filename != newPath {
+					t.Fatalf("retry path %q, err %v", detail.Filename, err)
+				}
+				for query, want := range map[string]int64{newPath: 1, tc.filename: 0} {
+					page, err := store.ScrapePage(t.Context(), dir.ID, "", query, 0)
+					if err != nil || page.Total != want {
+						t.Fatalf("search %q: total %d, want %d, err %v", query, page.Total, want, err)
+					}
 				}
 			}
 		})

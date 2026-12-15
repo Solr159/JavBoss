@@ -231,7 +231,7 @@ func scrapeQuery(conn *gorm.DB) *gorm.DB {
 func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string, offset int) (ScrapePage, error) {
 	p := ScrapePage{Counts: map[string]int64{}, Tasks: []ScrapeListItem{}}
 	err := s.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		q := scrapeQuery(tx).Where("t.scan_id=d.last_scan_id AND d.is_delete=0")
+		q := scrapeQuery(tx).Where("t.scan_id=d.last_scan_id AND COALESCE(d.is_delete, 0) = 0")
 		if dir > 0 {
 			var d models.Directory
 			if err := tx.First(&d, dir).Error; err != nil {
