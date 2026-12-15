@@ -14,14 +14,32 @@ import (
 )
 
 var errUnmatched = errors.New("no matching movie")
-var slots = make(chan struct{}, 8)
+var linkSlots = make(chan struct{}, 8)
+var movieSlots = make(chan struct{}, 8)
 
 func (b *Batch) Queue(location, video int64, path string) (*models.JavScrapeTask, error) {
 	t := &models.JavScrapeTask{DirectoryID: b.row.DirectoryID, ScanID: b.ID(), Sequence: b.sequence.Add(1), LocationID: location, VideoID: video, Filename: path, Status: "pending"}
 	return t, progress(b.store.QueueScrape(t))
 }
 
-func (b *Batch) Run(t *models.JavScrapeTask) (err error) {
+// Run keeps individual retries synchronous through both stages.
+func (b *Batch) Run(t *models.JavScrapeTask) error {
+	if err := b.Link(t); err != nil || t.JavID == 0 {
+		return err
+	}
+	return b.Complete(t)
+}
+
+// Link hands successfully linked files back to the scanner for the movie queue.
+func (b *Batch) Link(t *models.JavScrapeTask) error {
+	return b.runStage(t, linkSlots, b.link)
+}
+
+func (b *Batch) Complete(t *models.JavScrapeTask) error {
+	return b.runStage(t, movieSlots, b.complete)
+}
+
+func (b *Batch) runStage(t *models.JavScrapeTask, slots chan struct{}, run func(context.Context, *models.JavScrapeTask) error) (err error) {
 	ctx, cancel := context.WithCancel(b.ctx)
 	defer cancel()
 	coordinator.Lock()
@@ -64,7 +82,9 @@ func (b *Batch) Run(t *models.JavScrapeTask) (err error) {
 		if t.Status == "failed" || t.Status == "canceled" {
 			b.partial.Store(true)
 		}
-		t.Finished = now()
+		if t.Status != "pending" {
+			t.Finished = now()
+		}
 		if e := progress(b.store.SaveTask(t)); e != nil {
 			b.partial.Store(true)
 			err = e
@@ -77,8 +97,12 @@ func (b *Batch) Run(t *models.JavScrapeTask) (err error) {
 		return ctx.Err()
 	}
 	t.Status = "running"
+	return run(ctx, t)
+}
+
+func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 	t.Started = now()
-	if err = progress(b.store.SaveTask(t)); err != nil {
+	if err := progress(b.store.SaveTask(t)); err != nil {
 		return err
 	}
 
@@ -148,12 +172,17 @@ func (b *Batch) Run(t *models.JavScrapeTask) (err error) {
 		return err
 	}
 	t.JavID = movieID
+	t.Status = "pending"
+	return nil
+}
+
+func (b *Batch) complete(ctx context.Context, t *models.JavScrapeTask) error {
 	if err := b.enrich(ctx, t); err != nil {
 		// A saved movie error follows the shared job on subsequent retries.
 		// Storage failures without a movie result belong to this file run.
 		b.partial.Store(true)
 		if ctx.Err() == nil {
-			j, readErr := b.store.MovieJob(ctx, movieID)
+			j, readErr := b.store.MovieJob(ctx, t.JavID)
 			if readErr != nil || j.Finished == 0 || j.Status != "failed" {
 				return err
 			}

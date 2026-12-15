@@ -196,7 +196,7 @@ const scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,t.
  WHEN t.status='running' THEN json_extract(t.steps,'$[#-1].name') END AS current`
 
 func scrapeQuery(conn *gorm.DB) *gorm.DB {
-	return conn.Table("jav_scrape_task t").Joins("JOIN directory d ON d.id=t.directory_id LEFT JOIN jav_scrape_job j ON j.jav_id=t.jav_id")
+	return conn.Table("jav_scrape_task t").Joins("JOIN directory d ON d.id=t.directory_id LEFT JOIN jav_scrape_job j ON j.jav_id=t.jav_id AND t.status<>'pending'")
 }
 
 func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string, offset int) (ScrapePage, error) {
@@ -253,7 +253,7 @@ func (s *Store) ScrapeDetail(ctx context.Context, id int64) (ScrapeListItem, err
 			return err
 		}
 		d.FileStepCount = len(d.Steps)
-		if d.JavID == 0 {
+		if d.JavID == 0 || d.FileStatus == "pending" {
 			return nil
 		}
 		var j models.JavScrapeJob

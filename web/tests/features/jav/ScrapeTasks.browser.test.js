@@ -63,7 +63,7 @@ test(
  const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:Date.now()}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
- const tasks=Array.from({length:offset?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,code:window.updated?'ABC-001':''}))
+ const tasks=Array.from({length:offset?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
  return Response.json({scan:batch,tasks,total:51,movies:1,counts:{[batch.status]:51}})
  }
  return original(input,init)
@@ -89,6 +89,7 @@ test(
       ),
       true
     )
+    assert.equal(await evaluate('list.textContent.includes("Waiting for movie enrichment")'), true)
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
     assert.equal(

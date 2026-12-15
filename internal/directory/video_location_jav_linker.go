@@ -12,16 +12,19 @@ import (
 )
 
 const (
-	javLinkWorkerCount = 4
-	javLinkQueueSize   = 4096
+	javLinkWorkerCount  = 4
+	javLinkQueueSize    = 4096
+	javMovieWorkerCount = 8
 )
 
 type javLinkBatch struct {
-	ctx     context.Context
-	batch   *task.Batch
-	tasks   chan *models.JavScrapeTask
-	seen    map[int64]struct{}
-	workers sync.WaitGroup
+	ctx          context.Context
+	batch        *task.Batch
+	tasks        chan *models.JavScrapeTask
+	seen         map[int64]struct{}
+	workers      sync.WaitGroup
+	movies       chan *models.JavScrapeTask
+	movieWorkers sync.WaitGroup
 }
 
 func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger string) (*Summary, error) {
@@ -30,12 +33,27 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 		return nil, err
 	}
 	links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeTask, javLinkQueueSize), seen: make(map[int64]struct{})}
-	for range javLinkWorkerCount {
-		links.workers.Add(1)
-		go links.worker()
-	}
+	links.start()
 	summary, err := runDirectoryScanWithSession(ctx, dir, links)
 	return summary, errors.Join(err, batch.Finish(err))
+}
+
+// Keep slow provider and cover requests out of the file lookup pool. The
+// bounded second queue belongs to the scan and is drained before it finishes.
+func (b *javLinkBatch) start() {
+	b.movies = make(chan *models.JavScrapeTask, javLinkQueueSize)
+	for range javMovieWorkerCount {
+		b.movieWorkers.Go(func() {
+			for t := range b.movies {
+				if err := b.batch.Complete(t); err != nil && !errors.Is(err, context.Canceled) {
+					logging.Error("movie enrichment failed location=%d err=%v", t.LocationID, err)
+				}
+			}
+		})
+	}
+	for range javLinkWorkerCount {
+		b.workers.Go(b.worker)
+	}
 }
 
 // Only the directory walker enqueues and closes the channel. Workers drain
@@ -64,15 +82,26 @@ func (b *javLinkBatch) Wait() {
 	}
 	close(b.tasks)
 	b.workers.Wait()
+	if b.movies != nil {
+		close(b.movies)
+		b.movieWorkers.Wait()
+	}
 }
 
 func (b *javLinkBatch) worker() {
-	defer b.workers.Done()
+	progress, _ := b.ctx.Value(directoryScanProgressKey{}).(*directoryScanProgress)
 	for t := range b.tasks {
-		if err := b.batch.Run(t); err != nil && !errors.Is(err, context.Canceled) && t.Status != "unmatched" {
+		err := b.batch.Link(t)
+		if err != nil && !errors.Is(err, context.Canceled) && t.Status != "unmatched" {
 			logging.Error("video location jav link failed location=%d err=%v", t.LocationID, err)
 		}
-		if progress, _ := b.ctx.Value(directoryScanProgressKey{}).(*directoryScanProgress); progress != nil && b.ctx.Err() == nil {
+		if err == nil && t.JavID != 0 {
+			progress.record(true)
+			b.movies <- t
+			continue
+		}
+		// A skipped file or failed override may still have an existing link.
+		if progress != nil && b.ctx.Err() == nil {
 			v, err := db.Default().GetVideoForJavScan(b.ctx, t.LocationID)
 			if err != nil {
 				logging.Error("read directory scrape progress failed location=%d err=%v", t.LocationID, err)

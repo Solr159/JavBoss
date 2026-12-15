@@ -229,8 +229,7 @@ func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T)
 	for id := range batch.seen {
 		batch.Enqueue(&models.VideoLocation{ID: id}) // Duplicate queue entries must not inflate either counter.
 	}
-	batch.workers.Add(1)
-	go batch.worker()
+	batch.start()
 	batch.Wait()
 	assertProgress(5, 3, 2)
 	if status, progress := deps.DirectoryWorkSnapshot(dir.ID + 1); status != DirectoryWorkIdle || progress != nil {

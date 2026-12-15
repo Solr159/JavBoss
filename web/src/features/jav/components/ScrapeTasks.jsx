@@ -28,6 +28,10 @@ const names = {
   rebuild: ['重建片商', 'Rebuild studios'],
 }
 const label = (k) => (Object.hasOwn(names, k) ? zh(...names[k]) : k)
+const taskLabel = (task) =>
+  task.status === 'pending' && task.jav_id > 0
+    ? zh('等待影片补全', 'Waiting for movie enrichment')
+    : label(task.status)
 const filters = [
   '',
   'running',
@@ -112,7 +116,7 @@ function Details({ task, action, busy }) {
     <div className="mb-3 rounded-xl bg-zinc-50 px-3 py-2 text-xs dark:bg-ui-muted sm:px-4">
       <div className="flex flex-wrap items-center gap-2 py-1">
         <strong className="text-sm">{zh('刮削详情', 'Scrape details')}</strong>
-        <span className={tone(task.status)}>{label(task.status)}</span>
+        <span className={tone(task.status)}>{taskLabel(task)}</span>
         <span className="text-zinc-500 dark:text-ui-secondary">
           {zh(
             '共 ' + steps.length + ' 个步骤',
@@ -600,7 +604,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
                     </span>
                   </span>
                   <span className={tone(t.status)}>
-                    {t.current ? stepTitle(t.current) : label(t.status)}
+                    {t.current ? stepTitle(t.current) : taskLabel(t)}
                   </span>
                   <span className="w-16 text-right tabular-nums">{duration(t)}</span>
                 </button>
