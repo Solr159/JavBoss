@@ -78,13 +78,17 @@ test(
  window.directoryReads++
  return Response.json([{id:8,path:'/media/test',enabled:true}])
  }
- const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started,finished:window.updated?started+7000:0}
+ const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?started+7000:0}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
- const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
+ const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
  Object.assign(tasks[0],{started,finished:batch.finished})
+ if(!window.updated){
+ Object.assign(tasks[0],{status:'pending_enrichment'})
+ Object.assign(tasks[1],{status:'pending_scrape',jav_id:0})
+ }
  if(window.scanResult?.status==='canceled')Object.assign(tasks[0],{status:'unmatched',jav_id:0,code:'XYZ-999'})
- const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:{[batch.status]:601}
+ const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:window.updated?{success:601}:{running:599,pending_scrape:1,pending_enrichment:1}
  return Response.json({scan:window.updated?{...batch,status:"partial",...window.scanResult}:batch,tasks,total:Object.values(counts).reduce((a,b)=>a+b,0),counts})
  }
  return original(input,init)
@@ -110,14 +114,25 @@ test(
       ),
       true
     )
-    assert.equal(await evaluate('list.textContent.includes("Waiting for movie enrichment")'), true)
+    assert.equal(
+      await evaluate(
+        'list.textContent.includes("Scraped, awaiting enrichment") && list.textContent.includes("Awaiting scrape")'
+      ),
+      true
+    )
+    assert.ok(
+      await evaluate(
+        `dialog.querySelector('progress').value===0 && dialog.querySelector('progress').max===601 && dialog.querySelector('option[value="pending_scrape"]').textContent==='Awaiting scrape 1' && dialog.querySelector('option[value="pending_enrichment"]').textContent==='Awaiting enrichment 1'`
+      )
+    )
     assert.ok(await evaluate("list.querySelector('button').offsetHeight <= 44"))
     assert.ok(await evaluate("dialog.querySelector('input[type=search]').offsetWidth <= 224"))
     await waitFor('timerText()!==firstTime')
     assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
-    assert.equal(await evaluate('timerText()'), '7.00s')
+    assert.equal(await evaluate('timerText()'), '00:07')
+    assert.ok(await evaluate("dialog.querySelector('section').textContent.includes('61:07')"))
     assert.doesNotMatch(
       await evaluate("dialog.querySelector('section strong').textContent"),
       /Partial|Success/

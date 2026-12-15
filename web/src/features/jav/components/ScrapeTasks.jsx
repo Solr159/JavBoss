@@ -61,6 +61,8 @@ const TaskPagination = memo(function TaskPagination({ total, offset, onChange })
 
 const names = {
   pending: ['等待中', 'Pending'],
+  pending_scrape: ['等待刮削', 'Awaiting scrape'],
+  pending_enrichment: ['等待补全', 'Awaiting enrichment'],
   running: ['执行中', 'Running'],
   failed: ['失败', 'Failed'],
   partial: ['部分成功', 'Partial'],
@@ -76,13 +78,13 @@ const names = {
 }
 const label = (k) => (Object.hasOwn(names, k) ? zh(...names[k]) : k)
 const taskLabel = (task) =>
-  task.status === 'pending' && task.jav_id > 0
-    ? zh('等待影片补全', 'Waiting for movie enrichment')
+  task.status === 'pending_enrichment'
+    ? zh('已刮削，等待补全', 'Scraped, awaiting enrichment')
     : label(task.status)
+const activeStatuses = ['running', 'pending_scrape', 'pending_enrichment']
 const filters = [
   '',
-  'running',
-  'pending',
+  ...activeStatuses,
   'success',
   'partial',
   'unmatched',
@@ -123,7 +125,10 @@ function LiveDuration({ started }) {
 }
 
 function formatDuration(started, finished) {
-  return (Math.max(0, finished - started) / 1000).toFixed(2) + 's'
+  const seconds = Math.floor(Math.max(0, finished - started) / 1000)
+  return [Math.floor(seconds / 60), seconds % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':')
 }
 
 function Duration({ started, finished }) {
@@ -218,7 +223,7 @@ function Details({ task, action, busy }) {
               {zh('取消任务', 'Cancel task')}
             </button>
           )}
-          {task.finished > 0 && task.status !== 'running' && task.status !== 'pending' && (
+          {task.finished > 0 && !activeStatuses.includes(task.status) && (
             <button
               type="button"
               className={button + ' !py-1'}
@@ -347,7 +352,7 @@ const TaskRow = memo(function TaskRow({
         )}
       </span>
       <span
-        className={'max-w-[32%] truncate text-right sm:w-36 ' + tone(status)}
+        className={'max-w-[42%] shrink-0 truncate text-right sm:w-44 ' + tone(status)}
         title={statusText}
       >
         {statusText}
@@ -488,7 +493,8 @@ export default function ScrapeTasks({ directoryId, video }) {
   }
   const counts = page?.counts || {}
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
-  const done = total - (counts.running || 0) - (counts.pending || 0) - (counts.canceled || 0)
+  const unfinished = activeStatuses.reduce((sum, key) => sum + (counts[key] || 0), 0)
+  const done = total - unfinished - (counts.canceled || 0)
   const active = page?.scan?.status === 'running'
   const notices = (
     <>
@@ -540,10 +546,8 @@ export default function ScrapeTasks({ directoryId, video }) {
             <div className="flex min-h-6 items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
                 <strong className="min-w-0 flex-1 truncate">
-                  {active
-                    ? zh('刮削任务执行中', 'Scrape tasks running')
-                    : zh('最近一次刮削', 'Last scrape')}{' '}
-                  · {new Date(page.scan.started).toLocaleString()}
+                  {active ? zh('正在处理', 'Processing') : zh('最近一次刮削', 'Last scrape')} ·{' '}
+                  {new Date(page.scan.started).toLocaleString()}
                   {page.scan.status === 'canceled' && zh(' · 已取消', ' · Canceled')}
                   {page.scan.status === 'failed' && zh(' · 异常', ' · Failed')}
                 </strong>

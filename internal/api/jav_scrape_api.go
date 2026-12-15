@@ -61,8 +61,9 @@ func scrapeID(c *gin.Context) int64 {
 	return id
 }
 
-// GET tasks accepts directory_id (omit for all latest scans), status,
-// q (filename or code) and offset. Each page contains up to 50 files.
+// GET tasks accepts directory_id (omit for all latest scans), status (including
+// pending_scrape and pending_enrichment), q (filename or code) and offset.
+// Each page contains up to 50 files.
 func scrapeTasks(c *gin.Context) {
 	page, err := db.Default().ScrapePage(c.Request.Context(), int64(queryInt(c, "directory_id", 0)), c.Query("status"), c.Query("q"), max(0, queryInt(c, "offset", 0)))
 	scrapeResult(c, struct {

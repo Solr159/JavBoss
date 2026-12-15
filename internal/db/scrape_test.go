@@ -38,20 +38,24 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 	for _, status := range []string{"partial", "running", "pending", "success"} {
 		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: status, Started: 10, Steps: []models.JavScrapeStep{{Name: "series", Status: status}}}
 		check(store.SaveJob(&job))
-		page, err := store.ScrapePage(ctx, 0, status, "", 0)
+		want := status
+		if status == "pending" {
+			want = "pending_enrichment"
+		}
+		page, err := store.ScrapePage(ctx, 0, want, "", 0)
 		check(err)
-		if page.Total != 2 || page.Counts[status] != 2 {
+		if page.Total != 2 || page.Counts[want] != 2 {
 			t.Fatalf("shared status %+v", page)
 		}
 		directory, err := store.ScrapePage(ctx, dirs[0].ID, "", "", 0)
 		check(err)
-		if directory.Scan.Status != "completed" || directory.Counts[status] != 1 {
+		if directory.Scan.Status != "completed" || directory.Counts[want] != 1 {
 			t.Fatalf("scan status %q, counts %v", directory.Scan.Status, directory.Counts)
 		}
 		for _, row := range rows {
 			d, err := store.ScrapeDetail(ctx, row.ID)
 			check(err)
-			if d.Status != status || d.Finished != row.Finished || len(d.Steps) != 2 || d.Steps[1].Status != status || d.FileStepCount != 1 {
+			if d.Status != want || d.Finished != row.Finished || len(d.Steps) != 2 || d.Steps[1].Status != status || d.FileStepCount != 1 {
 				t.Fatalf("detail %+v", d)
 			}
 			if status == "running" || status == "pending" {
@@ -98,6 +102,9 @@ func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
 			t.Fatal(err)
 		}
 		current := models.JavScrapeTask{LocationID: loc.ID, VideoID: video.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Filename: loc.RelativePath, Status: "pending"}
+		if i == 1 {
+			current.JavID = 5
+		}
 		if err := store.QueueScrape(&current); err != nil || current.ID != old.ID {
 			t.Fatalf("upsert %v %+v", err, current)
 		}
@@ -112,14 +119,15 @@ func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
 		status, query string
 		want          int64
 	}{
-		{"pending", "", 50},
+		{"pending_scrape", "", 49},
+		{"pending_enrichment", "", 1},
 		{"failed", "", 1},
 		{"success", "", 0},
 		{"", "51.mp4", 1},
-		{"pending", "51.mp4", 0},
+		{"pending_scrape", "51.mp4", 0},
 	} {
 		page, err := store.ScrapePage(t.Context(), dir.ID, tc.status, tc.query, 0)
-		if err != nil || page.Total != tc.want || int64(len(page.Tasks)) != tc.want || page.Counts["pending"] != 50 || page.Counts["failed"] != 1 {
+		if err != nil || page.Total != tc.want || int64(len(page.Tasks)) != tc.want || page.Counts["pending_scrape"] != 49 || page.Counts["pending_enrichment"] != 1 || page.Counts["failed"] != 1 {
 			t.Fatalf("filter %+v: total %d, rows %d, counts %v, err %v", tc, page.Total, len(page.Tasks), page.Counts, err)
 		}
 	}

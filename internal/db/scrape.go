@@ -213,7 +213,8 @@ type ScrapeListItem struct {
 // Never copy the movie outcome into the file status. Every reader sees retries
 // through this join, including tasks outside the directory's latest scan.
 const effectiveStatus = `CASE
- WHEN t.status='running' AND j.status='pending' THEN 'pending'
+ WHEN t.status='pending' THEN CASE WHEN t.jav_id>0 THEN 'pending_enrichment' ELSE 'pending_scrape' END
+ WHEN t.status IN ('running','success') AND j.status='pending' THEN 'pending_enrichment'
  WHEN t.status='success' THEN coalesce(j.status,t.status)
  ELSE t.status END`
 const scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,t.video_id,t.filename,t.code,t.jav_id,

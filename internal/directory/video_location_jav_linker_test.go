@@ -145,9 +145,9 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 						ready++
 					}
 				}
-				if ready == count && page.Counts["pending"] == count-task.MetadataConcurrency && page.Counts["running"] == task.MetadataConcurrency {
+				if ready == count && page.Counts["pending_enrichment"] == count-task.MetadataConcurrency && page.Counts["running"] == task.MetadataConcurrency {
 					for _, row := range page.Tasks {
-						if row.Status != "pending" {
+						if row.Status != "pending_enrichment" {
 							continue
 						}
 						d, err := store.ScrapeDetail(ctx, row.ID)
