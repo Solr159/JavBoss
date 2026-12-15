@@ -112,7 +112,7 @@ func scrapeEvents(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("X-Accel-Buffering", "no")
 	controller := http.NewResponseController(c.Writer)
-	ticker := time.NewTicker(400 * time.Millisecond)
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	end := time.NewTimer(5 * time.Minute)
 	defer end.Stop()

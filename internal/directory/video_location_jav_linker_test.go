@@ -122,8 +122,8 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			default:
 			}
 			page, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
-			if err != nil || page.Movies != count || page.Counts["pending"] != count-javMovieWorkerCount || page.Counts["running"] != javMovieWorkerCount {
-				t.Fatalf("in progress counts=%v movies=%d err=%v", page.Counts, page.Movies, err)
+			if err != nil || page.Total != count || page.Counts["pending"] != count-javMovieWorkerCount || page.Counts["running"] != javMovieWorkerCount {
+				t.Fatalf("in progress counts=%v total=%d err=%v", page.Counts, page.Total, err)
 			}
 			want := "success"
 			if stop {

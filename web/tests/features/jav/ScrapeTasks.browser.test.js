@@ -34,7 +34,7 @@ test(
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,trigger:'manual',status:window.done?'partial':'running',started:Date.now()};
  const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',job_started:1,file_step_count:0,shared:true,status:batch.status,started:batch.started,finished:window.done?Date.now():0};
- if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,movies:1,counts:{[row.status]:1}});
+ if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1}});
  if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'cover',status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
  return originalFetch(input,init)
@@ -77,7 +77,7 @@ test(
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
  const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
- return Response.json({scan:window.updated?{...batch,status:"partial"}:batch,tasks,total:601,movies:1,counts:{[batch.status]:601}})
+ return Response.json({scan:window.updated?{...batch,status:"partial"}:batch,tasks,total:601,counts:{[batch.status]:601}})
  }
  return original(input,init)
  }
@@ -189,7 +189,7 @@ test(
  window.fetch=async (input,init)=>{
  const path=new URL(input,location.origin).pathname
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
- if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1},movies:1})
+ if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1}})
  if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',detail:'ABC-002'},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',detail:'ABC-002'}],file_step_count:3})
  if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(2)] : steps,file_step_count:2})
  return original(input,init)

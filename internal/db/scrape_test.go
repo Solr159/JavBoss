@@ -39,7 +39,7 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 		check(store.SaveJob(&job))
 		page, err := store.ScrapePage(ctx, 0, status, "", 0)
 		check(err)
-		if page.Total != 2 || page.Movies != 1 || page.Counts[status] != 2 {
+		if page.Total != 2 || page.Counts[status] != 2 {
 			t.Fatalf("shared status %+v", page)
 		}
 		directory, err := store.ScrapePage(ctx, dirs[0].ID, "", "", 0)
@@ -96,7 +96,7 @@ func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
 		if err := store.QueueScrape(&old); err != nil {
 			t.Fatal(err)
 		}
-		current := models.JavScrapeTask{LocationID: loc.ID, VideoID: video.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Status: "pending"}
+		current := models.JavScrapeTask{LocationID: loc.ID, VideoID: video.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Filename: loc.RelativePath, Status: "pending"}
 		if err := store.QueueScrape(&current); err != nil || current.ID != old.ID {
 			t.Fatalf("upsert %v %+v", err, current)
 		}
@@ -104,8 +104,26 @@ func TestScrapePaginationUsesCurrentScanSequence(t *testing.T) {
 			t.Fatalf("stale update %v", err)
 		}
 	}
+	if err := conn.Model(&models.JavScrapeTask{}).Where("directory_id=? AND sequence=51", dir.ID).Update("status", "failed").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		status, query string
+		want          int64
+	}{
+		{"pending", "", 50},
+		{"failed", "", 1},
+		{"success", "", 0},
+		{"", "51.mp4", 1},
+		{"pending", "51.mp4", 0},
+	} {
+		page, err := store.ScrapePage(t.Context(), dir.ID, tc.status, tc.query, 0)
+		if err != nil || page.Total != tc.want || int64(len(page.Tasks)) != tc.want || page.Counts["pending"] != 50 || page.Counts["failed"] != 1 {
+			t.Fatalf("filter %+v: total %d, rows %d, counts %v, err %v", tc, page.Total, len(page.Tasks), page.Counts, err)
+		}
+	}
 	for _, offset := range []int{0, 50} {
-		page, err := store.ScrapePage(t.Context(), dir.ID, "pending", "", offset)
+		page, err := store.ScrapePage(t.Context(), dir.ID, "", "", offset)
 		if err != nil || page.Total != 51 || len(page.Tasks) != min(50, 51-offset) {
 			t.Fatalf("page %+v %v", page, err)
 		}

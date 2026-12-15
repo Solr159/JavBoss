@@ -173,7 +173,7 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 		t.Fatalf("metadata lookups: %d", cache.calls.Load())
 	}
 	page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
-	if err != nil || page.Total != 5 || page.Movies != 1 || page.Counts["success"] != 5 || len(page.Tasks) != 5 {
+	if err != nil || page.Total != 5 || page.Counts["success"] != 5 || len(page.Tasks) != 5 {
 		d, _ := store.ScrapeDetail(t.Context(), rows[0].ID)
 		for _, s := range d.Steps {
 			if s.Status == "failed" {

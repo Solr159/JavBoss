@@ -184,7 +184,6 @@ func (s *Store) RecoverScrapes(ctx context.Context) error {
 type ScrapePage struct {
 	Scan   *ScrapeScan      `json:"scan,omitempty"`
 	Counts map[string]int64 `json:"counts"`
-	Movies int64            `json:"movies"`
 	Total  int64            `json:"total"`
 	Tasks  []ScrapeListItem `json:"tasks"`
 }
@@ -240,19 +239,18 @@ func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string,
 		}
 		for _, c := range counts {
 			p.Counts[c.Status] = c.N
-		}
-		if err := q.Where("t.jav_id>0").Distinct("t.jav_id").Count(&p.Movies).Error; err != nil {
-			return err
+			p.Total += c.N
 		}
 		if status != "" {
 			q = q.Where(effectiveStatus+"=?", status)
+			p.Total = p.Counts[status]
 		}
 		if query != "" {
 			v := "%" + query + "%"
 			q = q.Where("t.filename LIKE ? OR t.code LIKE ?", v, v)
-		}
-		if err := q.Count(&p.Total).Error; err != nil {
-			return err
+			if err := q.Count(&p.Total).Error; err != nil {
+				return err
+			}
 		}
 		return q.Select(scrapeColumns).Order("t.sequence,t.id").Offset(offset).Limit(50).Scan(&p.Tasks).Error
 	})
