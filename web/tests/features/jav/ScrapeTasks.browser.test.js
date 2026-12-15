@@ -63,8 +63,8 @@ test(
  const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:Date.now()}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
- const tasks=Array.from({length:offset?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
- return Response.json({scan:batch,tasks,total:51,movies:1,counts:{[batch.status]:51}})
+ const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:!window.updated && i===0?'pending':batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
+ return Response.json({scan:batch,tasks,total:601,movies:1,counts:{[batch.status]:601}})
  }
  return original(input,init)
  }
@@ -79,7 +79,7 @@ test(
     await evaluate(`{
  window.dialog=${modal}
  window.list=dialog.querySelector('[aria-label="Task list"]')
- window.nextPage=Array.from(dialog.querySelectorAll("button")).find(b=>b.textContent==="Next")
+ window.nextPage=dialog.querySelector('[aria-label="Next page"]')
  window.topBefore=nextPage.getBoundingClientRect().top
  list.scrollTop=420
  }`)
@@ -90,6 +90,8 @@ test(
       true
     )
     assert.equal(await evaluate('list.textContent.includes("Waiting for movie enrichment")'), true)
+    assert.ok(await evaluate("list.querySelector('button').offsetHeight <= 44"))
+    assert.ok(await evaluate("dialog.querySelector('input[type=search]').offsetWidth <= 224"))
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
     assert.equal(
@@ -103,6 +105,34 @@ test(
     assert.equal(
       await evaluate('dialog.querySelector(\'[aria-label="Task list"] button span\').textContent'),
       '51'
+    )
+    const viewport = (width) =>
+      command('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+    await viewport(1280)
+    await waitFor(`dialog.querySelector('[aria-label="Last page"]')`)
+    assert.ok(
+      await evaluate(`dialog.querySelector('[aria-label="Task list"] button').offsetHeight <= 36`)
+    )
+    await evaluate(`dialog.querySelector('[aria-label="Last page"]').click()`)
+    await waitFor(
+      'dialog.textContent.includes("video-600.mp4") && dialog.textContent.includes("601–601 of 601")'
+    )
+    await evaluate(`dialog.querySelector('[aria-label="First page"]').click()`)
+    await waitFor('dialog.textContent.includes("video-0.mp4")')
+    await evaluate(`dialog.querySelector('[aria-label="Go to page 3"]').click()`)
+    await waitFor('dialog.textContent.includes("video-100.mp4")')
+    await viewport(375)
+    await waitFor(`!dialog.querySelector('[aria-label="Last page"]')`)
+    assert.equal(
+      await evaluate(
+        `dialog.scrollWidth===dialog.clientWidth && dialog.querySelector('input[type=search]').offsetWidth>120 && dialog.querySelector('[aria-label="Task list"]').clientHeight>200`
+      ),
+      true
     )
     await evaluate('window.newScan=true;window.events.onmessage()')
     await waitFor('dialog.textContent.includes("new-0.mp4")')
@@ -129,7 +159,7 @@ test(
  const batch={id:1,status:'partial',trigger:'manual',started:1000,finished:10000}
  const row={id:22,filename:'ABC-001.mp4',scan_id:1,job_started:1,file_step_count:1,shared:true,status:'partial',finished:10000}
  const steps=[
- {name:'cover',status:'failed',detail:'context deadline exceeded'},
+ {name:'cover',status:'failed',detail:'context deadline exceeded '+ 'x'.repeat(150)},
  {name:'idols',status:'success',detail:'A, B'},
  {name:'series',status:'not_found',attempts:[{provider:'avbase',code:'ABC-001',status:'success',duration_ms:21}]},
  {name:'studio',status:'skipped',detail:'exists'},
@@ -151,10 +181,16 @@ test(
     await evaluate(button('ABC-001.mp4') + '.click()')
     const list = 'document.querySelector(\'[aria-label="任务列表"]\')'
     await waitFor(list + '?.innerText.includes("等待响应超时")')
+    const step = list + '.querySelector("ol > li")'
+    await evaluate(list + '.style.width="780px"')
+    assert.ok(await evaluate(step + '.offsetHeight <= 32'))
+    await evaluate(list + '.style.width="320px"')
+    assert.ok(await evaluate(step + '.offsetHeight > 32'))
+    assert.ok(await evaluate(list + '.scrollWidth <= ' + list + '.clientWidth'))
+    await evaluate(list + '.style.removeProperty("width")')
     const text = await evaluate(list + '.innerText')
     for (const expected of [
       '此文件已关联到 ABC-001',
-
       '未找到系列名称',
       'AVBASE',
       '查到影片',
@@ -165,8 +201,10 @@ test(
       assert.ok(text.includes(expected), text)
     assert.ok(text.indexOf('此文件已关联到') < text.indexOf('已关联演员'))
     assert.doesNotMatch(text, /cooldown|1 小时|24 小时|context deadline exceeded|Job #|not_found/)
+    await evaluate(list + '.style.width="320px"')
     await evaluate(list + '.querySelector("summary").click()')
     await waitFor(list + '.innerText.includes("context deadline exceeded")')
+    assert.ok(await evaluate(list + '.scrollWidth <= ' + list + '.clientWidth'))
   }
 )
 

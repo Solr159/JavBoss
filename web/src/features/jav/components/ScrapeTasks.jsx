@@ -1,3 +1,4 @@
+import { Pagination, useMediaQuery } from '@mui/material'
 import { useEffect, useState, useRef } from 'react'
 import {
   describeStep,
@@ -9,6 +10,45 @@ import {
 import { scrapeRequest } from '@/features/jav/api'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
+
+const pageSize = 50
+
+function TaskPagination({ total, offset, onChange }) {
+  const wide = useMediaQuery('(min-width: 900px)')
+  const start = total ? offset + 1 : 0
+  const end = Math.min(offset + pageSize, total)
+  return (
+    <div className="ml-auto flex w-full max-w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs tabular-nums sm:w-auto sm:justify-end">
+      <span className="whitespace-nowrap text-zinc-500 dark:text-ui-secondary">
+        {zh(`${start}–${end} / ${total} 项`, `${start}–${end} of ${total}`)}
+      </span>
+      <Pagination
+        aria-label={zh('刮削任务分页', 'Scrape task pages')}
+        size="small"
+        shape="rounded"
+        color="primary"
+        count={Math.max(1, Math.ceil(total / pageSize))}
+        page={Math.floor(offset / pageSize) + 1}
+        siblingCount={wide ? 1 : 0}
+        showFirstButton={wide}
+        showLastButton={wide}
+        onChange={(_, page) => onChange((page - 1) * pageSize)}
+        getItemAriaLabel={(type, n, selected) => {
+          if (type === 'page')
+            return selected
+              ? zh(`第 ${n} 页，当前页`, `Page ${n}, current page`)
+              : zh(`前往第 ${n} 页`, `Go to page ${n}`)
+          return {
+            first: zh('首页', 'First page'),
+            last: zh('末页', 'Last page'),
+            previous: zh('上一页', 'Previous page'),
+            next: zh('下一页', 'Next page'),
+          }[type]
+        }}
+      />
+    </div>
+  )
+}
 
 const names = {
   pending: ['等待中', 'Pending'],
@@ -47,6 +87,7 @@ const button =
   'rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-40 dark:border-ui-border dark:hover:bg-ui-hover'
 const field =
   'min-w-0 rounded-lg border bg-transparent px-2 py-2 text-sm dark:border-ui-border dark:bg-ui-surface'
+const toolbarField = field + ' h-8 !py-1'
 const tone = (s) =>
   ({
     failed: 'text-red-600 dark:text-red-400',
@@ -71,12 +112,12 @@ function SourceLookups({ attempts }) {
   return (
     <ul
       aria-label={zh('数据源查询记录', 'Source lookups')}
-      className="mt-1.5 flex flex-wrap gap-1.5"
+      className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-4"
     >
       {attempts.map((a, i) => (
         <li
           key={i}
-          className="flex max-w-full flex-wrap items-center gap-x-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 dark:border-ui-border dark:bg-ui-surface"
+          className="flex max-w-full flex-wrap items-center gap-x-1 border-l-2 border-zinc-300 pl-1.5 dark:border-ui-border"
         >
           <span className="font-medium">{a.provider}</span>
           {a.code && (
@@ -113,9 +154,9 @@ function Details({ task, action, busy }) {
   const incomplete = failed.map((s) => stepTitle(s.name)).join(zh('、', ', '))
   const shared = task.shared && task.job_started > 0
   return (
-    <div className="mb-3 rounded-xl bg-zinc-50 px-3 py-2 text-xs dark:bg-ui-muted sm:px-4">
-      <div className="flex flex-wrap items-center gap-2 py-1">
-        <strong className="text-sm">{zh('刮削详情', 'Scrape details')}</strong>
+    <div className="mb-1.5 rounded-md bg-zinc-50 px-2 py-1 text-xs leading-4 [container-type:inline-size] dark:bg-ui-muted sm:px-3">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
+        <strong className="font-semibold">{zh('刮削详情', 'Scrape details')}</strong>
         <span className={tone(task.status)}>{taskLabel(task)}</span>
         <span className="text-zinc-500 dark:text-ui-secondary">
           {zh(
@@ -123,11 +164,17 @@ function Details({ task, action, busy }) {
             steps.length === 1 ? '1 step' : steps.length + ' steps'
           )}
         </span>
+        <p
+          className="order-last min-w-0 basis-full truncate text-zinc-500 dark:text-ui-secondary [@container(min-width:28rem)]:order-none [@container(min-width:28rem)]:flex-1"
+          title={task.filename}
+        >
+          {task.filename}
+        </p>
         <div className="ml-auto">
           {task.file_status === 'running' && (
             <button
               type="button"
-              className={button}
+              className={button + ' !py-1'}
               disabled={busy}
               onClick={() => action('tasks/' + task.id + '/cancel')}
             >
@@ -137,7 +184,7 @@ function Details({ task, action, busy }) {
           {task.finished > 0 && task.status !== 'running' && (
             <button
               type="button"
-              className={button}
+              className={button + ' !py-1'}
               disabled={busy}
               onClick={() => action('tasks/' + task.id + '/retry')}
             >
@@ -146,34 +193,21 @@ function Details({ task, action, busy }) {
           )}
         </div>
       </div>
-      <p className="break-all text-zinc-600 dark:text-ui-secondary">{task.filename}</p>
-      <div className="mt-1 flex flex-wrap gap-x-4 text-zinc-500 dark:text-ui-secondary">
-        {!!task.started && (
-          <span>
-            {zh('文件执行时间', 'File run')} {new Date(task.started).toLocaleString()}
-          </span>
-        )}
-        {!!task.job_started && (
-          <span>
-            {zh('影片补全时间', 'Movie run')} {new Date(task.job_started).toLocaleString()}
-          </span>
-        )}
-      </div>
       {shared && (
-        <p className="mt-2 text-blue-700 dark:text-blue-300">
+        <p className="mt-0.5 text-blue-700 dark:text-blue-300">
           {zh(
-            '标有“共享”的步骤与同一影片的其他文件共用结果，无需重复查询。',
-            'Steps marked “Shared” use the same result for other files of this movie.'
+            '标有“共享”的步骤与同一影片的其他文件共用结果。',
+            'Steps marked “Shared” apply to all files of this movie.'
           )}
         </p>
       )}
       {!!failed.length && (
-        <p className="mt-2 text-amber-800 dark:text-amber-300">
+        <p className="mt-0.5 text-amber-800 dark:text-amber-300">
           {zh(incomplete + '尚未完成。', 'Incomplete steps include ' + incomplete + '.')}
         </p>
       )}
       {hasTaskError && (
-        <div className="mt-2 text-red-600 dark:text-red-300">
+        <div className="mt-0.5 text-red-600 dark:text-red-300">
           {failureMessage(task.error)}
           <ErrorDetails error={task.error} />
         </div>
@@ -183,52 +217,59 @@ function Details({ task, action, busy }) {
           {zh('请检查文件名或手动指定番号。', 'Check the filename or specify a code manually.')}
         </p>
       )}
-      <ol className="mt-2 divide-y divide-zinc-200 dark:divide-ui-border">
+      <ol className="mt-1 divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-ui-border dark:border-ui-border">
         {steps.map((s, i) => {
           const isShared = shared && i >= task.file_step_count
           const localMiss = s.name === 'local' && s.status === 'not_found'
           return (
-            <li key={s.name + '-' + i} className="flex items-start gap-2.5 py-3">
-              <span
-                className={
-                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white font-medium tabular-nums ring-1 ring-zinc-200 dark:bg-ui-surface dark:ring-ui-border ' +
-                  tone(s.status)
-                }
-              >
+            <li
+              key={s.name + '-' + i}
+              className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-baseline gap-x-1.5 gap-y-0.5 py-1.5 [@container(min-width:36rem)]:grid-cols-[1.25rem_9rem_minmax(0,1fr)_6rem_4.5rem]"
+            >
+              <span className="text-right tabular-nums text-zinc-400 dark:text-ui-faint">
                 {i + 1}
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-sm font-medium">{stepTitle(s.name)}</span>
-                  {isShared && (
-                    <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">
-                      {zh('共享', 'Shared')}
-                    </span>
-                  )}
-                  <span className={'ml-auto font-medium ' + tone(s.status)}>
-                    {localMiss ? zh('本地无记录', 'No local match') : label(s.status)}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-medium">
+                <span>{stepTitle(s.name)}</span>
+                {isShared && (
+                  <span className="rounded bg-blue-100 px-1 text-[11px] text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">
+                    {zh('共享', 'Shared')}
                   </span>
-                  <span className="tabular-nums text-zinc-500 dark:text-ui-secondary">
-                    {s.started
-                      ? elapsed(Math.max(0, (s.finished || Date.now()) - s.started))
-                      : null}
-                  </span>
-                </div>
-                <p className="mt-0.5 break-words leading-5 text-zinc-600 dark:text-ui-secondary">
-                  {describeStep(s)}
-                </p>
+                )}
+              </div>
+              <div className="col-span-3 col-start-2 row-start-2 min-w-0 [overflow-wrap:anywhere] [@container(min-width:36rem)]:col-span-1 [@container(min-width:36rem)]:col-start-3 [@container(min-width:36rem)]:row-start-1">
+                <p className="text-zinc-600 dark:text-ui-secondary">{describeStep(s)}</p>
                 <SourceLookups attempts={readAttempts(s.attempts)} />
                 {s.status === 'failed' && <ErrorDetails error={s.detail} />}
               </div>
+              <span className={'text-right font-medium ' + tone(s.status)}>
+                {localMiss ? zh('本地无记录', 'No local match') : label(s.status)}
+              </span>
+              <span className="text-right tabular-nums text-zinc-500 dark:text-ui-secondary">
+                {s.started ? elapsed(Math.max(0, (s.finished || Date.now()) - s.started)) : null}
+              </span>
             </li>
           )
         })}
       </ol>
-      <details className="py-1 text-zinc-500 dark:text-ui-secondary">
+      <details className="pt-1 text-zinc-500 dark:text-ui-secondary">
         <summary className="cursor-pointer hover:underline">
-          {zh('查看任务编号', 'View task IDs')}
+          {zh('执行时间与任务编号', 'Run times and task IDs')}
         </summary>
-        <div className="mt-1 flex flex-wrap gap-3">
+        <p className="mt-1 break-all">{task.filename}</p>
+        <div className="mt-1 flex flex-wrap gap-x-4 text-zinc-500 dark:text-ui-secondary">
+          {!!task.started && (
+            <span>
+              {zh('文件执行时间', 'File run')} {new Date(task.started).toLocaleString()}
+            </span>
+          )}
+          {!!task.job_started && (
+            <span>
+              {zh('影片补全时间', 'Movie run')} {new Date(task.job_started).toLocaleString()}
+            </span>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap gap-x-3">
           <span>
             {zh('文件任务', 'Task')} #{task.id}
           </span>
@@ -300,7 +341,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
         const changed = scan.current !== undefined && scan.current !== id
         scan.current = id
         if (changed) setExpanded(0)
-        const last = Math.max(0, Math.ceil(page.total / 50) - 1) * 50
+        const last = Math.max(0, Math.ceil(page.total / pageSize) - 1) * pageSize
         if (offset && (changed || offset > last)) {
           setSnapshot({})
           setOffset(changed ? 0 : last)
@@ -419,7 +460,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
       </>
     )
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden text-sm text-zinc-800 dark:text-ui-text sm:gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden text-sm text-zinc-800 dark:text-ui-text">
       {!directoryId && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <select
@@ -526,7 +567,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
           </section>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <select
-              className={field + ' lg:hidden [@media(max-height:550px)]:block'}
+              className={toolbarField + ' max-w-[42%] lg:hidden [@media(max-height:550px)]:block'}
               aria-label={zh('状态', 'Status')}
               value={status}
               onChange={(e) => filter(e.target.value)}
@@ -539,7 +580,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
             </select>
             <input
               type="search"
-              className={field + ' flex-1 basis-36'}
+              className={toolbarField + ' w-48 max-w-full flex-1 sm:flex-none lg:w-56'}
               aria-label={zh('文件名或番号', 'Filename or code')}
               placeholder={zh('搜索文件名或番号', 'Search filename or code')}
               value={query}
@@ -549,38 +590,20 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
                 setExpanded(0)
               }}
             />
-            <div className="ml-auto flex items-center justify-end gap-2 text-xs tabular-nums">
-              {page.total} {zh('项', 'items')} · {Math.floor(offset / 50) + 1}/
-              {Math.max(1, Math.ceil(page.total / 50))}
-              <button
-                type="button"
-                className={button}
-                disabled={!offset}
-                onClick={() => {
-                  setOffset(offset - 50)
-                  setExpanded(0)
-                }}
-              >
-                {zh('上一页', 'Previous')}
-              </button>
-              <button
-                type="button"
-                className={button}
-                disabled={offset + 50 >= page.total}
-                onClick={() => {
-                  setOffset(offset + 50)
-                  setExpanded(0)
-                }}
-              >
-                {zh('下一页', 'Next')}
-              </button>
-            </div>
+            <TaskPagination
+              total={page.total}
+              offset={offset}
+              onChange={(next) => {
+                setOffset(next)
+                setExpanded(0)
+              }}
+            />
           </div>
           <div
             key={listKey}
             role="region"
             aria-label={zh('任务列表', 'Task list')}
-            className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain rounded-xl border px-3 [scrollbar-gutter:stable] dark:divide-ui-border dark:border-ui-border"
+            className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain rounded-xl border px-1.5 [scrollbar-gutter:stable] dark:divide-ui-border dark:border-ui-border sm:px-2"
           >
             {page.tasks?.map((t, index) => (
               <div key={t.id}>
@@ -590,23 +613,45 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
                   onClick={() => {
                     setExpanded(expanded === t.id ? 0 : t.id)
                   }}
-                  className="flex w-full items-center gap-3 py-3 text-left text-xs hover:text-blue-500 aria-expanded:text-blue-500"
+                  className="flex h-11 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs hover:bg-zinc-50 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:hover:bg-ui-hover dark:aria-expanded:bg-blue-500/10 dark:aria-expanded:text-blue-300 sm:h-9 sm:gap-3 sm:px-2"
                 >
-                  <span className="w-10 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary">
+                  <span className="w-8 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-10">
                     {dir ? t.sequence : snapshot.pageOffset + index + 1}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium" title={t.filename}>
+                  <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
+                    <span
+                      className="block min-w-0 flex-1 truncate text-[13px] font-medium leading-5"
+                      title={t.filename}
+                    >
                       {t.filename}
                     </span>
-                    <span className="block h-4 truncate">
-                      {t.code} {t.shared ? zh('· 共享影片信息', '· Shared movie data') : ''}
-                    </span>
+                    {(t.code || t.shared) && (
+                      <span className="flex min-w-0 items-center gap-1.5 text-zinc-500 dark:text-ui-secondary sm:max-w-[38%]">
+                        {t.code && (
+                          <span className="truncate font-mono" title={t.code}>
+                            {t.code}
+                          </span>
+                        )}
+                        {t.shared && (
+                          <span
+                            className="shrink-0 rounded bg-blue-50 px-1 text-[11px] text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
+                            title={zh('共享影片信息', 'Shared movie data')}
+                          >
+                            {zh('共享', 'Shared')}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </span>
-                  <span className={tone(t.status)}>
+                  <span
+                    className={'max-w-[32%] truncate text-right sm:w-36 ' + tone(t.status)}
+                    title={t.current ? stepTitle(t.current) : taskLabel(t)}
+                  >
                     {t.current ? stepTitle(t.current) : taskLabel(t)}
                   </span>
-                  <span className="w-16 text-right tabular-nums">{duration(t)}</span>
+                  <span className="w-14 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-16">
+                    {duration(t)}
+                  </span>
                 </button>
                 {expanded === t.id && detail?.id === t.id && (
                   <Details task={detail} action={action} busy={busy} />
