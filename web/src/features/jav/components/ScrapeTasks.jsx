@@ -187,7 +187,7 @@ function Details({ task, action, busy }) {
   const steps = task.steps || []
   const failed = steps.filter((s) => s.status === 'failed')
   const hasTaskError =
-    task.status === 'failed' && task.error && !failed.some((s) => s.detail === task.error)
+    task.status === 'failed' && task.error && !failed.some((s) => s.error === task.error)
   const incomplete = failed.map((s) => stepTitle(s.name)).join(zh('、', ', '))
   const shared = task.shared && task.job_started > 0
   return (
@@ -280,7 +280,7 @@ function Details({ task, action, busy }) {
                   attempts={readAttempts(s.attempts)}
                   ordered={s.name === 'metadata'}
                 />
-                {s.status === 'failed' && <ErrorDetails error={s.detail} />}
+                {s.status === 'failed' && <ErrorDetails error={s.error} />}
               </div>
               <span className={'text-right font-medium ' + tone(s.status)}>
                 {localMiss ? zh('本地无记录', 'No local match') : label(s.status)}

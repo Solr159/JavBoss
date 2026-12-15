@@ -3388,7 +3388,12 @@ func (store *Store) updateJavSeriesIfMissing(ctx context.Context, item JavEnrich
 		if !isEnglish && (javRec.SeriesID != nil || !item.sameMovie(&javRec)) {
 			return nil
 		}
-		rec, err := ensureSeriesWithStudioTx(tx, series, isEnglish, javRec.StudioID)
+		// Scans assign the studio in the separate series_studio step.
+		var studioID *int64
+		if isEnglish {
+			studioID = javRec.StudioID
+		}
+		rec, err := ensureSeriesWithStudioTx(tx, series, isEnglish, studioID)
 		if err != nil {
 			return err
 		}

@@ -223,8 +223,16 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 		for _, step := range d.Steps[d.FileStepCount:] {
 			names = append(names, step.Name)
 		}
-		if !slices.Equal(names, []string{"cover", "studio", "series", "idols", "series_studio"}) {
+		if !slices.Equal(names, []string{"cover", "studio", "series", "series_studio", "idols"}) {
 			t.Fatalf("unexpected shared step order: %v", names)
+		}
+		shared := d.Steps[d.FileStepCount:]
+		studios, _ := shared[1].Data["studios"].([]any)
+		actors, _ := shared[4].Data["actors"].([]any)
+		if len(studios) == 0 || studios[0] != "Studio" || shared[2].Data["series"] != "First" ||
+			shared[3].Status != "success" || shared[3].Data["series"] != "First" || shared[3].Data["studio"] != "Studio" ||
+			len(actors) != 1 || actors[0] != "Test Actor" {
+			t.Fatalf("unexpected shared data: %+v", shared)
 		}
 		for _, step := range d.Steps {
 			if step.Status == "failed" {
@@ -266,6 +274,9 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(t *testing.T) {
 		detail, err := store.ScrapeDetail(ctx, row.ID)
 		if err != nil || detail.ScanID != b.ID() || detail.Sequence != int64(index+1) || detail.JobStarted <= 1 || len(detail.Steps) != detail.FileStepCount+5 || detail.Steps[detail.FileStepCount+2].Status != "skipped" {
 			t.Fatalf("retry detail %+v err %v", detail, err)
+		}
+		if step := detail.Steps[detail.FileStepCount+3]; step.Status != "skipped" || step.SkipReason != "series_has_studio" {
+			t.Fatalf("unexpected series studio on retry: %+v", step)
 		}
 		if index > 0 && (detail.Finished != row.Finished || detail.FileStepCount != 6) {
 			t.Fatalf("unrelated file overwritten %+v", detail)
@@ -320,6 +331,61 @@ func TestScanLinkProtectsManualEdits(t *testing.T) {
 	}
 }
 
+func TestSeriesStudioStepOutcomes(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "series.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := conn.DB()
+	defer sqlDB.Close()
+	studio := models.JavStudio{Name: "Studio"}
+	series := models.JavSeries{Name: "Series"}
+	for _, row := range []any{&studio, &series} {
+		if err := conn.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	movie := models.Jav{Code: "ABC-001", StudioID: &studio.ID, SeriesID: &series.ID}
+	if err := conn.Create(&movie).Error; err != nil {
+		t.Fatal(err)
+	}
+	b := Batch{store: db.NewStore(conn), row: db.ScrapeScan{Trigger: "rebuild"}}
+	check := func(status, detail string) {
+		t.Helper()
+		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code}
+		if err := b.fill(t.Context(), &job); err != nil {
+			t.Fatal(err)
+		}
+		if len(job.Steps) != 2 || job.Steps[1].Name != "series_studio" || job.Steps[1].Status != status || job.Steps[1].Data != nil {
+			t.Fatalf("unexpected movie job %+v", job)
+		}
+		step := job.Steps[1]
+		if status == "failed" && (!strings.Contains(step.Error, detail) || step.SkipReason != "") ||
+			status == "skipped" && (step.SkipReason != detail || step.Error != "") {
+			t.Fatalf("unexpected step result %+v", step)
+		}
+		if (status == "failed") != (job.Status == "partial") {
+			t.Fatalf("unexpected job status %q", job.Status)
+		}
+	}
+	if err := conn.Model(&movie).Update("series_id", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	check("skipped", "no_series")
+	if err := conn.Model(&movie).Updates(map[string]any{"series_id": series.ID, "studio_id": nil}).Error; err != nil {
+		t.Fatal(err)
+	}
+	check("skipped", "no_studio")
+	if err := conn.Model(&movie).Update("studio_id", studio.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Exec(`CREATE TRIGGER reject_link BEFORE UPDATE OF studio_id ON jav_series
+	BEGIN SELECT RAISE(ABORT, 'link rejected'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	check("failed", "link rejected")
+}
+
 func TestRebuildTracksStudioProgress(t *testing.T) {
 	database, err := db.Open(filepath.Join(t.TempDir(), "rebuild.db"))
 	if err != nil {
@@ -333,9 +399,13 @@ func TestRebuildTracksStudioProgress(t *testing.T) {
 	if err := database.Create(&original).Error; err != nil {
 		t.Fatal(err)
 	}
+	series := models.JavSeries{Name: "First series", StudioID: &original.ID}
+	if err := database.Create(&series).Error; err != nil {
+		t.Fatal(err)
+	}
 	yes := true
 	works := []models.Jav{
-		{Code: "CEN-001", ReleaseUnix: testReleaseUnix, StudioID: &original.ID},
+		{Code: "CEN-001", ReleaseUnix: testReleaseUnix, StudioID: &original.ID, SeriesID: &series.ID},
 		{Code: "UNC-001", ReleaseUnix: testReleaseUnix, StudioID: &original.ID, IsUncensored: &yes},
 	}
 	if err := database.Create(&works).Error; err != nil {
@@ -366,6 +436,18 @@ func TestRebuildTracksStudioProgress(t *testing.T) {
 		if err := database.Raw("SELECT s.name FROM jav j JOIN jav_studio s ON s.id=j.studio_id ORDER BY j.code").Scan(&names).Error; err != nil {
 			t.Fatal(err)
 		}
+		var linked int64
+		if err := database.Raw("SELECT count(*) FROM jav_series s JOIN jav j ON j.series_id=s.id AND j.studio_id=s.studio_id WHERE s.id=?", series.ID).Scan(&linked).Error; err != nil || linked != 1 {
+			t.Fatalf("series studio not restored: %d, %v", linked, err)
+		}
+		job, err := store.MovieJob(t.Context(), works[0].ID)
+		if err != nil || len(job.Steps) != 2 || job.Steps[1].Status != "success" {
+			t.Fatalf("rebuild job %+v, err %v", job, err)
+		}
+		link := job.Steps[1].Data
+		if link["studio"] != "First Studio" || link["series"] != series.Name {
+			t.Fatalf("series studio detail %+v", link)
+		}
 		if slices.Equal(names, []string{"First Studio", "Second Studio"}) {
 			return
 		}
@@ -388,7 +470,7 @@ func TestRescanImmediatelyRetriesMissingSeries(t *testing.T) {
 			if err := store.SaveJob(&job); err != nil {
 				t.Fatal(err)
 			}
-			if err := (steps{list: &job.Steps, flush: func() error { return store.SaveJob(&job) }}).record("series", previous, ""); err != nil {
+			if err := (steps{list: &job.Steps, flush: func() error { return store.SaveJob(&job) }}).record(models.JavScrapeStep{Name: "series", Status: previous}); err != nil {
 				t.Fatal(err)
 			}
 			triggers := []string{"manual", "automatic"}
@@ -414,7 +496,7 @@ func TestRescanImmediatelyRetriesMissingSeries(t *testing.T) {
 					t.Fatal("missing series step")
 				}
 				step := detail.Steps[index]
-				if n == 0 && (step.Status != "success" || step.Detail != "First") || n == 1 && (step.Status != "skipped" || step.Detail != "exists") {
+				if n == 0 && (step.Status != "success" || step.Data["series"] != "First" || step.SkipReason != "" || step.Error != "") || n == 1 && (step.Status != "skipped" || step.SkipReason != "exists") {
 					t.Fatalf("%s series step = %+v", trigger, step)
 				}
 			}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -120,14 +119,18 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 	forced := forcedJavScrapeCode(v.JavScrapeOverride)
 	if strings.EqualFold(strings.TrimSpace(v.JavScrapeOverride), models.JavScrapeOverrideSkip) {
 		t.Status = "skipped"
-		return r.record("check", "skipped", "override")
+		return r.skip("check", "override")
 	}
 	if forced == "" && v.JavID == nil && v.DurationSec > 0 && v.DurationSec < 900 {
 		t.Status = "skipped"
-		return r.record("check", "skipped", "short")
+		return r.skip("check", "short")
 	}
 
-	if err = r.record("check", "success", forced); err != nil {
+	check := models.JavScrapeStep{Name: "check", Status: "success"}
+	if forced != "" {
+		check.Data = map[string]any{"code": forced}
+	}
+	if err = r.record(check); err != nil {
 		return err
 	}
 	candidates := javScrapeCodesForVideo(filepath.Base(filepath.FromSlash(v.Filename)), forced)
@@ -136,15 +139,15 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		if v.JavID == nil || ctx.Err() != nil {
 			return cause
 		}
-		if err := r.run(ctx, "clear_link", func(ctx context.Context) (string, error) {
-			return v.JavCode, b.store.ClearScanLocationLink(ctx, v)
+		if err := r.run(ctx, "clear_link", func(ctx context.Context) (stepResult, error) {
+			return stepResult{data: map[string]any{"code": v.JavCode}}, b.store.ClearScanLocationLink(ctx, v)
 		}); err != nil {
 			return err
 		}
 		return cause
 	}
 	if len(local) == 0 {
-		if err = r.record("identify", "not_found", ""); err != nil {
+		if err = r.record(models.JavScrapeStep{Name: "identify", Status: "not_found"}); err != nil {
 			return err
 		}
 		return clearInvalidLink(errUnmatched)
@@ -160,7 +163,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		t.Code = v.JavCode
 	}
 	if forced == "" || !reuse {
-		if err = r.record("identify", "success", strings.Join(local, ", ")); err != nil {
+		if err = r.record(models.JavScrapeStep{Name: "identify", Status: "success", Data: map[string]any{"codes": local}}); err != nil {
 			return err
 		}
 	}
@@ -172,7 +175,7 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		linkStep = "existing_link"
 	} else {
 		if v.JavID != nil {
-			if err = r.record("link_mismatch", "success", v.JavCode); err != nil {
+			if err = r.record(models.JavScrapeStep{Name: "link_mismatch", Status: "success", Data: map[string]any{"code": v.JavCode}}); err != nil {
 				return err
 			}
 			linkStep = "replace_link"
@@ -189,14 +192,12 @@ func (b *Batch) link(ctx context.Context, t *models.JavScrapeTask) error {
 		}
 		movieID, t.Code = job.JavID, job.Code
 	}
-	if err = r.run(ctx, linkStep, func(ctx context.Context) (string, error) {
-		if err := b.store.LinkScanLocation(ctx, v, movieID); err != nil {
-			return "", err
-		}
+	if err = r.run(ctx, linkStep, func(ctx context.Context) (stepResult, error) {
+		data := map[string]any{"code": t.Code}
 		if linkStep == "replace_link" {
-			return v.JavCode + " → " + t.Code, nil
+			data["previous_code"] = v.JavCode
 		}
-		return t.Code, nil
+		return stepResult{data: data}, b.store.LinkScanLocation(ctx, v, movieID)
 	}); err != nil {
 		return err
 	}
@@ -229,20 +230,20 @@ func (b *Batch) resolve(ctx context.Context, j *models.JavScrapeJob, codes []str
 		}
 		if existing != nil {
 			j.JavID, j.Code = existing.ID, existing.Code
-			return r.record("local", "success", j.Code)
+			return r.record(models.JavScrapeStep{Name: "local", Status: "success", Data: map[string]any{"code": j.Code}})
 		}
 	}
-	if err := r.record("local", "not_found", ""); err != nil {
+	if err := r.record(models.JavScrapeStep{Name: "local", Status: "not_found"}); err != nil {
 		return err
 	}
 	var info *scrape.JavInfo
-	err := r.run(ctx, "metadata", func(ctx context.Context) (string, error) {
+	err := r.run(ctx, "metadata", func(ctx context.Context) (stepResult, error) {
 		var e error
 		info, e = scrape.ResolveJavByCodes(ctx, candidates)
 		if e != nil {
-			return "", e
+			return stepResult{}, e
 		}
-		return fmt.Sprintf("%s · %s", info.Code, info.Title), nil
+		return stepResult{data: map[string]any{"code": info.Code, "title": info.Title}}, nil
 	})
 	if errors.Is(err, scrape.ErrNotFound) {
 		return errUnmatched
@@ -250,13 +251,13 @@ func (b *Batch) resolve(ctx context.Context, j *models.JavScrapeJob, codes []str
 	if err != nil {
 		return err
 	}
-	return r.run(ctx, "save", func(ctx context.Context) (string, error) {
+	return r.run(ctx, "save", func(ctx context.Context) (stepResult, error) {
 		m, e := b.store.CreateScanJav(ctx, info)
 		if e != nil {
-			return "", e
+			return stepResult{}, e
 		}
 		j.JavID, j.Code = m.ID, m.Code
-		return j.Code, nil
+		return stepResult{data: map[string]any{"code": j.Code}}, nil
 	})
 }
 

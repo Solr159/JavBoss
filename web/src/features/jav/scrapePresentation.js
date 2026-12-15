@@ -14,8 +14,8 @@ const steps = {
   link: ['关联视频文件', 'Link video file'],
   studio: ['补全片商', 'Find studio'],
   series: ['补全系列', 'Find series'],
+  series_studio: ['补全系列所属片商', 'Set series studio'],
   idols: ['补全演员列表', 'Find cast'],
-  series_studio: ['关联系列与片商', 'Link series to studio'],
   cover: ['下载封面', 'Download cover'],
 }
 
@@ -91,11 +91,10 @@ export function failureMessage(error = '') {
 }
 
 export function describeStep(step) {
-  const { name, status } = step
-  const value = step.detail || ''
+  const { name, status, data, error } = step
   if (status === 'failed')
-    return value
-      ? failureMessage(value)
+    return error
+      ? failureMessage(error)
       : zh('此步骤未完成，请稍后重试。', 'This step failed. Try again later.')
   if (status === 'canceled') return zh('此步骤已停止。', 'This step was canceled.')
   if (status === 'pending') return zh('等待执行。', 'Waiting to start.')
@@ -116,24 +115,33 @@ export function describeStep(step) {
         )
       case 'cover':
         return zh('正在查找并保存可用的封面图片。', 'Looking for a usable cover and saving it…')
+      case 'series_studio':
+        return zh('正在检查系列是否缺少片商信息。', 'Checking whether the series has a studio.')
       case 'studio':
       case 'idols':
       case 'series':
         return zh('正在按番号和发行日期核对影片。', 'Checking the movie code and release date…')
-      case 'series_studio':
-        return zh('正在检查系列是否需要关联片商。', 'Checking whether the series needs a studio…')
       default:
         return zh('正在处理，请稍候。', 'Working…')
     }
   }
   if (status === 'skipped') {
-    switch (value) {
+    switch (step.skip_reason) {
       case 'override':
         return zh('此视频已设置为跳过刮削。', 'Scraping is turned off for this video.')
       case 'short':
         return zh(
           '视频不足 15 分钟，已跳过自动刮削。',
           'This video is shorter than 15 minutes and was skipped automatically.'
+        )
+      case 'series_has_studio':
+        return zh('该系列已有所属片商，无需补全。', 'The series already has a studio.')
+      case 'no_series':
+        return zh('影片未关联系列，无需补全。', 'This movie has no linked series.')
+      case 'no_studio':
+        return zh(
+          '影片缺少片商信息，暂时无法补全。',
+          'The movie has no studio to assign to its series.'
         )
       case 'exists':
         return name === 'cover'
@@ -147,12 +155,7 @@ export function describeStep(step) {
       case 'disabled':
         return zh('未启用封面下载。', 'Cover downloads are disabled.')
       default:
-        return name === 'series_studio'
-          ? zh(
-              '系列已有片商，或缺少建立关联所需的信息。',
-              'The series already has a studio or the information needed to link them is missing.'
-            )
-          : zh('本次无需执行。', 'This step was not needed.')
+        return zh('本次无需执行。', 'This step was not needed.')
     }
   }
   if (status === 'not_found') {
@@ -188,55 +191,67 @@ export function describeStep(step) {
     }
   }
   if (status !== 'success') return zh('暂无结果。', 'No result yet.')
+  if (name === 'check' && !data?.code)
+    return zh('视频符合刮削条件。', 'This video is eligible for scraping.')
+  if (!data) return zh('已完成。', 'Completed.')
+  const { code } = data
   switch (name) {
     case 'check':
-      return value
-        ? zh('使用手动指定的番号 ' + value, 'Using the manually specified code ' + value)
-        : zh('视频符合刮削条件。', 'This video is eligible for scraping.')
-    case 'identify':
-      return zh('候选番号为 ' + value, 'Possible codes include ' + value)
+      return zh('使用手动指定的番号 ' + code, 'Using the manually specified code ' + code)
+    case 'identify': {
+      const codes = data.codes.join(zh('、', ', '))
+      return zh('候选番号为 ' + codes, 'Possible codes include ' + codes)
+    }
     case 'local':
       return zh(
-        '已在本地找到 ' + value + '，沿用已有影片信息。',
-        'Found ' + value + ' in the library. Existing metadata was reused.'
+        '已在本地找到 ' + code + '，沿用已有影片信息。',
+        'Found ' + code + ' in the library. Existing metadata was reused.'
       )
     case 'metadata':
-      return value.replace(/\s*·\s*$/, '') || zh('已获取影片信息。', 'Movie information found.')
+      return [code, data.title].filter(Boolean).join(' · ')
     case 'save':
-      return zh(value + ' 的信息已保存到影片库。', value + ' is saved in the library.')
+      return zh(code + ' 的信息已保存到影片库。', code + ' is saved in the library.')
     case 'existing_link':
-      return zh(
-        '此视频之前已关联 ' + value + '。',
-        'This video was already linked to ' + value + '.'
-      )
+      return zh('此视频之前已关联 ' + code + '。', 'This video was already linked to ' + code + '.')
     case 'link_mismatch':
       return zh(
-        '原关联番号 ' + value + ' 与本次识别的番号不匹配，需重新查找影片。',
-        'The previous code ' + value + ' no longer matches. A new lookup is needed.'
+        '原关联番号 ' + code + ' 与本次识别的番号不匹配，需重新查找影片。',
+        'The previous code ' + code + ' no longer matches. A new lookup is needed.'
       )
-    case 'replace_link':
-      return zh('此视频的关联已更新（' + value + '）。', 'Movie link updated (' + value + ').')
+    case 'replace_link': {
+      const change = data.previous_code + ' → ' + code
+      return zh('此视频的关联已更新（' + change + '）。', 'Movie link updated (' + change + ').')
+    }
     case 'clear_link':
       return zh(
-        '已解除此视频与 ' + value + ' 的关联。',
-        'This video was unlinked from ' + value + '.'
+        '已解除此视频与 ' + code + ' 的关联。',
+        'This video was unlinked from ' + code + '.'
       )
     case 'link':
-      return zh('此文件已关联到 ' + value, 'File linked to ' + value)
-    case 'studio':
+      return zh('此文件已关联到 ' + code, 'File linked to ' + code)
+    case 'studio': {
+      const names = data.studios.join(' / ')
       return zh(
-        '已补全片商。查询到的名称为 ' + value,
-        'Studio linked. Names returned include ' + value
+        '已补全片商。查询到的名称为 ' + names,
+        'Studio linked. Names returned include ' + names
       )
+    }
     case 'series':
-      return zh('已关联系列「' + value + '」', 'Linked to the series “' + value + '”')
-    case 'idols':
-      return zh('已关联演员 ' + value, 'Linked cast members include ' + value)
-    case 'series_studio':
-      return zh('已将影片的片商关联到所属系列。', 'The movie’s studio was linked to its series.')
+      return zh('已关联系列「' + data.series + '」', 'Linked to the series “' + data.series + '”')
+    case 'series_studio': {
+      const series = [data.series, data.series_en].filter(Boolean)
+      return zh(
+        '已将「' + data.studio + '」设置为系列「' + series.join('」、「') + '」的所属片商。',
+        'Set “' + data.studio + '” as the studio for “' + series.join('” and “') + '”.'
+      )
+    }
+    case 'idols': {
+      const actors = data.actors.join(zh('、', ', '))
+      return zh('已关联演员 ' + actors, 'Linked cast members include ' + actors)
+    }
     case 'cover':
-      return zh('已保存 ' + value + ' 的封面。', 'Cover saved for ' + value)
+      return zh('已保存 ' + code + ' 的封面。', 'Cover saved for ' + code)
     default:
-      return value || zh('已完成。', 'Completed.')
+      return zh('已完成。', 'Completed.')
   }
 }

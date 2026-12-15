@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"gorm.io/gorm"
@@ -183,5 +184,53 @@ func TestDirectoryScanLifecycle(t *testing.T) {
 		if got := read(); got.Status != tc.status || got.Error != tc.message || got.Finished == 0 {
 			t.Fatalf("want %+v, got %+v", tc, got)
 		}
+	}
+}
+
+func TestLinkScanSeries(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	studio := models.JavStudio{Name: "Studio"}
+	other := models.JavStudio{Name: "Other"}
+	series := models.JavSeries{Name: "Regular"}
+	english := models.JavSeries{Name: "English", IsEnglish: true}
+	for _, row := range []any{&studio, &other, &series, &english} {
+		if err := conn.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		code                     string
+		studio, regular, english *int64
+		names                    []string
+	}{
+		{"ABC-001", &studio.ID, nil, nil, nil},
+		{"ABC-002", nil, &series.ID, nil, nil},
+		{"ABC-003", &studio.ID, &series.ID, &english.ID, []string{english.Name, series.Name}},
+		{"ABC-004", &other.ID, &series.ID, &english.ID, nil},
+	} {
+		m := models.Jav{Code: tc.code, StudioID: tc.studio, SeriesID: tc.regular, SeriesEnID: tc.english}
+		if err := conn.Create(&m).Error; err != nil {
+			t.Fatal(err)
+		}
+		links, err := store.LinkScanSeries(t.Context(), m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, link := range links {
+			if link.Studio != studio.Name || link.IsEnglish != (link.Name == english.Name) {
+				t.Fatalf("%s: linked %+v", tc.code, link)
+			}
+			names = append(names, link.Name)
+		}
+		slices.Sort(names)
+		if !slices.Equal(names, tc.names) {
+			t.Fatalf("%s: linked %v, want %v", tc.code, names, tc.names)
+		}
+	}
+	var count int64
+	if err := conn.Model(&models.JavSeries{}).Where("studio_id=?", studio.ID).Count(&count).Error; err != nil || count != 2 {
+		t.Fatalf("existing studio links changed: count %d, err %v", count, err)
 	}
 }

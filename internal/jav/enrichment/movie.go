@@ -13,15 +13,15 @@ import (
 
 // FillMovie uses the same release-date checks and provider fallbacks for scans
 // and explicit library maintenance. An empty result means no field was written.
-func FillMovie(ctx context.Context, item db.JavEnrichmentItem, field string) (string, error) {
+func FillMovie(ctx context.Context, item db.JavEnrichmentItem, field string) (map[string]any, error) {
 	return fillMovie(ctx, item, field, scrape.LookupJavByCodeAndDate)
 }
 
-func fillMovie(ctx context.Context, item db.JavEnrichmentItem, field string, lookup movieLookup) (string, error) {
+func fillMovie(ctx context.Context, item db.JavEnrichmentItem, field string, lookup movieLookup) (map[string]any, error) {
 	unc := item.IsUncensored != nil && *item.IsUncensored
 	code := strings.TrimSpace(item.Code)
 	if code == "" || item.ReleaseUnix <= 0 {
-		return "", nil
+		return nil, nil
 	}
 	if field == "studio" {
 		return fillStudio(ctx, item, unc, lookup)
@@ -39,11 +39,11 @@ func fillMovie(ctx context.Context, item db.JavEnrichmentItem, field string, loo
 	var failure error
 	for _, p := range providers {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return nil, err
 		}
 		info, err := lookup(ctx, code, p, item.ReleaseUnix)
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return nil, ctx.Err()
 		}
 		if err != nil || info == nil {
 			if err != nil && !errors.Is(err, scrape.ErrNotFound) {
@@ -56,7 +56,7 @@ func fillMovie(ctx context.Context, item db.JavEnrichmentItem, field string, loo
 			continue
 		}
 		var updated bool
-		var value string
+		var data map[string]any
 		if field == "idols" {
 			var names []string
 			for _, name := range info.Actors {
@@ -67,30 +67,41 @@ func fillMovie(ctx context.Context, item db.JavEnrichmentItem, field string, loo
 			if len(names) == 0 {
 				continue
 			}
-			value = strings.Join(names, ", ")
+			data = map[string]any{"actors": names}
 			updated, err = db.Default().AppendJavIdolsIfMissingForProvider(ctx, item, names, p)
 		} else {
-			value = strings.TrimSpace(info.Series)
+			value := strings.TrimSpace(info.Series)
 			if value == "" {
 				if p == scrape.ProviderAVBase {
-					return "", nil
+					return nil, nil
 				}
 				continue
 			}
+			data = map[string]any{"series": value}
 			updated, err = db.Default().UpdateJavSeriesIfMissing(ctx, item, value)
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if !updated {
-			return "", nil
+			return nil, nil
 		}
-		return value, nil
+		return data, nil
 	}
-	return "", failure
+	return nil, failure
 }
 
-func fillStudio(ctx context.Context, item db.JavEnrichmentItem, unc bool, lookup movieLookup) (string, error) {
+// Standalone series jobs have no subsequent series_studio task step.
+func fillStandaloneSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) error {
+	data, err := fillMovie(ctx, item, "series", lookup)
+	if err != nil || len(data) == 0 {
+		return err
+	}
+	_, err = db.Default().LinkScanSeries(ctx, item.ID)
+	return err
+}
+
+func fillStudio(ctx context.Context, item db.JavEnrichmentItem, unc bool, lookup movieLookup) (map[string]any, error) {
 	var names [2]string
 	var errs [2]error
 	get := func(i int, p scrape.Provider) {
@@ -117,14 +128,20 @@ func fillStudio(ctx context.Context, item db.JavEnrichmentItem, unc bool, lookup
 		}
 	}
 	if ctx.Err() != nil {
-		return "", ctx.Err()
+		return nil, ctx.Err()
 	}
 	updated, err := db.Default().ReconcileJavStudioNames(ctx, item, names[:])
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if !updated {
-		return "", errors.Join(errs[:]...)
+		return nil, errors.Join(errs[:]...)
 	}
-	return strings.Trim(strings.Join(names[:], " / "), " /"), nil
+	var studios []string
+	for _, name := range names {
+		if name != "" {
+			studios = append(studios, name)
+		}
+	}
+	return map[string]any{"studios": studios}, nil
 }

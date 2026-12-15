@@ -31,12 +31,14 @@ type JavScrapeJob struct {
 }
 
 type JavScrapeStep struct {
-	Name     string          `json:"name"`
-	Status   string          `json:"status"`
-	Detail   string          `json:"detail,omitempty"`
-	Attempts []ScrapeAttempt `json:"attempts,omitempty"`
-	Started  int64           `json:"started"`
-	Finished int64           `json:"finished"`
+	Name       string          `json:"name"`
+	Status     string          `json:"status"`
+	SkipReason string          `json:"skip_reason,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Data       map[string]any  `json:"data,omitempty"`
+	Attempts   []ScrapeAttempt `json:"attempts,omitempty"`
+	Started    int64           `json:"started"`
+	Finished   int64           `json:"finished"`
 }
 
 type ScrapeAttempt struct {

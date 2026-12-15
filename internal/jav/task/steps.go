@@ -15,14 +15,24 @@ type steps struct {
 	flush func() error
 }
 
-func (r steps) record(name, status, detail string) error {
-	t := now()
-	*r.list = append(*r.list, models.JavScrapeStep{Name: name, Status: status, Detail: detail, Started: t, Finished: t})
+func (r steps) record(step models.JavScrapeStep) error {
+	step.Started = now()
+	step.Finished = step.Started
+	*r.list = append(*r.list, step)
 	return r.flush()
 }
 
-// run tracks concurrent provider attempts without exposing request URLs or credentials.
-func (r steps) run(ctx context.Context, name string, fn func(context.Context) (string, error)) error {
+func (r steps) skip(name, reason string) error {
+	return r.record(models.JavScrapeStep{Name: name, Status: "skipped", SkipReason: reason})
+}
+
+type stepResult struct {
+	data       map[string]any
+	skipReason string
+}
+
+// run owns status, timing, error reporting and provider attempts.
+func (r steps) run(ctx context.Context, name string, fn func(context.Context) (stepResult, error)) error {
 	step := models.JavScrapeStep{Name: name, Status: "running", Started: now()}
 	*r.list = append(*r.list, step)
 	flush := func() error { (*r.list)[len(*r.list)-1] = step; return r.flush() }
@@ -52,13 +62,11 @@ func (r steps) run(ctx context.Context, name string, fn func(context.Context) (s
 		step.Attempts = append([]models.ScrapeAttempt(nil), attempts...)
 		flush()
 	})
-	detail, err := fn(ctx)
+	result, err := fn(ctx)
 	mu.Lock()
 	defer mu.Unlock()
 	finished = true
 	step.Finished = now()
-	step.Detail = detail
-	step.Status = "success"
 	switch {
 	case ctx.Err() != nil:
 		step.Status = "canceled"
@@ -67,9 +75,13 @@ func (r steps) run(ctx context.Context, name string, fn func(context.Context) (s
 		step.Status = "not_found"
 	case err != nil:
 		step.Status = "failed"
-		step.Detail = displayError(err)
-	case detail == "":
+		step.Error = displayError(err)
+	case result.skipReason != "":
 		step.Status = "skipped"
+		step.SkipReason = result.skipReason
+	default:
+		step.Status = "success"
+		step.Data = result.data
 	}
 	if e := flush(); e != nil {
 		return e

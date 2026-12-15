@@ -212,19 +212,20 @@ test(
  const batch={id:1,status:'partial',trigger:'manual',started:1000,finished:10000}
  const row={id:22,filename:'ABC-001.mp4',scan_id:1,jav_id:1,job_started:1,file_step_count:1,shared:true,status:'partial',finished:10000}
  const steps=[
- {name:'cover',status:'failed',detail:'context deadline exceeded '+ 'x'.repeat(150)},
- {name:'idols',status:'success',detail:'A, B'},
+ {name:'idols',status:'success',data:{actors:['A, B','C']}},
+ {name:'series_studio',status:'skipped',skip_reason:'no_series'},
  {name:'series',status:'not_found',attempts:[{provider:'avbase',code:'ABC-001',status:'success',duration_ms:21}]},
- {name:'studio',status:'skipped',detail:'exists'},
- {name:'link',status:'success',detail:'ABC-001'},
- {name:'metadata',status:'success',attempts:[{provider:'javbus',status:'not_found'},{provider:'avmoo',status:'success'}]},
+ {name:'studio',status:'success',data:{studios:['示例片商','Studio']}},
+ {name:'cover',status:'failed',error:'context deadline exceeded '+ 'x'.repeat(150)},
+ {name:'link',status:'success',data:{code:'ABC-001'}},
+ {name:'metadata',status:'success',data:{code:'ABC-001',title:'测试 · 标题'},attempts:[{provider:'javbus',status:'not_found'},{provider:'avmoo',status:'success'}]},
  ].reverse().map((s,id)=>({id:id+1,started:1000,finished:1100,...s}))
  window.fetch=async (input,init)=>{
  const path=new URL(input,location.origin).pathname
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1}})
- if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',detail:'ABC-002'},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',detail:'ABC-002'}],file_step_count:3})
- if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(2)] : steps,file_step_count:2})
+ if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',data:{code:'ABC-002'}},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',data:{code:'ABC-002'}}],file_step_count:3})
+ if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',data:{code:'ABC-001'}},...steps.slice(2,4),{name:'series',status:'success',data:{series:'示例系列'}},{name:'series_studio',status:'success',data:{studio:'示例片商',series:'示例系列',series_en:'Example'}},steps.at(-1)] : steps,file_step_count:2})
  return original(input,init)
  }
  ${settings}.click()
@@ -256,15 +257,20 @@ test(
     await evaluate(list + '.style.removeProperty("width")')
     const text = await evaluate(list + '.innerText')
     for (const expected of [
+      'ABC-001 · 测试 · 标题',
       '此文件已关联到 ABC-001',
       '未找到系列名称',
       'AVBASE',
       '查到影片',
-      '已关联演员 A, B',
+      '已关联演员 A, B、C',
+      '已补全片商。查询到的名称为 示例片商 / Studio',
       '重试任务',
       '结果会同步到每个文件的任务中',
     ])
       assert.ok(text.includes(expected), text)
+    assert.match(text, /共 7 个步骤/)
+    assert.match(text, /补全系列所属片商/)
+    assert.match(text, /影片未关联系列，无需补全。/)
     assert.ok(text.indexOf('此文件已关联到') < text.indexOf('已关联演员'))
     assert.doesNotMatch(
       text,
@@ -280,7 +286,9 @@ test(
     await waitFor(list + '.innerText.includes("此视频之前已关联 ABC-001。")')
     const rescan = await evaluate(list + '.innerText')
     assert.doesNotMatch(rescan, /查找本地影片|关联视频文件/)
-    assert.match(rescan, /未找到系列名称/)
+    assert.match(rescan, /已关联系列「示例系列」/)
+    assert.match(rescan, /已将「示例片商」设置为系列「示例系列」、「Example」的所属片商。/)
+    assert.match(rescan, /共 7 个步骤/)
     await evaluate(button('ABC-001.mp4') + '.click()')
     await waitFor('!' + list + '.querySelector("ol")')
     await evaluate('window.unmatched=true;' + button('ABC-001.mp4') + '.click()')

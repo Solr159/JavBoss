@@ -66,7 +66,9 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 	}
 	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveJob(j)) }}
 	partial := false
-	for _, name := range []string{"cover", "studio", "series", "idols", "series_studio"} {
+	hasStudio := m.StudioID != nil
+	hasSeries := m.SeriesID != nil || m.SeriesEnID != nil
+	for _, name := range []string{"cover", "studio", "series", "series_studio", "idols"} {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -75,6 +77,10 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 		}
 		reason := ""
 		switch {
+		case name == "series_studio" && !hasSeries:
+			reason = "no_series"
+		case name == "series_studio" && !hasStudio:
+			reason = "no_studio"
 		case name == "cover" && !cover.Enabled():
 			reason = "disabled"
 		case name == "cover" && cover.Exists(m.Code), name == "studio" && m.StudioID != nil, name == "series" && m.SeriesID != nil, name == "idols" && m.HasIdols:
@@ -83,33 +89,34 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 			reason = "undated"
 		}
 		if reason != "" {
-			if err := r.record(name, "skipped", reason); err != nil {
+			if err := r.skip(name, reason); err != nil {
 				return err
 			}
 			continue
 		}
-		err := r.run(ctx, name, func(ctx context.Context) (string, error) {
+		err = r.run(ctx, name, func(ctx context.Context) (stepResult, error) {
 			switch name {
+			case "series_studio":
+				return b.linkSeriesStudio(ctx, m.ID)
 			case "cover":
 				select {
 				case coverSlots <- struct{}{}:
 					defer func() { <-coverSlots }()
 				case <-ctx.Done():
-					return "", ctx.Err()
+					return stepResult{}, ctx.Err()
 				}
-				return m.Code, cover.Ensure(ctx, m.Code)
-			case "series_studio":
-				changed, e := b.store.LinkScanSeries(ctx, m.ID)
-				if !changed {
-					return "", e
-				}
-				return m.Code, e
+				return stepResult{data: map[string]any{"code": m.Code}}, cover.Ensure(ctx, m.Code)
 			default:
-				value, e := enrichment.FillMovie(ctx, m.JavEnrichmentItem, name)
-				if e == nil && value == "" {
-					e = scrape.ErrNotFound
+				data, err := enrichment.FillMovie(ctx, m.JavEnrichmentItem, name)
+				if err != nil {
+					return stepResult{}, err
 				}
-				return value, e
+				if len(data) == 0 {
+					return stepResult{}, scrape.ErrNotFound
+				}
+				hasStudio = hasStudio || name == "studio"
+				hasSeries = hasSeries || name == "series"
+				return stepResult{data: data}, nil
 			}
 		})
 		if err != nil && !errors.Is(err, scrape.ErrNotFound) {
@@ -120,4 +127,23 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 		j.Status = "partial"
 	}
 	return ctx.Err()
+}
+
+func (b *Batch) linkSeriesStudio(ctx context.Context, id int64) (stepResult, error) {
+	links, err := b.store.LinkScanSeries(ctx, id)
+	if err != nil {
+		return stepResult{}, err
+	}
+	if len(links) == 0 {
+		return stepResult{skipReason: "series_has_studio"}, nil
+	}
+	data := map[string]any{"studio": links[0].Studio}
+	for _, link := range links {
+		if link.IsEnglish {
+			data["series_en"] = link.Name
+		} else {
+			data["series"] = link.Name
+		}
+	}
+	return stepResult{data: data}, nil
 }

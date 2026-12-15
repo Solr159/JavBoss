@@ -28,7 +28,7 @@ func enrichCensoredSeries(ctx context.Context, lookup movieLookup) error {
 		if item.IsUncensored != nil && *item.IsUncensored {
 			continue
 		}
-		if _, err := fillMovie(ctx, item, "series", lookup); err != nil {
+		if err := fillStandaloneSeries(ctx, item, lookup); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

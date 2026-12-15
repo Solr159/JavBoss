@@ -23,7 +23,7 @@ func EnrichUncensoredSeries(ctx context.Context) error {
 		if item.IsUncensored == nil || !*item.IsUncensored {
 			continue
 		}
-		if _, err := fillMovie(ctx, item, "series", scrape.LookupJavByCodeAndDate); err != nil {
+		if err := fillStandaloneSeries(ctx, item, scrape.LookupJavByCodeAndDate); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

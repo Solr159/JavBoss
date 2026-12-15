@@ -121,7 +121,7 @@ func TestManualFC2LinkOnRescan(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.linked != nil && *tc.linked == tc.want {
-				if len(row.Steps) != 2 || row.Steps[1].Name != "existing_link" || row.Steps[1].Status != "success" || row.Steps[1].Detail != row.Code {
+				if len(row.Steps) != 2 || row.Steps[1].Name != "existing_link" || row.Steps[1].Status != "success" || row.Steps[1].Data["code"] != row.Code {
 					t.Fatalf("expected a single existing link check after eligibility, got %+v", row.Steps)
 				}
 			} else if tc.linked != nil {
