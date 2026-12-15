@@ -64,8 +64,6 @@ const names = {
   automatic: ['自动扫描', 'Automatic scan'],
   scan: ['目录扫描', 'Scan'],
   retry: ['重试', 'Retry'],
-  library: ['全库补全', 'Library'],
-  rebuild: ['重建片商', 'Rebuild studios'],
 }
 const label = (k) => (Object.hasOwn(names, k) ? zh(...names[k]) : k)
 const taskLabel = (task) =>
@@ -84,10 +82,11 @@ const filters = [
   'canceled',
 ]
 const button =
-  'rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-40 dark:border-ui-border dark:hover:bg-ui-hover'
+  'rounded-md border px-2 py-0.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-40 dark:border-ui-border dark:hover:bg-ui-hover'
 const field =
   'min-w-0 rounded-lg border bg-transparent px-2 py-2 text-sm dark:border-ui-border dark:bg-ui-surface'
-const toolbarField = field + ' h-8 !py-1'
+const toolbarField =
+  'min-w-0 h-8 rounded-lg border bg-transparent px-2 text-xs dark:border-ui-border dark:bg-ui-surface'
 const tone = (s) =>
   ({
     failed: 'text-red-600 dark:text-red-400',
@@ -284,8 +283,7 @@ function Details({ task, action, busy }) {
   )
 }
 
-export default function ScrapeTasks({ directories, directoryId = 0, video }) {
-  const [dir, setDir] = useState(directoryId)
+export default function ScrapeTasks({ directoryId, video }) {
   const [location, setLocation] = useState(video?.location_id)
   const scan = useRef()
   const [status, setStatus] = useState('')
@@ -334,7 +332,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
           }
           return
         }
-        const params = new URLSearchParams({ directory_id: dir, status, q: query, offset })
+        const params = new URLSearchParams({ directory_id: directoryId, status, q: query, offset })
         const page = await get('tasks?' + params)
         if (signal.aborted) return
         const id = page.scan?.id
@@ -352,8 +350,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
         if (!signal.aborted) {
           setSnapshot({
             page,
-            listKey: JSON.stringify([dir, id, status, query, offset]),
-            pageOffset: offset,
+            listKey: JSON.stringify([directoryId, id, status, query, offset]),
             detail: detail?.scan_id === row?.scan_id ? detail : null,
           })
           setError('')
@@ -374,7 +371,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
       reload.current = null
       controller.abort()
     }
-  }, [dir, video, location, status, query, offset, expanded, refresh])
+  }, [directoryId, video, location, status, query, offset, expanded, refresh])
 
   useEffect(() => {
     const events = new EventSource('/jav/scrape/events')
@@ -393,14 +390,6 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
     setStatus(value)
     setOffset(0)
     setExpanded(0)
-  }
-  const reset = () => {
-    scan.current = undefined
-    setStatus('')
-    setQuery('')
-    setOffset(0)
-    setExpanded(0)
-    setSnapshot({})
   }
   const action = async (path) => {
     setActionError('')
@@ -461,63 +450,11 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
     )
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden text-sm text-zinc-800 dark:text-ui-text">
-      {!directoryId && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <select
-            className={field + ' flex-1'}
-            aria-label={zh('目录', 'Directory')}
-            value={dir}
-            onChange={(e) => {
-              setDir(Number(e.target.value))
-
-              reset()
-            }}
-          >
-            <option value={0}>{zh('全部目录', 'All directories')}</option>
-            {directories.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.path}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={button}
-            disabled={
-              busy ||
-              page?.maintenance?.some((m) => m.trigger === 'library' && m.status === 'running')
-            }
-            onClick={() => action('library')}
-          >
-            {zh('补全全库缺失信息', 'Fill missing library data')}
-          </button>
-        </div>
-      )}
       {notices}
-      {!directoryId &&
-        page?.maintenance?.map((m) => (
-          <div key={m.id} className="flex min-h-8 shrink-0 items-center gap-2 text-xs">
-            <strong>{label(m.trigger)}</strong>
-            <span className={tone(m.status)}>{label(m.status)}</span>
-            <span className="tabular-nums">
-              {m.done} / {m.total}
-            </span>
-            {m.status === 'running' && (
-              <button
-                className={button}
-                type="button"
-                disabled={busy}
-                onClick={() => action('scans/' + m.id + '/cancel')}
-              >
-                {zh('停止', 'Stop')}
-              </button>
-            )}
-          </div>
-        ))}
       {page && (
         <>
-          <section className="shrink-0 space-y-2 rounded-xl border p-2 dark:border-ui-border sm:p-3">
-            <div className="flex min-h-8 items-center gap-2 text-xs sm:gap-3 sm:text-sm">
+          <section className="shrink-0 space-y-1.5 rounded-lg border px-2.5 py-2 text-xs dark:border-ui-border">
+            <div className="flex min-h-6 items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
                 <strong className="min-w-0 flex-1 truncate">
                   {active ? zh('正在扫描', 'Scanning') : zh('最近扫描', 'Last scan')} ·{' '}
@@ -545,19 +482,21 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
               )}
             </div>
             <progress
-              className="block h-2 w-full accent-blue-600"
+              className="block h-1.5 w-full accent-blue-600"
               value={done}
               max={total || 1}
               aria-label={zh('已完成', 'Finished')}
             />
             {page.scan?.error && <p className="break-all text-red-500">{page.scan?.error}</p>}
-            <div className="hidden flex-wrap gap-1.5 lg:flex [@media(max-height:550px)]:hidden">
+            <div className="hidden flex-wrap gap-1 lg:flex [@media(max-height:550px)]:hidden">
               {filters.map((k) => (
                 <button
                   type="button"
                   key={k}
                   aria-pressed={status === k}
-                  className={button + ' aria-pressed:border-blue-500 aria-pressed:text-blue-500'}
+                  className={
+                    button + ' !text-[11px] aria-pressed:border-blue-500 aria-pressed:text-blue-500'
+                  }
                   onClick={() => filter(k)}
                 >
                   {label(k) || zh('全部', 'All')} {k ? counts[k] || 0 : total}
@@ -605,7 +544,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
             aria-label={zh('任务列表', 'Task list')}
             className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain rounded-xl border px-1.5 [scrollbar-gutter:stable] dark:divide-ui-border dark:border-ui-border sm:px-2"
           >
-            {page.tasks?.map((t, index) => (
+            {page.tasks?.map((t) => (
               <div key={t.id}>
                 <button
                   type="button"
@@ -616,7 +555,7 @@ export default function ScrapeTasks({ directories, directoryId = 0, video }) {
                   className="flex h-11 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs hover:bg-zinc-50 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:hover:bg-ui-hover dark:aria-expanded:bg-blue-500/10 dark:aria-expanded:text-blue-300 sm:h-9 sm:gap-3 sm:px-2"
                 >
                   <span className="w-8 shrink-0 text-right tabular-nums text-zinc-500 dark:text-ui-secondary sm:w-10">
-                    {dir ? t.sequence : snapshot.pageOffset + index + 1}
+                    {t.sequence}
                   </span>
                   <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
                     <span

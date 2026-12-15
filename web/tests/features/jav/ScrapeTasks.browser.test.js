@@ -2,6 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
 
+async function openDirectoryTasks(waitFor, evaluate, title) {
+  const openTask = `Array.from(document.querySelectorAll('[aria-labelledby="global-settings-title"] section button')).find(b=>b.textContent==='${title}')`
+  await waitFor(openTask)
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[aria-labelledby="global-settings-title"] aside').textContent.includes('${title}')`
+    ),
+    false
+  )
+  await evaluate(openTask + '.click()')
+  return openTask
+}
+
 test(
   'shared movie steps update live and retry keeps the same file open',
   { skip: browserUnavailable, timeout: 60000 },
@@ -18,6 +31,7 @@ test(
  window.batch=3;
  window.fetch=async(input,init={})=>{
  const path=new URL(input,location.origin).pathname;
+ if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,trigger:'manual',status:window.done?'partial':'running',started:Date.now()};
  const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',job_started:1,file_step_count:0,shared:true,status:batch.status,started:batch.started,finished:window.done?Date.now():0};
  if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,movies:1,counts:{[row.status]:1}});
@@ -28,9 +42,8 @@ test(
  ${settings}.click()
  }`)
     const button = (text) =>
-      `Array.from(document.querySelectorAll('[aria-labelledby="global-settings-title"] button')).find(b=>b.textContent.includes('${text}'))`
-    await waitFor(button('Scrape tasks'))
-    await evaluate(button('Scrape tasks') + '.click()')
+      `Array.from(document.querySelectorAll('[aria-labelledby="directory-scrapes-title"] button')).find(b=>b.textContent.includes('${text}'))`
+    await openDirectoryTasks(waitFor, evaluate, 'Scrape tasks')
     await waitFor(button('ABC-001-CD2.mp4'))
     await evaluate(button('ABC-001-CD2.mp4') + '.click()')
     await waitFor(
@@ -70,10 +83,7 @@ test(
  }
  ${settings}.click()
  }`)
-    const openTask =
-      'Array.from(document.querySelectorAll(\'[aria-labelledby="global-settings-title"] section button\')).find(b=>b.textContent==="Scrape tasks")'
-    await waitFor(openTask)
-    await evaluate(openTask + '.click()')
+    const openTask = await openDirectoryTasks(waitFor, evaluate, 'Scrape tasks')
     const modal = 'document.querySelector(\'[aria-labelledby="directory-scrapes-title"]\')'
     await waitFor(modal + '?.textContent.includes("video-49.mp4")')
     await evaluate(`{
@@ -114,6 +124,12 @@ test(
         mobile: false,
       })
     await viewport(1280)
+    await waitFor(`dialog.querySelector('button[aria-pressed]').offsetHeight>0`)
+    assert.ok(
+      await evaluate(
+        `dialog.querySelector('progress').offsetHeight<=6 && dialog.querySelector('button[aria-pressed]').offsetHeight<=24 && getComputedStyle(dialog.querySelector('button[aria-pressed]')).fontSize==='11px' && parseFloat(getComputedStyle(dialog.querySelector('input[type=search]')).fontSize)<=12`
+      )
+    )
     await waitFor(`dialog.querySelector('[aria-label="Last page"]')`)
     assert.ok(
       await evaluate(`dialog.querySelector('[aria-label="Task list"] button').offsetHeight <= 36`)
@@ -167,6 +183,7 @@ test(
  ].reverse().map((s,id)=>({id:id+1,started:1000,finished:1100,...s}))
  window.fetch=async (input,init)=>{
  const path=new URL(input,location.origin).pathname
+ if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1},movies:1})
  if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',detail:'ABC-001'},...steps.slice(1)] : steps,file_step_count:window.rescan?2:1})
  return original(input,init)
@@ -174,9 +191,8 @@ test(
  ${settings}.click()
  }`)
     const button = (text) =>
-      `[...document.querySelectorAll('[aria-labelledby="global-settings-title"] button')].find(b=>b.textContent.includes('${text}'))`
-    await waitFor(button('刮削任务'))
-    await evaluate(button('刮削任务') + '.click()')
+      `[...document.querySelectorAll('[aria-labelledby="directory-scrapes-title"] button')].find(b=>b.textContent.includes('${text}'))`
+    await openDirectoryTasks(waitFor, evaluate, '刮削任务')
     await waitFor(button('ABC-001.mp4'))
     await evaluate(button('ABC-001.mp4') + '.click()')
     const list = 'document.querySelector(\'[aria-label="任务列表"]\')'
