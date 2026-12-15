@@ -103,7 +103,7 @@ func retryScrape(c *gin.Context) {
 }
 
 func scrapeLibrary(c *gin.Context) {
-	id, err := task.Library(directory.Context(), false)
+	id, err := task.Library(directory.Context())
 	scrapeResult(c, gin.H{"id": id}, err)
 }
 

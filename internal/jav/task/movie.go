@@ -11,7 +11,7 @@ import (
 	"javboss/internal/models"
 )
 
-// Serialize writes for the same movie even if a studio rebuild overlaps a scan.
+// A canceled job may still be saving its final status when a new job starts.
 // A waiter can be canceled without interrupting the other operation.
 var movieLocks = make(map[int64]chan struct{})
 
@@ -83,9 +83,6 @@ func (b *Batch) downloadCover(ctx context.Context, j *models.JavScrapeJob, r ste
 
 func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeTask) (string, error) {
 	key := fmt.Sprintf("movie:%d", t.JavID)
-	if b.row.Trigger == "rebuild" {
-		key += fmt.Sprintf(":rebuild:%d", b.ID())
-	}
 	var file *models.JavScrapeTask
 	if t.LocationID != 0 {
 		file = t
@@ -105,11 +102,8 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 		return errors.New("movie code changed during scrape")
 	}
 	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveJob(j)) }}
-	partial := false
-	if b.row.Trigger != "rebuild" {
-		err = b.downloadCover(ctx, j, r)
-		partial = err != nil && !errors.Is(err, scrape.ErrNotFound)
-	}
+	err = b.downloadCover(ctx, j, r)
+	partial := err != nil && !errors.Is(err, scrape.ErrNotFound)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -122,9 +116,6 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeJob) error {
 	for _, name := range []string{"studio", "series", "series_studio", "idols"} {
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-		if b.row.Trigger == "rebuild" && name != "studio" && name != "series_studio" {
-			continue
 		}
 		reason := ""
 		switch {

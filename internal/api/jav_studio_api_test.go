@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	dbpkg "javboss/internal/db"
+	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
@@ -106,7 +107,10 @@ func TestRebuildJavStudios(t *testing.T) {
 	create(&models.JavStudioAlias{JavStudioID: studios[0].ID, Alias: "Alias"})
 	series := models.JavSeries{Name: "Series", StudioID: &studios[1].ID}
 	create(&series)
-	create(&models.Jav{Code: "ABC-123", StudioID: &studios[0].ID, SeriesID: &series.ID})
+	movie := models.Jav{Code: "ABC-123", ReleaseUnix: 1704067200, StudioID: &studios[0].ID, SeriesID: &series.ID}
+	create(&movie)
+	create(&models.JavScrapeJob{JavID: movie.ID, Code: movie.Code, Status: "partial", Started: 1, Finished: 2,
+		Steps: []models.JavScrapeStep{{Name: "cover", Status: "failed", Error: "timeout"}}})
 	for _, kind := range []string{"studio", "jav"} {
 		group := models.JavFavoriteGroup{Name: kind, EntityType: kind}
 		create(&group)
@@ -133,6 +137,14 @@ func TestRebuildJavStudios(t *testing.T) {
 		}
 	}
 	post("{}", http.StatusBadRequest)
+	batch, err := task.Start(t.Context(), 0, "retry", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post(`{"confirm":true}`, http.StatusConflict)
+	if err := batch.Finish(nil); err != nil {
+		t.Fatal(err)
+	}
 	check("jav_studio", 2)
 	if err := database.Exec("CREATE TRIGGER block_reset BEFORE DELETE ON jav_studio BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error; err != nil {
 		t.Fatal(err)
@@ -147,6 +159,7 @@ func TestRebuildJavStudios(t *testing.T) {
 	}
 	post(`{"confirm":true}`, http.StatusNoContent)
 	check("jav_studio", 0)
+	check("jav_scrape_job WHERE status='partial' AND finished=2 AND json_extract(steps, '$[0].error')='timeout'", 1)
 	check("jav_studio_alias", 0)
 	check("jav WHERE studio_id IS NULL AND series_id IS NOT NULL AND code='ABC-123'", 1)
 	check("jav_series WHERE studio_id IS NULL AND name='Series'", 1)

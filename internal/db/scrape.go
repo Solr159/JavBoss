@@ -298,12 +298,9 @@ func (s *Store) ScrapeDetail(ctx context.Context, id int64) (ScrapeListItem, err
 	return d, err
 }
 
-func (s *Store) ScrapeLibrary(ctx context.Context, studiosOnly bool) ([]models.JavScrapeTask, error) {
+func (s *Store) ScrapeLibrary(ctx context.Context) ([]models.JavScrapeTask, error) {
 	var rows []models.JavScrapeTask
 	q := s.conn.WithContext(ctx).Table("jav").Where("trim(code)<>''")
-	if studiosOnly {
-		q = q.Where("release_unix>0")
-	}
 	err := q.Select("id AS jav_id, code, code AS filename").Order("id").Scan(&rows).Error
 	return rows, err
 }

@@ -16,57 +16,50 @@ type Maintenance struct {
 
 var maintenance struct {
 	sync.Mutex
-	latest map[string]Maintenance
+	latest Maintenance
 }
 
 func LibraryProgress() []Maintenance {
 	maintenance.Lock()
 	defer maintenance.Unlock()
-	var result []Maintenance
-	for _, kind := range []string{"library", "rebuild"} {
-		if item, ok := maintenance.latest[kind]; ok {
-			result = append(result, item)
-		}
+	if maintenance.latest.ID == 0 {
+		return nil
 	}
-	return result
+	return []Maintenance{maintenance.latest}
 }
 
-func Library(ctx context.Context, rebuild bool) (int64, error) {
-	trigger := "library"
-	if rebuild {
-		trigger = "rebuild"
+// ResetStudios keeps new batches from starting work until the reset commits.
+func ResetStudios(ctx context.Context) error {
+	coordinator.Lock()
+	defer coordinator.Unlock()
+	if len(coordinator.batches) != 0 {
+		return db.ErrScrapeBusy
 	}
+	return db.Default().ResetJavStudios(ctx)
+}
+
+func Library(ctx context.Context) (int64, error) {
 	maintenance.Lock()
 	defer maintenance.Unlock()
-	if maintenance.latest == nil {
-		maintenance.latest = make(map[string]Maintenance)
-	}
-	if current := maintenance.latest[trigger]; current.Status == "running" {
+	if current := maintenance.latest; current.Status == "running" {
 		return current.ID, nil
 	}
-	if rebuild {
-		// Reset is atomic. Each rebuild row waits for prior work on its own
-		// movie and rereads the link before deciding whether to fill it.
-		if err := db.Default().ResetJavStudios(ctx); err != nil {
-			return 0, err
-		}
-	}
-	rows, err := db.Default().ScrapeLibrary(ctx, rebuild)
+	rows, err := db.Default().ScrapeLibrary(ctx)
 	if err != nil {
 		return 0, err
 	}
-	b, err := Start(ctx, 0, trigger, nil)
+	b, err := Start(ctx, 0, "library", nil)
 	if err != nil {
 		return 0, err
 	}
 	m := Maintenance{ScrapeScan: b.row, Total: len(rows)}
-	maintenance.latest[trigger] = m
+	maintenance.latest = m
 	revision.Add(1)
 	go func() {
 		partial := false
 		publish := func() {
 			maintenance.Lock()
-			maintenance.latest[trigger] = m
+			maintenance.latest = m
 			maintenance.Unlock()
 			revision.Add(1)
 		}

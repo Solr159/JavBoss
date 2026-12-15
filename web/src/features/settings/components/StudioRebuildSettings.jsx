@@ -17,8 +17,8 @@ export default function StudioRebuildSettings() {
       await rebuildJavStudios()
       setMessage(
         zh(
-          '已清空片商数据，后台将逐步补全，请耐心等待。',
-          'Studio data cleared. Please wait while background jobs restore studio information.'
+          '已清空片商数据。请重新扫描所有视频目录，以补全片商信息。',
+          'Studio data cleared. Rescan all video directories to retrieve studio information.'
         )
       )
     } catch (error) {
@@ -37,8 +37,8 @@ export default function StudioRebuildSettings() {
           </h4>
           <p className="mt-2 text-sm text-zinc-500 dark:text-ui-faint">
             {zh(
-              'v2.2.0 及更早版本可能误合并片商。如果你发现库中存在片商 B 被误列为片商 A 的别名的情况，建议重置。重置会清除所有片商相关数据并自动重新识别片商。',
-              'Version 2.2.0 and earlier may have merged unrelated studios. If you find studio B incorrectly listed as an alias of studio A in your library, we recommend a reset. This clears all studio-related data and automatically identifies studios again.'
+              'v2.2.0 及更早版本可能误合并片商。如果你发现库中存在片商 B 被误列为片商 A 的别名的情况，建议重置。重置后，请重新扫描所有视频目录以补全片商信息。',
+              'Version 2.2.0 and earlier may have merged unrelated studios. If you find studio B incorrectly listed as an alias of studio A in your library, we recommend a reset. After the reset, rescan all video directories to retrieve studio information.'
             )}
           </p>
         </div>
@@ -71,17 +71,15 @@ export default function StudioRebuildSettings() {
         >
           {zh('确定重置全库片商数据？', 'Reset studio data for the entire library?')}
         </h3>
-        <div
+        <p
           id="studio-reset-description"
-          className="mt-3 space-y-2 text-sm leading-relaxed text-zinc-600 dark:text-ui-secondary"
+          className="mt-3 text-sm leading-relaxed text-zinc-600 dark:text-ui-secondary"
         >
-          <p>
-            {zh(
-              '将清空所有片商相关数据，清空后后台会逐渐自动重建片商数据，片商收藏夹无法恢复。',
-              'All studio-related data will be cleared. Studio data will gradually be rebuilt in the background, but studio favorites cannot be restored.'
-            )}
-          </p>
-        </div>
+          {zh(
+            '将清空所有片商相关数据，重置后，请重新扫描所有视频目录以恢复片商信息。',
+            'All studio-related data will be cleared. After the reset, rescan all video directories to restore studio information.'
+          )}
+        </p>
         <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"

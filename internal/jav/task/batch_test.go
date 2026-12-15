@@ -349,17 +349,17 @@ func TestSeriesStudioStepOutcomes(t *testing.T) {
 	if err := conn.Create(&movie).Error; err != nil {
 		t.Fatal(err)
 	}
-	b := Batch{store: db.NewStore(conn), row: db.ScrapeScan{Trigger: "rebuild"}}
+	b := Batch{store: db.NewStore(conn)}
 	check := func(status, detail string) {
 		t.Helper()
 		job := models.JavScrapeJob{JavID: movie.ID, Code: movie.Code}
 		if err := b.fill(t.Context(), &job); err != nil {
 			t.Fatal(err)
 		}
-		if len(job.Steps) != 2 || job.Steps[1].Name != "series_studio" || job.Steps[1].Status != status || job.Steps[1].Data != nil {
+		if len(job.Steps) != 5 || job.Steps[3].Name != "series_studio" || job.Steps[3].Status != status || job.Steps[3].Data != nil {
 			t.Fatalf("unexpected movie job %+v", job)
 		}
-		step := job.Steps[1]
+		step := job.Steps[3]
 		if status == "failed" && (!strings.Contains(step.Error, detail) || step.SkipReason != "") ||
 			status == "skipped" && (step.SkipReason != detail || step.Error != "") {
 			t.Fatalf("unexpected step result %+v", step)
@@ -386,8 +386,8 @@ func TestSeriesStudioStepOutcomes(t *testing.T) {
 	check("failed", "link rejected")
 }
 
-func TestRebuildTracksStudioProgress(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "rebuild.db"))
+func TestRescanRestoresResetStudios(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "reset.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,45 +413,45 @@ func TestRebuildTracksStudioProgress(t *testing.T) {
 	}
 	scrape.SetCache(&fakeCache{})
 	defer scrape.SetCache(nil)
-	id, err := Library(t.Context(), true)
-	if err != nil {
+	ctx := t.Context()
+	if err := ResetStudios(ctx); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		var current Maintenance
-		for _, m := range LibraryProgress() {
-			if m.ID == id {
-				current = m
-			}
-		}
-		if current.Status == "running" && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-			continue
-		}
-		if current.Status != "success" || current.Trigger != "rebuild" || current.Done != 2 || current.Total != 2 {
-			t.Fatalf("maintenance %+v", current)
-		}
-		var names []string
-		if err := database.Raw("SELECT s.name FROM jav j JOIN jav_studio s ON s.id=j.studio_id ORDER BY j.code").Scan(&names).Error; err != nil {
+	dir := models.Directory{Path: t.TempDir()}
+	if err := database.Create(&dir).Error; err != nil {
+		t.Fatal(err)
+	}
+	b := newBatch(t)
+	for _, work := range works {
+		video := models.Video{Fingerprint: work.Code}
+		if err := database.Create(&video).Error; err != nil {
 			t.Fatal(err)
 		}
-		var linked int64
-		if err := database.Raw("SELECT count(*) FROM jav_series s JOIN jav j ON j.series_id=s.id AND j.studio_id=s.studio_id WHERE s.id=?", series.ID).Scan(&linked).Error; err != nil || linked != 1 {
-			t.Fatalf("series studio not restored: %d, %v", linked, err)
+		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: work.Code + ".mp4", JavID: &work.ID}
+		if err := database.Create(&loc).Error; err != nil {
+			t.Fatal(err)
 		}
-		job, err := store.MovieJob(t.Context(), works[0].ID)
-		if err != nil || len(job.Steps) != 2 || job.Steps[1].Status != "success" {
-			t.Fatalf("rebuild job %+v, err %v", job, err)
+		row, err := b.Queue(loc.ID, video.ID, loc.RelativePath)
+		if err != nil {
+			t.Fatal(err)
 		}
-		link := job.Steps[1].Data
-		if link["studio"] != "First Studio" || link["series"] != series.Name {
-			t.Fatalf("series studio detail %+v", link)
+		if err := b.Run(row); err != nil {
+			t.Fatal(err)
 		}
-		if slices.Equal(names, []string{"First Studio", "Second Studio"}) {
-			return
-		}
-		t.Fatalf("expected one batch to refill both studio links, got %v", names)
+	}
+	if err := b.Finish(nil); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	if err := database.Raw("SELECT s.name FROM jav j JOIN jav_studio s ON s.id=j.studio_id ORDER BY j.code").Scan(&names).Error; err != nil {
+		t.Fatal(err)
+	}
+	var linked int64
+	if err := database.Raw("SELECT count(*) FROM jav_series s JOIN jav j ON j.series_id=s.id AND j.studio_id=s.studio_id WHERE s.id=?", series.ID).Scan(&linked).Error; err != nil || linked != 1 {
+		t.Fatalf("series studio not restored: %d, %v", linked, err)
+	}
+	if !slices.Equal(names, []string{"First Studio", "Second Studio"}) {
+		t.Fatalf("unexpected studios after rescan: %v", names)
 	}
 }
 
