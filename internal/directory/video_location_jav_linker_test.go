@@ -1,117 +1,197 @@
 package directory
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
-	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
+	"javboss/internal/jav/scrape/cover"
+	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
-func TestJavScrapeCodesForVideo(t *testing.T) {
-	for _, tc := range []struct {
-		filename, forced          string
-		censored, uncensored, all []string
-	}{
-		{"ABC-001 DEF-002.mp4", "XYZ-999", []string{"XYZ-999"}, []string{"XYZ-999"}, []string{"XYZ-999"}},
-		{"IPX-633.mp4", "", []string{"IPX-633"}, []string{"IPX-633"}, []string{"IPX-633"}},
-		{"HEYZO-0945.mp4", "", []string{"HEYZO-945"}, []string{"HEYZO-0945"}, []string{"HEYZO-945", "HEYZO-0945"}},
-		{"PT-82.mp4", "", []string{"PT-082"}, []string{"PT-82"}, []string{"PT-082", "PT-82"}},
-		{"030919_047.mp4", "", nil, []string{"030919_047"}, []string{"030919_047"}},
-		{"IPX-714C.mp4", "", []string{"IPX-714", "IPX-714C"}, nil, []string{"IPX-714", "IPX-714C"}},
-	} {
-		t.Run(tc.filename, func(t *testing.T) {
-			got := javScrapeCodesForVideo(tc.filename, tc.forced)
-			if !slices.Equal(got.Censored, tc.censored) || !slices.Equal(got.Uncensored, tc.uncensored) || !slices.Equal(got.All(), tc.all) {
-				t.Fatalf("candidates = %+v, all = %v, want %+v", got, got.All(), tc)
-			}
-		})
-	}
+// The initial response includes a series, but the scan must still use AVBASE.
+type delayedSeriesCache struct {
+	coverURL string
+	blocked  chan struct{}
+	release  chan struct{}
 }
 
-func TestForcedJavScrapeCodeSupportsManualOverride(t *testing.T) {
-	got := forcedJavScrapeCode(":manual:abc-001")
-	if got != "ABC-001" {
-		t.Fatalf("forcedJavScrapeCode() = %q, want ABC-001", got)
+func (*delayedSeriesCache) Set(string, []byte, time.Time) error { return nil }
+func (c *delayedSeriesCache) Get(key string, _ time.Time) ([]byte, bool, error) {
+	_, tail, _ := strings.Cut(key, ":lookup_jav:")
+	code, _, _ := strings.Cut(tail, ":")
+	info := scrape.JavInfo{Code: code, Title: "Test", ReleaseUnix: 1704067200, Actors: []string{"Actor"}}
+	switch {
+	case strings.Contains(key, ":javbus:"):
+		info.Provider = scrape.ProviderJavBus
+		info.Series = "Initial"
+		info.CoverURL = c.coverURL
+	case strings.Contains(key, ":javdatabase:"):
+		info.Studio = "Studio"
+	case strings.Contains(key, ":avbase:"):
+		c.blocked <- struct{}{}
+		<-c.release
+		info.Series = "Preferred"
+	default:
+		return []byte(`{"status":"not_found"}`), true, nil
 	}
+	data, err := json.Marshal(map[string]any{"status": "hit", "data": info})
+	return data, true, err
 }
 
-func TestJavScrapeCodesForVideoFC2(t *testing.T) {
-	for _, tc := range []struct{ filename, override string }{
-		{"hhd800.com@FC2PPV-0012345.mp4", ""},
-		{"ABC-001.mp4", "FC2-PPV-0012345"},
-		{"ABC-001.mp4", ":manual:fc2ppv0012345"},
-		{"ABC-001.mp4", ":manual:FC2_PPV_0012345"},
-	} {
-		got := javScrapeCodesForVideo(tc.filename, forcedJavScrapeCode(tc.override))
-		want := []string{"FC2-PPV-0012345"}
-		if !slices.Equal(got.FC2, want) || !slices.Equal(got.All(), want) || len(got.Censored)+len(got.Uncensored) != 0 {
-			t.Fatalf("filename=%s override=%s: got %+v, want only FC2 %v", tc.filename, tc.override, got, want)
-		}
-	}
-}
-
-func TestManualFC2LinkOnRescan(t *testing.T) {
-	conn, err := db.Open(filepath.Join(t.TempDir(), "scan.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := conn.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	deps := newTestDependencies()
-	deps.database = conn
-	deps.bindDatabase(t)
-
-	dir := models.Directory{Path: t.TempDir()}
-	video := models.Video{Fingerprint: "manual-fc2"}
-	canonical := models.Jav{Code: "FC2-PPV-0012345"}
-	different := models.Jav{Code: "FC2-PPV-12345"}
-	for _, row := range []any{&dir, &video, &canonical, &different} {
-		if err := conn.Create(row).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	loc, err := db.Default().UpsertVideoLocation(t.Context(), video.ID, dir.ID, "manual.mp4", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	manual, err := db.Default().SaveManualJavInfoAndLinkVideoLocations(t.Context(), &scrape.JavInfo{
-		Code: "FC2PPV0012345", Title: "Manual", Provider: scrape.ProviderManualScrape,
-	}, video.ID)
-	if err != nil || manual == nil {
-		t.Fatalf("save manual record: %v", err)
-	}
-
-	for _, tc := range []struct {
-		name, override string
-		linked         *int64
-		want           int64
-	}{
-		{"preserve manual", manual.Code, &manual.ID, manual.ID},
-		{"preserve equivalent spelling", "FC2_PPV_0012345", &manual.ID, manual.ID},
-		{"respect leading zeros", manual.Code, &different.ID, manual.ID},
-		{"prefer exact local code", manual.Code, nil, manual.ID},
-		{"fall back to canonical code", "FC2_PPV_0012345", nil, canonical.ID},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if err := conn.Model(&video).UpdateColumn("jav_scrape_override", models.JavScrapeOverrideManualPrefix+tc.override).Error; err != nil {
+func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancel=%t", stop), func(t *testing.T) {
+			const count = task.MetadataConcurrency + 4
+			conn, err := db.Open(filepath.Join(t.TempDir(), "links.db"))
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := conn.Model(loc).UpdateColumn("jav_id", tc.linked).Error; err != nil {
+			sqlDB, err := conn.DB()
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := processVideoLocationJavLink(t.Context(), loc.ID); err != nil {
+			defer sqlDB.Close()
+			store := db.NewStore(conn)
+			previous := db.SetDefault(store)
+			defer db.SetDefault(previous)
+			dir := models.Directory{Path: t.TempDir()}
+			if err := conn.Create(&dir).Error; err != nil {
 				t.Fatal(err)
 			}
-			got, err := db.Default().GetVideoForJavScan(t.Context(), loc.ID)
-			if err != nil || got == nil || got.JavID == nil || *got.JavID != tc.want {
-				t.Fatalf("scan result = %+v, err = %v, want jav_id %d", got, err, tc.want)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "image/jpeg")
+				_, _ = w.Write([]byte(strings.Repeat("x", 8192)))
+			}))
+			defer server.Close()
+			cover.Start(t.Context(), t.TempDir(), nil)
+			defer cover.Start(t.Context(), "", nil)
+			cache := &delayedSeriesCache{server.URL + "/cover.jpg", make(chan struct{}, count), make(chan struct{})}
+			scrape.SetCache(cache)
+			defer scrape.SetCache(nil)
+			release := sync.OnceFunc(func() { close(cache.release) })
+			p := &directoryScanProgress{}
+			ctx, cancel := context.WithCancel(context.WithValue(t.Context(), directoryScanProgressKey{}, p))
+			defer cancel()
+			batch, err := task.Start(ctx, dir.ID, "test", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer batch.Finish(nil)
+			links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeFileTask, count), seen: make(map[int64]struct{})}
+			for i := range count {
+				code := fmt.Sprintf("ABC-%03d", i+101)
+				v := models.Video{Fingerprint: code, DurationSec: 1800}
+				if err := conn.Create(&v).Error; err != nil {
+					t.Fatal(err)
+				}
+				loc, err := store.UpsertVideoLocation(ctx, v.ID, dir.ID, code+".mp4", time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := links.Enqueue(loc); err != nil {
+					t.Fatal(err)
+				}
+			}
+			links.start()
+			done := make(chan struct{})
+			go func() { links.Wait(); close(done) }()
+			defer func() { release(); <-done }()
+			deadline := time.After(5 * time.Second)
+			for range task.MetadataConcurrency {
+				select {
+				case <-cache.blocked:
+				case <-deadline:
+					t.Fatal("movie workers did not reach series lookup")
+				}
+			}
+			linked := make(chan struct{})
+			go func() { links.workers.Wait(); close(linked) }()
+			select {
+			case <-linked:
+			case <-deadline:
+				t.Fatal("file workers stalled behind movie enrichment")
+			}
+			p.mu.Lock()
+			actual := p.ScrapedVideoCount
+			p.mu.Unlock()
+			if actual != count {
+				t.Fatalf("linked %d/%d while enrichment was blocked", actual, count)
+			}
+			select {
+			case <-done:
+				t.Fatal("scan finished before enrichment")
+			default:
+			}
+			// All covers must finish even while all metadata slots are blocked.
+			for {
+				page, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ready := 0
+				for _, row := range page.Tasks {
+					if cover.Exists(row.Code) {
+						ready++
+					}
+				}
+				if ready == count && page.Counts["pending_enrichment"] == count-task.MetadataConcurrency && page.Counts["running"] == task.MetadataConcurrency {
+					for _, row := range page.Tasks {
+						if row.Status != "pending_enrichment" {
+							continue
+						}
+						d, err := store.ScrapeDetail(ctx, row.ID)
+						if err != nil || d.Current != "" || len(d.Steps) != d.FileStepCount+1 || d.Steps[d.FileStepCount].Name != "cover" || d.Steps[d.FileStepCount].Status != "success" {
+							t.Fatalf("queued metadata detail=%+v err=%v", d, err)
+						}
+					}
+					break
+				}
+				select {
+				case <-deadline:
+					t.Fatalf("covers=%d/%d counts=%v", ready, count, page.Counts)
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			want := "success"
+			if stop {
+				cancel()
+				want = "canceled"
+			}
+			release()
+			<-done
+			page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
+			if err != nil || page.Counts[want] != count {
+				t.Fatalf("finished counts=%v err=%v", page.Counts, err)
+			}
+			if stop {
+				for _, row := range page.Tasks {
+					if row.Error != "" {
+						t.Fatalf("canceled file error: %q", row.Error)
+					}
+					if row.JobStarted == 0 {
+						continue // Canceled before a movie worker picked it up.
+					}
+					job, err := store.MovieTask(t.Context(), row.JavID)
+					if err != nil || job.Error != "" {
+						t.Fatalf("movie job error %q, read error %v", job.Error, err)
+					}
+				}
+			} else {
+				var n int64
+				if err := conn.Table("jav").Joins("JOIN jav_series ON jav_series.id=jav.series_id").Where("jav_series.name=?", "Preferred").Count(&n).Error; err != nil || n != count {
+					t.Fatalf("preferred series count=%d err=%v", n, err)
+				}
 			}
 		})
 	}

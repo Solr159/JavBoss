@@ -1,0 +1,18 @@
+export const providerNames = {
+  javbus: 'JavBus',
+  javdatabase: 'JavDatabase',
+  javdb: 'JavDB',
+  jphoo: 'JPHoo',
+  'javdb-api': 'JavDB API',
+  avmoo: 'Avmoo',
+  avsox: 'Avsox',
+  theporndb: 'ThePornDB',
+  javmodel: 'JavModel',
+  javmenu: 'JavMenu',
+  minnanoav: 'MinnanoAV',
+  avwiki: 'AV Wiki',
+  airav: 'AirAV',
+  avbase: 'AVBASE',
+  freejavbt: 'FreeJavBT',
+  r18dev: 'R18.dev',
+}

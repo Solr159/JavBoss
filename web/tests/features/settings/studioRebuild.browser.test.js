@@ -3,7 +3,7 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
 
 test(
-  'studio rebuild requires confirmation and sends a single request',
+  'studio reset requires confirmation and directs the user to rescan',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t, {
@@ -51,9 +51,19 @@ test(
     assert.equal(await evaluate(calls + '.length'), 0)
     await evaluate(rebuild + '.click()')
     await waitFor(dialog)
+    assert.ok(
+      [
+        '将清空所有片商相关数据，重置后，请重新扫描所有视频目录以恢复片商信息。',
+        'All studio-related data will be cleared. After the reset, rescan all video directories to restore studio information.',
+      ].includes(await evaluate(dialog + ".querySelector('#studio-reset-description').textContent"))
+    )
     await evaluate(confirm + '.click()')
     await waitFor('!' + dialog)
     await waitFor(`/已清空片商数据|Studio data cleared/.test(document.body.innerText)`)
+    assert.match(
+      await evaluate(rebuild + ".closest('section').querySelector('[role=status]').textContent"),
+      /重新扫描所有视频目录|rescan all video directories/i
+    )
     assert.deepEqual(await evaluate(calls), [{ url: '/jav/studios/rebuild', method: 'POST' }])
     await evaluate(runtime + '.click()')
     await waitFor(ffmpeg + '.checkVisibility()')

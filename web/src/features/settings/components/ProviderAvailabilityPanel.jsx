@@ -1,3 +1,4 @@
+import { providerNames } from '@/features/jav/providerNames'
 import Tooltip from '@/shared/ui/Tooltip'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -21,25 +22,6 @@ import {
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 import { runProviderChecks } from '@/utils/providerAvailability'
-
-const providerNames = {
-  javbus: 'JavBus',
-  javdatabase: 'JavDatabase',
-  javdb: 'JavDB',
-  jphoo: 'JPHoo',
-  'javdb-api': 'JavDB API',
-  avmoo: 'Avmoo',
-  avsox: 'Avsox',
-  theporndb: 'ThePornDB',
-  javmodel: 'JavModel',
-  javmenu: 'JavMenu',
-  minnanoav: 'MinnanoAV',
-  avwiki: 'AV Wiki',
-  airav: 'AirAV',
-  avbase: 'AVBASE',
-  freejavbt: 'FreeJavBT',
-  r18dev: 'R18.dev',
-}
 
 function resultLabel(result) {
   switch (result?.status) {

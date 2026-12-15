@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"javboss/internal/db"
+	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
@@ -211,7 +212,12 @@ func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T)
 		t.Fatalf("follow-up scan should block another tool job: %v", err)
 	}
 	// Delay workers so the file-scan and metadata stages can be checked independently.
-	batch := &javLinkBatch{ctx: scanCtx, tasks: make(chan int64, 10), seen: make(map[int64]struct{})}
+	history, e := task.Start(scanCtx, dir.ID, "test", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer history.Finish(nil)
+	batch := &javLinkBatch{ctx: scanCtx, batch: history, tasks: make(chan *models.JavScrapeFileTask, 10), seen: make(map[int64]struct{})}
 	state, err := loadDirectorySyncState(scanCtx, dir.ID, batch)
 	if err != nil {
 		t.Fatal(err)
@@ -221,12 +227,11 @@ func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T)
 	}
 	assertProgress(5, 3, 0)
 	for id := range batch.seen {
-		batch.Enqueue(id) // Duplicate queue entries must not inflate either counter.
+		batch.Enqueue(&models.VideoLocation{ID: id}) // Duplicate queue entries must not inflate either counter.
 	}
-	batch.workers.Add(1)
-	go batch.worker()
+	batch.start()
 	batch.Wait()
-	assertProgress(5, 3, 2)
+	assertProgress(5, 3, 1) // already-linked.mp4 lost its unrecognizable automatic link.
 	if status, progress := deps.DirectoryWorkSnapshot(dir.ID + 1); status != DirectoryWorkIdle || progress != nil {
 		t.Fatalf("another directory inherited scan progress: %s %+v", status, progress)
 	}
@@ -431,8 +436,13 @@ func TestDirectoryScanStaysActiveUntilJAVBatchCompletes(t *testing.T) {
 
 	javWaitStarted := make(chan struct{})
 	releaseJAVWorker := make(chan struct{})
-	batch := &javLinkBatch{ctx: scanCtx,
-		tasks: make(chan int64),
+	history, e := task.Start(scanCtx, dir.ID, "test", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer history.Finish(nil)
+	batch := &javLinkBatch{ctx: scanCtx, batch: history,
+		tasks: make(chan *models.JavScrapeFileTask),
 		seen:  make(map[int64]struct{}),
 	}
 	batch.workers.Add(1)

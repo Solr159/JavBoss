@@ -870,3 +870,9 @@ export async function rebuildJavStudios() {
   })
   if (!res.ok) throw await apiError(res)
 }
+
+export async function scrapeRequest(path, options = {}) {
+  const res = await apiFetch('/jav/scrape/' + path, { cache: 'no-store', ...options })
+  if (!res.ok) throw await apiError(res)
+  return res.status === 204 ? null : res.json()
+}

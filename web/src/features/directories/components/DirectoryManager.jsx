@@ -10,6 +10,7 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
 import StopRoundedIcon from '@mui/icons-material/StopRounded'
 import { CircularProgress, IconButton, Switch } from '@mui/material'
 
+import ScrapeTasks from '@/features/jav/components/ScrapeTasks'
 import DirectoryPickerModal from '@/features/directories/components/DirectoryPickerModal'
 import DirectoryCleanupPanel from '@/features/directories/components/DirectoryCleanupPanel'
 import DirectoryDuplicatesPanel from '@/features/directories/components/DirectoryDuplicatesPanel'
@@ -150,7 +151,7 @@ const directoryWorkStatusDisplay = (status) => {
       }
     case 'scanning':
       return {
-        label: zh('当前状态：扫描中', 'Status: Scanning'),
+        label: zh('当前状态：扫描及刮削中', 'Status: Scanning and scraping'),
         badge: 'bg-blue-50 dark:bg-ui-blue-surface text-ui-primary-hover dark:text-blue-300',
         dot: 'animate-pulse bg-blue-500',
       }
@@ -271,6 +272,7 @@ export default function DirectoryManager({
   serverOS = '',
 }) {
   const useHostPaths = useStore((state) => hostPathsEnabled(state.config))
+  const [scrapeDirectory, setScrapeDirectory] = useState(null)
   const [path, setPath] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [pickerTarget, setPickerTarget] = useState(null)
@@ -331,6 +333,7 @@ export default function DirectoryManager({
 
   useEffect(() => {
     if (open) {
+      setScrapeDirectory(null)
       setPickerTarget(null)
       setPath('')
       setError('')
@@ -356,7 +359,7 @@ export default function DirectoryManager({
   }, [open])
 
   useEffect(() => {
-    if (!open || !onRefresh) return undefined
+    if (!open || !onRefresh || scrapeDirectory) return undefined
 
     let refreshing = false
     const refresh = async () => {
@@ -374,7 +377,7 @@ export default function DirectoryManager({
     refresh()
     const timer = window.setInterval(refresh, 1000)
     return () => window.clearInterval(timer)
-  }, [onRefresh, open])
+  }, [onRefresh, open, scrapeDirectory])
 
   const checkFFmpeg = async () => {
     if (!onOpenFFmpegTools) return true
@@ -705,7 +708,7 @@ export default function DirectoryManager({
                           </span>
                         )}
                         <span className={scanActive ? 'px-3' : 'pr-3'}>
-                          {zh('已扫描视频', 'Scanned videos')}{' '}
+                          {zh('已入库视频', 'Videos in library')}{' '}
                           <strong className="font-semibold tabular-nums text-zinc-800 dark:text-ui-text">
                             {Number(d.scanned_video_count) || 0}
                           </strong>
@@ -776,7 +779,7 @@ export default function DirectoryManager({
                           </IconButton>
                         </Tooltip>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1 text-xs font-normal text-zinc-500 dark:text-ui-faint">
+                      <div className="flex min-w-0 items-center gap-1">
                         <span>{scanSettingsDisplay}</span>
                         <Tooltip title={zh('编辑扫描设置', 'Edit scan settings')} arrow>
                           <span className="inline-flex">
@@ -796,6 +799,13 @@ export default function DirectoryManager({
                             </IconButton>
                           </span>
                         </Tooltip>
+                        <button
+                          type="button"
+                          className="ml-2 shrink-0 text-xs font-medium text-ui-primary-hover hover:underline dark:text-blue-300"
+                          onClick={() => setScrapeDirectory(d)}
+                        >
+                          {zh('刮削任务', 'Scrape tasks')}
+                        </button>
                       </div>
                     </div>
                   )}
@@ -990,6 +1000,37 @@ export default function DirectoryManager({
             {zh('添加目录', 'Add Directory')}
           </button>
         </div>
+      )}
+      {open && scrapeDirectory && (
+        <AppModal
+          ariaLabelledby="directory-scrapes-title"
+          className="p-2 sm:p-5"
+          contentClassName="flex h-[90dvh] max-h-[960px] w-full max-w-5xl flex-col gap-3 overflow-hidden rounded-2xl bg-white p-3 shadow-xl sm:p-5 dark:bg-ui-surface"
+          onClose={() => setScrapeDirectory(null)}
+          zIndex={1400}
+        >
+          <header className="flex shrink-0 items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 id="directory-scrapes-title" className="font-semibold dark:text-ui-text">
+                {zh('刮削任务', 'Scrape tasks')}
+              </h3>
+              <p
+                className="truncate text-xs text-zinc-500 dark:text-ui-secondary"
+                title={displayPath(scrapeDirectory.path)}
+              >
+                {displayPath(scrapeDirectory.path)}
+              </p>
+            </div>
+            <IconButton
+              aria-label={zh('关闭', 'Close')}
+              onClick={() => setScrapeDirectory(null)}
+              size="small"
+            >
+              <CloseRoundedIcon fontSize="small" />
+            </IconButton>
+          </header>
+          <ScrapeTasks directoryId={scrapeDirectory.id} />
+        </AppModal>
       )}
       {ffmpegPrompt && (
         <AppModal

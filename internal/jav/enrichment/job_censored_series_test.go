@@ -67,6 +67,8 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 				}
 			} else if got.Series == nil || got.Series.Name != tc.want {
 				t.Fatalf("series=%+v, want %q", got.Series, tc.want)
+			} else if !tc.existing && (got.Series.StudioID == nil || *got.Series.StudioID != studio.ID) {
+				t.Fatalf("standalone job did not assign studio: %+v", got.Series)
 			}
 			if got.Title != row.Title || !reflect.DeepEqual(got.StudioID, row.StudioID) || !reflect.DeepEqual(got.IsUncensored, row.IsUncensored) || len(got.Idols) != 0 {
 				t.Fatalf("unrelated metadata changed: %+v", got)
