@@ -11,11 +11,13 @@ import (
 	"javboss/internal/models"
 )
 
+// steps 负责记录任务步骤。调用方通过 flush 决定将进度保存到数据库，还是同步给等待中的文件。
 type steps struct {
 	list  *[]models.JavScrapeStep
 	flush func() error
 }
 
+// record 用于已经得到结果的步骤，例如文件检查、识别和跳过。
 func (recorder steps) record(step models.JavScrapeStep) error {
 	step.Started = now()
 	step.Finished = step.Started
@@ -32,7 +34,7 @@ type stepResult struct {
 	skipReason string
 }
 
-// run owns status, timing, error reporting and provider attempts.
+// run 先发布 running 状态，再执行具体操作并记录结果。操作期间，各数据源的请求进度也会实时更新。
 func (recorder steps) run(ctx context.Context, name string, runStep func(context.Context) (stepResult, error)) error {
 	step := models.JavScrapeStep{Name: name, Status: "running", Started: now()}
 	*recorder.list = append(*recorder.list, step)
@@ -43,6 +45,7 @@ func (recorder steps) run(ctx context.Context, name string, runStep func(context
 	if err := recorder.flush(); err != nil {
 		return err
 	}
+	// 多个来源可能并发回调。完成步骤和处理回调共用一把锁，防止迟到的回调改写最终状态。
 	var mu sync.Mutex
 	finished := false
 	ctx = scrape.WithObserver(ctx, func(event scrape.Attempt) {
@@ -65,7 +68,7 @@ func (recorder steps) run(ctx context.Context, name string, runStep func(context
 	return err
 }
 
-// Published steps may still reference the previous slice.
+// 已发布的快照可能仍引用原切片。复制后再更新对应数据源、番号的请求状态。
 func recordAttempt(step *models.JavScrapeStep, attempt models.ScrapeAttempt) {
 	attempts := slices.Clone(step.Attempts)
 	if attempt.Status == "running" {
@@ -81,6 +84,7 @@ func recordAttempt(step *models.JavScrapeStep, attempt models.ScrapeAttempt) {
 	}
 }
 
+// 任务取消优先于查询结果。未找到、查询失败和主动跳过分别记录，便于定位中断原因。
 func finishStep(ctx context.Context, step *models.JavScrapeStep, result stepResult, err error) error {
 	step.Finished = now()
 	switch {
@@ -102,7 +106,7 @@ func finishStep(ctx context.Context, step *models.JavScrapeStep, result stepResu
 	return err
 }
 
-// HTTP errors often include signed image URLs. Keep them out of task data.
+// HTTP 错误可能包含带签名的图片地址，保存错误信息前应隐藏 URL。
 var requestURL = regexp.MustCompile(`(?i)https?://[^[:space:]"]+`)
 
 func displayError(err error) string {

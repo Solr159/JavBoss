@@ -10,6 +10,8 @@ import (
 	"javboss/internal/jav/scrape"
 )
 
+// 无码影片并发查询 Avsox 和 JavBus，按固定位置保存结果，避免返回顺序影响选择。
+// 有码影片先查 JavDatabase，未取得英文厂商名时再查 R18Dev。
 func (batch *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	var names [2]string
 	var errs [2]error
@@ -39,6 +41,7 @@ func (batch *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, l
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	// 将候选名称交给数据库层统一处理名称冲突。成功写入时，单个来源失败不影响本次结果。
 	updated, err := batch.store.ReconcileJavStudioNames(ctx, item, names[:])
 	if err != nil {
 		return nil, err

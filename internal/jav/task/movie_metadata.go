@@ -11,7 +11,8 @@ import (
 
 type movieLookup func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error)
 
-// fillField reports whether the field was already present or was just filled.
+// fillField 返回该字段是否可用，包含原本已有和本次写入成功两种情况。
+// 已有字段直接跳过。缺少发行日期时不发起需要日期校验的查询。
 func (work *movieSteps) fillField(ctx context.Context, name string, exists bool) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -39,6 +40,7 @@ func (work *movieSteps) fillField(ctx context.Context, name string, exists bool)
 	return filled, nil
 }
 
+// 系列与厂商的关联只读写本地数据库，即使没有发行日期也可以执行。
 func (work *movieSteps) linkSeries(ctx context.Context, hasSeries, hasStudio bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -56,7 +58,7 @@ func (work *movieSteps) linkSeries(ctx context.Context, hasSeries, hasStudio boo
 	return nil
 }
 
-// An empty result means no metadata was written.
+// 按字段选择独立的补全流程。返回值只包含本次实际写入的数据，供步骤详情展示。
 func (batch *Batch) fillMovieMetadata(ctx context.Context, item db.JavEnrichmentItem, field string, lookup movieLookup) (map[string]any, error) {
 	if strings.TrimSpace(item.Code) == "" || item.ReleaseUnix <= 0 {
 		return nil, nil
@@ -73,6 +75,7 @@ func (batch *Batch) fillMovieMetadata(ctx context.Context, item db.JavEnrichment
 	}
 }
 
+// 只有明确标记为无码时才使用无码数据源，未知状态沿用有码规则。
 func isUncensored(item db.JavEnrichmentItem) bool {
 	return item.IsUncensored != nil && *item.IsUncensored
 }

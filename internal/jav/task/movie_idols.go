@@ -10,6 +10,7 @@ import (
 	"javboss/internal/util"
 )
 
+// 无码影片先查 Avsox，未命中、出错或没有有效演员名时再查 FreeJavBT。
 func (batch *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	code := strings.TrimSpace(item.Code)
 	primary := scrape.ProviderAVBase
@@ -33,7 +34,7 @@ func (batch *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lo
 			if err != nil && !errors.Is(err, scrape.ErrNotFound) {
 				failure = err
 			}
-			// AVBase must match the movie before we can try FreeJavBT for missing actors.
+			// 有码影片只有在 AVBase 匹配成功但没有有效演员名时才继续查 FreeJavBT。
 			if provider == scrape.ProviderAVBase {
 				return nil, failure
 			}
@@ -49,6 +50,7 @@ func (batch *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lo
 		if len(names) == 0 {
 			continue
 		}
+		// 写入时再次检查演员关联，避免覆盖查询期间的手动编辑。
 		updated, err := batch.store.AppendJavIdolsIfMissingForProvider(ctx, item, names, provider)
 		if err != nil || !updated {
 			return nil, err

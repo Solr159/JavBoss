@@ -6,8 +6,7 @@ import (
 	"javboss/internal/models"
 )
 
-// A canceled job may still be saving its final status when a new job starts.
-// A waiter can be canceled without interrupting the other operation.
+// 旧任务取消后可能还在保存最终状态。按影片 ID 串行写入，防止旧结果覆盖新任务。
 var movieLocks = make(map[int64]chan struct{})
 
 func acquireMovie(ctx context.Context, movieID int64) (func(), error) {
@@ -30,17 +29,18 @@ func acquireMovie(ctx context.Context, movieID int64) (func(), error) {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-done:
+			// 前一个任务已释放锁，回到循环重新竞争执行权。
 		}
 	}
 }
 
 const MetadataConcurrency = 8
 
+// 封面和元数据分别限制并发。不同影片可以同时处于不同阶段。
 var coverSlots = make(chan struct{}, 3)
 var metadataSlots = make(chan struct{}, MetadataConcurrency)
 
-// Queue the shared movie once, regardless of how many files are waiting for it.
-// Publish pending only when a stage actually has to wait for capacity.
+// 每个共享影片任务只占一个名额。只有真正需要排队时才保存 pending，取得名额后由调用方负责释放。
 func (batch *Batch) enterStage(ctx context.Context, job *models.JavScrapeMovieTask, slots chan struct{}) error {
 	select {
 	case slots <- struct{}{}:

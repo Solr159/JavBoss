@@ -9,6 +9,7 @@ import (
 	"javboss/internal/jav/scrape"
 )
 
+// 有码影片依次尝试 AVBase、JavMenu 和 FreeJavBT，无码影片只查 Avsox。
 func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	providers := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
 	if isUncensored(item) {
@@ -34,7 +35,7 @@ func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, l
 
 		series := strings.TrimSpace(info.Series)
 		if series == "" {
-			// A matching AVBase movie is authoritative even without a series.
+			// AVBase 已匹配影片但系列为空时停止查询。未匹配或查询出错时才尝试后续来源。
 			if provider == scrape.ProviderAVBase {
 				return nil, nil
 			}
@@ -49,6 +50,7 @@ func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, l
 	return nil, failure
 }
 
+// 按影片 ID 读取最新关联，为尚未指定厂商的原文系列和英文系列补上厂商。
 func (batch *Batch) linkSeriesStudio(ctx context.Context, movieID int64) (stepResult, error) {
 	links, err := batch.store.LinkScanSeries(ctx, movieID)
 	if err != nil {
