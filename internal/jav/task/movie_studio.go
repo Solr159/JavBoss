@@ -8,11 +8,16 @@ import (
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
+	"javboss/internal/util"
 )
 
 // 无码影片并发查询 Avsox 和 JavBus，按固定位置保存结果，避免返回顺序影响选择。
 // 有码影片先查 JavDatabase，未取得英文厂商名时再查 R18Dev。
 func (batch *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
+	if fc2, ok := util.NormalizeFC2Code(item.Code); ok {
+		return batch.fillFC2Studio(ctx, item, fc2, lookup)
+	}
+
 	var names [2]string
 	var errs [2]error
 	lookupStudio := func(index int, provider scrape.Provider) {
@@ -56,4 +61,36 @@ func (batch *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, l
 		}
 	}
 	return map[string]any{"studios": studios}, nil
+}
+
+// FC2 按来源顺序取第一个有效厂商名，写入时用原番号校验影片。
+func (batch *Batch) fillFC2Studio(ctx context.Context, item db.JavEnrichmentItem, code string, lookup movieLookup) (map[string]any, error) {
+	var failure error
+	for _, provider := range scrape.FC2Providers() {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		info, err := lookup(ctx, code, provider, item.ReleaseUnix)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil || info == nil {
+			if err != nil && !errors.Is(err, scrape.ErrNotFound) {
+				failure = err
+			}
+			continue
+		}
+
+		studio := strings.TrimSpace(info.Studio)
+		if studio == "" {
+			continue
+		}
+		names := []string{studio}
+		updated, err := batch.store.ReconcileJavStudioNames(ctx, item, names)
+		if err != nil || !updated {
+			return nil, err
+		}
+		return map[string]any{"studios": names}, nil
+	}
+	return nil, failure
 }

@@ -207,25 +207,25 @@ func (m *queue) fetch(ctx context.Context, code string) error {
 			return fmt.Errorf("lookup cover metadata: %w", err)
 		}
 	}
-	return downloadCoverFromProviders(ctx, m.coverDir, code, uncensored, releaseUnix)
+	// FC2 只规范化查询番号，封面文件仍使用影片原有的番号。
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		return downloadCoverFromProviders(ctx, m.coverDir, code, fc2, scrape.FC2Providers(), releaseUnix)
+	}
+	return downloadCoverFromProviders(ctx, m.coverDir, code, code, coverProviders(uncensored), releaseUnix)
 }
 
-func coverLookup(code string, uncensored *bool) (string, []scrape.Provider) {
-	if fc2, ok := util.NormalizeFC2Code(code); ok {
-		return fc2, scrape.FC2Providers()
-	}
+func coverProviders(uncensored *bool) []scrape.Provider {
 	switch {
 	case uncensored == nil:
-		return code, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox, scrape.ProviderJavMenu}
+		return []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox, scrape.ProviderJavMenu}
 	case *uncensored:
-		return code, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}
+		return []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}
 	default:
-		return code, []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB, scrape.ProviderJavMenu}
+		return []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderJavDatabase, scrape.ProviderThePornDB, scrape.ProviderJavMenu}
 	}
 }
 
-func downloadCoverFromProviders(ctx context.Context, coverDir, code string, uncensored *bool, releaseUnix int64) error {
-	lookupCode, providers := coverLookup(code, uncensored)
+func downloadCoverFromProviders(ctx context.Context, coverDir, code, lookupCode string, providers []scrape.Provider, releaseUnix int64) error {
 	var lastErr error
 	for _, provider := range providers {
 		if err := ctx.Err(); err != nil {

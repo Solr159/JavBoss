@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"javboss/internal/jav/scrape"
@@ -91,5 +92,50 @@ func TestUndatedMovieLinksExistingEnglishSeries(test *testing.T) {
 		if got.Name != want.name || got.Status != want.status || got.SkipReason != want.reason {
 			test.Fatalf("step %d: got %+v, want %+v", index, got, want)
 		}
+	}
+}
+
+func TestFC2MetadataProviders(test *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		field string
+		state *bool
+		hit   scrape.Provider
+	}{
+		{"studio", &no, scrape.ProviderAirAV},
+		{"series", nil, scrape.ProviderFreeJavBT},
+		{"idols", &yes, scrape.ProviderAvsox},
+	} {
+		test.Run(tc.field, func(test *testing.T) {
+			batch, conn := movieTestBatch(test)
+			row := models.Jav{Code: "FC2_PPV_0012345", ReleaseUnix: testReleaseUnix, IsUncensored: tc.state}
+			if err := conn.Create(&row).Error; err != nil {
+				test.Fatal(err)
+			}
+			var calls []scrape.Provider
+			lookup := func(_ context.Context, code string, provider scrape.Provider, release int64) (*scrape.JavInfo, error) {
+				if code != "FC2-PPV-0012345" || release != row.ReleaseUnix {
+					test.Fatalf("lookup code=%q release=%d", code, release)
+				}
+				calls = append(calls, provider)
+				if provider != tc.hit {
+					return &scrape.JavInfo{}, nil
+				}
+				return &scrape.JavInfo{Studio: "Studio", Series: "Series", Actors: []string{"Actor"}}, nil
+			}
+			data, err := batch.fillMovieMetadata(test.Context(), movieItem(row), tc.field, lookup)
+			order := []scrape.Provider{scrape.ProviderAirAV, scrape.ProviderFreeJavBT, scrape.ProviderAvsox}
+			want := order[:slices.Index(order, tc.hit)+1]
+			if err != nil || len(data) != 1 || !slices.Equal(calls, want) {
+				test.Fatalf("calls=%v want=%v data=%v err=%v", calls, want, data, err)
+			}
+			var got models.Jav
+			if err := conn.Preload("Idols").First(&got, row.ID).Error; err != nil {
+				test.Fatal(err)
+			}
+			if got.Code != row.Code || (got.StudioID != nil) != (tc.field == "studio") || (got.SeriesID != nil) != (tc.field == "series") || (len(got.Idols) > 0) != (tc.field == "idols") {
+				test.Fatalf("unexpected enrichment: %+v", got)
+			}
+		})
 	}
 }

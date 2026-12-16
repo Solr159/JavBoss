@@ -7,16 +7,21 @@ import (
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
+	"javboss/internal/util"
 )
 
-// 有码影片依次尝试 AVBase、JavMenu 和 FreeJavBT，无码影片只查 Avsox。
 func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
-	providers := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
-	if isUncensored(item) {
+	code := strings.TrimSpace(item.Code)
+	var providers []scrape.Provider
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		code = fc2
+		providers = scrape.FC2Providers()
+	} else if isUncensored(item) {
 		providers = []scrape.Provider{scrape.ProviderAvsox}
+	} else {
+		providers = []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
 	}
 
-	code := strings.TrimSpace(item.Code)
 	var failure error
 	for _, provider := range providers {
 		if err := ctx.Err(); err != nil {
