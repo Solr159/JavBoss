@@ -11,6 +11,8 @@ import (
 	"javboss/internal/util"
 )
 
+type movieLookup func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error)
+
 // FillMovie uses the same release-date checks and provider fallbacks for scans
 // and explicit library maintenance. An empty result means no field was written.
 func FillMovie(ctx context.Context, item db.JavEnrichmentItem, field string) (map[string]any, error) {
@@ -89,16 +91,6 @@ func fillMovie(ctx context.Context, item db.JavEnrichmentItem, field string, loo
 		return data, nil
 	}
 	return nil, failure
-}
-
-// Standalone series jobs have no subsequent series_studio task step.
-func fillStandaloneSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) error {
-	data, err := fillMovie(ctx, item, "series", lookup)
-	if err != nil || len(data) == 0 {
-		return err
-	}
-	_, err = db.Default().LinkScanSeries(ctx, item.ID)
-	return err
 }
 
 func fillStudio(ctx context.Context, item db.JavEnrichmentItem, unc bool, lookup movieLookup) (map[string]any, error) {

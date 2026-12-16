@@ -10,7 +10,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *testing.T) {
+func TestFillMovieCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		info     *scrape.JavInfo
@@ -31,7 +31,7 @@ func TestEnrichCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *testin
 				t.Fatal(err)
 			}
 			calls := map[string][]scrape.Provider{}
-			err := enrichCensoredIdols(t.Context(), func(_ context.Context, code string, provider scrape.Provider, release int64) (*scrape.JavInfo, error) {
+			lookup := func(_ context.Context, code string, provider scrape.Provider, release int64) (*scrape.JavInfo, error) {
 				if release != testReleaseUnix {
 					t.Fatalf("unexpected release %d", release)
 				}
@@ -43,13 +43,23 @@ func TestEnrichCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *testin
 					return &scrape.JavInfo{Actors: []string{"Fallback Idol"}}, nil
 				}
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{" 女優 ", "女優", "  "}}, nil
-			})
+			}
+			for i, row := range rows {
+				_, err := fillMovie(t.Context(), movieItem(row), "idols", lookup)
+				var wantErr error
+				if i == 0 && !errors.Is(tc.err, scrape.ErrNotFound) {
+					wantErr = tc.err
+				}
+				if !errors.Is(err, wantErr) {
+					t.Fatalf("err=%v, want %v", err, wantErr)
+				}
+			}
 			wantCalls := []scrape.Provider{scrape.ProviderAVBase}
 			if tc.fallback {
 				wantCalls = append(wantCalls, scrape.ProviderFreeJavBT)
 			}
-			if err != nil || len(calls) != 2 || !slices.Equal(calls["EMPTY-001"], wantCalls) || !slices.Equal(calls["HIT-001"], []scrape.Provider{scrape.ProviderAVBase}) {
-				t.Fatalf("err=%v calls=%v", err, calls)
+			if len(calls) != 2 || !slices.Equal(calls["EMPTY-001"], wantCalls) || !slices.Equal(calls["HIT-001"], []scrape.Provider{scrape.ProviderAVBase}) {
+				t.Fatalf("calls=%v", calls)
 			}
 			want := []string{"Fallback Idol", "女優"}
 			for i, row := range rows {
@@ -71,7 +81,7 @@ func TestEnrichCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *testin
 	}
 }
 
-func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
+func TestFillMovieCensoredIdolsStopsOnCancellation(t *testing.T) {
 	for _, before := range []bool{true, false} {
 		name := "during lookup"
 		if before {
@@ -79,7 +89,8 @@ func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(newTestDependencies(), t)
-			if err := gdb.Create(&[]models.Jav{{ReleaseUnix: testReleaseUnix, Code: "CANCEL-001"}, {ReleaseUnix: testReleaseUnix, Code: "CANCEL-002"}}).Error; err != nil {
+			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "CANCEL-001"}
+			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
@@ -88,7 +99,7 @@ func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
 				cancel()
 			}
 			calls := 0
-			err := enrichCensoredIdols(ctx, func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+			_, err := fillMovie(ctx, movieItem(row), "idols", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 				calls++
 				cancel()
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"Canceled Idol"}}, nil
@@ -108,7 +119,7 @@ func TestEnrichCensoredIdolsStopsOnCancellation(t *testing.T) {
 	}
 }
 
-func TestEnrichCensoredIdolsPreservesIdolsAddedDuringLookup(t *testing.T) {
+func TestFillMovieCensoredIdolsPreservesIdolsAddedDuringLookup(t *testing.T) {
 	gdb := openEnrichmentTestDB(newTestDependencies(), t)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "RACE-001"}
 	idol := models.JavIdol{Name: "User Selected Idol"}
@@ -117,7 +128,7 @@ func TestEnrichCensoredIdolsPreservesIdolsAddedDuringLookup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	err := enrichCensoredIdols(t.Context(), func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+	_, err := fillMovie(t.Context(), movieItem(row), "idols", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		if err := gdb.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
 			t.Fatal(err)
 		}

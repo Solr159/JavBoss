@@ -26,7 +26,7 @@ func TestAVBaseEnrichmentLive(t *testing.T) {
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := EnrichCensoredIdols(t.Context()); err != nil {
+	if _, err := FillMovie(t.Context(), movieItem(row), "idols"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := kv.Get("release:v2:2022-08-23:v1:jav:avbase:lookup_jav:SSIS-497", time.Now()); err != nil || !ok {
@@ -43,7 +43,7 @@ func TestAVBaseEnrichmentLive(t *testing.T) {
 	if len(got.Idols) != len(info.Actors) || got.Idols[0].Name != info.Actors[0] || got.SeriesID != nil {
 		t.Fatal("actor job did not fill only actors")
 	}
-	if err := EnrichCensoredSeries(t.Context()); err != nil {
+	if _, err := FillMovie(t.Context(), movieItem(row), "series"); err != nil {
 		t.Fatal(err)
 	}
 	var updated models.Jav

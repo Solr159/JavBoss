@@ -9,6 +9,7 @@ import (
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
+	"javboss/internal/models"
 
 	"gorm.io/gorm"
 )
@@ -67,4 +68,8 @@ func openEnrichmentTestDB(deps *testDependencies, t *testing.T) *gorm.DB {
 		}
 	})
 	return gdb
+}
+
+func movieItem(row models.Jav) db.JavEnrichmentItem {
+	return db.JavEnrichmentItem{ID: row.ID, Code: row.Code, ReleaseUnix: row.ReleaseUnix, StudioID: row.StudioID, SeriesID: row.SeriesID, IsUncensored: row.IsUncensored}
 }

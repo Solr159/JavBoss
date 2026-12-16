@@ -1,7 +1,6 @@
 package enrichment
 
 import (
-	"context"
 	"reflect"
 	"testing"
 
@@ -9,7 +8,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichUncensoredSeriesAvsox(t *testing.T) {
+func TestFillMovieUncensoredSeriesAvsox(t *testing.T) {
 	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
@@ -37,7 +36,7 @@ func TestEnrichUncensoredSeriesAvsox(t *testing.T) {
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
-			if err := EnrichUncensoredSeries(context.Background()); err != nil {
+			if _, err := FillMovie(t.Context(), movieItem(row), "series"); err != nil {
 				t.Fatal(err)
 			}
 			var got models.Jav
@@ -57,18 +56,11 @@ func TestEnrichUncensoredSeriesAvsox(t *testing.T) {
 			var wantKeys []string
 			if tc.state == &uncensored {
 				wantKeys = []string{testReleaseKey + "v4:jav:avsox:lookup_jav:UNC-001"}
+			} else {
+				wantKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:UNC-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:UNC-001", testReleaseKey + "v4:jav:freejavbt:lookup_jav:UNC-001"}
 			}
 			if !reflect.DeepEqual(cache.keys, wantKeys) {
 				t.Fatalf("lookups=%v, want %v", cache.keys, wantKeys)
-			}
-			if tc.wantFilled {
-				cache.keys = nil
-				if err := EnrichUncensoredSeries(context.Background()); err != nil {
-					t.Fatal(err)
-				}
-				if len(cache.keys) != 0 {
-					t.Fatalf("filled field looked up again: %v", cache.keys)
-				}
 			}
 		})
 	}

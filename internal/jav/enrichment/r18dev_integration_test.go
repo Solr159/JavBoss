@@ -26,7 +26,7 @@ func TestR18DevStudioLive(t *testing.T) {
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := EnrichCensoredStudios(t.Context()); err != nil {
+	if _, err := FillMovie(t.Context(), movieItem(row), "studio"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := kv.Get("release:v2:2020-09-12:v3:jav:r18dev:lookup_jav:IPX-536", time.Now()); err != nil || !ok {

@@ -13,12 +13,13 @@ import (
 func TestEnrichmentUsesDefaultStoreAndRestoresTestOverride(t *testing.T) {
 	first := newTestDependencies()
 	firstDB := openEnrichmentTestDB(first, t)
-	if err := firstDB.Create(&models.Jav{ReleaseUnix: testReleaseUnix, ID: 1, Code: "SER-001"}).Error; err != nil {
+	row := models.Jav{ReleaseUnix: testReleaseUnix, ID: 1, Code: "SER-001"}
+	if err := firstDB.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	enrich := func(t *testing.T, name string) {
 		t.Helper()
-		if err := enrichCensoredSeries(t.Context(), func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+		if _, err := fillMovie(t.Context(), movieItem(row), "series", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 			return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: name}, nil
 		}); err != nil {
 			t.Fatal(err)
@@ -52,14 +53,12 @@ func TestEnrichmentUsesDefaultStoreAndRestoresTestOverride(t *testing.T) {
 func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 	deps := newTestDependencies()
 	for _, task := range []struct {
-		name       string
-		censored   func(context.Context) error
-		uncensored func(context.Context) error
-		filled     func(models.Jav) bool
+		name   string
+		filled func(models.Jav) bool
 	}{
-		{"studio", EnrichCensoredStudios, EnrichUncensoredStudios, func(row models.Jav) bool { return row.StudioID != nil }},
-		{"series", EnrichCensoredSeries, EnrichUncensoredSeries, func(row models.Jav) bool { return row.SeriesID != nil }},
-		{"idol", EnrichCensoredIdols, EnrichUncensoredIdols, func(row models.Jav) bool { return len(row.Idols) != 0 }},
+		{"studio", func(row models.Jav) bool { return row.StudioID != nil }},
+		{"series", func(row models.Jav) bool { return row.SeriesID != nil }},
+		{"idols", func(row models.Jav) bool { return len(row.Idols) != 0 }},
 	} {
 		t.Run(task.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
@@ -107,7 +106,8 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				uncensoredDone <- task.uncensored(ctx)
+				_, err := FillMovie(ctx, movieItem(rows[0]), task.name)
+				uncensoredDone <- err
 			}()
 			select {
 			case <-started:
@@ -119,7 +119,13 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				censoredDone <- task.censored(ctx)
+				for _, row := range rows[1:] {
+					if _, err := FillMovie(ctx, movieItem(row), task.name); err != nil {
+						censoredDone <- err
+						return
+					}
+				}
+				censoredDone <- nil
 			}()
 			select {
 			case err := <-censoredDone:

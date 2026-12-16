@@ -1,7 +1,6 @@
 package enrichment
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -42,11 +41,11 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 	}}
 	scrape.SetCache(cache)
 	t.Cleanup(func() { scrape.SetCache(nil) })
-	for _, run := range []func(context.Context) error{
-		EnrichCensoredIdols, EnrichUncensoredIdols, EnrichCensoredSeries, EnrichUncensoredSeries, EnrichCensoredStudios, EnrichUncensoredStudios,
-	} {
-		if err := run(t.Context()); err != nil {
-			t.Fatal(err)
+	for _, row := range rows {
+		for _, field := range []string{"idols", "series", "studio"} {
+			if _, err := FillMovie(t.Context(), movieItem(row), field); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	for _, key := range cache.keys {

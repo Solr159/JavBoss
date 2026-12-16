@@ -10,7 +10,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
+func TestFillMovieCensoredSeriesJavMenuFallback(t *testing.T) {
 	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
@@ -26,8 +26,8 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 		{"AVBASE release mismatch", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Series: "Wrong series"}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 		{"AVBASE preferred", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVBASE Series"}, false, "AVBASE Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
 		{"unknown censor state", nil, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
-		{"uncensored excluded", &uncensored, nil, false, "", nil},
-		{"existing series preserved", &censored, nil, true, "Existing Series", nil},
+		{"uncensored uses AVSOX", &uncensored, nil, false, "", []string{testReleaseKey + "v4:jav:avsox:lookup_jav:SER-001"}},
+		{"existing series preserved", &censored, nil, true, "Existing Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gdb := openEnrichmentTestDB(deps, t)
@@ -54,7 +54,7 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
-			if err := EnrichCensoredSeries(context.Background()); err != nil {
+			if _, err := FillMovie(t.Context(), movieItem(row), "series"); err != nil {
 				t.Fatal(err)
 			}
 			var got models.Jav
@@ -67,8 +67,6 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 				}
 			} else if got.Series == nil || got.Series.Name != tc.want {
 				t.Fatalf("series=%+v, want %q", got.Series, tc.want)
-			} else if !tc.existing && (got.Series.StudioID == nil || *got.Series.StudioID != studio.ID) {
-				t.Fatalf("standalone job did not assign studio: %+v", got.Series)
 			}
 			if got.Title != row.Title || !reflect.DeepEqual(got.StudioID, row.StudioID) || !reflect.DeepEqual(got.IsUncensored, row.IsUncensored) || len(got.Idols) != 0 {
 				t.Fatalf("unrelated metadata changed: %+v", got)
@@ -80,7 +78,7 @@ func TestEnrichCensoredSeriesJavMenuFallback(t *testing.T) {
 	}
 }
 
-func TestEnrichCensoredSeriesFreeJavBTFallback(t *testing.T) {
+func TestFillMovieCensoredSeriesFreeJavBTFallback(t *testing.T) {
 	deps := newTestDependencies()
 	for _, tc := range []struct {
 		name       string
@@ -119,7 +117,7 @@ func TestEnrichCensoredSeriesFreeJavBTFallback(t *testing.T) {
 				results[provider] = info
 			}
 			var calls []scrape.Provider
-			err := enrichCensoredSeries(context.Background(), func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+			_, err := fillMovie(t.Context(), movieItem(row), "series", func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				if code != row.Code {
 					t.Fatalf("code=%s, want %s", code, row.Code)
 				}
@@ -130,8 +128,12 @@ func TestEnrichCensoredSeriesFreeJavBTFallback(t *testing.T) {
 				}
 				return info, tc.errs[provider]
 			})
-			if err != nil {
-				t.Fatal(err)
+			wantErr := tc.errs[scrape.ProviderFreeJavBT]
+			if errors.Is(wantErr, scrape.ErrNotFound) {
+				wantErr = nil
+			}
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("err=%v, want %v", err, wantErr)
 			}
 			wantProviders := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
 			if !reflect.DeepEqual(calls, wantProviders[:tc.wantCalls]) {
@@ -155,7 +157,7 @@ func TestEnrichCensoredSeriesFreeJavBTFallback(t *testing.T) {
 	}
 }
 
-func TestEnrichCensoredSeriesStopsAfterCanceledJavMenu(t *testing.T) {
+func TestFillMovieCensoredSeriesStopsAfterCanceledJavMenu(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openEnrichmentTestDB(deps, t)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001"}
@@ -165,7 +167,7 @@ func TestEnrichCensoredSeriesStopsAfterCanceledJavMenu(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls []scrape.Provider
-	err := enrichCensoredSeries(ctx, func(_ context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+	_, err := fillMovie(ctx, movieItem(row), "series", func(_ context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		calls = append(calls, provider)
 		if provider == scrape.ProviderJavMenu {
 			cancel()
