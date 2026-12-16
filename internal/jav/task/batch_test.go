@@ -16,17 +16,25 @@ import (
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/models"
+
+	"gorm.io/gorm"
 )
 
-func taskDB(t *testing.T) *db.Store {
+func openTaskDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "tasks.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := db.NewStore(conn)
+	t.Cleanup(func() { sqlDB, _ := conn.DB(); sqlDB.Close() })
+	return conn
+}
+
+func taskDB(t *testing.T) *db.Store {
+	t.Helper()
+	store := db.NewStore(openTaskDB(t))
 	prev := db.SetDefault(store)
-	t.Cleanup(func() { db.SetDefault(prev); sqlDB, _ := conn.DB(); sqlDB.Close() })
+	t.Cleanup(func() { db.SetDefault(prev) })
 	return store
 }
 

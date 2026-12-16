@@ -17,8 +17,7 @@ import (
 )
 
 func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *testing.T) {
-	deps := newTestDependencies()
-	database := openEnrichmentTestDB(deps, t)
+	database := openEnrichmentTestDB(t)
 	idols := []models.JavIdol{{Name: "existing"}, {Name: "download"}, {Name: "missing"}}
 	if err := database.Create(&idols).Error; err != nil {
 		t.Fatal(err)
@@ -79,8 +78,7 @@ func TestIdolAvatarJobSkipsExistingAndRetriesFailuresSeparatelyFromMisses(t *tes
 }
 
 func TestIdolAvatarJobRetriesThumbnailsWithoutSourceIndex(t *testing.T) {
-	deps := newTestDependencies()
-	database := openEnrichmentTestDB(deps, t)
+	database := openEnrichmentTestDB(t)
 	if err := database.Create(&models.JavIdol{Name: "existing"}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +127,7 @@ func TestIdolAvatarJobRetriesThumbnailsWithoutSourceIndex(t *testing.T) {
 }
 
 func TestIdolAvatarJobDefersSuccessWithoutDelayingNewIdols(t *testing.T) {
-	database := openEnrichmentTestDB(newTestDependencies(), t)
+	database := openEnrichmentTestDB(t)
 	existing := models.JavIdol{Name: "existing"}
 	if err := database.Create(&existing).Error; err != nil {
 		t.Fatal(err)
@@ -179,8 +177,7 @@ func TestIdolAvatarJobDefersSuccessWithoutDelayingNewIdols(t *testing.T) {
 }
 
 func TestIdolAvatarJobBoundsConcurrencyAndCancelsQueuedDownloads(t *testing.T) {
-	deps := newTestDependencies()
-	database := openEnrichmentTestDB(deps, t)
+	database := openEnrichmentTestDB(t)
 	idols := []models.JavIdol{{Name: "one"}, {Name: "two"}, {Name: "three"}, {Name: "four"}}
 	if err := database.Create(&idols).Error; err != nil {
 		t.Fatal(err)

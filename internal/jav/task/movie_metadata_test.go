@@ -1,4 +1,4 @@
-package enrichment
+package task
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 func TestFillMoviePreservesExistingMetadata(t *testing.T) {
 	for _, field := range []string{"series", "idols"} {
 		t.Run(field, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(newTestDependencies(), t)
+			b, gdb := movieTestBatch(t)
 			series := models.JavSeries{Name: "Original"}
 			english := models.JavSeries{Name: "English", IsEnglish: true}
 			idol := models.JavIdol{Name: "Existing Idol"}
@@ -27,7 +27,7 @@ func TestFillMoviePreservesExistingMetadata(t *testing.T) {
 			if err := gdb.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
 				t.Fatal(err)
 			}
-			data, err := fillMovie(t.Context(), movieItem(row), field, func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+			data, err := b.fillMovieMetadata(t.Context(), movieItem(row), field, func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 				return &scrape.JavInfo{Series: "Replacement", Actors: []string{"New Idol"}}, nil
 			})
 			if err != nil || len(data) != 0 {
@@ -41,5 +41,17 @@ func TestFillMoviePreservesExistingMetadata(t *testing.T) {
 				t.Fatalf("existing metadata changed: %+v", got)
 			}
 		})
+	}
+}
+
+func TestFillMovieRejectsUnknownField(t *testing.T) {
+	item := movieItem(models.Jav{Code: "TEST-001", ReleaseUnix: testReleaseUnix})
+	b := &Batch{}
+	data, err := b.fillMovieMetadata(t.Context(), item, "unknown", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+		t.Fatal("unexpected provider lookup")
+		return nil, nil
+	})
+	if err == nil || len(data) != 0 {
+		t.Fatalf("data=%v err=%v", data, err)
 	}
 }

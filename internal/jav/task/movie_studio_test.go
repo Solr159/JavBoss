@@ -1,21 +1,20 @@
-package enrichment
+package task
 
 import (
 	"context"
 	"errors"
-	dbpkg "javboss/internal/db"
-	"javboss/internal/jav/scrape"
-	"javboss/internal/models"
 	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"javboss/internal/jav/scrape"
+	"javboss/internal/models"
 )
 
 func TestEnrichStudiosProviderOrder(t *testing.T) {
-	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
 		name     string
@@ -100,7 +99,7 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 			if tc.state != nil && *tc.state {
 				wantCalls = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}
 			}
-			gdb := openEnrichmentTestDB(deps, t)
+			b, gdb := movieTestBatch(t)
 			series := models.JavSeries{Name: "Existing Series"}
 			if err := gdb.Create(&series).Error; err != nil {
 				t.Fatal(err)
@@ -127,7 +126,7 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 				}
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: studio, Title: "Unwanted title", Series: "Unwanted Series", Actors: []string{"Unwanted Idol"}, IsUncensored: &uncensored}, nil
 			}
-			if _, err := fillMovie(t.Context(), movieItem(row), "studio", lookup); err != nil {
+			if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "studio", lookup); err != nil {
 				t.Fatal(err)
 			}
 			slices.Sort(calls)
@@ -154,15 +153,14 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 }
 
 func TestEnrichStudiosPreservesConcurrentManualEdit(t *testing.T) {
-	deps := newTestDependencies()
-	gdb := openEnrichmentTestDB(deps, t)
+	b, gdb := movieTestBatch(t)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001"}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, err := fillMovie(t.Context(), movieItem(row), "studio", func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+	_, err := b.fillMovieMetadata(t.Context(), movieItem(row), "studio", func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		if provider == scrape.ProviderJavDatabase {
-			if err := dbpkg.Default().UpdateJavStudio(ctx, row.ID, "Manual Studio"); err != nil {
+			if err := b.store.UpdateJavStudio(ctx, row.ID, "Manual Studio"); err != nil {
 				t.Error(err)
 				return nil, err
 			}
@@ -181,8 +179,7 @@ func TestEnrichStudiosPreservesConcurrentManualEdit(t *testing.T) {
 }
 
 func TestEnrichStudiosStopsOnCancellation(t *testing.T) {
-	deps := newTestDependencies()
-	gdb := openEnrichmentTestDB(deps, t)
+	b, gdb := movieTestBatch(t)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001"}
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -190,7 +187,7 @@ func TestEnrichStudiosStopsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls atomic.Int32
-	_, err := fillMovie(ctx, movieItem(row), "studio", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+	_, err := b.fillMovieMetadata(ctx, movieItem(row), "studio", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		calls.Add(1)
 		cancel()
 		return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Canceled Studio"}, nil
@@ -207,8 +204,7 @@ func TestEnrichStudiosStopsOnCancellation(t *testing.T) {
 }
 
 func TestEnrichStudiosQueriesProvidersConcurrentlyWithoutCreatingAliases(t *testing.T) {
-	deps := newTestDependencies()
-	gdb := openEnrichmentTestDB(deps, t)
+	b, gdb := movieTestBatch(t)
 	studio := models.JavStudio{Name: "元の片商"}
 	if err := gdb.Create(&studio).Error; err != nil {
 		t.Fatal(err)
@@ -226,7 +222,7 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyWithoutCreatingAliases(t *test
 		scrape.ProviderAvsox:  "元の片商",
 		scrape.ProviderJavBus: "English Studio",
 	}
-	_, err := fillMovie(ctx, movieItem(row), "studio", func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+	_, err := b.fillMovieMetadata(ctx, movieItem(row), "studio", func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		if started.Add(1) == 2 {
 			close(ready)
 		}

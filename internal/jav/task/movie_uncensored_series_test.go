@@ -1,4 +1,4 @@
-package enrichment
+package task
 
 import (
 	"reflect"
@@ -9,7 +9,6 @@ import (
 )
 
 func TestFillMovieUncensoredSeriesAvsox(t *testing.T) {
-	deps := newTestDependencies()
 	uncensored, censored := true, false
 	for _, tc := range []struct {
 		name         string
@@ -23,7 +22,7 @@ func TestFillMovieUncensoredSeriesAvsox(t *testing.T) {
 		{name: "unknown censor state"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(deps, t)
+			b, gdb := movieTestBatch(t)
 			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "UNC-001", Title: "Original", IsUncensored: tc.state}
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
@@ -36,7 +35,7 @@ func TestFillMovieUncensoredSeriesAvsox(t *testing.T) {
 			}
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
-			if _, err := FillMovie(t.Context(), movieItem(row), "series"); err != nil {
+			if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "series", scrape.LookupJavByCodeAndDate); err != nil {
 				t.Fatal(err)
 			}
 			var got models.Jav

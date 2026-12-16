@@ -1,6 +1,6 @@
 //go:build integration
 
-package enrichment
+package task
 
 import (
 	"path/filepath"
@@ -13,7 +13,7 @@ import (
 )
 
 func TestR18DevStudioLive(t *testing.T) {
-	gdb := openEnrichmentTestDB(newTestDependencies(), t)
+	b, gdb := movieTestBatch(t)
 	kv, err := cache.OpenSQLiteKV(filepath.Join(t.TempDir(), "lookup.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestR18DevStudioLive(t *testing.T) {
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FillMovie(t.Context(), movieItem(row), "studio"); err != nil {
+	if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "studio", scrape.LookupJavByCodeAndDate); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := kv.Get("release:v2:2020-09-12:v3:jav:r18dev:lookup_jav:IPX-536", time.Now()); err != nil || !ok {

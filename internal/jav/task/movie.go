@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"javboss/internal/jav/enrichment"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/scrape/cover"
 	"javboss/internal/models"
@@ -138,7 +137,7 @@ func (b *Batch) fill(ctx context.Context, j *models.JavScrapeMovieTask) error {
 			if name == "series_studio" {
 				return b.linkSeriesStudio(ctx, m.ID)
 			}
-			data, err := enrichment.FillMovie(ctx, m.JavEnrichmentItem, name)
+			data, err := b.fillMovieMetadata(ctx, m.JavEnrichmentItem, name, scrape.LookupJavByCodeAndDate)
 			if err != nil {
 				return stepResult{}, err
 			}

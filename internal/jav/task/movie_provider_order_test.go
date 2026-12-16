@@ -1,4 +1,4 @@
-package enrichment
+package task
 
 import (
 	"strings"
@@ -10,7 +10,6 @@ import (
 
 func TestEnrichmentUsesPrimaryProviderForEachJav(t *testing.T) {
 	const idolKey = testReleaseKey + "v4:jav:avsox:lookup_jav:"
-	deps := newTestDependencies()
 	for _, task := range []struct {
 		name       string
 		uncensored bool
@@ -24,7 +23,7 @@ func TestEnrichmentUsesPrimaryProviderForEachJav(t *testing.T) {
 		{"censored idols", false, "idols", testReleaseKey + "v1:jav:avbase:lookup_jav:", scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"AVBASE Idol"}}},
 	} {
 		t.Run(task.name, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(deps, t)
+			b, gdb := movieTestBatch(t)
 			cache := &metadataLookupCache{values: map[string]scrape.JavInfo{}}
 			var rows []models.Jav
 			for _, code := range []string{"ORDER-001", "ORDER-002"} {
@@ -38,7 +37,7 @@ func TestEnrichmentUsesPrimaryProviderForEachJav(t *testing.T) {
 			scrape.SetCache(cache)
 			t.Cleanup(func() { scrape.SetCache(nil) })
 			for _, row := range rows {
-				if _, err := FillMovie(t.Context(), movieItem(row), task.field); err != nil {
+				if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), task.field, scrape.LookupJavByCodeAndDate); err != nil {
 					t.Fatal(err)
 				}
 			}

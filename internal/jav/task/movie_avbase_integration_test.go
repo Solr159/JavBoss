@@ -1,6 +1,6 @@
 //go:build integration
 
-package enrichment
+package task
 
 import (
 	"path/filepath"
@@ -13,7 +13,7 @@ import (
 )
 
 func TestAVBaseEnrichmentLive(t *testing.T) {
-	gdb := openEnrichmentTestDB(newTestDependencies(), t)
+	b, gdb := movieTestBatch(t)
 	kv, err := cache.OpenSQLiteKV(filepath.Join(t.TempDir(), "lookup.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestAVBaseEnrichmentLive(t *testing.T) {
 	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FillMovie(t.Context(), movieItem(row), "idols"); err != nil {
+	if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "idols", scrape.LookupJavByCodeAndDate); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := kv.Get("release:v2:2022-08-23:v1:jav:avbase:lookup_jav:SSIS-497", time.Now()); err != nil || !ok {
@@ -43,7 +43,7 @@ func TestAVBaseEnrichmentLive(t *testing.T) {
 	if len(got.Idols) != len(info.Actors) || got.Idols[0].Name != info.Actors[0] || got.SeriesID != nil {
 		t.Fatal("actor job did not fill only actors")
 	}
-	if _, err := FillMovie(t.Context(), movieItem(row), "series"); err != nil {
+	if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "series", scrape.LookupJavByCodeAndDate); err != nil {
 		t.Fatal(err)
 	}
 	var updated models.Jav

@@ -1,4 +1,4 @@
-package enrichment
+package task
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func TestFillMovieCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *tes
 		{name: "blank actors", fallback: true, info: &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"", "  "}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(newTestDependencies(), t)
+			b, gdb := movieTestBatch(t)
 			censored := false
 			rows := []models.Jav{{ReleaseUnix: testReleaseUnix, Code: "EMPTY-001", IsUncensored: &censored}, {ReleaseUnix: testReleaseUnix, Code: " HIT-001 ", IsUncensored: &censored}}
 			if err := gdb.Create(&rows).Error; err != nil {
@@ -45,7 +45,7 @@ func TestFillMovieCensoredIdolsFallsBackOnlyForMatchingMovieWithoutActors(t *tes
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{" 女優 ", "女優", "  "}}, nil
 			}
 			for i, row := range rows {
-				_, err := fillMovie(t.Context(), movieItem(row), "idols", lookup)
+				_, err := b.fillMovieMetadata(t.Context(), movieItem(row), "idols", lookup)
 				var wantErr error
 				if i == 0 && !errors.Is(tc.err, scrape.ErrNotFound) {
 					wantErr = tc.err
@@ -88,7 +88,7 @@ func TestFillMovieCensoredIdolsStopsOnCancellation(t *testing.T) {
 			name = "before lookup"
 		}
 		t.Run(name, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(newTestDependencies(), t)
+			b, gdb := movieTestBatch(t)
 			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "CANCEL-001"}
 			if err := gdb.Create(&row).Error; err != nil {
 				t.Fatal(err)
@@ -99,7 +99,7 @@ func TestFillMovieCensoredIdolsStopsOnCancellation(t *testing.T) {
 				cancel()
 			}
 			calls := 0
-			_, err := fillMovie(ctx, movieItem(row), "idols", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+			_, err := b.fillMovieMetadata(ctx, movieItem(row), "idols", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 				calls++
 				cancel()
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Actors: []string{"Canceled Idol"}}, nil
@@ -120,7 +120,7 @@ func TestFillMovieCensoredIdolsStopsOnCancellation(t *testing.T) {
 }
 
 func TestFillMovieCensoredIdolsPreservesIdolsAddedDuringLookup(t *testing.T) {
-	gdb := openEnrichmentTestDB(newTestDependencies(), t)
+	b, gdb := movieTestBatch(t)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "RACE-001"}
 	idol := models.JavIdol{Name: "User Selected Idol"}
 	for _, record := range []any{&row, &idol} {
@@ -128,7 +128,7 @@ func TestFillMovieCensoredIdolsPreservesIdolsAddedDuringLookup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err := fillMovie(t.Context(), movieItem(row), "idols", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+	_, err := b.fillMovieMetadata(t.Context(), movieItem(row), "idols", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		if err := gdb.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
 			t.Fatal(err)
 		}

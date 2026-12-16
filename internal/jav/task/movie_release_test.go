@@ -1,4 +1,4 @@
-package enrichment
+package task
 
 import (
 	"strings"
@@ -9,7 +9,7 @@ import (
 )
 
 func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
-	gdb := openEnrichmentTestDB(newTestDependencies(), t)
+	b, gdb := movieTestBatch(t)
 	uncensored := true
 	rows := []models.Jav{
 		{Code: "NO-DATE"},
@@ -43,7 +43,7 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 	t.Cleanup(func() { scrape.SetCache(nil) })
 	for _, row := range rows {
 		for _, field := range []string{"idols", "series", "studio"} {
-			if _, err := FillMovie(t.Context(), movieItem(row), field); err != nil {
+			if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), field, scrape.LookupJavByCodeAndDate); err != nil {
 				t.Fatal(err)
 			}
 		}

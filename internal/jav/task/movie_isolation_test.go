@@ -1,4 +1,4 @@
-package enrichment
+package task
 
 import (
 	"context"
@@ -10,48 +10,28 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichmentUsesDefaultStoreAndRestoresTestOverride(t *testing.T) {
-	first := newTestDependencies()
-	firstDB := openEnrichmentTestDB(first, t)
-	row := models.Jav{ReleaseUnix: testReleaseUnix, ID: 1, Code: "SER-001"}
-	if err := firstDB.Create(&row).Error; err != nil {
+func TestMovieMetadataUsesBatchStore(t *testing.T) {
+	taskDB(t) // Install a different default store.
+	b, gdb := movieTestBatch(t)
+	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001"}
+	if err := gdb.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	enrich := func(t *testing.T, name string) {
-		t.Helper()
-		if _, err := fillMovie(t.Context(), movieItem(row), "series", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
-			return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: name}, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "series", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+		return &scrape.JavInfo{Series: "Batch Series"}, nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	t.Run("temporary database", func(t *testing.T) {
-		second := newTestDependencies()
-		secondDB := openEnrichmentTestDB(second, t)
-		if err := secondDB.Create(&models.Jav{ReleaseUnix: testReleaseUnix, ID: 1, Code: "SER-001"}).Error; err != nil {
-			t.Fatal(err)
-		}
-		enrich(t, "temporary")
-		var got models.Jav
-		if err := secondDB.Preload("Series").First(&got, 1).Error; err != nil {
-			t.Fatal(err)
-		}
-		if got.Series == nil || got.Series.Name != "temporary" {
-			t.Fatalf("temporary database not enriched: %+v", got.Series)
-		}
-	})
-	enrich(t, "application")
 	var got models.Jav
-	if err := firstDB.Preload("Series").First(&got, 1).Error; err != nil {
+	if err := gdb.Preload("Series").First(&got, row.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if got.Series == nil || got.Series.Name != "application" {
-		t.Fatalf("default store was not restored: %+v", got.Series)
+	if got.Series == nil || got.Series.Name != "Batch Series" {
+		t.Fatalf("batch store not enriched: %+v", got.Series)
 	}
 }
 
 func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
-	deps := newTestDependencies()
 	for _, task := range []struct {
 		name   string
 		filled func(models.Jav) bool
@@ -61,7 +41,7 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 		{"idols", func(row models.Jav) bool { return len(row.Idols) != 0 }},
 	} {
 		t.Run(task.name, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(deps, t)
+			b, gdb := movieTestBatch(t)
 			uncensored, censored := true, false
 			rows := []models.Jav{
 				{ReleaseUnix: testReleaseUnix, Code: "UNC-001", IsUncensored: &uncensored},
@@ -106,7 +86,7 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				_, err := FillMovie(ctx, movieItem(rows[0]), task.name)
+				_, err := b.fillMovieMetadata(ctx, movieItem(rows[0]), task.name, scrape.LookupJavByCodeAndDate)
 				uncensoredDone <- err
 			}()
 			select {
@@ -120,7 +100,7 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			go func() {
 				defer workers.Done()
 				for _, row := range rows[1:] {
-					if _, err := FillMovie(ctx, movieItem(row), task.name); err != nil {
+					if _, err := b.fillMovieMetadata(ctx, movieItem(row), task.name, scrape.LookupJavByCodeAndDate); err != nil {
 						censoredDone <- err
 						return
 					}
