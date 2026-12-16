@@ -10,28 +10,28 @@ import (
 	"javboss/internal/models"
 )
 
-func TestMovieMetadataUsesBatchStore(t *testing.T) {
-	taskDB(t) // Install a different default store.
-	b, gdb := movieTestBatch(t)
+func TestMovieMetadataUsesBatchStore(test *testing.T) {
+	taskDB(test) // Install a different default store.
+	batch, gdb := movieTestBatch(test)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "SER-001"}
 	if err := gdb.Create(&row).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "series", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+	if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "series", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		return &scrape.JavInfo{Series: "Batch Series"}, nil
 	}); err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	var got models.Jav
 	if err := gdb.Preload("Series").First(&got, row.ID).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if got.Series == nil || got.Series.Name != "Batch Series" {
-		t.Fatalf("batch store not enriched: %+v", got.Series)
+		test.Fatalf("batch store not enriched: %+v", got.Series)
 	}
 }
 
-func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
+func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(test *testing.T) {
 	for _, task := range []struct {
 		name   string
 		filled func(models.Jav) bool
@@ -40,8 +40,8 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 		{"series", func(row models.Jav) bool { return row.SeriesID != nil }},
 		{"idols", func(row models.Jav) bool { return len(row.Idols) != 0 }},
 	} {
-		t.Run(task.name, func(t *testing.T) {
-			b, gdb := movieTestBatch(t)
+		test.Run(task.name, func(test *testing.T) {
+			batch, gdb := movieTestBatch(test)
 			uncensored, censored := true, false
 			rows := []models.Jav{
 				{ReleaseUnix: testReleaseUnix, Code: "UNC-001", IsUncensored: &uncensored},
@@ -49,7 +49,7 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 				{ReleaseUnix: testReleaseUnix, Code: "UNKNOWN-001"},
 			}
 			if err := gdb.Create(&rows).Error; err != nil {
-				t.Fatal(err)
+				test.Fatal(err)
 			}
 			started, release := make(chan struct{}), make(chan struct{})
 			var startedOnce sync.Once
@@ -71,7 +71,7 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 				cache.values[testReleaseKey+"v1:jav:avbase:lookup_jav:"+code] = cache.values[testReleaseKey+"v4:jav:javdatabase:lookup_jav:"+code]
 			}
 			scrape.SetCache(cache)
-			t.Cleanup(func() { scrape.SetCache(nil) })
+			test.Cleanup(func() { scrape.SetCache(nil) })
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			uncensoredDone := make(chan error, 1)
@@ -86,21 +86,21 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				_, err := b.fillMovieMetadata(ctx, movieItem(rows[0]), task.name, scrape.LookupJavByCodeAndDate)
+				_, err := batch.fillMovieMetadata(ctx, movieItem(rows[0]), task.name, scrape.LookupJavByCodeAndDate)
 				uncensoredDone <- err
 			}()
 			select {
 			case <-started:
 			case err := <-uncensoredDone:
-				t.Fatalf("uncensored enrichment finished before AVSOX lookup: %v", err)
+				test.Fatalf("uncensored enrichment finished before AVSOX lookup: %v", err)
 			case <-ctx.Done():
-				t.Fatal("AVSOX lookup did not start")
+				test.Fatal("AVSOX lookup did not start")
 			}
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
 				for _, row := range rows[1:] {
-					if _, err := b.fillMovieMetadata(ctx, movieItem(row), task.name, scrape.LookupJavByCodeAndDate); err != nil {
+					if _, err := batch.fillMovieMetadata(ctx, movieItem(row), task.name, scrape.LookupJavByCodeAndDate); err != nil {
 						censoredDone <- err
 						return
 					}
@@ -110,18 +110,18 @@ func TestSlowUncensoredProviderDoesNotBlockCensoredEnrichment(t *testing.T) {
 			select {
 			case err := <-censoredDone:
 				if err != nil {
-					t.Fatal(err)
+					test.Fatal(err)
 				}
 			case <-ctx.Done():
-				t.Fatal("censored enrichment blocked behind AVSOX")
+				test.Fatal("censored enrichment blocked behind AVSOX")
 			}
-			for i, row := range rows {
+			for index, row := range rows {
 				var got models.Jav
 				if err := gdb.Preload("Idols").First(&got, row.ID).Error; err != nil {
-					t.Fatal(err)
+					test.Fatal(err)
 				}
-				if task.filled(got) != (i != 0) {
-					t.Fatalf("unexpected enrichment while AVSOX is blocked: %+v", got)
+				if task.filled(got) != (index != 0) {
+					test.Fatalf("unexpected enrichment while AVSOX is blocked: %+v", got)
 				}
 			}
 		})

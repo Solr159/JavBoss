@@ -25,14 +25,14 @@ type metadataLookupCache struct {
 	keys      []string
 }
 
-func (c *metadataLookupCache) Get(key string, _ time.Time) ([]byte, bool, error) {
-	if c.beforeGet != nil {
-		c.beforeGet(key)
+func (cache *metadataLookupCache) Get(key string, _ time.Time) ([]byte, bool, error) {
+	if cache.beforeGet != nil {
+		cache.beforeGet(key)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.keys = append(c.keys, key)
-	info, ok := c.values[key]
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	cache.keys = append(cache.keys, key)
+	info, ok := cache.values[key]
 	if !ok {
 		return []byte(`{"status":"not_found"}`), true, nil
 	}
@@ -46,13 +46,13 @@ func (c *metadataLookupCache) Get(key string, _ time.Time) ([]byte, bool, error)
 	return raw, true, err
 }
 
-func (c *metadataLookupCache) Set(string, []byte, time.Time) error {
+func (cache *metadataLookupCache) Set(string, []byte, time.Time) error {
 	return nil
 }
 
-func movieTestBatch(t *testing.T) (*Batch, *gorm.DB) {
-	t.Helper()
-	conn := openTaskDB(t)
+func movieTestBatch(test *testing.T) (*Batch, *gorm.DB) {
+	test.Helper()
+	conn := openTaskDB(test)
 	return &Batch{store: db.NewStore(conn)}, conn
 }
 

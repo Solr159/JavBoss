@@ -8,8 +8,8 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
-	b, gdb := movieTestBatch(t)
+func TestEnrichmentRequiresMatchingReleaseAcrossProviders(test *testing.T) {
+	batch, gdb := movieTestBatch(test)
 	uncensored := true
 	rows := []models.Jav{
 		{Code: "NO-DATE"},
@@ -20,7 +20,7 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 		{Code: "SERIES-ONLY", ReleaseUnix: testReleaseUnix},
 	}
 	if err := gdb.Create(&rows).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	wrong := scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Studio: "Wrong Studio", Series: "Wrong Series", Actors: []string{"Wrong Idol"}}
 	unknown := wrong
@@ -40,49 +40,49 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(t *testing.T) {
 		testReleaseKey + "v4:jav:freejavbt:lookup_jav:STUDIO-ONLY":   wrong,
 	}}
 	scrape.SetCache(cache)
-	t.Cleanup(func() { scrape.SetCache(nil) })
+	test.Cleanup(func() { scrape.SetCache(nil) })
 	for _, row := range rows {
 		for _, field := range []string{"idols", "series", "studio"} {
-			if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), field, scrape.LookupJavByCodeAndDate); err != nil {
-				t.Fatal(err)
+			if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), field, scrape.LookupJavByCodeAndDate); err != nil {
+				test.Fatal(err)
 			}
 		}
 	}
 	for _, key := range cache.keys {
 		if !strings.HasPrefix(key, testReleaseKey) || strings.HasSuffix(key, ":NO-DATE") || strings.Contains(key, ":avmoo:lookup_jav:") {
-			t.Fatalf("unexpected lookup %s", key)
+			test.Fatalf("unexpected lookup %s", key)
 		}
 	}
 	for _, row := range rows {
 		var got models.Jav
 		if err := gdb.Preload("Studio").Preload("Series").Preload("Idols").First(&got, row.ID).Error; err != nil {
-			t.Fatal(err)
+			test.Fatal(err)
 		}
 		switch row.Code {
 		case "IDOL-FALLBACK":
 			if got.StudioID != nil || got.SeriesID != nil || len(got.Idols) != 1 || got.Idols[0].Name != match.Actors[0] {
-				t.Fatalf("unexpected actor fallback: %+v", got)
+				test.Fatalf("unexpected actor fallback: %+v", got)
 			}
 		case "FALLBACK":
 			if got.Studio == nil || got.Studio.Name != match.Studio || got.Series == nil || got.Series.Name != match.Series || len(got.Idols) != 1 || got.Idols[0].Name != match.Actors[0] {
-				t.Fatalf("matching fallback lost: %+v", got)
+				test.Fatalf("matching fallback lost: %+v", got)
 			}
 		case "SERIES-ONLY":
 			if got.Series == nil || got.Series.Name != match.Series || got.StudioID != nil || len(got.Idols) != 0 {
-				t.Fatalf("unexpected FreeJavBT result: %+v", got)
+				test.Fatalf("unexpected FreeJavBT result: %+v", got)
 			}
 		case "STUDIO-ONLY":
 			if got.Studio == nil || got.Studio.Name != match.Studio || got.SeriesID != nil {
-				t.Fatalf("unexpected studio or mismatched series: %+v", got)
+				test.Fatalf("unexpected studio or mismatched series: %+v", got)
 			}
 		default:
 			if got.StudioID != nil || got.SeriesID != nil || len(got.Idols) != 0 {
-				t.Fatalf("unexpected metadata: %+v", got)
+				test.Fatalf("unexpected metadata: %+v", got)
 			}
 		}
 	}
 	var aliases int64
 	if err := gdb.Model(&models.JavStudioAlias{}).Count(&aliases).Error; err != nil || aliases != 0 {
-		t.Fatalf("mismatched studio aliases=%d err=%v", aliases, err)
+		test.Fatalf("mismatched studio aliases=%d err=%v", aliases, err)
 	}
 }

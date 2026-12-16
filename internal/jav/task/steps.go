@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"sync"
 
 	"javboss/internal/jav/scrape"
@@ -15,15 +16,15 @@ type steps struct {
 	flush func() error
 }
 
-func (r steps) record(step models.JavScrapeStep) error {
+func (recorder steps) record(step models.JavScrapeStep) error {
 	step.Started = now()
 	step.Finished = step.Started
-	*r.list = append(*r.list, step)
-	return r.flush()
+	*recorder.list = append(*recorder.list, step)
+	return recorder.flush()
 }
 
-func (r steps) skip(name, reason string) error {
-	return r.record(models.JavScrapeStep{Name: name, Status: "skipped", SkipReason: reason})
+func (recorder steps) skip(name, reason string) error {
+	return recorder.record(models.JavScrapeStep{Name: name, Status: "skipped", SkipReason: reason})
 }
 
 type stepResult struct {
@@ -32,40 +33,55 @@ type stepResult struct {
 }
 
 // run owns status, timing, error reporting and provider attempts.
-func (r steps) run(ctx context.Context, name string, fn func(context.Context) (stepResult, error)) error {
+func (recorder steps) run(ctx context.Context, name string, runStep func(context.Context) (stepResult, error)) error {
 	step := models.JavScrapeStep{Name: name, Status: "running", Started: now()}
-	*r.list = append(*r.list, step)
-	flush := func() error { (*r.list)[len(*r.list)-1] = step; return r.flush() }
-	if err := r.flush(); err != nil {
+	*recorder.list = append(*recorder.list, step)
+	flush := func() error {
+		(*recorder.list)[len(*recorder.list)-1] = step
+		return recorder.flush()
+	}
+	if err := recorder.flush(); err != nil {
 		return err
 	}
 	var mu sync.Mutex
-	var attempts []models.ScrapeAttempt
 	finished := false
 	ctx = scrape.WithObserver(ctx, func(event scrape.Attempt) {
-		a := models.ScrapeAttempt(event)
 		mu.Lock()
 		defer mu.Unlock()
 		if finished {
 			return
 		}
-		if a.Status == "running" {
-			attempts = append(attempts, a)
-		} else {
-			for i, v := range attempts {
-				if v.Provider == a.Provider && v.Code == a.Code && v.Status == "running" {
-					attempts[i] = a
-					break
-				}
-			}
-		}
-		step.Attempts = append([]models.ScrapeAttempt(nil), attempts...)
+		recordAttempt(&step, models.ScrapeAttempt(event))
 		flush()
 	})
-	result, err := fn(ctx)
+	result, err := runStep(ctx)
 	mu.Lock()
 	defer mu.Unlock()
 	finished = true
+	err = finishStep(ctx, &step, result, err)
+	if saveErr := flush(); saveErr != nil {
+		return saveErr
+	}
+	return err
+}
+
+// Published steps may still reference the previous slice.
+func recordAttempt(step *models.JavScrapeStep, attempt models.ScrapeAttempt) {
+	attempts := slices.Clone(step.Attempts)
+	if attempt.Status == "running" {
+		step.Attempts = append(attempts, attempt)
+		return
+	}
+	for index, prior := range attempts {
+		if prior.Provider == attempt.Provider && prior.Code == attempt.Code && prior.Status == "running" {
+			attempts[index] = attempt
+			step.Attempts = attempts
+			return
+		}
+	}
+}
+
+func finishStep(ctx context.Context, step *models.JavScrapeStep, result stepResult, err error) error {
 	step.Finished = now()
 	switch {
 	case ctx.Err() != nil:
@@ -82,9 +98,6 @@ func (r steps) run(ctx context.Context, name string, fn func(context.Context) (s
 	default:
 		step.Status = "success"
 		step.Data = result.data
-	}
-	if e := flush(); e != nil {
-		return e
 	}
 	return err
 }

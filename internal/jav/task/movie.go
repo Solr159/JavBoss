@@ -5,174 +5,105 @@ import (
 	"errors"
 	"fmt"
 
+	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/scrape/cover"
 	"javboss/internal/models"
 )
 
-// A canceled job may still be saving its final status when a new job starts.
-// A waiter can be canceled without interrupting the other operation.
-var movieLocks = make(map[int64]chan struct{})
-
-func acquireMovie(ctx context.Context, id int64) (func(), error) {
-	for {
-		coordinator.Lock()
-		done := movieLocks[id]
-		if done == nil {
-			done = make(chan struct{})
-			movieLocks[id] = done
-			coordinator.Unlock()
-			return func() {
-				coordinator.Lock()
-				delete(movieLocks, id)
-				close(done)
-				coordinator.Unlock()
-			}, nil
-		}
-		coordinator.Unlock()
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-done:
-		}
-	}
-}
-
-const MetadataConcurrency = 8
-
-var coverSlots = make(chan struct{}, 3)
-var metadataSlots = make(chan struct{}, MetadataConcurrency)
-
-// Queue the shared movie once, regardless of how many files are waiting for it.
-// Publish pending only when a stage actually has to wait for capacity.
-func (b *Batch) enterStage(ctx context.Context, j *models.JavScrapeMovieTask, slots chan struct{}) error {
-	select {
-	case slots <- struct{}{}:
-		return nil
-	default:
-	}
-	j.Status = "pending"
-	if err := progress(b.store.SaveMovieTask(j)); err != nil {
-		return err
-	}
-	select {
-	case slots <- struct{}{}:
-		j.Status = "running"
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (b *Batch) downloadCover(ctx context.Context, j *models.JavScrapeMovieTask, r steps) error {
-	if !cover.Enabled() {
-		return r.skip("cover", "disabled")
-	}
-	if cover.Exists(j.Code) {
-		return r.skip("cover", "exists")
-	}
-	if err := b.enterStage(ctx, j, coverSlots); err != nil {
-		return err
-	}
-	defer func() { <-coverSlots }()
-	return r.run(ctx, "cover", func(ctx context.Context) (stepResult, error) {
-		return stepResult{data: map[string]any{"code": j.Code}}, cover.Ensure(ctx, j.Code)
-	})
-}
-
-func (b *Batch) enrich(ctx context.Context, t *models.JavScrapeFileTask) (string, error) {
-	key := fmt.Sprintf("movie:%d", t.JavID)
+func (batch *Batch) enrich(ctx context.Context, fileTask *models.JavScrapeFileTask) (string, error) {
+	key := fmt.Sprintf("movie:%d", fileTask.JavID)
 	var file *models.JavScrapeFileTask
-	if t.LocationID != 0 {
-		file = t
+	if fileTask.LocationID != 0 {
+		file = fileTask
 	}
-	job, err := b.shared(ctx, key, models.JavScrapeMovieTask{JavID: t.JavID, Code: t.Code}, file, func(work context.Context, j *models.JavScrapeMovieTask, _ *flight) error {
-		return b.fill(work, j)
+	movie := models.JavScrapeMovieTask{JavID: fileTask.JavID, Code: fileTask.Code}
+	job, err := batch.shared(ctx, key, movie, file, func(work context.Context, task *models.JavScrapeMovieTask, _ *flight) error {
+		return batch.fill(work, task)
 	})
 	return job.Status, err
 }
 
-func (b *Batch) fill(ctx context.Context, j *models.JavScrapeMovieTask) error {
-	m, err := b.store.ScrapeMovie(ctx, j.JavID)
+func (batch *Batch) fill(ctx context.Context, task *models.JavScrapeMovieTask) error {
+	movie, err := batch.store.ScrapeMovie(ctx, task.JavID)
 	if err != nil {
 		return err
 	}
-	if m.Code != j.Code {
+	if movie.Code != task.Code {
 		return errors.New("movie code changed during scrape")
 	}
-	r := steps{list: &j.Steps, flush: func() error { return progress(b.store.SaveMovieTask(j)) }}
-	err = b.downloadCover(ctx, j, r)
-	partial := err != nil && !errors.Is(err, scrape.ErrNotFound)
+	recorder := steps{
+		list:  &task.Steps,
+		flush: func() error { return progress(batch.store.SaveMovieTask(task)) },
+	}
+	work := movieSteps{steps: recorder, movie: movie, batch: batch}
+
+	coverErr := batch.downloadCover(ctx, task, recorder)
+	work.recordFailure(coverErr)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := b.enterStage(ctx, j, metadataSlots); err != nil {
+
+	if err := batch.enterStage(ctx, task, metadataSlots); err != nil {
 		return err
 	}
 	defer func() { <-metadataSlots }()
-	hasStudio := m.StudioID != nil
-	hasSeries := m.SeriesID != nil || m.SeriesEnID != nil
-	for _, name := range []string{"studio", "series", "series_studio", "idols"} {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		reason := ""
-		switch {
-		case name == "series_studio" && !hasSeries:
-			reason = "no_series"
-		case name == "series_studio" && !hasStudio:
-			reason = "no_studio"
-		case name == "studio" && m.StudioID != nil, name == "series" && m.SeriesID != nil, name == "idols" && m.HasIdols:
-			reason = "exists"
-		case name != "series_studio" && m.ReleaseUnix <= 0:
-			reason = "undated"
-		}
-		if reason != "" {
-			if err := r.skip(name, reason); err != nil {
-				return err
-			}
-			continue
-		}
-		err = r.run(ctx, name, func(ctx context.Context) (stepResult, error) {
-			if name == "series_studio" {
-				return b.linkSeriesStudio(ctx, m.ID)
-			}
-			data, err := b.fillMovieMetadata(ctx, m.JavEnrichmentItem, name, scrape.LookupJavByCodeAndDate)
-			if err != nil {
-				return stepResult{}, err
-			}
-			if len(data) == 0 {
-				return stepResult{}, scrape.ErrNotFound
-			}
-			hasStudio = hasStudio || name == "studio"
-			hasSeries = hasSeries || name == "series"
-			return stepResult{data: data}, nil
-		})
-		if err != nil && !errors.Is(err, scrape.ErrNotFound) {
-			partial = true
-		}
+
+	if err := work.runMetadata(ctx); err != nil {
+		return err
 	}
-	if partial {
-		j.Status = "partial"
+	if work.partial {
+		task.Status = "partial"
 	}
 	return ctx.Err()
 }
 
-func (b *Batch) linkSeriesStudio(ctx context.Context, id int64) (stepResult, error) {
-	links, err := b.store.LinkScanSeries(ctx, id)
+type movieSteps struct {
+	steps   steps
+	movie   db.ScrapeMovie
+	batch   *Batch
+	partial bool
+}
+
+func (work *movieSteps) runMetadata(ctx context.Context) error {
+	hasStudio, err := work.fillField(ctx, "studio", work.movie.StudioID != nil)
 	if err != nil {
-		return stepResult{}, err
+		return err
 	}
-	if len(links) == 0 {
-		return stepResult{skipReason: "series_has_studio"}, nil
+
+	hasSeries, err := work.fillField(ctx, "series", work.movie.SeriesID != nil)
+	if err != nil {
+		return err
 	}
-	data := map[string]any{"studio": links[0].Studio}
-	for _, link := range links {
-		if link.IsEnglish {
-			data["series_en"] = link.Name
-		} else {
-			data["series"] = link.Name
-		}
+
+	hasSeries = hasSeries || work.movie.SeriesEnID != nil
+	if err := work.linkSeries(ctx, hasSeries, hasStudio); err != nil {
+		return err
 	}
-	return stepResult{data: data}, nil
+
+	_, err = work.fillField(ctx, "idols", work.movie.HasIdols)
+	return err
+}
+
+// A failed lookup leaves the remaining metadata steps runnable.
+func (work *movieSteps) recordFailure(err error) {
+	if err != nil && !errors.Is(err, scrape.ErrNotFound) {
+		work.partial = true
+	}
+}
+
+func (batch *Batch) downloadCover(ctx context.Context, task *models.JavScrapeMovieTask, recorder steps) error {
+	if !cover.Enabled() {
+		return recorder.skip("cover", "disabled")
+	}
+	if cover.Exists(task.Code) {
+		return recorder.skip("cover", "exists")
+	}
+	if err := batch.enterStage(ctx, task, coverSlots); err != nil {
+		return err
+	}
+	defer func() { <-coverSlots }()
+	return recorder.run(ctx, "cover", func(ctx context.Context) (stepResult, error) {
+		return stepResult{data: map[string]any{"code": task.Code}}, cover.Ensure(ctx, task.Code)
+	})
 }

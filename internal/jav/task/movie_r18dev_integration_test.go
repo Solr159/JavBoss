@@ -12,11 +12,11 @@ import (
 	"javboss/internal/models"
 )
 
-func TestR18DevStudioLive(t *testing.T) {
-	b, gdb := movieTestBatch(t)
-	kv, err := cache.OpenSQLiteKV(filepath.Join(t.TempDir(), "lookup.db"))
+func TestR18DevStudioLive(test *testing.T) {
+	batch, gdb := movieTestBatch(test)
+	kv, err := cache.OpenSQLiteKV(filepath.Join(test.TempDir(), "lookup.db"))
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	defer kv.Close()
 	scrape.SetCache(kv)
@@ -24,19 +24,19 @@ func TestR18DevStudioLive(t *testing.T) {
 	censored := false
 	row := models.Jav{Code: "IPX-536", Title: "Original", ReleaseUnix: time.Date(2020, 9, 12, 0, 0, 0, 0, time.UTC).Unix(), IsUncensored: &censored}
 	if err := gdb.Create(&row).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	if _, err := b.fillMovieMetadata(t.Context(), movieItem(row), "studio", scrape.LookupJavByCodeAndDate); err != nil {
-		t.Fatal(err)
+	if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "studio", scrape.LookupJavByCodeAndDate); err != nil {
+		test.Fatal(err)
 	}
 	if _, ok, err := kv.Get("release:v2:2020-09-12:v3:jav:r18dev:lookup_jav:IPX-536", time.Now()); err != nil || !ok {
-		t.Fatalf("missing R18.dev fallback in lookup cache: %v", err)
+		test.Fatalf("missing R18.dev fallback in lookup cache: %v", err)
 	}
 	var got models.Jav
 	if err := gdb.Preload("Studio").First(&got, row.ID).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if got.Studio == nil || got.Studio.Name != "Idea Pocket" || got.Title != row.Title || got.ReleaseUnix != row.ReleaseUnix || got.SeriesID != nil {
-		t.Fatalf("unexpected studio enrichment: %+v", got)
+		test.Fatalf("unexpected studio enrichment: %+v", got)
 	}
 }

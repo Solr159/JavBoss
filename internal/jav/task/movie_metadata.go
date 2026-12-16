@@ -11,18 +11,63 @@ import (
 
 type movieLookup func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error)
 
+// fillField reports whether the field was already present or was just filled.
+func (work *movieSteps) fillField(ctx context.Context, name string, exists bool) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if exists {
+		return true, work.steps.skip(name, "exists")
+	}
+	if work.movie.ReleaseUnix <= 0 {
+		return false, work.steps.skip(name, "undated")
+	}
+
+	filled := false
+	err := work.steps.run(ctx, name, func(ctx context.Context) (stepResult, error) {
+		data, err := work.batch.fillMovieMetadata(ctx, work.movie.JavEnrichmentItem, name, scrape.LookupJavByCodeAndDate)
+		if err != nil {
+			return stepResult{}, err
+		}
+		if len(data) == 0 {
+			return stepResult{}, scrape.ErrNotFound
+		}
+		filled = true
+		return stepResult{data: data}, nil
+	})
+	work.recordFailure(err)
+	return filled, nil
+}
+
+func (work *movieSteps) linkSeries(ctx context.Context, hasSeries, hasStudio bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !hasSeries {
+		return work.steps.skip("series_studio", "no_series")
+	}
+	if !hasStudio {
+		return work.steps.skip("series_studio", "no_studio")
+	}
+	err := work.steps.run(ctx, "series_studio", func(ctx context.Context) (stepResult, error) {
+		return work.batch.linkSeriesStudio(ctx, work.movie.ID)
+	})
+	work.recordFailure(err)
+	return nil
+}
+
 // An empty result means no metadata was written.
-func (b *Batch) fillMovieMetadata(ctx context.Context, item db.JavEnrichmentItem, field string, lookup movieLookup) (map[string]any, error) {
+func (batch *Batch) fillMovieMetadata(ctx context.Context, item db.JavEnrichmentItem, field string, lookup movieLookup) (map[string]any, error) {
 	if strings.TrimSpace(item.Code) == "" || item.ReleaseUnix <= 0 {
 		return nil, nil
 	}
 	switch field {
 	case "studio":
-		return b.fillStudio(ctx, item, lookup)
+		return batch.fillStudio(ctx, item, lookup)
 	case "series":
-		return b.fillSeries(ctx, item, lookup)
+		return batch.fillSeries(ctx, item, lookup)
 	case "idols":
-		return b.fillIdols(ctx, item, lookup)
+		return batch.fillIdols(ctx, item, lookup)
 	default:
 		return nil, fmt.Errorf("unsupported movie field %q", field)
 	}

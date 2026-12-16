@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"javboss/internal/db"
+	"javboss/internal/models"
 )
 
 // Library operations have no file row. Keep only their current progress in memory.
@@ -48,54 +49,56 @@ func Library(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	b, err := Start(ctx, 0, "library", nil)
+	batch, err := Start(ctx, 0, "library", nil)
 	if err != nil {
 		return 0, err
 	}
-	m := Maintenance{ScrapeScan: b.row, Total: len(rows)}
-	maintenance.latest = m
+	scan := Maintenance{ScrapeScan: batch.row, Total: len(rows)}
+	maintenance.latest = scan
 	revision.Add(1)
-	go func() {
-		partial := false
-		publish := func() {
-			maintenance.Lock()
-			maintenance.latest = m
-			maintenance.Unlock()
-			revision.Add(1)
-		}
-		defer func() {
-			b.Finish(nil)
-			m.ScrapeScan = b.row
-			if partial && m.Status == "success" {
-				m.Status = "partial"
-			}
-			publish()
-		}()
-		for i := range rows {
-			if b.ctx.Err() != nil {
-				return
-			}
-			if status, err := b.enrich(b.ctx, &rows[i]); err != nil || status == "partial" {
-				partial = true
-			}
-			if b.ctx.Err() == nil {
-				m.Done++
-				publish()
-			}
-		}
-	}()
-	return b.ID(), nil
+	go batch.runLibrary(rows, scan)
+	return batch.ID(), nil
 }
 
-func Retry(ctx context.Context, id int64) error {
-	t, err := db.Default().ClaimScrape(ctx, id)
+func (batch *Batch) runLibrary(rows []models.JavScrapeFileTask, scan Maintenance) {
+	partial := false
+	for index := range rows {
+		if batch.ctx.Err() != nil {
+			break
+		}
+		status, err := batch.enrich(batch.ctx, &rows[index])
+		if err != nil || status == "partial" {
+			partial = true
+		}
+		if batch.ctx.Err() == nil {
+			scan.Done++
+			scan.publish()
+		}
+	}
+	batch.Finish(nil)
+	scan.ScrapeScan = batch.row
+	if partial && scan.Status == "success" {
+		scan.Status = "partial"
+	}
+	scan.publish()
+}
+
+func (scan Maintenance) publish() {
+	maintenance.Lock()
+	maintenance.latest = scan
+	maintenance.Unlock()
+	revision.Add(1)
+}
+
+func Retry(ctx context.Context, taskID int64) error {
+	task, err := db.Default().ClaimScrape(ctx, taskID)
 	if err != nil {
 		return err
 	}
-	b, err := Start(ctx, 0, "retry", nil)
+	batch, err := Start(ctx, 0, "retry", nil)
 	if err != nil {
 		return err
 	}
-	go func() { b.Finish(b.Run(&t)) }()
+	go func() { batch.Finish(batch.Run(&task)) }()
 	return nil
 }

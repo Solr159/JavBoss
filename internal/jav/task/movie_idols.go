@@ -10,7 +10,7 @@ import (
 	"javboss/internal/util"
 )
 
-func (b *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
+func (batch *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	code := strings.TrimSpace(item.Code)
 	primary := scrape.ProviderAVBase
 	if isUncensored(item) {
@@ -49,7 +49,7 @@ func (b *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lookup
 		if len(names) == 0 {
 			continue
 		}
-		updated, err := b.store.AppendJavIdolsIfMissingForProvider(ctx, item, names, provider)
+		updated, err := batch.store.AppendJavIdolsIfMissingForProvider(ctx, item, names, provider)
 		if err != nil || !updated {
 			return nil, err
 		}
