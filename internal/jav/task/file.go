@@ -11,6 +11,7 @@ import (
 var errUnmatched = errors.New("no matching movie")
 var linkSlots = make(chan struct{}, 8)
 
+// Queue 为文件位置登记待处理任务。实际入队和调度由目录扫描器负责。
 func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask, error) {
 	task := &models.JavScrapeFileTask{
 		DirectoryID: batch.row.DirectoryID,
@@ -23,7 +24,7 @@ func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask,
 	return task, progress(batch.store.QueueScrape(task))
 }
 
-// Run keeps individual retries synchronous through both stages.
+// Run 用于单文件重试。只有关联成功并取得影片 ID 后才执行补全。
 func (batch *Batch) Run(task *models.JavScrapeFileTask) error {
 	if err := batch.Link(task); err != nil || task.JavID == 0 {
 		return err
@@ -31,15 +32,17 @@ func (batch *Batch) Run(task *models.JavScrapeFileTask) error {
 	return batch.Complete(task)
 }
 
-// Link hands successfully linked files back to the scanner for the movie queue.
+// Link 执行文件关联阶段，建立关联后将任务留在 pending 状态，等待扫描器调用 Complete。
 func (batch *Batch) Link(task *models.JavScrapeFileTask) error {
 	return batch.runStage(task, batch.link)
 }
 
+// Complete 等待共享影片任务结束，再保存当前文件的最终状态。
 func (batch *Batch) Complete(task *models.JavScrapeFileTask) error {
 	return batch.runStage(task, batch.complete)
 }
 
+// runStage 统一处理两个阶段的执行权、取消和状态保存。先保存结果，再释放执行权。
 func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) (err error) {
 	ctx, cancel := context.WithCancel(batch.ctx)
 	defer cancel()
@@ -65,6 +68,7 @@ func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Co
 	return run(ctx, task)
 }
 
+// 同一文件任务只允许最新批次执行。旧批次即使较晚出队，也不能取消新批次。
 func (active *activeFile) claim(taskID int64) bool {
 	coordinator.Lock()
 	defer coordinator.Unlock()
@@ -78,6 +82,7 @@ func (active *activeFile) claim(taskID int64) bool {
 	return true
 }
 
+// 被替换的任务退出时，不能移除后来接手的任务。
 func (active *activeFile) release(taskID int64) {
 	coordinator.Lock()
 	defer coordinator.Unlock()
@@ -107,8 +112,7 @@ func finishFile(task *models.JavScrapeFileTask, err error) {
 
 func (batch *Batch) complete(ctx context.Context, task *models.JavScrapeFileTask) error {
 	if _, err := batch.enrich(ctx, task); err != nil {
-		// A saved movie error follows the shared job on subsequent retries.
-		// Storage failures without a movie result belong to this file run.
+		// 已保存的影片失败记录由共享任务展示。没有对应失败记录时，错误归当前文件任务。
 		if ctx.Err() == nil {
 			job, readErr := batch.store.MovieTask(ctx, task.JavID)
 			if readErr != nil || job.Finished == 0 || job.Status != "failed" {

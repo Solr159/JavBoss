@@ -8,7 +8,7 @@ import (
 	"javboss/internal/models"
 )
 
-// Library operations have no file row. Keep only their current progress in memory.
+// Maintenance 记录媒体库补全进度。这类操作没有对应的文件任务，进度只保存在内存中。
 type Maintenance struct {
 	db.ScrapeScan
 	Done  int `json:"done"`
@@ -29,7 +29,7 @@ func LibraryProgress() []Maintenance {
 	return []Maintenance{maintenance.latest}
 }
 
-// ResetStudios keeps new batches from starting work until the reset commits.
+// ResetStudios 只在没有活动批次时重置厂商，提交前阻止新批次开始处理任务。
 func ResetStudios(ctx context.Context) error {
 	coordinator.Lock()
 	defer coordinator.Unlock()
@@ -39,6 +39,7 @@ func ResetStudios(ctx context.Context) error {
 	return db.Default().ResetJavStudios(ctx)
 }
 
+// Library 启动全库补全。已有任务运行时直接返回其批次 ID，避免重复扫描。
 func Library(ctx context.Context) (int64, error) {
 	maintenance.Lock()
 	defer maintenance.Unlock()
@@ -60,6 +61,7 @@ func Library(ctx context.Context) (int64, error) {
 	return batch.ID(), nil
 }
 
+// 库中已有影片 ID，跳过文件关联，直接复用影片补全流程。单部影片失败后继续处理其余影片。
 func (batch *Batch) runLibrary(rows []models.JavScrapeFileTask, scan Maintenance) {
 	partial := false
 	for index := range rows {
@@ -90,6 +92,7 @@ func (scan Maintenance) publish() {
 	revision.Add(1)
 }
 
+// Retry 认领已有文件任务，在新批次中重新执行关联和补全。
 func Retry(ctx context.Context, taskID int64) error {
 	task, err := db.Default().ClaimScrape(ctx, taskID)
 	if err != nil {
