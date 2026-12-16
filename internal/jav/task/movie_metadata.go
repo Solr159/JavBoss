@@ -16,15 +16,18 @@ func (b *Batch) fillMovieMetadata(ctx context.Context, item db.JavEnrichmentItem
 	if strings.TrimSpace(item.Code) == "" || item.ReleaseUnix <= 0 {
 		return nil, nil
 	}
-	uncensored := item.IsUncensored != nil && *item.IsUncensored
 	switch field {
 	case "studio":
-		return b.fillStudio(ctx, item, uncensored, lookup)
+		return b.fillStudio(ctx, item, lookup)
 	case "series":
-		return b.fillSeries(ctx, item, uncensored, lookup)
+		return b.fillSeries(ctx, item, lookup)
 	case "idols":
-		return b.fillIdols(ctx, item, uncensored, lookup)
+		return b.fillIdols(ctx, item, lookup)
 	default:
 		return nil, fmt.Errorf("unsupported movie field %q", field)
 	}
+}
+
+func isUncensored(item db.JavEnrichmentItem) bool {
+	return item.IsUncensored != nil && *item.IsUncensored
 }

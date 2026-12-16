@@ -9,9 +9,9 @@ import (
 	"javboss/internal/jav/scrape"
 )
 
-func (b *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, uncensored bool, lookup movieLookup) (map[string]any, error) {
+func (b *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	providers := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
-	if uncensored {
+	if isUncensored(item) {
 		providers = []scrape.Provider{scrape.ProviderAvsox}
 	}
 

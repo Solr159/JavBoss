@@ -10,7 +10,7 @@ import (
 	"javboss/internal/jav/scrape"
 )
 
-func (b *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, uncensored bool, lookup movieLookup) (map[string]any, error) {
+func (b *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	var names [2]string
 	var errs [2]error
 	get := func(i int, p scrape.Provider) {
@@ -25,7 +25,7 @@ func (b *Batch) fillStudio(ctx context.Context, item db.JavEnrichmentItem, uncen
 			names[i] = strings.TrimSpace(info.Studio)
 		}
 	}
-	if uncensored {
+	if isUncensored(item) {
 		var wg sync.WaitGroup
 		wg.Go(func() { get(0, scrape.ProviderAvsox) })
 		wg.Go(func() { get(1, scrape.ProviderJavBus) })

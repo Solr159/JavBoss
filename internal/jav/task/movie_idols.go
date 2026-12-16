@@ -10,10 +10,10 @@ import (
 	"javboss/internal/util"
 )
 
-func (b *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, uncensored bool, lookup movieLookup) (map[string]any, error) {
+func (b *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	code := strings.TrimSpace(item.Code)
 	primary := scrape.ProviderAVBase
-	if uncensored {
+	if isUncensored(item) {
 		primary = scrape.ProviderAvsox
 		if fc2, ok := util.NormalizeFC2Code(code); ok {
 			code = fc2
