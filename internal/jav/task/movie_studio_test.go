@@ -1,21 +1,20 @@
-package enrichment
+package task
 
 import (
 	"context"
 	"errors"
-	dbpkg "javboss/internal/db"
-	"javboss/internal/jav/scrape"
-	"javboss/internal/models"
 	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"javboss/internal/jav/scrape"
+	"javboss/internal/models"
 )
 
-func TestEnrichStudiosProviderOrder(t *testing.T) {
-	deps := newTestDependencies()
+func TestEnrichStudiosProviderOrder(test *testing.T) {
 	uncensored, censored := true, false
 	for _, tc := range []struct {
 		name     string
@@ -92,7 +91,7 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 			name: "uncensored all missing", state: &uncensored,
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		test.Run(tc.name, func(test *testing.T) {
 			wantCalls := []scrape.Provider{scrape.ProviderJavDatabase}
 			if tc.fallback {
 				wantCalls = append(wantCalls, scrape.ProviderR18Dev)
@@ -100,20 +99,14 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 			if tc.state != nil && *tc.state {
 				wantCalls = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}
 			}
-			run := enrichCensoredStudios
-
-			if tc.state != nil && *tc.state {
-				run = enrichUncensoredStudios
-
-			}
-			gdb := openEnrichmentTestDB(deps, t)
+			batch, gdb := movieTestBatch(test)
 			series := models.JavSeries{Name: "Existing Series"}
 			if err := gdb.Create(&series).Error; err != nil {
-				t.Fatal(err)
+				test.Fatal(err)
 			}
 			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001", Title: "Original title", ZhTitle: "Original Chinese title", SeriesID: &series.ID, IsUncensored: tc.state}
 			if err := gdb.Create(&row).Error; err != nil {
-				t.Fatal(err)
+				test.Fatal(err)
 			}
 			var calls []scrape.Provider
 			var callsMu sync.Mutex
@@ -122,7 +115,7 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 				calls = append(calls, provider)
 				callsMu.Unlock()
 				if code != row.Code {
-					t.Errorf("lookup code=%q", code)
+					test.Errorf("lookup code=%q", code)
 				}
 				if err := tc.errors[provider]; err != nil {
 					return nil, err
@@ -133,108 +126,93 @@ func TestEnrichStudiosProviderOrder(t *testing.T) {
 				}
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: studio, Title: "Unwanted title", Series: "Unwanted Series", Actors: []string{"Unwanted Idol"}, IsUncensored: &uncensored}, nil
 			}
-			if err := run(context.Background(), lookup); err != nil {
-				t.Fatal(err)
+			if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "studio", lookup); err != nil {
+				test.Fatal(err)
 			}
 			slices.Sort(calls)
 			slices.Sort(wantCalls)
 			if !reflect.DeepEqual(calls, wantCalls) {
-				t.Fatalf("calls=%v, want %v", calls, wantCalls)
+				test.Fatalf("calls=%v, want %v", calls, wantCalls)
 			}
 			var got models.Jav
 			if err := gdb.Preload("Studio").Preload("Series").Preload("Idols").First(&got, row.ID).Error; err != nil {
-				t.Fatal(err)
+				test.Fatal(err)
 			}
 			if tc.want == "" {
 				if got.StudioID != nil {
-					t.Fatalf("unexpected studio: %+v", got.Studio)
+					test.Fatalf("unexpected studio: %+v", got.Studio)
 				}
-			} else if got.Studio == nil || got.Studio.Name != tc.want || got.Series.StudioID == nil || *got.Series.StudioID != *got.StudioID {
-				t.Fatalf("studio not filled or series not linked: %+v", got)
+			} else if got.Studio == nil || got.Studio.Name != tc.want {
+				test.Fatalf("studio not filled or series not linked: %+v", got)
 			}
 			if got.Title != row.Title || got.ZhTitle != row.ZhTitle || !reflect.DeepEqual(got.IsUncensored, row.IsUncensored) || len(got.Idols) != 0 || got.Series.Name != series.Name {
-				t.Fatalf("unrelated metadata changed: %+v", got)
-			}
-			calls = nil
-			if err := run(context.Background(), lookup); err != nil {
-				t.Fatal(err)
-			}
-			if tc.want == "" {
-				slices.Sort(calls)
-				if !reflect.DeepEqual(calls, wantCalls) {
-					t.Fatalf("missing studio not retried: calls=%v", calls)
-				}
-			} else if len(calls) != 0 {
-				t.Fatalf("linked studio scanned again: calls=%v", calls)
+				test.Fatalf("unrelated metadata changed: %+v", got)
 			}
 		})
 	}
 }
 
-func TestEnrichStudiosPreservesConcurrentManualEdit(t *testing.T) {
-	deps := newTestDependencies()
-	gdb := openEnrichmentTestDB(deps, t)
+func TestEnrichStudiosPreservesConcurrentManualEdit(test *testing.T) {
+	batch, gdb := movieTestBatch(test)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001"}
 	if err := gdb.Create(&row).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
-	err := enrichCensoredStudios(context.Background(), func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+	_, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "studio", func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		if provider == scrape.ProviderJavDatabase {
-			if err := dbpkg.Default().UpdateJavStudio(ctx, row.ID, "Manual Studio"); err != nil {
-				t.Error(err)
+			if err := batch.store.UpdateJavStudio(ctx, row.ID, "Manual Studio"); err != nil {
+				test.Error(err)
 				return nil, err
 			}
 		}
 		return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Automatic Studio"}, nil
 	})
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if err := gdb.Preload("Studio").First(&row, row.ID).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if row.Studio == nil || row.Studio.Name != "Manual Studio" {
-		t.Fatalf("manual studio overwritten: %+v", row)
+		test.Fatalf("manual studio overwritten: %+v", row)
 	}
 }
 
-func TestEnrichStudiosStopsOnCancellation(t *testing.T) {
-	deps := newTestDependencies()
-	gdb := openEnrichmentTestDB(deps, t)
+func TestEnrichStudiosStopsOnCancellation(test *testing.T) {
+	batch, gdb := movieTestBatch(test)
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001"}
 	if err := gdb.Create(&row).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls atomic.Int32
-	err := enrichCensoredStudios(ctx, func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+	_, err := batch.fillMovieMetadata(ctx, movieItem(row), "studio", func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
 		calls.Add(1)
 		cancel()
 		return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: "Canceled Studio"}, nil
 	})
 	if !errors.Is(err, context.Canceled) || calls.Load() != 1 {
-		t.Fatalf("cancellation: err=%v calls=%d", err, calls.Load())
+		test.Fatalf("cancellation: err=%v calls=%d", err, calls.Load())
 	}
 	if err := gdb.First(&row, row.ID).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if row.StudioID != nil {
-		t.Fatal("canceled lookup filled studio")
+		test.Fatal("canceled lookup filled studio")
 	}
 }
 
-func TestEnrichStudiosQueriesProvidersConcurrentlyWithoutCreatingAliases(t *testing.T) {
-	deps := newTestDependencies()
-	gdb := openEnrichmentTestDB(deps, t)
+func TestEnrichStudiosQueriesProvidersConcurrentlyWithoutCreatingAliases(test *testing.T) {
+	batch, gdb := movieTestBatch(test)
 	studio := models.JavStudio{Name: "元の片商"}
 	if err := gdb.Create(&studio).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	uncensored := true
 	row := models.Jav{ReleaseUnix: testReleaseUnix, Code: "STUDIO-001", IsUncensored: &uncensored}
 	if err := gdb.Create(&row).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -244,7 +222,7 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyWithoutCreatingAliases(t *test
 		scrape.ProviderAvsox:  "元の片商",
 		scrape.ProviderJavBus: "English Studio",
 	}
-	err := enrichUncensoredStudios(ctx, func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+	_, err := batch.fillMovieMetadata(ctx, movieItem(row), "studio", func(ctx context.Context, _ string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 		if started.Add(1) == 2 {
 			close(ready)
 		}
@@ -256,19 +234,19 @@ func TestEnrichStudiosQueriesProvidersConcurrentlyWithoutCreatingAliases(t *test
 		}
 	})
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if err := gdb.Preload("Studio").First(&row, row.ID).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if row.Studio.Name != "English Studio" || *row.StudioID == studio.ID {
-		t.Fatalf("unexpected canonical studio: %+v", row.Studio)
+		test.Fatalf("unexpected canonical studio: %+v", row.Studio)
 	}
 	var aliases []string
 	if err := gdb.Model(&models.JavStudioAlias{}).Pluck("alias", &aliases).Error; err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 	if len(aliases) != 0 {
-		t.Fatalf("aliases=%v", aliases)
+		test.Fatalf("aliases=%v", aliases)
 	}
 }

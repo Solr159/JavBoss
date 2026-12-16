@@ -146,16 +146,24 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 					}
 				}
 				if ready == count && page.Counts["pending_enrichment"] == count-task.MetadataConcurrency && page.Counts["running"] == task.MetadataConcurrency {
+					queued := 0
 					for _, row := range page.Tasks {
 						if row.Status != "pending_enrichment" {
 							continue
 						}
 						d, err := store.ScrapeDetail(ctx, row.ID)
+						// The cover file can appear before the movie step is saved.
+						if err == nil && len(d.Steps) == d.FileStepCount {
+							continue
+						}
 						if err != nil || d.Current != "" || len(d.Steps) != d.FileStepCount+1 || d.Steps[d.FileStepCount].Name != "cover" || d.Steps[d.FileStepCount].Status != "success" {
 							t.Fatalf("queued metadata detail=%+v err=%v", d, err)
 						}
+						queued++
 					}
-					break
+					if queued == count-task.MetadataConcurrency {
+						break
+					}
 				}
 				select {
 				case <-deadline:

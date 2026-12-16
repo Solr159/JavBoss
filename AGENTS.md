@@ -36,6 +36,7 @@ The frontend lives in `web/`; paths below are relative to that directory.
 - Release: `scripts/cli.sh release linux-x86_64 v0.1.0` builds backend + `web/dist` and archives to `release/`.
 
 ## Coding Style & Naming Conventions
+- Go: Use short, descriptive names for variables, parameters, and method receivers in both production code and tests. Avoid ambiguous single-letter names like `m` or `j`.
 - Go: run `gofmt -w` and keep imports/go mod tidy; use context as first arg, return wrapped errors with lower-case messages, and log via `internal/common/logging`. Keep package names lowercase and files scoped to their package.
 - Frontend: functional React components in PascalCase (`VideoGrid.jsx`), hooks/helpers camelCase. Keep styles in Tailwind/`index.css`; prefer colocated component styles. Format with `npm run format` / `npm run format:check`; lint with `npm run lint`.
 - Naming: API routes are RESTful (`/videos`, `/tags`, `/directories`); keep new endpoints consistent and document query params.

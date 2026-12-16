@@ -1,7 +1,6 @@
-package enrichment
+package task
 
 import (
-	"context"
 	"reflect"
 	"testing"
 
@@ -9,8 +8,7 @@ import (
 	"javboss/internal/models"
 )
 
-func TestEnrichUncensoredIdolsFreeJavBTFallback(t *testing.T) {
-	deps := newTestDependencies()
+func TestFillMovieUncensoredIdolsFreeJavBTFallback(test *testing.T) {
 	uncensored, censored := true, false
 	for _, tc := range []struct {
 		name         string
@@ -25,8 +23,8 @@ func TestEnrichUncensoredIdolsFreeJavBTFallback(t *testing.T) {
 		{name: "censored", state: &censored},
 		{name: "unknown censor state"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			gdb := openEnrichmentTestDB(deps, t)
+		test.Run(tc.name, func(test *testing.T) {
+			batch, gdb := movieTestBatch(test)
 			code := "UNC-001"
 			if tc.fc2 {
 				code = "FC2-PPV-1234567"
@@ -35,7 +33,7 @@ func TestEnrichUncensoredIdolsFreeJavBTFallback(t *testing.T) {
 			freeKey := testReleaseKey + "v4:jav:freejavbt:lookup_jav:" + code
 			row := models.Jav{ReleaseUnix: testReleaseUnix, Code: code, Title: "Original", IsUncensored: tc.state}
 			if err := gdb.Create(&row).Error; err != nil {
-				t.Fatal(err)
+				test.Fatal(err)
 			}
 			cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
 				freeKey: {ReleaseUnix: testReleaseUnix, Studio: "Unwanted Studio", Series: "FreeJavBT Series", Actors: []string{"FreeJavBT Idol"}, Title: "Unwanted title"},
@@ -44,39 +42,32 @@ func TestEnrichUncensoredIdolsFreeJavBTFallback(t *testing.T) {
 				cache.values[avsoxKey] = scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "Unwanted Series", Actors: []string{"", "  "}}
 			}
 			scrape.SetCache(cache)
-			t.Cleanup(func() { scrape.SetCache(nil) })
-			if err := EnrichUncensoredIdols(context.Background()); err != nil {
-				t.Fatal(err)
+			test.Cleanup(func() { scrape.SetCache(nil) })
+			if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "idols", scrape.LookupJavByCodeAndDate); err != nil {
+				test.Fatal(err)
 			}
 			var got models.Jav
 			if err := gdb.Preload("Series").Preload("Idols").First(&got, row.ID).Error; err != nil {
-				t.Fatal(err)
+				test.Fatal(err)
 			}
 			if tc.wantFilled {
 				if len(got.Idols) != 1 || got.Idols[0].Name != "FreeJavBT Idol" {
-					t.Fatalf("field not filled: %+v", got)
+					test.Fatalf("field not filled: %+v", got)
 				}
 			} else if len(got.Idols) != 0 {
-				t.Fatalf("unexpected enrichment for non-uncensored JAV: %+v", got)
+				test.Fatalf("unexpected enrichment for non-uncensored JAV: %+v", got)
 			}
 			if got.StudioID != nil || got.Title != row.Title || got.SeriesID != nil || !reflect.DeepEqual(got.IsUncensored, tc.state) {
-				t.Fatalf("unrelated metadata changed: %+v", got)
+				test.Fatalf("unrelated metadata changed: %+v", got)
 			}
 			var wantKeys []string
 			if tc.wantFilled {
 				wantKeys = []string{avsoxKey, freeKey}
+			} else {
+				wantKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:UNC-001"}
 			}
 			if !reflect.DeepEqual(cache.keys, wantKeys) {
-				t.Fatalf("lookups=%v, want %v", cache.keys, wantKeys)
-			}
-			if tc.wantFilled {
-				cache.keys = nil
-				if err := EnrichUncensoredIdols(context.Background()); err != nil {
-					t.Fatal(err)
-				}
-				if len(cache.keys) != 0 {
-					t.Fatalf("filled field looked up again: %v", cache.keys)
-				}
+				test.Fatalf("lookups=%v, want %v", cache.keys, wantKeys)
 			}
 		})
 	}
