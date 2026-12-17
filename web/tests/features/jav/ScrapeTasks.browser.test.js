@@ -447,7 +447,13 @@ test(
       `[...${dialog}.querySelectorAll('button')].find(b=>b.textContent==='${text}')`
     await waitFor(dialog + `?.textContent.includes('No scrape history yet')`)
     await evaluate(button('Scrape now') + '.click()')
-    await waitFor(button('Scraping…') + '?.disabled')
+    await waitFor(button('Download cover…') + '?.disabled')
+    await evaluate("window.files[0].status='pending_enrichment'; window.events.onmessage()")
+    await waitFor(button('Awaiting enrichment…') + '?.disabled')
+    await evaluate(
+      "Object.assign(window.files[0],{status:'running',current:'series_studio'}); window.events.onmessage()"
+    )
+    await waitFor(button('Set series studio…') + '?.disabled')
     await waitFor(dialog + `.querySelector('ol')?.innerText.includes('Download cover')`)
     assert.deepEqual(await evaluate('window.posts[0]'), { location_id: 2 })
     await evaluate("window.finish('failed')")

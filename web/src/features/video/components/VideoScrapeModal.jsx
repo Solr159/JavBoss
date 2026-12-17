@@ -3,6 +3,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import { startVideoScrape } from '@/features/jav/api'
 import { VideoScrapeDetails } from '@/features/jav/components/ScrapeTasks'
+import { stepTitle } from '@/features/jav/scrapePresentation'
 import useVideoScrapeTask from '@/features/video/hooks/useVideoScrapeTask'
 import {
   JAV_SCRAPE_OVERRIDE_SKIP,
@@ -12,6 +13,13 @@ import AppModal from '@/shared/ui/AppModal'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 import VideoScrapeSettingsModal from '@/features/video/components/VideoScrapeSettingsModal'
+
+function scrapeProgress(task) {
+  if (task?.status === 'pending_scrape') return zh('等待刮削…', 'Awaiting scrape…')
+  if (task?.status === 'pending_enrichment') return zh('等待补全…', 'Awaiting enrichment…')
+  const step = task?.current || task?.steps?.find((item) => item.status === 'running')?.name
+  return step ? stepTitle(step) + '…' : zh('刮削中…', 'Scraping…')
+}
 
 function describeSettings(override) {
   if (override === JAV_SCRAPE_OVERRIDE_SKIP) return zh('不刮削', 'Skip')
@@ -177,11 +185,13 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
               disabled={starting || running || !canScrape || history.loading}
               className="rounded bg-ui-primary px-3 py-1.5 font-medium text-white hover:bg-ui-primary-hover disabled:opacity-50"
             >
-              {starting || running
-                ? zh('刮削中…', 'Scraping…')
-                : task
-                  ? zh('重新刮削', 'Scrape again')
-                  : zh('立即刮削', 'Scrape now')}
+              {starting
+                ? zh('正在提交…', 'Submitting…')
+                : running
+                  ? scrapeProgress(task)
+                  : task
+                    ? zh('重新刮削', 'Scrape again')
+                    : zh('立即刮削', 'Scrape now')}
             </button>
           )}
         </div>
