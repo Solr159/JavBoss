@@ -111,7 +111,14 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
             : state.videos,
         }))
         setScrapeSettingsVideo({ ...video, jav_scrape_override: override })
-        showToast(zh('刮削设置已保存', 'Scrape settings saved'))
+        showToast(
+          mode === 'auto' || mode === 'code'
+            ? zh(
+                '刮削设置已保存，点击重新刮削或下次扫描目录时生效',
+                'Scrape settings saved. They’ll take effect when you click “Scrape again” or the next time the directory is scanned.'
+              )
+            : zh('刮削设置已保存', 'Scrape settings saved')
+        )
       } finally {
         setScrapeSettingsSaving(false)
       }
