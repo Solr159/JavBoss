@@ -1,3 +1,4 @@
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { Pagination, useMediaQuery } from '@mui/material'
 import {
   createContext,
@@ -94,8 +95,6 @@ const filters = [
 ]
 const button =
   'rounded-md border px-2 py-0.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-40 dark:border-ui-border dark:hover:bg-ui-hover'
-const field =
-  'min-w-0 rounded-lg border bg-transparent px-2 py-2 text-sm dark:border-ui-border dark:bg-ui-surface'
 const toolbarField =
   'min-w-0 h-8 rounded-lg border bg-transparent px-2 text-xs dark:border-ui-border dark:bg-ui-surface'
 const tone = (s) =>
@@ -188,13 +187,43 @@ function ErrorDetails({ error }) {
   ) : null
 }
 
+export function VideoScrapeDetails({ task, expanded, onToggle, current }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-xs leading-4 [container-type:inline-size] dark:border-ui-border">
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded py-1 text-left hover:text-blue-600 dark:hover:text-blue-300"
+        aria-expanded={expanded}
+        onClick={onToggle}
+      >
+        <strong className="shrink-0 text-sm font-semibold">
+          {current ? zh('本次刮削', 'Current scrape') : zh('最近一次刮削', 'Last scrape')}
+        </strong>
+        <span className={tone(task.status)}>{taskLabel(task)}</span>
+        <span className="ml-auto shrink-0 tabular-nums text-zinc-500 dark:text-ui-secondary">
+          <TaskClock active={!!task.started && !task.finished}>
+            <Duration started={task.started} finished={task.finished} />
+          </TaskClock>
+        </span>
+        <ExpandMoreIcon fontSize="small" className={expanded ? 'rotate-180' : ''} />
+      </button>
+      <TaskResult task={task} showSteps={expanded} />
+    </div>
+  )
+}
+
 function Details({ task, action, busy }) {
   const steps = task.steps || []
-  const failed = steps.filter((s) => s.status === 'failed')
-  const hasTaskError =
-    task.status === 'failed' && task.error && !failed.some((s) => s.error === task.error)
-  const incomplete = failed.map((s) => stepTitle(s.name)).join(zh('、', ', '))
-  const shared = task.shared && task.job_started > 0
+  const retry = task.finished > 0 && !activeStatuses.includes(task.status) && (
+    <button
+      type="button"
+      className={button + ' ml-auto shrink-0 !py-1'}
+      disabled={busy}
+      onClick={() => action('tasks/' + task.id + '/retry')}
+    >
+      {zh('重试任务', 'Retry task')}
+    </button>
+  )
   return (
     <div className="mb-1.5 rounded-md bg-zinc-50 px-2 py-1 text-xs leading-4 [container-type:inline-size] dark:bg-ui-muted sm:px-3">
       <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
@@ -212,25 +241,22 @@ function Details({ task, action, busy }) {
         >
           {task.filename}
         </p>
-        {task.finished > 0 && !activeStatuses.includes(task.status) && (
-          <button
-            type="button"
-            className={button + ' ml-auto !py-1'}
-            disabled={busy}
-            onClick={() => action('tasks/' + task.id + '/retry')}
-          >
-            {zh('重试任务', 'Retry task')}
-          </button>
-        )}
+        {retry}
       </div>
-      {shared && (
-        <p className="mt-0.5 text-blue-700 dark:text-blue-300">
-          {zh(
-            '这部影片有多个视频文件。标有“共享”的步骤只需执行一次，结果会同步到每个文件的任务中。',
-            'This movie has multiple files. Steps marked “Shared” run once, and each file’s task shows the latest result.'
-          )}
-        </p>
-      )}
+      <TaskResult task={task} showSteps />
+    </div>
+  )
+}
+
+function TaskResult({ task, showSteps }) {
+  const steps = task.steps || []
+  const failed = steps.filter((s) => s.status === 'failed')
+  const hasTaskError =
+    task.status === 'failed' && task.error && !failed.some((s) => s.error === task.error)
+  const incomplete = failed.map((s) => stepTitle(s.name)).join(zh('、', ', '))
+  const shared = task.shared && task.job_started > 0
+  return (
+    <>
       {!!failed.length && (
         <p className="mt-0.5 text-amber-800 dark:text-amber-300">
           {zh(incomplete + '尚未完成。', 'Incomplete steps include ' + incomplete + '.')}
@@ -239,12 +265,28 @@ function Details({ task, action, busy }) {
       {hasTaskError && (
         <div className="mt-0.5 text-red-600 dark:text-red-300">
           {failureMessage(task.error)}
-          <ErrorDetails error={task.error} />
+          {showSteps && <ErrorDetails error={task.error} />}
         </div>
       )}
       {task.status === 'unmatched' && !steps.some((s) => s.status === 'not_found') && (
         <p>
           {zh('请检查文件名或手动指定番号。', 'Check the filename or specify a code manually.')}
+        </p>
+      )}
+      {showSteps && <TaskSteps task={task} steps={steps} shared={shared} />}
+    </>
+  )
+}
+
+function TaskSteps({ task, steps, shared }) {
+  return (
+    <>
+      {shared && (
+        <p className="mt-0.5 text-blue-700 dark:text-blue-300">
+          {zh(
+            '这部影片有多个视频文件。标有“共享”的步骤只需执行一次，结果会同步到每个文件的任务中。',
+            'This movie has multiple files. Steps marked “Shared” run once, and each file’s task shows the latest result.'
+          )}
         </p>
       )}
       <ol className="mt-1 divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-ui-border dark:border-ui-border">
@@ -285,7 +327,7 @@ function Details({ task, action, busy }) {
           )
         })}
       </ol>
-    </div>
+    </>
   )
 }
 
@@ -352,8 +394,7 @@ const TaskRow = memo(function TaskRow({
   )
 })
 
-export default function ScrapeTasks({ directoryId, video }) {
-  const [location, setLocation] = useState(video?.location_id)
+export default function ScrapeTasks({ directoryId }) {
   const scan = useRef()
   const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')
@@ -366,7 +407,7 @@ export default function ScrapeTasks({ directoryId, video }) {
   const [refresh, setRefresh] = useState(0)
   const reload = useRef(null)
   const [offline, setOffline] = useState(false)
-  const { files, page, detail, listKey } = snapshot
+  const { page, detail, listKey } = snapshot
 
   useEffect(() => {
     const controller = new AbortController()
@@ -387,24 +428,6 @@ export default function ScrapeTasks({ directoryId, video }) {
       }
       loading = true
       try {
-        if (video) {
-          const files = await get('videos/' + video.id + '/tasks')
-          // A duplicate may already have a task while the current copy is still unvisited.
-          if (video.location_id && !files.some((f) => f.location_id === video.location_id)) {
-            files.unshift({
-              location_id: video.location_id,
-              directory_path: video.directory?.path || video.directory_path,
-              filename: video.path || video.filename,
-            })
-          }
-          const file = files.find((f) => f.location_id === location) || files[0]
-          const detail = file?.id ? await get('tasks/' + file.id) : null
-          if (!signal.aborted) {
-            if (file && !location) setLocation(file.location_id)
-            publish({ files, detail, empty: !file?.id })
-          }
-          return
-        }
         const params = new URLSearchParams({ directory_id: directoryId, status, q: query, offset })
         const page = await get('tasks?' + params)
         if (signal.aborted) return
@@ -443,7 +466,7 @@ export default function ScrapeTasks({ directoryId, video }) {
       reload.current = null
       controller.abort()
     }
-  }, [directoryId, video, location, status, query, offset, expanded, refresh])
+  }, [directoryId, status, query, offset, expanded, refresh])
 
   useEffect(() => {
     const events = new EventSource('/jav/scrape/events')
@@ -496,35 +519,6 @@ export default function ScrapeTasks({ directoryId, video }) {
       )}
     </>
   )
-  if (video)
-    return (
-      <>
-        {notices}
-        {files?.length > 1 && (
-          <select
-            className={field}
-            aria-label={zh('文件位置', 'File location')}
-            value={detail?.location_id || location}
-            onChange={(e) => {
-              setLocation(Number(e.target.value))
-              setSnapshot({ files })
-            }}
-          >
-            {files.map((f) => (
-              <option key={f.location_id} value={f.location_id}>
-                {f.directory_path} / {f.filename}
-              </option>
-            ))}
-          </select>
-        )}
-        <div className="min-h-0 overflow-y-auto overscroll-contain">
-          {detail && <Details task={detail} action={action} busy={busy} />}
-          {snapshot.empty && (
-            <p>{zh('此文件还没有刮削记录', 'No scrape tasks for this file yet')}</p>
-          )}
-        </div>
-      </>
-    )
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden text-sm text-zinc-800 dark:text-ui-text">
       {notices}
@@ -571,6 +565,14 @@ export default function ScrapeTasks({ directoryId, video }) {
             />
             {page.scan?.status === 'failed' && page.scan.error && (
               <p className="break-all text-red-500">{page.scan.error}</p>
+            )}
+            {page.scan?.id > 0 && !active && (counts.failed > 0 || counts.partial > 0) && (
+              <p role="status" className={tone('partial')}>
+                {zh(
+                  '上次扫描有任务失败或仅部分成功，可重新扫描此目录以重试。',
+                  'Some tasks failed or only partially succeeded. Rescan this directory to retry.'
+                )}
+              </p>
             )}
             <div className="hidden flex-wrap gap-1 lg:flex [@media(max-height:550px)]:hidden">
               {filters.map((k) => (

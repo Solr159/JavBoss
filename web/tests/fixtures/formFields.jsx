@@ -11,8 +11,12 @@ const item = { id: 1, code: 'ABC-001', title: 'Test title', tags: [], idols: [] 
 const idol = { id: 1, name: 'Test actress', aliases: ['Alias'] }
 const video = { id: 1, filename: 'ABC-001.mp4', jav_scrape_override: 'ABC-001' }
 const emptyOptions = []
+window.EventSource = class extends EventTarget {
+  close() {}
+}
 window.fetch = async (input) => {
   const path = new URL(input, location.origin).pathname
+  if (path === '/jav/scrape/videos/1/tasks') return Response.json([])
   return Response.json(path === '/jav/tags' ? [] : { items: [], total: 0 })
 }
 

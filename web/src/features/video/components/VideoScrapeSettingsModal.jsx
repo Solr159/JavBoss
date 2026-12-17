@@ -1,14 +1,17 @@
 import BrowserScrapePanel from '@/features/jav/components/BrowserScrapePanel'
 import Tooltip from '@/shared/ui/Tooltip'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import SearchIcon from '@mui/icons-material/Search'
 import AppModal from '@/shared/ui/AppModal'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 
-const SKIP_OVERRIDE = ':skip'
-const MANUAL_OVERRIDE_PREFIX = ':manual:'
+import {
+  JAV_SCRAPE_OVERRIDE_SKIP as SKIP_OVERRIDE,
+  JAV_SCRAPE_OVERRIDE_MANUAL_PREFIX as MANUAL_OVERRIDE_PREFIX,
+} from '@/features/video/scrapeModel'
+
 const AUTO_SOURCE_FILENAME = 'filename'
 const AUTO_SOURCE_CODE = 'code'
 const CODE_PATTERN = /^[A-Z0-9_-]+$/
@@ -147,8 +150,9 @@ function manualPayload(info) {
 }
 
 export default function VideoScrapeSettingsModal({
-  open,
   video,
+  locationId,
+  filename,
   saving = false,
   onClose,
   onSave,
@@ -156,10 +160,12 @@ export default function VideoScrapeSettingsModal({
   onManualScrape,
   onLinkExistingJav,
 }) {
-  const [mode, setMode] = useState('auto')
-  const [autoSource, setAutoSource] = useState(AUTO_SOURCE_FILENAME)
-  const [code, setCode] = useState('')
-  const [manualInfo, setManualInfo] = useState(emptyManualInfo)
+  const initial = initialState(video)
+  const [mode, setMode] = useState(initial.mode)
+  const [autoSource, setAutoSource] = useState(initial.autoSource)
+  const [code, setCode] = useState(initial.code)
+  const [manualInfo, setManualInfo] = useState(() => initialManualInfo(video))
+  const [submitError, setSubmitError] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [actorInput, setActorInput] = useState('')
   const [linkLoading, setLinkLoading] = useState(false)
@@ -168,30 +174,15 @@ export default function VideoScrapeSettingsModal({
   const [possibleCodesLoading, setPossibleCodesLoading] = useState(false)
   const [possibleCodesError, setPossibleCodesError] = useState('')
   const [possibleCodesResult, setPossibleCodesResult] = useState(null)
-  useEffect(() => {
-    if (!open) return
-    const next = initialState(video)
-    setMode(next.mode)
-    setAutoSource(next.autoSource)
-    setCode(next.code)
-    setManualInfo(initialManualInfo(video))
-    setTagInput('')
-    setActorInput('')
-    setLinkLoading(false)
-    setLinkError('')
-    setPossibleCodesOpen(false)
-    setPossibleCodesLoading(false)
-    setPossibleCodesError('')
-    setPossibleCodesResult(null)
-  }, [open, video])
-
-  if (!open) return null
-
-  const displayName = String(video?.filename || video?.path || `#${video?.id || ''}`).trim()
+  const displayName = String(
+    filename || video?.filename || video?.path || `#${video?.id || ''}`
+  ).trim()
   const rawCode = code.toUpperCase()
   const normalizedCode = rawCode.trim()
+  const byCode = autoSource === AUTO_SOURCE_CODE
   const codeInvalid =
-    rawCode.length > 0 && (rawCode !== normalizedCode || !CODE_PATTERN.test(rawCode))
+    rawCode.length > 0 &&
+    (rawCode !== normalizedCode || rawCode.length > 64 || !CODE_PATTERN.test(rawCode))
   const codeValid = normalizedCode.length > 0 && !codeInvalid
   const manualTitleValid = String(manualInfo.title || '').trim().length > 0
   const manualReleaseDate = String(manualInfo.release_date || '').trim()
@@ -228,7 +219,7 @@ export default function VideoScrapeSettingsModal({
     setPossibleCodesError('')
     setPossibleCodesResult(null)
     try {
-      const data = await onFetchPossibleCodes?.()
+      const data = await onFetchPossibleCodes?.(locationId)
       setPossibleCodesResult(data || {})
     } catch (err) {
       setPossibleCodesError(getErrorMessage(err))
@@ -242,7 +233,8 @@ export default function VideoScrapeSettingsModal({
     setLinkLoading(true)
     setLinkError('')
     try {
-      await onLinkExistingJav(normalizedCode)
+      await onLinkExistingJav(normalizedCode, locationId)
+      onClose()
     } catch (err) {
       setLinkError(getErrorMessage(err))
     } finally {
@@ -267,30 +259,38 @@ export default function VideoScrapeSettingsModal({
     }))
   }
 
-  const submit = () => {
+  const submit = async () => {
     if (!canSave) return
-    if (mode === 'manual') {
-      onManualScrape?.(
-        manualPayload({
-          ...manualInfo,
-          code: normalizedCode,
-          tags_text: listToText([...manualTags, ...textToList(tagInput)]),
-          actors_text: listToText([...manualActors, ...textToList(actorInput)]),
+    setSubmitError('')
+    try {
+      if (mode === 'manual') {
+        await onManualScrape(
+          manualPayload({
+            ...manualInfo,
+            code: normalizedCode,
+            tags_text: listToText([...manualTags, ...textToList(tagInput)]),
+            actors_text: listToText([...manualActors, ...textToList(actorInput)]),
+          }),
+          locationId
+        )
+      } else {
+        await onSave({
+          mode: mode === 'auto' && byCode ? 'code' : mode,
+          code: mode === 'auto' && byCode ? normalizedCode : '',
         })
-      )
-      return
+      }
+      onClose()
+    } catch (err) {
+      setSubmitError(getErrorMessage(err))
     }
-    onSave?.({
-      mode: mode === 'auto' && autoSource === AUTO_SOURCE_CODE ? 'code' : mode,
-      code: normalizedCode,
-    })
   }
 
   return (
     <AppModal
       ariaLabel={zh('刮削设置', 'Scrape Settings')}
       className="px-4"
-      closeDisabled={saving}
+      closeDisabled={saving || linkLoading}
+      zIndex={1350}
       contentClassName="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white dark:bg-ui-surface shadow-xl"
       onClose={onClose}
     >
@@ -670,6 +670,11 @@ export default function VideoScrapeSettingsModal({
         </div>
       </div>
       <div className="shrink-0 p-3">
+        {submitError && (
+          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-300">
+            {submitError}
+          </p>
+        )}
         <div className="flex justify-end">
           <button
             type="button"

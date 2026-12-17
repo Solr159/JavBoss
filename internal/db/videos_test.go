@@ -353,7 +353,7 @@ func TestUpdateVideoJavScrapeOverrideManualPrefixKeepsMatchingLinks(t *testing.T
 	if err != nil {
 		t.Fatalf("update scrape override: %v", err)
 	}
-	if updated == nil || updated.JavScrapeOverride != override {
+	if updated == nil || updated.JavScrapeOverride != override || updated.ManualScrapedAt != 0 {
 		t.Fatalf("unexpected updated video: %#v", updated)
 	}
 
@@ -673,7 +673,7 @@ func assertVideoContentSchema(t *testing.T, db *gorm.DB) {
 		t.Fatalf("iterate video columns: %v", err)
 	}
 
-	wantColumns := []string{"id", "size", "fingerprint", "duration_sec", "play_count", "created_at", "updated_at", "jav_scrape_override", "cover_screenshot_name", "watched_ms", "subtitle_settings", "media_info"}
+	wantColumns := []string{"id", "size", "fingerprint", "duration_sec", "play_count", "created_at", "updated_at", "jav_scrape_override", "cover_screenshot_name", "watched_ms", "subtitle_settings", "media_info", "manual_scraped_at"}
 	if len(columns) != len(wantColumns) {
 		t.Fatalf("unexpected video columns: got %#v want %v", columns, wantColumns)
 	}

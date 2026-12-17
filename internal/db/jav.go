@@ -3036,7 +3036,7 @@ func (store *Store) SaveManualJavInfoAndLinkVideoLocations(ctx context.Context, 
 			return gorm.ErrRecordNotFound
 		}
 		override := models.JavScrapeOverrideManualPrefix + rec.Code
-		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override); err != nil {
+		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override, time.Now().UnixMilli()); err != nil {
 			return err
 		}
 		javRec = rec
@@ -3078,7 +3078,7 @@ func (store *Store) LinkVideoLocationsToExistingJav(ctx context.Context, code st
 			return fmt.Errorf("link video locations to existing jav: %w", err)
 		}
 		override := models.JavScrapeOverrideManualPrefix + code
-		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override); err != nil {
+		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override, time.Now().UnixMilli()); err != nil {
 			return err
 		}
 		javRec = rec

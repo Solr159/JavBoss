@@ -354,6 +354,9 @@ func TestLinkVideoExistingJavPreservesMetadataAndLinksAllLocations(t *testing.T)
 	if err := database.First(&storedVideo, video.ID).Error; err != nil {
 		t.Fatalf("reload video: %v", err)
 	}
+	if storedVideo.ManualScrapedAt == 0 {
+		t.Fatal("missing manual link timestamp")
+	}
 	if storedVideo.JavScrapeOverride != models.JavScrapeOverrideManualPrefix+existing.Code {
 		t.Fatalf("jav scrape override = %q, want %q", storedVideo.JavScrapeOverride, models.JavScrapeOverrideManualPrefix+existing.Code)
 	}

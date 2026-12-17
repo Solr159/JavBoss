@@ -102,6 +102,9 @@ func TestManualScrapeReplacesMetadata(t *testing.T) {
 				if err != nil || updated == nil || updated.Jav == nil {
 					t.Fatalf("load updated video: %+v, %v", updated, err)
 				}
+				if updated.ManualScrapedAt < now.UnixMilli() {
+					t.Fatalf("manual scrape timestamp = %d", updated.ManualScrapedAt)
+				}
 				if updated.Jav.ID != rec.ID || updated.Jav.Code != tt.targetCode ||
 					updated.JavScrapeOverride != models.JavScrapeOverrideManualPrefix+tt.targetCode {
 					t.Fatalf("incorrect video association: %+v", updated)

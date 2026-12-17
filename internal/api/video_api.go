@@ -833,13 +833,24 @@ func updateVideoJavScrapeSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, video)
 }
 
+// GET /videos/:id/jav-scrape/possible-codes accepts location_id to test a particular copy.
 func getVideoJavScrapePossibleCodes(c *gin.Context) {
 	id, ok := parsePositiveVideoID(c)
 	if !ok {
 		return
 	}
 
-	video, err := dbpkg.Default().GetVideo(c.Request.Context(), id)
+	locationID, err := parseLocationIDQuery(c)
+	if err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "文件位置无效", "Invalid file location")
+		return
+	}
+	var video *models.Video
+	if locationID > 0 {
+		video, err = dbpkg.Default().GetVideoForLocation(c.Request.Context(), id, locationID)
+	} else {
+		video, err = dbpkg.Default().GetVideo(c.Request.Context(), id)
+	}
 	if err != nil {
 		logging.Error("load video for jav scrape possible codes error: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "提取番号失败", "Failed to extract JAV codes")

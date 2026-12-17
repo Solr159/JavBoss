@@ -205,7 +205,7 @@ test(
     await waitFor(`document.querySelector('.video-card')`)
     for (const [label, overlay] of [
       ['Edit video', '.MuiPopover-root'],
-      ['Scrape settings', '[aria-label="Scrape Settings"]'],
+      ['Video scrape', '[role="dialog"][aria-label="Video scrape"]'],
     ]) {
       await pointAt(evaluate, command, `[aria-label="${label}"]`, true)
       await waitFor(`document.querySelector('${overlay}')`)

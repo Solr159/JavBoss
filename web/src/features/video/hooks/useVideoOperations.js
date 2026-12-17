@@ -111,92 +111,83 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
               )
             : state.videos,
         }))
-        setScrapeSettingsVideo(null)
+        setScrapeSettingsVideo({ ...video, jav_scrape_override: override })
         showToast(zh('刮削设置已保存', 'Scrape settings saved'))
-      } catch (err) {
-        console.error(zh('保存刮削设置失败', 'Failed to save scrape settings'), err)
-        showCenterToast(getErrorMessage(err))
       } finally {
         setScrapeSettingsSaving(false)
       }
     },
-    [scrapeSettingsVideo, showCenterToast, showToast]
+    [scrapeSettingsVideo, showToast]
   )
 
-  const handleFetchScrapePossibleCodes = useCallback(async () => {
-    const video = scrapeSettingsVideo
-    if (!video?.id) throw new Error(zh('缺少视频 ID', 'Missing video ID'))
-    return fetchVideoJavScrapePossibleCodes(video.id)
-  }, [scrapeSettingsVideo])
+  const handleFetchScrapePossibleCodes = useCallback(
+    async (locationId) => {
+      const video = scrapeSettingsVideo
+      if (!video?.id) throw new Error(zh('缺少视频 ID', 'Missing video ID'))
+      return fetchVideoJavScrapePossibleCodes(video.id, locationId)
+    },
+    [scrapeSettingsVideo]
+  )
+
+  const applyManualResult = useCallback((video, locationId, updated, code) => {
+    const fields = {
+      jav_scrape_override: updated.jav_scrape_override || `:manual:${code}`,
+      manual_scraped_at: updated.manual_scraped_at,
+      jav_id: updated.jav_id,
+      jav: updated.jav,
+    }
+    const targetKey = videoSelectionKey({ ...video, location_id: locationId })
+    useStore.setState((state) => ({
+      videos: state.videos.map((item) => {
+        if (item.id !== video.id) return item
+        return { ...(videoSelectionKey(item) === targetKey ? updated : item), ...fields }
+      }),
+    }))
+    setScrapeSettingsVideo({ ...video, ...fields })
+  }, [])
 
   const handleManualScrape = useCallback(
-    async (info) => {
+    async (info, selectedLocation) => {
       const video = scrapeSettingsVideo
       if (!video?.id) return
-      const locationId = Number(video?.location_id || video?.locations?.[0]?.id || 0)
+      const locationId = Number(
+        selectedLocation || video?.location_id || video?.locations?.[0]?.id || 0
+      )
       if (!Number.isFinite(locationId) || locationId <= 0) {
-        showCenterToast(zh('缺少视频位置 ID', 'Missing video location ID'))
-        return
+        throw new Error(zh('缺少视频位置 ID', 'Missing video location ID'))
       }
       setScrapeSettingsSaving(true)
       try {
         const updated = await manualVideoJavScrape(video.id, locationId, info)
-        const override = String(updated?.jav_scrape_override || info?.code || '')
-          .trim()
-          .toUpperCase()
-        const targetKey = videoSelectionKey(video)
-        useStore.setState((state) => ({
-          videos: Array.isArray(state.videos)
-            ? state.videos.map((item) =>
-                videoSelectionKey(item) === targetKey && updated
-                  ? { ...updated, jav_scrape_override: override }
-                  : item
-              )
-            : state.videos,
-        }))
-        setScrapeSettingsVideo(null)
+        applyManualResult(video, locationId, updated, info?.code || '')
         showToast(zh('手动刮削已保存', 'Manual scrape saved'))
-      } catch (err) {
-        console.error(zh('手动刮削失败', 'Manual scrape failed'), err)
-        showCenterToast(getErrorMessage(err))
       } finally {
         setScrapeSettingsSaving(false)
       }
     },
-    [scrapeSettingsVideo, showCenterToast, showToast]
+    [applyManualResult, scrapeSettingsVideo, showToast]
   )
 
   const handleLinkExistingJav = useCallback(
-    async (code) => {
+    async (code, selectedLocation) => {
       const video = scrapeSettingsVideo
       if (!video?.id) return
-      const locationId = Number(video?.location_id || video?.locations?.[0]?.id || 0)
+      const locationId = Number(
+        selectedLocation || video?.location_id || video?.locations?.[0]?.id || 0
+      )
       if (!Number.isFinite(locationId) || locationId <= 0) {
         throw new Error(zh('缺少视频位置 ID', 'Missing video location ID'))
       }
       setScrapeSettingsSaving(true)
       try {
         const updated = await linkVideoToExistingJav(video.id, locationId, code)
-        const override = String(updated?.jav_scrape_override || `:manual:${code}`)
-          .trim()
-          .toUpperCase()
-        const targetKey = videoSelectionKey(video)
-        useStore.setState((state) => ({
-          videos: Array.isArray(state.videos)
-            ? state.videos.map((item) =>
-                videoSelectionKey(item) === targetKey && updated
-                  ? { ...updated, jav_scrape_override: override }
-                  : item
-              )
-            : state.videos,
-        }))
-        setScrapeSettingsVideo(null)
+        applyManualResult(video, locationId, updated, code)
         showToast(zh('已关联已有番号', 'Linked to existing JAV'))
       } finally {
         setScrapeSettingsSaving(false)
       }
     },
-    [scrapeSettingsVideo, showToast]
+    [applyManualResult, scrapeSettingsVideo, showToast]
   )
   return {
     scrapeSettingsVideo,

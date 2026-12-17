@@ -98,6 +98,19 @@ func Retry(ctx context.Context, taskID int64) error {
 	if err != nil {
 		return err
 	}
+	return runFile(ctx, task)
+}
+
+// ScrapeVideo starts a single file without requiring a prior directory scan.
+func ScrapeVideo(ctx context.Context, videoID, locationID int64) (int64, error) {
+	file, err := db.Default().ClaimVideoScrape(ctx, videoID, locationID, scanID())
+	if err != nil {
+		return 0, err
+	}
+	return file.ID, runFile(ctx, file)
+}
+
+func runFile(ctx context.Context, task models.JavScrapeFileTask) error {
 	batch, err := Start(ctx, 0, "retry", nil)
 	if err != nil {
 		return err
