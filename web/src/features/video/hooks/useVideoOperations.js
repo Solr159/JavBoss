@@ -7,7 +7,6 @@ import {
   updateVideoJavScrapeSettings,
   fetchVideoJavScrapePossibleCodes,
   manualVideoJavScrape,
-  linkVideoToExistingJav,
 } from '@/features/jav/api'
 import { JAV_SCRAPE_OVERRIDE_SKIP, applyScrapeOverrideToVideo } from '@/features/video/scrapeModel'
 
@@ -168,27 +167,6 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
     [applyManualResult, scrapeSettingsVideo, showToast]
   )
 
-  const handleLinkExistingJav = useCallback(
-    async (code, selectedLocation) => {
-      const video = scrapeSettingsVideo
-      if (!video?.id) return
-      const locationId = Number(
-        selectedLocation || video?.location_id || video?.locations?.[0]?.id || 0
-      )
-      if (!Number.isFinite(locationId) || locationId <= 0) {
-        throw new Error(zh('缺少视频位置 ID', 'Missing video location ID'))
-      }
-      setScrapeSettingsSaving(true)
-      try {
-        const updated = await linkVideoToExistingJav(video.id, locationId, code)
-        applyManualResult(video, locationId, updated, code)
-        showToast(zh('已关联已有番号', 'Linked to existing JAV'))
-      } finally {
-        setScrapeSettingsSaving(false)
-      }
-    },
-    [applyManualResult, scrapeSettingsVideo, showToast]
-  )
   return {
     scrapeSettingsVideo,
     setScrapeSettingsVideo,
@@ -199,6 +177,5 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
     handleSaveScrapeSettings,
     handleFetchScrapePossibleCodes,
     handleManualScrape,
-    handleLinkExistingJav,
   }
 }

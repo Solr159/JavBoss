@@ -261,7 +261,6 @@ export default function App() {
     handleSaveScrapeSettings,
     handleFetchScrapePossibleCodes,
     handleManualScrape,
-    handleLinkExistingJav,
   } = useVideoOperations({ showCenterToast, showToast })
 
   const {
@@ -857,7 +856,6 @@ export default function App() {
         onSave={handleSaveScrapeSettings}
         onFetchPossibleCodes={handleFetchScrapePossibleCodes}
         onManualScrape={handleManualScrape}
-        onLinkExistingJav={handleLinkExistingJav}
       />
 
       {displaySettingsTab && (

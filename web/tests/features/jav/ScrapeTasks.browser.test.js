@@ -399,7 +399,7 @@ test(
 )
 
 test(
-  'saving settings preserves the result, manual linking expires it until the next scrape',
+  'saving settings preserves the result, manual scraping expires it until the next scrape',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -422,7 +422,8 @@ test(
           window.savedCode=JSON.parse(init.body).code
           return Response.json({jav_scrape_override:window.savedCode})
         }
-        if(path==='/videos/9/jav-scrape/link'){
+        if(path==='/videos/9/jav-scrape/manual'){
+          window.manualBody=JSON.parse(init.body)
           window.manualTime=Date.now()
           window.savedCode=':manual:ABC-002'
           return Response.json({id:9,location_id:2,filename:'current.mp4',tags:[],jav_scrape_override:window.savedCode,manual_scraped_at:window.manualTime})
@@ -485,10 +486,24 @@ test(
     await evaluate(dialog + `.querySelector('[aria-haspopup="dialog"]').click()`)
     await waitFor(editor)
     await evaluate(editor + `.querySelector('input[value="manual"]').click()`)
-    const link = `[...${editor}.querySelectorAll('button')].find(b=>b.textContent==='Link existing JAV directly')`
-    await waitFor(link + '?.disabled === false')
-    await evaluate(link + '.click()')
+    const manual = `[...${editor}.querySelectorAll('button')].find(b=>b.textContent==='Manual Scrape')`
+    await waitFor(manual + '?.disabled')
+    assert.equal(
+      await evaluate(editor + ".innerText.includes('Link existing JAV directly')"),
+      false
+    )
+    await evaluate(`{
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
+      for (const [type, value] of [['text','Example'],['date','2026-01-01'],['number','120']]) {
+        const input = ${editor}.querySelector('input[required][type="'+type+'"]')
+        setValue.call(input, value)
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+    }`)
+    await waitFor(manual + '?.disabled === false')
+    await evaluate(manual + '.click()')
     await waitFor('!' + editor)
+    assert.equal(await evaluate('window.manualBody.code'), 'ABC-002')
     await waitFor(dialog + ".innerText.includes('automatic scrape is outdated')")
     assert.equal(await evaluate(dialog + ".querySelector('ol')"), null)
     assert.equal(await evaluate('window.posts.length'), 1)

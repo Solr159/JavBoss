@@ -1,5 +1,4 @@
 import BrowserScrapePanel from '@/features/jav/components/BrowserScrapePanel'
-import Tooltip from '@/shared/ui/Tooltip'
 import { useState } from 'react'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import SearchIcon from '@mui/icons-material/Search'
@@ -158,7 +157,6 @@ export default function VideoScrapeSettingsModal({
   onSave,
   onFetchPossibleCodes,
   onManualScrape,
-  onLinkExistingJav,
 }) {
   const initial = initialState(video)
   const [mode, setMode] = useState(initial.mode)
@@ -168,8 +166,6 @@ export default function VideoScrapeSettingsModal({
   const [submitError, setSubmitError] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [actorInput, setActorInput] = useState('')
-  const [linkLoading, setLinkLoading] = useState(false)
-  const [linkError, setLinkError] = useState('')
   const [possibleCodesOpen, setPossibleCodesOpen] = useState(false)
   const [possibleCodesLoading, setPossibleCodesLoading] = useState(false)
   const [possibleCodesError, setPossibleCodesError] = useState('')
@@ -198,7 +194,6 @@ export default function VideoScrapeSettingsModal({
   const manualActors = textToList(manualInfo.actors_text)
   const canSave =
     !saving &&
-    !linkLoading &&
     (mode === 'skip' ||
       (mode === 'auto' && autoSource === AUTO_SOURCE_FILENAME) ||
       (codeValid && (mode !== 'manual' || manualRequiredFieldsValid)))
@@ -209,7 +204,6 @@ export default function VideoScrapeSettingsModal({
     const nextCode = value.toUpperCase()
     setCode(nextCode)
     setManualInfo((current) => ({ ...current, code: nextCode }))
-    if (linkError) setLinkError('')
   }
 
   const testPossibleCodes = async () => {
@@ -225,20 +219,6 @@ export default function VideoScrapeSettingsModal({
       setPossibleCodesError(getErrorMessage(err))
     } finally {
       setPossibleCodesLoading(false)
-    }
-  }
-
-  const linkExistingJav = async () => {
-    if (!codeValid || saving || linkLoading || !onLinkExistingJav) return
-    setLinkLoading(true)
-    setLinkError('')
-    try {
-      await onLinkExistingJav(normalizedCode, locationId)
-      onClose()
-    } catch (err) {
-      setLinkError(getErrorMessage(err))
-    } finally {
-      setLinkLoading(false)
     }
   }
 
@@ -289,7 +269,7 @@ export default function VideoScrapeSettingsModal({
     <AppModal
       ariaLabel={zh('刮削设置', 'Scrape Settings')}
       className="px-4"
-      closeDisabled={saving || linkLoading}
+      closeDisabled={saving}
       zIndex={1350}
       contentClassName="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white dark:bg-ui-surface shadow-xl"
       onClose={onClose}
@@ -340,14 +320,24 @@ export default function VideoScrapeSettingsModal({
               <span className="shrink-0">{zh('自动刮削', 'Automatic Scrape')}</span>
               <span className="min-w-0 text-xs font-normal text-gray-500 dark:text-ui-faint">
                 {zh(
-                  '根据文件名或指定番号在扫描过程中自动获取影片信息',
-                  'Automatically fetch metadata during scans by filename or a specified code'
+                  '根据番号自动获取影片信息',
+                  'Automatically fetch metadata using the video code'
                 )}
               </span>
             </label>
             {mode === 'auto' ? (
-              <div className="space-y-2 border-t border-blue-100 px-3 py-3 dark:border-ui-border dark:bg-ui-canvas">
-                <div className="flex items-center gap-2 rounded border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary">
+              <div
+                role="radiogroup"
+                aria-labelledby="video-auto-scrape-source-label"
+                className="grid grid-cols-2 gap-x-2 gap-y-1.5 border-t border-blue-100 px-3 py-2.5 dark:border-ui-border dark:bg-ui-canvas"
+              >
+                <p
+                  id="video-auto-scrape-source-label"
+                  className="col-span-2 text-sm font-medium text-gray-800 dark:text-ui-text"
+                >
+                  {zh('番号提取方式', 'Code extraction method')}
+                </p>
+                <div className="flex flex-col gap-2 rounded border border-gray-200 bg-white px-2 py-1.5 text-[13px] text-gray-700 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary sm:flex-row sm:items-center">
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 font-medium">
                     <input
                       type="radio"
@@ -364,7 +354,7 @@ export default function VideoScrapeSettingsModal({
                     type="button"
                     onClick={testPossibleCodes}
                     disabled={saving || possibleCodesLoading}
-                    className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:text-ui-secondary dark:hover:bg-ui-hover"
+                    className="inline-flex shrink-0 items-center justify-center gap-0.5 self-center rounded border px-1.5 py-0.5 text-xs font-medium leading-[18px] text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:text-ui-secondary dark:hover:bg-ui-hover"
                     title={zh('提取番号测试', 'Test code extraction')}
                   >
                     <SearchIcon fontSize="inherit" />
@@ -375,9 +365,9 @@ export default function VideoScrapeSettingsModal({
                     </span>
                   </button>
                 </div>
-                <div className="rounded border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary">
+                <div className="rounded border border-gray-200 bg-white px-2 py-1.5 text-[13px] text-gray-700 dark:border-ui-border dark:bg-ui-surface dark:text-ui-secondary">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <label className="flex flex-1 cursor-pointer items-center gap-2 font-medium">
+                    <label className="flex shrink-0 cursor-pointer items-center gap-2 font-medium">
                       <input
                         type="radio"
                         className="accent-ui-primary"
@@ -399,7 +389,7 @@ export default function VideoScrapeSettingsModal({
                       pattern={CODE_INPUT_PATTERN}
                       aria-label={zh('指定番号', 'Specified code')}
                       aria-invalid={autoSource === AUTO_SOURCE_CODE && codeInvalid}
-                      className={`form-field w-full rounded border px-3 py-1.5 text-sm uppercase focus:outline-none focus:ring-1 disabled:bg-gray-50 sm:w-44 ${
+                      className={`form-field w-full min-w-0 rounded border px-2 py-1 text-[13px] uppercase focus:outline-none focus:ring-1 disabled:bg-gray-50 sm:ml-auto sm:w-32 ${
                         autoSource === AUTO_SOURCE_CODE && codeInvalid
                           ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
                           : 'focus:border-blue-500 focus:ring-blue-500'
@@ -438,10 +428,7 @@ export default function VideoScrapeSettingsModal({
               />
               <span className="shrink-0">{zh('手动刮削', 'Manual Scrape')}</span>
               <span className="min-w-0 text-xs font-normal text-gray-500 dark:text-ui-faint">
-                {zh(
-                  '自行编辑影片信息，可使用浏览器扩展辅助回填。',
-                  'Edit metadata manually; you can use the browser extension to fill it.'
-                )}
+                {zh('手动填写影片信息', 'Enter movie details manually')}
               </span>
             </label>
             {mode === 'manual' ? (
@@ -464,33 +451,6 @@ export default function VideoScrapeSettingsModal({
                         : 'focus:border-blue-500 focus:ring-blue-500'
                     }`}
                   />
-                  <div className="mt-2">
-                    <Tooltip
-                      arrow
-                      title={zh(
-                        '如果该番号在 JAV 库中已存在，可直接关联，无需手动填入信息。',
-                        'If this code already exists in the JAV library, link it directly without entering metadata manually.'
-                      )}
-                    >
-                      <span className="inline-flex">
-                        <button
-                          type="button"
-                          onClick={() => void linkExistingJav()}
-                          disabled={!codeValid || saving || linkLoading || !onLinkExistingJav}
-                          className="rounded border border-blue-300 bg-white px-3 py-1 text-xs font-medium text-ui-primary-hover hover:border-blue-500 hover:bg-blue-50 disabled:opacity-50 dark:border-ui-border dark:bg-ui-surface dark:text-blue-300 dark:hover:border-blue-500 dark:hover:bg-ui-blue-hover"
-                        >
-                          {linkLoading
-                            ? zh('关联中…', 'Linking...')
-                            : zh('直接关联已有番号', 'Link existing JAV directly')}
-                        </button>
-                      </span>
-                    </Tooltip>
-                  </div>
-                  {linkError ? (
-                    <div role="alert" className="mt-1 text-xs text-red-600 dark:text-red-300">
-                      {linkError}
-                    </div>
-                  ) : null}
                   {codeInvalid ? (
                     <div className="mt-1 text-xs text-red-600 dark:text-red-300">
                       {zh(
@@ -662,8 +622,8 @@ export default function VideoScrapeSettingsModal({
             <span className="shrink-0">{zh('不刮削', 'Do Not Scrape')}</span>
             <span className="min-w-0 text-xs font-normal text-gray-500 dark:text-ui-faint">
               {zh(
-                '扫描过程中跳过此视频，不获取影片信息',
-                'Skip this video during scans without fetching metadata'
+                '跳过影片信息获取，并解除已有影片关联',
+                'Skip metadata retrieval and remove any existing movie link'
               )}
             </span>
           </label>
@@ -721,8 +681,8 @@ export default function VideoScrapeSettingsModal({
           </div>
           <p className="mb-3 text-sm leading-6 text-gray-600 dark:text-ui-secondary">
             {zh(
-              '自动刮削会依次尝试以下番号进行刮削。如果一直未刮削或者刮削错误，可以修改文件名或修改刮削设置为：不刮削/指定番号刮削。',
-              'Automatic scraping will try the following codes in order. If scraping keeps failing or matches the wrong item, rename the file or change the scrape setting to: Do not scrape / Force scrape code.'
+              '自动刮削会依次尝试以下番号进行刮削。',
+              'Automatic scraping will try the following codes in order.'
             )}
           </p>
           {possibleCodesResult?.filename ? (
