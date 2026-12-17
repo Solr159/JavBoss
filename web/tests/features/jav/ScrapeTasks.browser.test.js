@@ -525,3 +525,70 @@ test(
     assert.ok(await evaluate(dialog + ".innerText.includes('ABC-002')"))
   }
 )
+
+test(
+  'finishing a rescrape refreshes the card without losing scroll or loaded waterfall pages',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
+    await waitFor('document.querySelector(\'aside button[aria-label="JAV codes"]\')')
+    await evaluate(`{
+      const original = window.fetch
+      const videos = Array.from({length: 75}, (_, i) => ({
+        id:i+1, location_id:i+1, filename:'clip-'+i+'.mp4', directory:{id:1,path:'/videos'}, tags:[]
+      }))
+      const task = {id:42,location_id:31,status:'failed',finished:100,steps:[]}
+      window.EventSource = class { constructor(){window.events=this} close(){} }
+      window.fetch = async (input,init) => {
+        const url = new URL(input,location.origin)
+        if (url.pathname === '/videos') {
+          const offset = Number(url.searchParams.get('offset'))
+          const limit = Number(url.searchParams.get('limit'))
+          if (task.status === 'success') await new Promise(resolve => { window.resumeRefresh = resolve })
+          return Response.json({items:videos.slice(offset,offset+limit),total:videos.length})
+        }
+        if (url.pathname === '/jav/scrape/videos/31/tasks') return Response.json([task])
+        if (url.pathname === '/jav/scrape/tasks/42') return Response.json(task)
+        if (url.pathname === '/videos/31/scrape') {
+          Object.assign(task,{status:'running',started:Date.now(),finished:0})
+          return Response.json({id:42},{status:202})
+        }
+        return original(input,init)
+      }
+      window.completeScrape = () => {
+        videos[30].jav = {code:'ABC-031'}
+        Object.assign(task,{status:'success',finished:Date.now()})
+        window.events.onmessage()
+      }
+      window.testStore.getState().loadVideos({force:true}); void 0
+    }`)
+    const cards = "document.querySelectorAll('.video-card')"
+    await waitFor(cards + '.length === 25')
+    await evaluate('window.testStore.getState().loadMoreVideos(); void 0')
+    await waitFor(cards + '.length === 50')
+    await evaluate(`{
+      window.testStore.getState().setWaterfallModes(modes => ({...modes,video:true}))
+      ${cards}[30].scrollIntoView({block:'center'})
+    }`)
+    await waitFor('window.scrollY > 500')
+    const position = await evaluate('window.scrollY')
+    await evaluate(cards + `[30].querySelector('[aria-label="Video scrape"]').click()`)
+    const dialog = `document.querySelector('[role="dialog"][aria-label="Video scrape"]')`
+    await waitFor(dialog + "?.innerText.includes('Scrape again')")
+    await evaluate(
+      `[...${dialog}.querySelectorAll('button')].find(b=>b.textContent==='Scrape again').click()`
+    )
+    await waitFor(dialog + ".innerText.includes('Running')")
+    await evaluate(dialog + `.querySelector('[aria-label="Close video scrape"]').click()`)
+    await waitFor('!' + dialog)
+    await evaluate('window.completeScrape()')
+    await waitFor('!!window.resumeRefresh')
+    assert.equal(await evaluate(cards + '.length'), 50)
+    assert.equal(await evaluate('window.scrollY'), position)
+    await evaluate('window.resumeRefresh()')
+    await waitFor(cards + "[30]?.innerText.includes('ABC-031')")
+    assert.equal(await evaluate(cards + '.length'), 50)
+    assert.equal(await evaluate('window.scrollY'), position)
+  }
+)

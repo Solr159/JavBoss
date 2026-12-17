@@ -53,7 +53,7 @@ export default function useVideoScrapeTask(videoId, locationId) {
         if (!signal.aborted && finished.length) {
           setPending((jobs) => jobs.filter((job) => !finished.includes(job)))
           invalidateLibrary()
-          useStore.getState().loadVideos({ force: true })
+          useStore.getState().loadVideos({ force: true, reconcile: true, silent: true })
         }
       } catch (err) {
         if (!signal.aborted) setError(getErrorMessage(err))
