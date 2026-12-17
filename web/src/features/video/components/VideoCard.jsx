@@ -81,7 +81,6 @@ export default function VideoCard({
   const canOpen = Boolean(directoryPath && videoPath)
   const inputId = `check-${video?.location_id || video.id}`
   const javCode = String(video?.jav?.code || video?.locations?.[0]?.jav?.code || '').trim()
-  const hasScrapeOverride = Boolean(String(video?.jav_scrape_override || '').trim())
   const canOpenFile = Boolean(onOpenFile)
   const canRevealFile = Boolean(onRevealFile)
   const thumbnailVersion = encodeURIComponent(
@@ -271,10 +270,7 @@ export default function VideoCard({
               aria-label={zh('视频刮削', 'Video scrape')}
               className={coverButtonClassName}
             >
-              <ManageSearchIcon
-                className={`h-4 w-4 ${hasScrapeOverride ? 'text-blue-300' : ''}`}
-                fontSize="inherit"
-              />
+              <ManageSearchIcon className="h-4 w-4" fontSize="inherit" />
             </button>
           </Tooltip>
         </div>
