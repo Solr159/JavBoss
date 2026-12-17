@@ -153,12 +153,10 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
   }, [])
 
   const handleManualScrape = useCallback(
-    async (info, selectedLocation) => {
+    async (info) => {
       const video = scrapeSettingsVideo
       if (!video?.id) return
-      const locationId = Number(
-        selectedLocation || video?.location_id || video?.locations?.[0]?.id || 0
-      )
+      const locationId = Number(video.location_id)
       if (!Number.isFinite(locationId) || locationId <= 0) {
         throw new Error(zh('缺少视频位置 ID', 'Missing video location ID'))
       }

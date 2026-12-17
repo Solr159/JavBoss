@@ -38,10 +38,10 @@ export default function useVideoScrapeTask(videoId, locationId) {
       try {
         const files = videoId ? await get('videos/' + videoId + '/tasks') : []
         if (signal.aborted) return
-        const file = locationId ? files.find((row) => row.location_id === locationId) : files[0]
+        const file = files.find((row) => row.location_id === locationId)
         const detail = file ? await get('tasks/' + file.id) : null
         if (signal.aborted) return
-        if (videoId) setSnapshot({ videoId, locationId, files, task: detail })
+        if (videoId) setSnapshot({ videoId, locationId, task: detail })
         setError('')
         const finished = []
         for (const job of pending) {
@@ -82,17 +82,17 @@ export default function useVideoScrapeTask(videoId, locationId) {
   }, [videoId, locationId, pending])
 
   return {
-    files: snapshot.videoId === videoId ? snapshot.files || [] : [],
     task,
-    running: active(task) || pending.some((job) => job.videoId === videoId),
+    running:
+      active(task) ||
+      pending.some((job) => job.videoId === videoId && job.locationId === locationId),
     loading: !selected && !error,
     error: error || (offline ? zh('正在重新连接实时进度…', 'Reconnecting to live progress…') : ''),
     track(id) {
-      setPending((jobs) => [...jobs, { videoId, id }])
+      setPending((jobs) => [...jobs, { videoId, locationId, id }])
       setSnapshot({
         videoId,
         locationId,
-        files: snapshot.files,
         task: { id, status: 'pending_scrape' },
       })
     },

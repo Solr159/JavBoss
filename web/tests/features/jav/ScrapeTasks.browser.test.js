@@ -322,7 +322,7 @@ test(
 )
 
 test(
-  'video card opens the current location and switches between latest file tasks',
+  'video card shows and retries only its own location even when another copy has history',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -343,7 +343,7 @@ test(
    window.saved=JSON.parse(init.body)
    return Response.json({jav_scrape_override:'XYZ-123'})
  }
- if(path.startsWith('/jav/scrape/tasks/'))return Response.json(files[Number(path.split('/').at(-1))-1])
+ if(path.startsWith('/jav/scrape/tasks/')){window.detailId=Number(path.split('/').at(-1));return Response.json(files[window.detailId-1])}
  return original(input,init)
  }
  window.testStore.getState().loadVideos({force:true})
@@ -353,22 +353,21 @@ test(
     await evaluate(settings + '.click()')
     const dialog = `document.querySelector('[role="dialog"][aria-label="Video scrape"]')`
     const location = dialog + `?.querySelector('select[aria-label="File location"]')`
-    await waitFor(location + `?.value==='2'`)
-    await evaluate(
-      `{const select=${location};select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}))}`
-    )
-    await waitFor(location + `?.value==='1' && ${dialog}.innerText.includes('Scrape again')`)
+    await waitFor(dialog + "?.innerText.includes('Scrape again')")
+    assert.equal(await evaluate('window.detailId'), 2)
+    assert.equal(await evaluate(location), null)
+    assert.ok(await evaluate(dialog + ".innerText.includes('copy-2.mp4')"))
     assert.equal(await evaluate(dialog + ".querySelector('[aria-expanded]').ariaExpanded"), 'true')
     const button = (text) =>
       `[...${dialog}.querySelectorAll('button')].find(b=>b.textContent==='${text}')`
     await evaluate(button('Scrape again') + '.click()')
     await waitFor(dialog + ".innerText.includes('A scrape is already running')")
-    assert.equal(await evaluate('window.submission.location_id'), 1)
+    assert.equal(await evaluate('window.submission.location_id'), 2)
     const editor = `document.querySelector('[role="dialog"][aria-label="Scrape Settings"]')`
     assert.equal(await evaluate(dialog + ".querySelector('input')"), null)
     await evaluate(dialog + `.querySelector('[aria-haspopup="dialog"]').click()`)
     await waitFor(editor)
-    assert.ok(await evaluate(editor + ".innerText.includes('copy-1.mp4')"))
+    assert.ok(await evaluate(editor + ".innerText.includes('copy-2.mp4')"))
     const save = `[...${editor}.querySelectorAll('button')].find(b=>b.textContent==='Save')`
     const inputCode = editor + `.querySelector('[aria-label="Specified code"]')`
     assert.ok(await evaluate(inputCode + '.disabled'))
@@ -381,7 +380,7 @@ test(
     }`)
     await evaluate(save + '.click()')
     await waitFor('!' + editor)
-    assert.equal(await evaluate(location + '.value'), '1')
+    assert.ok(await evaluate(dialog + ".innerText.includes('copy-2.mp4')"))
     assert.ok(await evaluate(dialog + ".innerText.includes('XYZ-123')"))
     assert.deepEqual(await evaluate('window.saved'), { mode: 'code', code: 'XYZ-123' })
     await evaluate(dialog + `.querySelector('[aria-haspopup="dialog"]').click()`)

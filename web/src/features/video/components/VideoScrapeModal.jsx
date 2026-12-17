@@ -28,18 +28,15 @@ function describeSettings(override) {
 export default function VideoScrapeModal({ open, video, saving, onClose, ...settings }) {
   const [editing, setEditing] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [selectedLocation, setSelectedLocation] = useState(0)
   const [expanded, setExpanded] = useState(true)
   const [submitError, setSubmitError] = useState('')
-  const currentLocation = video?.location_id || video?.locations?.[0]?.id
-  const history = useVideoScrapeTask(open ? video?.id : null, selectedLocation || currentLocation)
-  const locationId = selectedLocation || currentLocation || history.files[0]?.location_id
+  const locationId = video?.location_id
+  const history = useVideoScrapeTask(open ? video?.id : null, locationId)
   const { task, running } = history
 
   useEffect(() => {
     if (!open) {
       setEditing(false)
-      setSelectedLocation(0)
       setExpanded(true)
       setSubmitError('')
     }
@@ -49,26 +46,11 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
   const expired = task && !running && (task.started || task.finished) < video.manual_scraped_at
   const override = video.jav_scrape_override || ''
   const displayName = String(video.filename || video.path || `#${video.id}`).trim()
-  const files = [...history.files]
-  if (currentLocation && !files.some((file) => file.location_id === currentLocation)) {
-    files.unshift({
-      location_id: currentLocation,
-      filename: video.path || video.filename,
-      directory_path: video.directory?.path || video.directory_path,
-    })
-  }
-  for (const location of video?.locations || []) {
-    if (!files.some((file) => file.location_id === location.id)) {
-      files.push({
-        location_id: location.id,
-        filename: location.relative_path || location.filename,
-        directory_path: location.directory?.path,
-      })
-    }
-  }
+  const unavailable = video.directory?.missing || video.directory?.enabled === false
+  const canScrape = Boolean(locationId) && !unavailable
 
   const run = async () => {
-    if (!locationId || running || starting) return
+    if (!canScrape || running || starting) return
     setStarting(true)
     setSubmitError('')
     try {
@@ -105,25 +87,7 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
             ✕
           </button>
         </div>
-        {files.length > 1 ? (
-          <select
-            className="form-field mb-3 w-full rounded border px-2 py-1.5 text-xs"
-            aria-label={zh('文件位置', 'File location')}
-            value={locationId}
-            disabled={starting || running}
-            onChange={(event) => {
-              setSelectedLocation(Number(event.target.value))
-              setExpanded(true)
-              setSubmitError('')
-            }}
-          >
-            {files.map((file) => (
-              <option key={file.location_id} value={file.location_id}>
-                {[file.directory_path, file.filename].filter(Boolean).join(' / ')}
-              </option>
-            ))}
-          </select>
-        ) : displayName ? (
+        {displayName ? (
           <div
             className="mb-3 truncate text-xs text-gray-500 dark:text-ui-faint"
             title={displayName}
@@ -190,9 +154,11 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
             {submitError}
           </p>
         )}
-        {!locationId && !history.loading && (
+        {!canScrape && !history.loading && (
           <p className="text-xs text-amber-700 dark:text-amber-300">
-            {zh('缺少文件位置，无法刮削。', 'A file location is required to scrape.')}
+            {unavailable
+              ? zh('目录不可用，无法刮削。', 'The directory is unavailable for scraping.')
+              : zh('缺少文件位置，无法刮削。', 'A file location is required to scrape.')}
           </p>
         )}
         <div className="flex justify-end gap-2 text-sm">
@@ -208,7 +174,7 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
             <button
               type="button"
               onClick={run}
-              disabled={starting || running || !locationId || history.loading}
+              disabled={starting || running || !canScrape || history.loading}
               className="rounded bg-ui-primary px-3 py-1.5 font-medium text-white hover:bg-ui-primary-hover disabled:opacity-50"
             >
               {starting || running
@@ -226,7 +192,7 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
           video={video}
           saving={saving}
           locationId={locationId}
-          filename={files.find((file) => file.location_id === locationId)?.filename}
+          filename={displayName}
           onClose={() => setEditing(false)}
         />
       )}
