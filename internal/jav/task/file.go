@@ -3,13 +3,26 @@ package task
 import (
 	"context"
 	"errors"
+	"sync"
 
+	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/models"
 )
 
 var errUnmatched = errors.New("no matching movie")
 var linkSlots = make(chan struct{}, 8)
+
+type activeFile struct {
+	cancel context.CancelFunc
+}
+
+// 同步目录入队和阶段认领，避免在检查归属和登记执行者之间替换任务。
+// 不持锁执行刮削，也不阻塞共享影片任务的调度。
+var fileOwners = struct {
+	sync.Mutex
+	active map[int64]*activeFile
+}{active: make(map[int64]*activeFile)}
 
 // Queue 为文件位置登记待处理任务。实际入队和调度由目录扫描器负责。
 func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask, error) {
@@ -21,7 +34,15 @@ func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask,
 		VideoID:     videoID,
 		Status:      "pending",
 	}
-	return task, progress(batch.store.QueueScrape(task))
+	fileOwners.Lock()
+	defer fileOwners.Unlock()
+	if err := progress(batch.store.QueueScrape(task)); err != nil {
+		return nil, err
+	}
+	if prior := fileOwners.active[task.ID]; prior != nil {
+		prior.cancel()
+	}
+	return task, nil
 }
 
 // Run 用于单文件重试。只有关联成功并取得影片 ID 后才执行补全。
@@ -46,9 +67,9 @@ func (batch *Batch) Complete(task *models.JavScrapeFileTask) error {
 func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) (err error) {
 	ctx, cancel := context.WithCancel(batch.ctx)
 	defer cancel()
-	active := &activeFile{scanID: task.ScanID, cancel: cancel}
-	if !active.claim(task.ID) {
-		return context.Canceled
+	active := &activeFile{cancel: cancel}
+	if err := active.claim(batch.store, task); err != nil {
+		return err
 	}
 	defer active.release(task.ID)
 
@@ -68,26 +89,23 @@ func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Co
 	return run(ctx, task)
 }
 
-// 同一文件任务只允许最新批次执行。旧批次即使较晚出队，也不能取消新批次。
-func (active *activeFile) claim(taskID int64) bool {
-	coordinator.Lock()
-	defer coordinator.Unlock()
-	if prior := coordinator.tasks[taskID]; prior != nil {
-		if prior.scanID > active.scanID {
-			return false
-		}
-		prior.cancel()
+// ScanID 标识任务归属。先启动的目录批次也可能更晚才遍历到该文件。
+func (active *activeFile) claim(store *db.Store, task *models.JavScrapeFileTask) error {
+	fileOwners.Lock()
+	defer fileOwners.Unlock()
+	if err := store.CheckFileTask(task.ID, task.ScanID); err != nil {
+		return err
 	}
-	coordinator.tasks[taskID] = active
-	return true
+	fileOwners.active[task.ID] = active
+	return nil
 }
 
 // 被替换的任务退出时，不能移除后来接手的任务。
 func (active *activeFile) release(taskID int64) {
-	coordinator.Lock()
-	defer coordinator.Unlock()
-	if coordinator.tasks[taskID] == active {
-		delete(coordinator.tasks, taskID)
+	fileOwners.Lock()
+	defer fileOwners.Unlock()
+	if fileOwners.active[taskID] == active {
+		delete(fileOwners.active, taskID)
 	}
 }
 

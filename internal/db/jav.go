@@ -525,7 +525,7 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 			}
 		}
 		if input.SeriesID == nil && strings.TrimSpace(input.SeriesName) != "" {
-			series, err := ensureSeriesWithStudioTx(tx, input.SeriesName, false, javRec.StudioID)
+			series, err := ensureSeriesWithStudioTx(tx, input.SeriesName, javRec.StudioID)
 			if err != nil {
 				return err
 			}
@@ -536,7 +536,7 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 				updates["series_id"] = nil
 			} else {
 				var series models.JavSeries
-				if err := tx.Select("id").Where("id = ? AND is_english = ?", seriesID, false).First(&series).Error; err != nil {
+				if err := tx.Select("id").Where("id = ?", seriesID).First(&series).Error; err != nil {
 					return fmt.Errorf("find jav series: %w", err)
 				}
 				updates["series_id"] = series.ID
@@ -2005,7 +2005,6 @@ func (store *Store) ListJavSeries(ctx context.Context, search string, limit, off
 		Joins("JOIN jav j ON j.series_id = js.id").
 		Joins("JOIN video_location vl ON vl.jav_id = j.id").
 		Joins("JOIN directory d ON d.id = vl.directory_id").
-		Where("COALESCE(js.is_english, 0) = 0").
 		Where(activeDirectoryWhereSQL("d"))
 	countBase = applyDirectoryFilter(countBase, "vl", directoryIDs)
 	countBase = applyJavSeriesSearch(countBase, search)
@@ -2025,7 +2024,6 @@ func (store *Store) ListJavSeries(ctx context.Context, search string, limit, off
 		Joins("LEFT JOIN jav_studio jst ON jst.id = js.studio_id").
 		Joins("JOIN video_location vl ON vl.jav_id = j.id").
 		Joins("JOIN directory d ON d.id = vl.directory_id").
-		Where("COALESCE(js.is_english, 0) = 0").
 		Where(activeDirectoryWhereSQL("d"))
 	base = applyDirectoryFilter(base, "vl", directoryIDs)
 	base = applyJavSeriesSearch(base, search)
@@ -2055,7 +2053,7 @@ func (store *Store) ListJavSeriesOptions(ctx context.Context, search string, lim
 	if limit <= 0 {
 		limit = 100
 	}
-	base := store.conn.WithContext(ctx).Table("jav_series js").Where("js.is_english = ?", false)
+	base := store.conn.WithContext(ctx).Table("jav_series js")
 	base = applyJavSeriesSearch(base, search)
 	var total int64
 	if err := base.Count(&total).Error; err != nil {
@@ -2084,7 +2082,6 @@ func (store *Store) GetJavSeriesSummary(ctx context.Context, seriesID int64, dir
 		Joins("JOIN video_location vl ON vl.jav_id = j.id").
 		Joins("JOIN directory d ON d.id = vl.directory_id").
 		Where("js.id = ?", seriesID).
-		Where("COALESCE(js.is_english, 0) = 0").
 		Where(activeDirectoryWhereSQL("d"))
 	query = applyDirectoryFilter(query, "vl", directoryIDs)
 	tx := query.
@@ -3039,7 +3036,7 @@ func (store *Store) SaveManualJavInfoAndLinkVideoLocations(ctx context.Context, 
 			return gorm.ErrRecordNotFound
 		}
 		override := models.JavScrapeOverrideManualPrefix + rec.Code
-		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override); err != nil {
+		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override, time.Now().UnixMilli()); err != nil {
 			return err
 		}
 		javRec = rec
@@ -3081,7 +3078,7 @@ func (store *Store) LinkVideoLocationsToExistingJav(ctx context.Context, code st
 			return fmt.Errorf("link video locations to existing jav: %w", err)
 		}
 		override := models.JavScrapeOverrideManualPrefix + code
-		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override); err != nil {
+		if err := updateVideoJavScrapeOverrideTx(tx, videoID, override, time.Now().UnixMilli()); err != nil {
 			return err
 		}
 		javRec = rec
@@ -3225,10 +3222,7 @@ func (store *Store) UpdateMissingJavSeriesStudios(ctx context.Context) (int64, e
 	if err := store.conn.WithContext(ctx).
 		Table("jav_series js").
 		Select("js.id AS series_id, MIN(j.studio_id) AS studio_id").
-		Joins(`JOIN jav j ON (
-			(COALESCE(js.is_english, 0) = 0 AND j.series_id = js.id)
-			OR (COALESCE(js.is_english, 0) <> 0 AND j.series_en_id = js.id)
-		)`).
+		Joins("JOIN jav j ON j.series_id = js.id").
 		Where("js.studio_id IS NULL").
 		Where("j.studio_id IS NOT NULL").
 		Group("js.id").
@@ -3338,9 +3332,9 @@ func (store *Store) UpdateJavSeries(ctx context.Context, javID int64, series str
 	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var javRec models.Jav
 		if err := tx.Select("id", "studio_id").Where("id = ?", javID).First(&javRec).Error; err != nil {
-			return fmt.Errorf("get jav studio for series: %w", err)
+			return fmt.Errorf("get jav for series: %w", err)
 		}
-		rec, err := ensureSeriesWithStudioTx(tx, series, false, javRec.StudioID)
+		rec, err := ensureSeriesWithStudioTx(tx, series, javRec.StudioID)
 		if err != nil {
 			return err
 		}
@@ -3355,16 +3349,6 @@ func (store *Store) UpdateJavSeries(ctx context.Context, javID int64, series str
 
 // UpdateJavSeriesIfMissing records the series lookup result without overwriting an existing series.
 func (store *Store) UpdateJavSeriesIfMissing(ctx context.Context, item JavEnrichmentItem, series string) (bool, error) {
-	return store.updateJavSeriesIfMissing(ctx, item, series, false)
-}
-
-// UpdateJavEnglishSeriesIfMissing stores an internal English series without
-// overwriting an existing value. Background scanners no longer populate it.
-func (store *Store) UpdateJavEnglishSeriesIfMissing(ctx context.Context, javID int64, series string) (bool, error) {
-	return store.updateJavSeriesIfMissing(ctx, JavEnrichmentItem{ID: javID}, series, true)
-}
-
-func (store *Store) updateJavSeriesIfMissing(ctx context.Context, item JavEnrichmentItem, series string, isEnglish bool) (bool, error) {
 	javID := item.ID
 	if javID == 0 {
 		return false, errors.New("jav id cannot be zero")
@@ -3377,33 +3361,22 @@ func (store *Store) updateJavSeriesIfMissing(ctx context.Context, item JavEnrich
 	err := store.movieWrite(ctx, func(tx *gorm.DB) error {
 		var javRec models.Jav
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "code", "release_unix", "studio_id", "series_id", "series_en_id").
+			Select("id", "code", "release_unix", "series_id").
 			Where("id = ?", javID).
 			First(&javRec).Error; err != nil {
-			return fmt.Errorf("get jav studio for series: %w", err)
+			return fmt.Errorf("get jav for series: %w", err)
 		}
-		if isEnglish && javRec.SeriesEnID != nil {
-			return nil
-		}
-		if !isEnglish && (javRec.SeriesID != nil || !item.sameMovie(&javRec)) {
+		if javRec.SeriesID != nil || !item.sameMovie(&javRec) {
 			return nil
 		}
 		// Scans assign the studio in the separate series_studio step.
-		var studioID *int64
-		if isEnglish {
-			studioID = javRec.StudioID
-		}
-		rec, err := ensureSeriesWithStudioTx(tx, series, isEnglish, studioID)
+		rec, err := ensureSeriesTx(tx, series)
 		if err != nil {
 			return err
 		}
-		column := "series_id"
-		if isEnglish {
-			column = "series_en_id"
-		}
 		res := tx.Model(&models.Jav{}).
-			Where("id = ? AND "+column+" IS NULL", javID).
-			Update(column, rec.ID)
+			Where("id = ? AND series_id IS NULL", javID).
+			Update("series_id", rec.ID)
 		if res.Error != nil {
 			return fmt.Errorf("update missing jav series: %w", res.Error)
 		}
@@ -3692,15 +3665,15 @@ func findJavStudioByNameOrAliasTx(tx *gorm.DB, name string) (*models.JavStudio, 
 }
 
 func ensureSeriesTx(tx *gorm.DB, name string) (*models.JavSeries, error) {
-	return ensureSeriesWithStudioTx(tx, name, false, nil)
+	return ensureSeriesWithStudioTx(tx, name, nil)
 }
 
-func ensureSeriesWithStudioTx(tx *gorm.DB, name string, isEnglish bool, studioID *int64) (*models.JavSeries, error) {
+func ensureSeriesWithStudioTx(tx *gorm.DB, name string, studioID *int64) (*models.JavSeries, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, errors.New("series name cannot be empty")
 	}
-	series := models.JavSeries{Name: name, IsEnglish: isEnglish}
+	series := models.JavSeries{Name: name}
 	if studioID != nil && *studioID > 0 {
 		series.StudioID = studioID
 	}
@@ -3710,7 +3683,7 @@ func ensureSeriesWithStudioTx(tx *gorm.DB, name string, isEnglish bool, studioID
 	if series.ID != 0 {
 		return &series, nil
 	}
-	if err := tx.Where("name = ? AND is_english = ?", name, isEnglish).First(&series).Error; err != nil {
+	if err := tx.Where("name = ?", name).First(&series).Error; err != nil {
 		return nil, fmt.Errorf("load series %q: %w", name, err)
 	}
 	return &series, nil

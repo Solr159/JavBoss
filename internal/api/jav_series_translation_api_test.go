@@ -99,7 +99,6 @@ func TestSeriesTranslationBatchScopesAndConcurrentEdits(t *testing.T) {
 	items := []models.JavSeries{
 		{Name: "Series one", ZhName: "原译名"},
 		{Name: "Series two"},
-		{Name: "Internal English", IsEnglish: true},
 		{Name: " "},
 	}
 	router := titleTranslationRouter(deps, t, func(w http.ResponseWriter, r *http.Request) {

@@ -444,8 +444,7 @@ func TestCoverProviderTimeoutContinuesWithFreshBudget(t *testing.T) {
 			dir := t.TempDir()
 			providers := []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}
 			started := time.Now()
-			uncensored := true
-			if err := downloadCoverFromProviders(t.Context(), dir, "120326_100", &uncensored, 0); err != nil {
+			if err := downloadCoverFromProviders(t.Context(), dir, "120326_100", "120326_100", providers, 0); err != nil {
 				t.Fatal(err)
 			}
 			if elapsed := time.Since(started); elapsed > 10*time.Second {

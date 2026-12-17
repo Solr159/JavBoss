@@ -89,8 +89,6 @@ type Jav struct {
 	Studio            *JavStudio      `json:"studio,omitempty" gorm:"foreignKey:StudioID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	SeriesID          *int64          `json:"series_id" gorm:"index"`
 	Series            *JavSeries      `json:"series,omitempty" gorm:"foreignKey:SeriesID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
-	SeriesEnID        *int64          `json:"-" gorm:"index"`
-	SeriesEn          *JavSeries      `json:"-" gorm:"foreignKey:SeriesEnID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	ReleaseUnix       int64           `json:"release_unix"`
 	DurationMin       int             `json:"duration_min"`
 	FetchedAt         time.Time       `json:"fetched_at"`
@@ -125,8 +123,7 @@ type JavStudioAlias struct {
 
 type JavSeries struct {
 	ID        int64      `json:"id" gorm:"primaryKey"`
-	Name      string     `json:"name" gorm:"uniqueIndex:idx_jav_series_name_language"`
-	IsEnglish bool       `json:"-" gorm:"not null;default:0;uniqueIndex:idx_jav_series_name_language"`
+	Name      string     `json:"name" gorm:"uniqueIndex"`
 	StudioID  *int64     `json:"studio_id" gorm:"index"`
 	Studio    *JavStudio `json:"studio,omitempty" gorm:"foreignKey:StudioID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	CreatedAt time.Time  `json:"created_at"`

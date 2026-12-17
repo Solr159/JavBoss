@@ -10,19 +10,20 @@ import (
 	"javboss/internal/util"
 )
 
-// 无码影片先查 Avsox，未命中、出错或没有有效演员名时再查 FreeJavBT。
 func (batch *Batch) fillIdols(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	code := strings.TrimSpace(item.Code)
-	primary := scrape.ProviderAVBase
-	if isUncensored(item) {
-		primary = scrape.ProviderAvsox
-		if fc2, ok := util.NormalizeFC2Code(code); ok {
-			code = fc2
-		}
+	var providers []scrape.Provider
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		code = fc2
+		providers = scrape.FC2Providers()
+	} else if isUncensored(item) {
+		providers = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderFreeJavBT}
+	} else {
+		providers = []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderFreeJavBT}
 	}
 
 	var failure error
-	for _, provider := range []scrape.Provider{primary, scrape.ProviderFreeJavBT} {
+	for _, provider := range providers {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

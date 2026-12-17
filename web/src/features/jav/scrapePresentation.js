@@ -14,7 +14,7 @@ const steps = {
   link: ['关联视频文件', 'Link video file'],
   studio: ['补全片商', 'Find studio'],
   series: ['补全系列', 'Find series'],
-  series_studio: ['补全系列所属片商', 'Set series studio'],
+  series_studio: ['设置系列所属片商', 'Set series studio'],
   idols: ['补全演员列表', 'Find cast'],
   cover: ['下载封面', 'Download cover'],
 }
@@ -238,13 +238,12 @@ export function describeStep(step) {
     }
     case 'series':
       return zh('已关联系列「' + data.series + '」', 'Linked to the series “' + data.series + '”')
-    case 'series_studio': {
-      const series = [data.series, data.series_en].filter(Boolean)
+    case 'series_studio':
+      if (!data.series) return zh('已关联系列与片商。', 'Linked the series to its studio.')
       return zh(
-        '已将「' + data.studio + '」设置为系列「' + series.join('」、「') + '」的所属片商。',
-        'Set “' + data.studio + '” as the studio for “' + series.join('” and “') + '”.'
+        '已将「' + data.studio + '」设置为系列「' + data.series + '」的所属片商。',
+        'Set “' + data.studio + '” as the studio for “' + data.series + '”.'
       )
-    }
     case 'idols': {
       const actors = data.actors.join(zh('、', ', '))
       return zh('已关联演员 ' + actors, 'Linked cast members include ' + actors)

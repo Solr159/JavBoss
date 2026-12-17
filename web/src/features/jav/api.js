@@ -141,6 +141,16 @@ export const javIdolResolveInFlight = new Map()
 
 const javSampleImagesResolveInFlight = new Map()
 
+export async function startVideoScrape(videoId, locationId) {
+  const res = await apiFetch(`/videos/${videoId}/scrape`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ location_id: locationId }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function updateVideoJavScrapeSettings(videoId, { mode = 'auto', code = '' } = {}) {
   const res = await fetchLibraryMutation(`/videos/${videoId}/jav-scrape`, {
     method: 'PATCH',
@@ -153,8 +163,9 @@ export async function updateVideoJavScrapeSettings(videoId, { mode = 'auto', cod
   return res.json()
 }
 
-export async function fetchVideoJavScrapePossibleCodes(videoId) {
-  const res = await apiFetch(`/videos/${videoId}/jav-scrape/possible-codes`)
+export async function fetchVideoJavScrapePossibleCodes(videoId, locationId) {
+  const query = locationId ? `?location_id=${locationId}` : ''
+  const res = await apiFetch(`/videos/${videoId}/jav-scrape/possible-codes${query}`)
   if (!res.ok) {
     throw await apiError(res)
   }

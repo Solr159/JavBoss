@@ -103,7 +103,6 @@ func TestJavEditSeriesOptionsIncludeUnlinkedSeries(t *testing.T) {
 	rows := []models.JavSeries{
 		{Name: "A", ZhName: "第一"},
 		{Name: "B", ZhName: "第二"},
-		{Name: "C", IsEnglish: true},
 	}
 	if err := database.Create(&rows).Error; err != nil {
 		t.Fatal(err)

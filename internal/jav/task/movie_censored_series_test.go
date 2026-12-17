@@ -148,7 +148,7 @@ func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 			} else if got.Series == nil || got.Series.Name != tc.wantSeries {
 				test.Fatalf("series=%+v, want %s", got.Series, tc.wantSeries)
 			}
-			if got.Title != row.Title || got.StudioID != nil || got.SeriesEnID != nil || len(got.Idols) != 0 || !reflect.DeepEqual(got.IsUncensored, row.IsUncensored) {
+			if got.Title != row.Title || got.StudioID != nil || len(got.Idols) != 0 || !reflect.DeepEqual(got.IsUncensored, row.IsUncensored) {
 				test.Fatalf("unrelated metadata changed: %+v", got)
 			}
 		})

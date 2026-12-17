@@ -215,7 +215,7 @@ func (store *Store) UpdateVideoJavScrapeOverride(ctx context.Context, videoID in
 		return nil, errors.New("video id cannot be zero")
 	}
 	if err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return updateVideoJavScrapeOverrideTx(tx, videoID, override)
+		return updateVideoJavScrapeOverrideTx(tx, videoID, override, 0)
 	}); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
@@ -226,7 +226,7 @@ func (store *Store) UpdateVideoJavScrapeOverride(ctx context.Context, videoID in
 	return store.GetVideo(ctx, videoID)
 }
 
-func updateVideoJavScrapeOverrideTx(tx *gorm.DB, videoID int64, override string) error {
+func updateVideoJavScrapeOverrideTx(tx *gorm.DB, videoID int64, override string, manualScrapedAt int64) error {
 	if tx == nil {
 		return errors.New("tx is nil")
 	}
@@ -235,9 +235,11 @@ func updateVideoJavScrapeOverrideTx(tx *gorm.DB, videoID int64, override string)
 	}
 	override = util.NormalizeJavScrapeOverride(override)
 
-	res := tx.Model(&models.Video{}).
-		Where("id = ?", videoID).
-		Update("jav_scrape_override", override)
+	updates := map[string]any{"jav_scrape_override": override}
+	if manualScrapedAt > 0 {
+		updates["manual_scraped_at"] = manualScrapedAt
+	}
+	res := tx.Model(&models.Video{}).Where("id = ?", videoID).Updates(updates)
 	if res.Error != nil {
 		return fmt.Errorf("update video jav scrape override: %w", res.Error)
 	}
@@ -495,7 +497,7 @@ func (store *Store) SaveVideo(ctx context.Context, video *models.Video) error {
 	if video == nil {
 		return errors.New("video is nil")
 	}
-	if err := store.conn.WithContext(ctx).Omit("watched_ms", "subtitle_settings", "media_info").Save(video).Error; err != nil {
+	if err := store.conn.WithContext(ctx).Omit("watched_ms", "subtitle_settings", "media_info", "manual_scraped_at").Save(video).Error; err != nil {
 		return fmt.Errorf("save video %d: %w", video.ID, err)
 	}
 	return nil

@@ -61,7 +61,9 @@ func TestFillMovieUncensoredIdolsFreeJavBTFallback(test *testing.T) {
 				test.Fatalf("unrelated metadata changed: %+v", got)
 			}
 			var wantKeys []string
-			if tc.wantFilled {
+			if tc.fc2 {
+				wantKeys = []string{testReleaseKey + "v4:jav:airav:lookup_jav:" + code, freeKey}
+			} else if tc.wantFilled {
 				wantKeys = []string{avsoxKey, freeKey}
 			} else {
 				wantKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:UNC-001"}

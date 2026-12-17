@@ -7,16 +7,21 @@ import (
 
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
+	"javboss/internal/util"
 )
 
-// 有码影片依次尝试 AVBase、JavMenu 和 FreeJavBT，无码影片只查 Avsox。
 func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
-	providers := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
-	if isUncensored(item) {
+	code := strings.TrimSpace(item.Code)
+	var providers []scrape.Provider
+	if fc2, ok := util.NormalizeFC2Code(code); ok {
+		code = fc2
+		providers = scrape.FC2Providers()
+	} else if isUncensored(item) {
 		providers = []scrape.Provider{scrape.ProviderAvsox}
+	} else {
+		providers = []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
 	}
 
-	code := strings.TrimSpace(item.Code)
 	var failure error
 	for _, provider := range providers {
 		if err := ctx.Err(); err != nil {
@@ -50,22 +55,14 @@ func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, l
 	return nil, failure
 }
 
-// 按影片 ID 读取最新关联，为尚未指定厂商的原文系列和英文系列补上厂商。
+// 按影片 ID 读取最新关联，为尚未指定厂商的系列补上厂商。
 func (batch *Batch) linkSeriesStudio(ctx context.Context, movieID int64) (stepResult, error) {
-	links, err := batch.store.LinkScanSeries(ctx, movieID)
+	link, err := batch.store.LinkScanSeries(ctx, movieID)
 	if err != nil {
 		return stepResult{}, err
 	}
-	if len(links) == 0 {
+	if link == nil {
 		return stepResult{skipReason: "series_has_studio"}, nil
 	}
-	data := map[string]any{"studio": links[0].Studio}
-	for _, link := range links {
-		if link.IsEnglish {
-			data["series_en"] = link.Name
-		} else {
-			data["series"] = link.Name
-		}
-	}
-	return stepResult{data: data}, nil
+	return stepResult{data: map[string]any{"studio": link.Studio, "series": link.Name}}, nil
 }

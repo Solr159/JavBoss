@@ -16,6 +16,7 @@ import (
 )
 
 func scrapeRoutes(r gin.IRoutes) {
+	r.POST("/videos/:id/scrape", scrapeVideo)
 	r.GET("/jav/scrape/events", scrapeEvents)
 	r.GET("/jav/scrape/tasks", scrapeTasks)
 	r.GET("/jav/scrape/videos/:id/tasks", func(c *gin.Context) {
@@ -78,6 +79,31 @@ func cancelScrape(c *gin.Context) {
 		}
 		c.Status(http.StatusNoContent)
 	}
+}
+
+// POST /videos/:id/scrape accepts location_id and runs with the saved settings.
+func scrapeVideo(c *gin.Context) {
+	videoID := scrapeID(c)
+	if videoID == 0 {
+		return
+	}
+	var req struct {
+		LocationID int64 `json:"location_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.LocationID <= 0 {
+		respondLocalizedError(c, http.StatusBadRequest, "刮削参数无效", "Invalid scrape request")
+		return
+	}
+	id, err := task.ScrapeVideo(directory.Context(), videoID, req.LocationID)
+	if errors.Is(err, db.ErrScrapeBusy) {
+		respondLocalizedError(c, http.StatusConflict, "刮削任务正在执行", "A scrape is already running")
+		return
+	}
+	if err != nil {
+		scrapeResult(c, nil, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"id": id})
 }
 
 func retryScrape(c *gin.Context) {

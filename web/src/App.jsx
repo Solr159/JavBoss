@@ -35,7 +35,7 @@ import JavQueryEditorModal from '@/features/jav/components/JavQueryEditorModal'
 import { configFlag } from '@/utils/config'
 import VideoScreenshotsModal from '@/features/video/components/VideoScreenshotsModal'
 import PlayerModal from '@/features/playback/components/PlayerModal'
-import VideoScrapeSettingsModal from '@/features/video/components/VideoScrapeSettingsModal'
+import VideoScrapeModal from '@/features/video/components/VideoScrapeModal'
 import DisplaySettings from '@/features/settings/components/DisplaySettings'
 import JavVideoPickerModal from '@/features/jav/components/JavVideoPickerModal'
 import { buildVideoFullPath } from '@/utils/display'
@@ -261,7 +261,6 @@ export default function App() {
     handleSaveScrapeSettings,
     handleFetchScrapePossibleCodes,
     handleManualScrape,
-    handleLinkExistingJav,
   } = useVideoOperations({ showCenterToast, showToast })
 
   const {
@@ -847,7 +846,7 @@ export default function App() {
         onClose={closePlayer}
       />
 
-      <VideoScrapeSettingsModal
+      <VideoScrapeModal
         open={Boolean(scrapeSettingsVideo)}
         video={scrapeSettingsVideo}
         saving={scrapeSettingsSaving}
@@ -857,7 +856,6 @@ export default function App() {
         onSave={handleSaveScrapeSettings}
         onFetchPossibleCodes={handleFetchScrapePossibleCodes}
         onManualScrape={handleManualScrape}
-        onLinkExistingJav={handleLinkExistingJav}
       />
 
       {displaySettingsTab && (

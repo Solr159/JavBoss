@@ -389,7 +389,7 @@ func validateJavFavoriteEntityTx(tx *gorm.DB, entityType string, entityID int64)
 		err = tx.Model(&models.JavStudio{}).Where("id = ?", entityID).Count(&count).Error
 	case JavFavoriteEntitySeries:
 		err = tx.Model(&models.JavSeries{}).
-			Where("id = ? AND is_english = ?", entityID, false).
+			Where("id = ?", entityID).
 			Count(&count).Error
 	default:
 		return errors.New("invalid favorite entity type")

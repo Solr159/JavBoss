@@ -80,8 +80,6 @@ func (work *movieSteps) runMetadata(ctx context.Context) error {
 		return err
 	}
 
-	// 已有英文系列也可以关联厂商，但仍应尝试补全缺失的原文系列。
-	hasSeries = hasSeries || work.movie.SeriesEnID != nil
 	if err := work.linkSeries(ctx, hasSeries, hasStudio); err != nil {
 		return err
 	}
