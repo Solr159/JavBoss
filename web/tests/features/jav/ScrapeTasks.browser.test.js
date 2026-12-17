@@ -110,6 +110,8 @@ test(
  window.topBefore=nextPage.getBoundingClientRect().top
  list.scrollTop=420
  }`)
+    const heading = "dialog.querySelector('section strong').textContent"
+    assert.equal(await evaluate(heading), 'Processing')
     assert.equal(
       await evaluate(
         'dialog.textContent.includes("/media/test") && !dialog.querySelector(\'[aria-label="Directory"]\') && list.clientHeight>0 && list.scrollTop===420 && topBefore<list.getBoundingClientRect().top'
@@ -134,11 +136,10 @@ test(
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
     assert.equal(await evaluate('timerText()'), '00:07')
-    assert.ok(await evaluate("dialog.querySelector('section').textContent.includes('61:07')"))
-    assert.doesNotMatch(
-      await evaluate("dialog.querySelector('section strong').textContent"),
-      /Partial|Success/
+    assert.ok(
+      await evaluate("dialog.querySelector('section').textContent.includes('Elapsed 61:07')")
     )
+    assert.equal(await evaluate(heading), 'Last scrape')
     assert.equal(
       await evaluate(
         'nextPage.getBoundingClientRect().top===topBefore && list.scrollTop===420 && dialog.scrollTop===0'
@@ -190,20 +191,19 @@ test(
     await evaluate(
       'window.scanResult={status:"canceled",error:"context canceled"};window.events.onmessage()'
     )
-    const heading = "dialog.querySelector('section strong').textContent"
     await waitFor(heading + '.endsWith(" · Canceled")')
-    assert.match(await evaluate(heading), /^Last scrape · /)
+    assert.equal(await evaluate(heading), 'Last scrape · Canceled')
     assert.doesNotMatch(await evaluate('dialog.textContent'), /context canceled/)
     assert.doesNotMatch(await evaluate('list.textContent'), /XYZ-999/)
     assert.match(await evaluate('list.textContent'), /ABC-001/)
-    assert.match(await evaluate('dialog.textContent'), /Finished 677 \/ 1685/)
+    assert.match(await evaluate('dialog.textContent'), /Progress 677 \/ 1685/)
     assert.equal(await evaluate("dialog.querySelector('progress').value"), 677)
     assert.equal(await evaluate("dialog.querySelector('progress').max"), 1685)
     await evaluate(
       'window.scanResult={status:"failed",error:"directory read failed"};window.events.onmessage()'
     )
     await waitFor('dialog.textContent.includes("directory read failed")')
-    assert.match(await evaluate(heading), / · Failed$/)
+    assert.equal(await evaluate(heading), 'Last scrape · Failed')
     assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
     await waitFor('!' + modal + ' && ' + openTask)

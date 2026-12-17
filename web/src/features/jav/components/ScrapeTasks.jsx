@@ -534,8 +534,11 @@ export default function ScrapeTasks({ directoryId, video }) {
             <div className="flex min-h-6 items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
                 <strong className="min-w-0 flex-1 truncate">
-                  {active ? zh('正在处理', 'Processing') : zh('最近一次刮削', 'Last scrape')} ·{' '}
-                  {new Date(page.scan.started).toLocaleString()}
+                  {active ? (
+                    <span className={tone('running')}>{zh('正在处理', 'Processing')}</span>
+                  ) : (
+                    zh('最近一次刮削', 'Last scrape')
+                  )}
                   {page.scan.status === 'canceled' && zh(' · 已取消', ' · Canceled')}
                   {page.scan.status === 'failed' && zh(' · 异常', ' · Failed')}
                 </strong>
@@ -551,10 +554,11 @@ export default function ScrapeTasks({ directoryId, video }) {
                 </button>
               )}
               <span className="shrink-0">
-                {zh('已完成', 'Finished')} {done} / {total}
+                {zh('进度', 'Progress')} {done} / {total}
               </span>
               {page.scan && (
                 <span className="ml-auto hidden tabular-nums sm:inline">
+                  {zh('用时', 'Elapsed')}{' '}
                   <Duration started={page.scan.started} finished={page.scan.finished} />
                 </span>
               )}
@@ -563,7 +567,7 @@ export default function ScrapeTasks({ directoryId, video }) {
               className="block h-1.5 w-full appearance-none overflow-hidden rounded-full border-0 bg-zinc-200 text-blue-700 dark:bg-zinc-700 dark:text-sky-400 [&::-moz-progress-bar]:bg-current [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-current"
               value={done}
               max={total || 1}
-              aria-label={zh('已完成', 'Finished')}
+              aria-label={zh('进度', 'Progress')}
             />
             {page.scan?.status === 'failed' && page.scan.error && (
               <p className="break-all text-red-500">{page.scan.error}</p>
