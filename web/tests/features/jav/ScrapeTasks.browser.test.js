@@ -293,7 +293,7 @@ test(
     ])
       assert.ok(text.includes(expected), text)
     assert.match(text, /共 7 个步骤/)
-    assert.match(text, /补全系列所属片商/)
+    assert.match(text, /设置系列所属片商/)
     assert.match(text, /影片未关联系列，无需补全。/)
     assert.ok(text.indexOf('此文件已关联到') < text.indexOf('已关联演员'))
     assert.doesNotMatch(

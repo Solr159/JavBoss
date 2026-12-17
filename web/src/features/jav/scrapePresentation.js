@@ -14,7 +14,7 @@ const steps = {
   link: ['关联视频文件', 'Link video file'],
   studio: ['补全片商', 'Find studio'],
   series: ['补全系列', 'Find series'],
-  series_studio: ['补全系列所属片商', 'Set series studio'],
+  series_studio: ['设置系列所属片商', 'Set series studio'],
   idols: ['补全演员列表', 'Find cast'],
   cover: ['下载封面', 'Download cover'],
 }
