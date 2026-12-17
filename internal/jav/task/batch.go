@@ -32,19 +32,12 @@ type Batch struct {
 	sequence atomic.Int64
 }
 
-type activeFile struct {
-	scanID int64
-	cancel context.CancelFunc
-}
-
-// coordinator 统一保护跨批次共享的任务、文件执行权和批次取消函数。
+// coordinator 统一保护跨批次共享的任务和批次取消函数。
 var coordinator = struct {
 	sync.Mutex
 	running map[string]*flight
-	tasks   map[int64]*activeFile
 	batches map[int64]context.CancelFunc
 }{
-	tasks:   make(map[int64]*activeFile),
 	running: make(map[string]*flight),
 	batches: make(map[int64]context.CancelFunc),
 }
@@ -68,7 +61,7 @@ func progress(err error) error {
 
 var lastID atomic.Int64
 
-// 即使多个批次在同一微秒启动，也要保证新批次的 ID 更大，便于识别过期任务。
+// 即使多个批次在同一微秒启动，也要保证新批次的 ID 更大。
 func scanID() int64 {
 	for {
 		last := lastID.Load()

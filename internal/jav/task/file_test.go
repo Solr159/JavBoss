@@ -275,3 +275,75 @@ func TestRecheckAutomaticLinks(test *testing.T) {
 		test.Fatal("stale unlink accepted")
 	}
 }
+
+func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
+	conn := openTaskDB(test)
+	store := db.NewStore(conn)
+	prev := db.SetDefault(store)
+	defer db.SetDefault(prev)
+	ctx := test.Context()
+	check := func(err error) {
+		test.Helper()
+		if err != nil {
+			test.Fatal(err)
+		}
+	}
+	dir := models.Directory{Path: test.TempDir()}
+	video := models.Video{Fingerprint: "takeover", JavScrapeOverride: models.JavScrapeOverrideSkip}
+	check(conn.Create(&dir).Error)
+	check(conn.Create(&video).Error)
+	loc, err := store.UpsertVideoLocation(ctx, video.ID, dir.ID, "test.mp4", time.Now())
+	check(err)
+	walk, err := Start(ctx, dir.ID, "manual", nil)
+	check(err)
+	defer walk.Finish(nil)
+
+	claim := func() (models.JavScrapeFileTask, error) {
+		return store.ClaimVideoScrape(ctx, video.ID, loc.ID, scanID())
+	}
+	standalone, err := claim()
+	check(err)
+	single, err := Start(ctx, 0, "retry", nil)
+	check(err)
+	defer single.Finish(nil)
+
+	// Pause the standalone worker inside its stage while the older directory
+	// batch reaches this file. Its deferred save must not overwrite the result.
+	err = single.runStage(&standalone, func(active context.Context, file *models.JavScrapeFileTask) error {
+		check(store.SaveFileTask(file))
+		if _, err := claim(); !errors.Is(err, db.ErrScrapeBusy) {
+			test.Fatalf("retry while running: %v", err)
+		}
+		queued, err := walk.Queue(loc.ID, video.ID)
+		check(err)
+		if queued.ID != file.ID || queued.ScanID >= file.ScanID {
+			test.Fatalf("expected older directory batch to reuse task %d", file.ID)
+		}
+		if _, err := claim(); !errors.Is(err, db.ErrScrapeBusy) {
+			test.Fatalf("retry while queued: %v", err)
+		}
+		if active.Err() == nil {
+			test.Fatal("standalone worker was not canceled on enqueue")
+		}
+		check(walk.Run(queued))
+		return active.Err()
+	})
+	if !errors.Is(err, context.Canceled) {
+		test.Fatalf("standalone result: %v", err)
+	}
+	var stored models.JavScrapeFileTask
+	check(conn.First(&stored, standalone.ID).Error)
+	if stored.ScanID != walk.ID() || stored.Status != "skipped" || stored.Finished == 0 {
+		test.Fatalf("directory result: %+v", stored)
+	}
+	retry, err := claim()
+	check(err)
+	check(single.runStage(&retry, func(current context.Context, file *models.JavScrapeFileTask) error {
+		// A delayed stage with the larger standalone ID must not steal execution.
+		if err := single.Link(&standalone); !errors.Is(err, context.Canceled) || current.Err() != nil {
+			test.Fatalf("stale stage: %v, retry: %v", err, current.Err())
+		}
+		file.Status = "success"
+		return nil
+	}))
+}

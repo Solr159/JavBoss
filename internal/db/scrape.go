@@ -140,8 +140,21 @@ func (s *Store) QueueScrape(t *models.JavScrapeFileTask) error {
 	return s.conn.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "location_id"}}, UpdateAll: true}, clause.Returning{Columns: []clause.Column{{Name: "id"}}}).Create(t).Error
 }
 
+// CheckFileTask rejects stages whose location has been requeued by another batch.
+func (s *Store) CheckFileTask(taskID, scanID int64) error {
+	var count int64
+	if err := s.conn.Model(&models.JavScrapeFileTask{}).
+		Where("id = ? AND scan_id = ? AND finished = 0", taskID, scanID).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
 func (s *Store) SaveFileTask(t *models.JavScrapeFileTask) error {
-	// A newer scan may have claimed the same location while a retry was running.
+	// Another scan may have claimed the same location while a retry was running.
 	q := s.conn.Model(t).Where("scan_id=?", t.ScanID).Select("*").Omit("Location").Updates(t)
 	if q.Error == nil && q.RowsAffected == 0 {
 		return context.Canceled
