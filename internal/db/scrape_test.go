@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 
 	"gorm.io/gorm"
@@ -208,44 +207,35 @@ func TestLinkScanSeries(t *testing.T) {
 	studio := models.JavStudio{Name: "Studio"}
 	other := models.JavStudio{Name: "Other"}
 	series := models.JavSeries{Name: "Regular"}
-	english := models.JavSeries{Name: "English", IsEnglish: true}
-	for _, row := range []any{&studio, &other, &series, &english} {
+	for _, row := range []any{&studio, &other, &series} {
 		if err := conn.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, tc := range []struct {
-		code                     string
-		studio, regular, english *int64
-		names                    []string
+		code             string
+		studio, seriesID *int64
+		wantLink         bool
 	}{
-		{"ABC-001", &studio.ID, nil, nil, nil},
-		{"ABC-002", nil, &series.ID, nil, nil},
-		{"ABC-003", &studio.ID, &series.ID, &english.ID, []string{english.Name, series.Name}},
-		{"ABC-004", &other.ID, &series.ID, &english.ID, nil},
+		{"ABC-001", &studio.ID, nil, false},
+		{"ABC-002", nil, &series.ID, false},
+		{"ABC-003", &studio.ID, &series.ID, true},
+		{"ABC-004", &other.ID, &series.ID, false},
 	} {
-		m := models.Jav{Code: tc.code, StudioID: tc.studio, SeriesID: tc.regular, SeriesEnID: tc.english}
-		if err := conn.Create(&m).Error; err != nil {
+		movie := models.Jav{Code: tc.code, StudioID: tc.studio, SeriesID: tc.seriesID}
+		if err := conn.Create(&movie).Error; err != nil {
 			t.Fatal(err)
 		}
-		links, err := store.LinkScanSeries(t.Context(), m.ID)
+		link, err := store.LinkScanSeries(t.Context(), movie.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var names []string
-		for _, link := range links {
-			if link.Studio != studio.Name || link.IsEnglish != (link.Name == english.Name) {
-				t.Fatalf("%s: linked %+v", tc.code, link)
-			}
-			names = append(names, link.Name)
-		}
-		slices.Sort(names)
-		if !slices.Equal(names, tc.names) {
-			t.Fatalf("%s: linked %v, want %v", tc.code, names, tc.names)
+		if (link != nil) != tc.wantLink || link != nil && (link.Studio != studio.Name || link.Name != series.Name) {
+			t.Fatalf("%s: linked %+v, want link %t", tc.code, link, tc.wantLink)
 		}
 	}
 	var count int64
-	if err := conn.Model(&models.JavSeries{}).Where("studio_id=?", studio.ID).Count(&count).Error; err != nil || count != 2 {
+	if err := conn.Model(&models.JavSeries{}).Where("studio_id=?", studio.ID).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("existing studio links changed: count %d, err %v", count, err)
 	}
 }

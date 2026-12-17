@@ -2739,10 +2739,10 @@ func TestUpdateMissingJavSeriesStudios(t *testing.T) {
 	studioB = studios[1]
 
 	zhSeries := models.JavSeries{Name: "中文系列"}
-	enSeries := models.JavSeries{Name: "English Series", IsEnglish: true}
+	secondSeries := models.JavSeries{Name: "Second Series"}
 	emptySeries := models.JavSeries{Name: "No Studio Series"}
 	keptSeries := models.JavSeries{Name: "Kept Series", StudioID: &studioB.ID}
-	if err := gdb.Create(&[]models.JavSeries{zhSeries, enSeries, emptySeries, keptSeries}).Error; err != nil {
+	if err := gdb.Create(&[]models.JavSeries{zhSeries, secondSeries, emptySeries, keptSeries}).Error; err != nil {
 		t.Fatalf("create series: %v", err)
 	}
 	var series []models.JavSeries
@@ -2754,13 +2754,13 @@ func TestUpdateMissingJavSeriesStudios(t *testing.T) {
 		byName[item.Name] = item
 	}
 	zhSeries = byName["中文系列"]
-	enSeries = byName["English Series"]
+	secondSeries = byName["Second Series"]
 	emptySeries = byName["No Studio Series"]
 	keptSeries = byName["Kept Series"]
 
 	javs := []models.Jav{
 		{Code: "SER-001", StudioID: &studioA.ID, SeriesID: &zhSeries.ID, FetchedAt: now},
-		{Code: "SER-002", StudioID: &studioB.ID, SeriesEnID: &enSeries.ID, FetchedAt: now},
+		{Code: "SER-002", StudioID: &studioB.ID, SeriesID: &secondSeries.ID, FetchedAt: now},
 		{Code: "SER-003", SeriesID: &emptySeries.ID, FetchedAt: now},
 		{Code: "SER-004", StudioID: &studioA.ID, SeriesID: &keptSeries.ID, FetchedAt: now},
 	}
@@ -2787,8 +2787,8 @@ func TestUpdateMissingJavSeriesStudios(t *testing.T) {
 	if gotByName["中文系列"].StudioID == nil || *gotByName["中文系列"].StudioID != studioA.ID {
 		t.Fatalf("unexpected zh series studio: %#v", gotByName["中文系列"])
 	}
-	if gotByName["English Series"].StudioID == nil || *gotByName["English Series"].StudioID != studioB.ID {
-		t.Fatalf("unexpected en series studio: %#v", gotByName["English Series"])
+	if gotByName["Second Series"].StudioID == nil || *gotByName["Second Series"].StudioID != studioB.ID {
+		t.Fatalf("unexpected second series studio: %#v", gotByName["Second Series"])
 	}
 	if gotByName["No Studio Series"].StudioID != nil {
 		t.Fatalf("unexpected empty series studio: %#v", gotByName["No Studio Series"])

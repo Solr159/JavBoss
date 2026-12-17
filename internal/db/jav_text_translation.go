@@ -32,7 +32,7 @@ func (s JavTextTranslationStore) columns() (string, string) {
 
 func (s JavTextTranslationStore) query(ctx context.Context) *gorm.DB {
 	if s.Series {
-		return s.store.conn.WithContext(ctx).Model(&models.JavSeries{}).Where("is_english = ?", false)
+		return s.store.conn.WithContext(ctx).Model(&models.JavSeries{})
 	}
 	return s.store.conn.WithContext(ctx).Model(&models.Jav{})
 }

@@ -14,14 +14,13 @@ func TestFillMoviePreservesExistingMetadata(test *testing.T) {
 		test.Run(field, func(test *testing.T) {
 			batch, gdb := movieTestBatch(test)
 			series := models.JavSeries{Name: "Original"}
-			english := models.JavSeries{Name: "English", IsEnglish: true}
 			idol := models.JavIdol{Name: "Existing Idol"}
-			for _, record := range []any{&series, &english, &idol} {
+			for _, record := range []any{&series, &idol} {
 				if err := gdb.Create(record).Error; err != nil {
 					test.Fatal(err)
 				}
 			}
-			row := models.Jav{Code: "KEEP-001", ReleaseUnix: testReleaseUnix, SeriesID: &series.ID, SeriesEnID: &english.ID}
+			row := models.Jav{Code: "KEEP-001", ReleaseUnix: testReleaseUnix, SeriesID: &series.ID}
 			if err := gdb.Create(&row).Error; err != nil {
 				test.Fatal(err)
 			}
@@ -38,7 +37,7 @@ func TestFillMoviePreservesExistingMetadata(test *testing.T) {
 			if err := gdb.Preload("Idols").First(&got, row.ID).Error; err != nil {
 				test.Fatal(err)
 			}
-			if got.SeriesID == nil || *got.SeriesID != series.ID || got.SeriesEnID == nil || *got.SeriesEnID != english.ID || len(got.Idols) != 1 || got.Idols[0].ID != idol.ID {
+			if got.SeriesID == nil || *got.SeriesID != series.ID || len(got.Idols) != 1 || got.Idols[0].ID != idol.ID {
 				test.Fatalf("existing metadata changed: %+v", got)
 			}
 		})
@@ -57,16 +56,16 @@ func TestFillMovieRejectsUnknownField(test *testing.T) {
 	}
 }
 
-func TestUndatedMovieLinksExistingEnglishSeries(test *testing.T) {
+func TestUndatedMovieLinksExistingSeries(test *testing.T) {
 	batch, conn := movieTestBatch(test)
 	studio := models.JavStudio{Name: "Studio"}
-	series := models.JavSeries{Name: "English Series", IsEnglish: true}
+	series := models.JavSeries{Name: "Series"}
 	for _, record := range []any{&studio, &series} {
 		if err := conn.Create(record).Error; err != nil {
 			test.Fatal(err)
 		}
 	}
-	row := models.Jav{Code: "TEST-001", StudioID: &studio.ID, SeriesEnID: &series.ID}
+	row := models.Jav{Code: "TEST-001", StudioID: &studio.ID, SeriesID: &series.ID}
 	if err := conn.Create(&row).Error; err != nil {
 		test.Fatal(err)
 	}
@@ -84,7 +83,7 @@ func TestUndatedMovieLinksExistingEnglishSeries(test *testing.T) {
 	}
 	for index, want := range []struct{ name, status, reason string }{
 		{"studio", "skipped", "exists"},
-		{"series", "skipped", "undated"},
+		{"series", "skipped", "exists"},
 		{"series_studio", "success", ""},
 		{"idols", "skipped", "undated"},
 	} {

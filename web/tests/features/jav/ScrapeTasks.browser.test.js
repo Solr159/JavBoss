@@ -242,7 +242,7 @@ test(
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1}})
  if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',data:{code:'ABC-002'}},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',data:{code:'ABC-002'}}],file_step_count:3})
- if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',data:{code:'ABC-001'}},...steps.slice(2,4),{name:'series',status:'success',data:{series:'示例系列'}},{name:'series_studio',status:'success',data:{studio:'示例片商',series:'示例系列',series_en:'Example'}},steps.at(-1)] : steps,file_step_count:2})
+ if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',data:{code:'ABC-001'}},...steps.slice(2,4),{name:'series',status:'success',data:{series:'示例系列'}},{name:'series_studio',status:'success',data:{studio:'示例片商',series:'示例系列'}},steps.at(-1)] : steps,file_step_count:2})
  return original(input,init)
  }
  ${settings}.click()
@@ -304,7 +304,7 @@ test(
     const rescan = await evaluate(list + '.innerText')
     assert.doesNotMatch(rescan, /查找本地影片|关联视频文件/)
     assert.match(rescan, /已关联系列「示例系列」/)
-    assert.match(rescan, /已将「示例片商」设置为系列「示例系列」、「Example」的所属片商。/)
+    assert.match(rescan, /已将「示例片商」设置为系列「示例系列」的所属片商。/)
     assert.match(rescan, /共 7 个步骤/)
     await evaluate(button('ABC-001.mp4') + '.click()')
     await waitFor('!' + list + '.querySelector("ol")')

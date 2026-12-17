@@ -555,6 +555,8 @@ func TestOpenMigratesLegacyGormSchemaPreservesVideoTags(t *testing.T) {
 	for _, statement := range []string{
 		`ALTER TABLE jav ADD COLUMN provider integer NOT NULL DEFAULT 0`,
 		`ALTER TABLE jav ADD COLUMN title_en text`,
+		`DROP INDEX idx_jav_series_name`,
+		`ALTER TABLE jav_series ADD COLUMN is_english numeric NOT NULL DEFAULT 0`,
 		`ALTER TABLE jav_idol ADD COLUMN is_english numeric NOT NULL DEFAULT 0`,
 	} {
 		if err := legacy.Exec(statement).Error; err != nil {
@@ -729,12 +731,11 @@ func assertModelIndexes(t *testing.T, db *gorm.DB) {
 	})
 	assertTableIndexes(t, db, "jav", []string{
 		"idx_jav_code",
-		"idx_jav_series_en_id",
 		"idx_jav_series_id",
 		"idx_jav_studio_id",
 	})
 	assertTableIndexes(t, db, "jav_series", []string{
-		"idx_jav_series_name_language",
+		"idx_jav_series_name",
 		"idx_jav_series_studio_id",
 	})
 	assertTableIndexes(t, db, "jav_studio", []string{

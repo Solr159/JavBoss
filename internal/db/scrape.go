@@ -88,31 +88,31 @@ func (s *Store) LinkScanLocation(ctx context.Context, v *JavScanVideo, id int64)
 
 type ScrapeMovie struct {
 	JavEnrichmentItem
-	HasIdols   bool
-	SeriesEnID *int64
+	HasIdols bool
 }
 
 func (s *Store) ScrapeMovie(ctx context.Context, id int64) (ScrapeMovie, error) {
 	var m ScrapeMovie
-	err := s.conn.WithContext(ctx).Table("jav").Select("id,code,release_unix,studio_id,series_id,series_en_id,is_uncensored, EXISTS(SELECT 1 FROM jav_idol_map WHERE jav_id=jav.id) AS has_idols").Where("id=?", id).Take(&m).Error
+	err := s.conn.WithContext(ctx).Table("jav").Select("id,code,release_unix,studio_id,series_id,is_uncensored, EXISTS(SELECT 1 FROM jav_idol_map WHERE jav_id=jav.id) AS has_idols").Where("id=?", id).Take(&m).Error
 	return m, err
 }
 
 type LinkedSeries struct {
 	Name, Studio string
-	IsEnglish    bool
 }
 
 // LinkScanSeries returns only the series whose missing studio was filled.
-func (s *Store) LinkScanSeries(ctx context.Context, id int64) ([]LinkedSeries, error) {
-	var linked []LinkedSeries
-	err := s.conn.WithContext(ctx).Raw(`UPDATE jav_series SET studio_id = j.studio_id
+func (s *Store) LinkScanSeries(ctx context.Context, id int64) (*LinkedSeries, error) {
+	var linked LinkedSeries
+	result := s.conn.WithContext(ctx).Raw(`UPDATE jav_series SET studio_id = j.studio_id
 FROM jav AS j
 WHERE j.id = ? AND j.studio_id IS NOT NULL AND jav_series.studio_id IS NULL
-  AND ((jav_series.is_english = 0 AND jav_series.id = j.series_id)
-    OR (jav_series.is_english <> 0 AND jav_series.id = j.series_en_id))
-RETURNING name, is_english, (SELECT name FROM jav_studio WHERE id = jav_series.studio_id) AS studio`, id).Scan(&linked).Error
-	return linked, err
+  AND jav_series.id = j.series_id
+RETURNING name, (SELECT name FROM jav_studio WHERE id = jav_series.studio_id) AS studio`, id).Scan(&linked)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return nil, result.Error
+	}
+	return &linked, nil
 }
 
 type ScrapeScan struct {
