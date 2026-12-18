@@ -12,7 +12,7 @@ import (
 	"javboss/internal/jav/scrape/cover"
 )
 
-// getJavCover serves a downloaded JAV cover if present; otherwise enqueues and returns 404.
+// getJavCover serves a downloaded JAV cover if present; otherwise returns 404.
 func getJavCover(c *gin.Context) {
 	code := c.Param("code")
 	cfg := common.CurrentConfig()
@@ -28,7 +28,6 @@ func getJavCover(c *gin.Context) {
 		return
 	}
 
-	cover.Enqueue(code)
 	respondLocalizedError(c, http.StatusNotFound, "JAV 封面不存在", "JAV cover was not found")
 }
 

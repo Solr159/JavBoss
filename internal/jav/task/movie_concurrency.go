@@ -34,10 +34,11 @@ func acquireMovie(ctx context.Context, movieID int64) (func(), error) {
 	}
 }
 
+const CoverConcurrency = 3
 const MetadataConcurrency = 8
 
 // 封面和元数据分别限制并发。不同影片可以同时处于不同阶段。
-var coverSlots = make(chan struct{}, 3)
+var coverSlots = make(chan struct{}, CoverConcurrency)
 var metadataSlots = make(chan struct{}, MetadataConcurrency)
 
 // 每个共享影片任务只占一个名额。只有真正需要排队时才保存 pending，取得名额后由调用方负责释放。

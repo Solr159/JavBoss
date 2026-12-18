@@ -53,40 +53,68 @@ func (batch *Batch) Run(task *models.JavScrapeFileTask) error {
 	return batch.Complete(task)
 }
 
-// Link 执行文件关联阶段，建立关联后将任务留在 pending 状态，等待扫描器调用 Complete。
+// Link 执行文件关联阶段，建立关联后将任务留在 pending 状态，等待扫描器调用 PrepareCover。
 func (batch *Batch) Link(task *models.JavScrapeFileTask) error {
 	return batch.runStage(task, batch.link)
 }
 
-// Complete 等待共享影片任务结束，再保存当前文件的最终状态。
-func (batch *Batch) Complete(task *models.JavScrapeFileTask) error {
-	return batch.runStage(task, batch.complete)
-}
-
-// runStage 统一处理两个阶段的执行权、取消和状态保存。先保存结果，再释放执行权。
-func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) (err error) {
-	ctx, cancel := context.WithCancel(batch.ctx)
-	defer cancel()
-	active := &activeFile{cancel: cancel}
-	if err := active.claim(batch.store, task); err != nil {
+func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) error {
+	ctx, finish, err := batch.claimStage(task)
+	if err != nil {
 		return err
 	}
-	defer active.release(task.ID)
+	return finish(run(ctx, task))
+}
 
+// Complete 用于单文件重试，同步执行两个阶段。
+func (batch *Batch) Complete(task *models.JavScrapeFileTask) error {
+	complete, err := batch.PrepareCover(task)
+	if err != nil {
+		return err
+	}
+	return complete()
+}
+
+// PrepareCover 在封面步骤结束后返回元数据任务。即使取消也要执行它来释放文件和影片的执行权。
+func (batch *Batch) PrepareCover(task *models.JavScrapeFileTask) (func() error, error) {
+	ctx, finish, err := batch.claimStage(task)
+	if err != nil {
+		return nil, err
+	}
+	metadata, err := batch.prepareCover(ctx, task)
+	if err != nil {
+		return nil, finish(err)
+	}
+	return func() error {
+		_, err := metadata()
+		return finish(batch.complete(ctx, task, err))
+	}, nil
+}
+
+// 先保存结果，再释放执行权。封面和元数据之间保持同一个文件的取消入口。
+func (batch *Batch) claimStage(task *models.JavScrapeFileTask) (context.Context, func(error) error, error) {
+	ctx, cancel := context.WithCancel(batch.ctx)
+	active := &activeFile{cancel: cancel}
+	if err := active.claim(batch.store, task); err != nil {
+		cancel()
+		return nil, nil, err
+	}
 	if batch.row.Trigger == "retry" {
 		ctx = scrape.RefreshMovie(ctx)
 	}
-	defer func() {
+	task.Status = "running"
+	return ctx, func(err error) error {
+		defer cancel()
+		defer active.release(task.ID)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = ctxErr
 		}
 		finishFile(task, err)
 		if saveErr := progress(batch.store.SaveFileTask(task)); saveErr != nil {
-			err = saveErr
+			return saveErr
 		}
-	}()
-	task.Status = "running"
-	return run(ctx, task)
+		return err
+	}, nil
 }
 
 // ScanID 标识任务归属。先启动的目录批次也可能更晚才遍历到该文件。
@@ -128,8 +156,8 @@ func finishFile(task *models.JavScrapeFileTask, err error) {
 	}
 }
 
-func (batch *Batch) complete(ctx context.Context, task *models.JavScrapeFileTask) error {
-	if _, err := batch.enrich(ctx, task); err != nil {
+func (batch *Batch) complete(ctx context.Context, task *models.JavScrapeFileTask, err error) error {
+	if err != nil {
 		// 已保存的影片失败记录由共享任务展示。没有对应失败记录时，错误归当前文件任务。
 		if ctx.Err() == nil {
 			job, readErr := batch.store.MovieTask(ctx, task.JavID)

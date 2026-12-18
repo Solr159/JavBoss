@@ -3,12 +3,12 @@
 // 目录扫描由 internal/directory/video_location_jav_linker.go 调度，主要分为五步。
 //  1. Start 创建批次，Queue 为每个文件位置登记任务。
 //  2. Link 识别番号，查找或创建影片，再把文件位置关联到影片。见 file_link.go 和 file_resolve.go。
-//  3. 关联成功后，扫描器把任务交给另一组工作协程执行 Complete，文件队列可以继续处理下一个文件。
-//  4. Complete 进入 movie.go 的 enrich，依次处理封面、厂商、系列、系列厂商关联和演员。
-//  5. 扫描器等待两个队列处理完毕后调用 Finish，记录批次结果。
+//  3. 关联成功后，封面协程调用 PrepareCover，处理完封面就把后续工作交给元数据队列。
+//  4. 元数据协程处理厂商、系列、系列厂商关联和演员，最后保存文件结果。
+//  5. 扫描器依次排空关联、封面和元数据队列，再调用 Finish 记录批次结果。
 //
 // 单文件重试通过 Run 串行执行 Link 和 Complete。媒体库补全从已有影片直接进入 enrich。
-// 两种入口都在 maintenance.go。共享查询和取消逻辑见 shared.go，步骤状态记录见 steps.go。
+// 共享查询和取消逻辑见 shared.go，步骤状态记录见 steps.go。
 package task
 
 import (

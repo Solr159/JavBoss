@@ -1,29 +1,19 @@
 package cover
 
-import (
-	"context"
-	"sync/atomic"
-)
+import "sync/atomic"
 
-var active atomic.Pointer[queue]
+var active atomic.Pointer[downloader]
 
-// Start configures and starts cover downloads. Call once before starting consumers.
-// An empty directory disables background downloads.
-func Start(ctx context.Context, coverDir string, lookupMetadata metadataLookup) {
-	q := newQueue(coverDir, lookupMetadata)
-	active.Store(q)
-	q.Start(ctx)
+// Init configures downloads for scrape tasks. An empty directory disables them.
+func Init(coverDir string, lookupMetadata metadataLookup) {
+	active.Store(newDownloader(coverDir, lookupMetadata))
 }
-
-// Enqueue schedules a cover download, or does nothing when downloads are disabled.
-func Enqueue(code string) { active.Load().Enqueue(code) }
 
 // Exists reports whether a valid cover is cached in the configured directory.
-// Use FindPath to look in a directory without starting background downloads.
 func Exists(code string) bool {
-	q := active.Load()
-	return q != nil && exists(q.coverDir, code)
+	manager := active.Load()
+	return manager != nil && exists(manager.coverDir, code)
 }
 
-// Enabled reports whether background cover downloads are configured.
+// Enabled reports whether cover downloads for scrape tasks are configured.
 func Enabled() bool { return active.Load() != nil }

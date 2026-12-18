@@ -14,18 +14,18 @@ import (
 const (
 	javLinkWorkerCount = 4
 	javLinkQueueSize   = 4096
-	// Bound the number of files holding a shared job while metadata lags behind covers.
-	javMovieWindow = 256
 )
 
 type javLinkBatch struct {
-	ctx          context.Context
-	batch        *task.Batch
-	tasks        chan *models.JavScrapeFileTask
-	seen         map[int64]struct{}
-	workers      sync.WaitGroup
-	movies       chan *models.JavScrapeFileTask
-	movieWorkers sync.WaitGroup
+	ctx             context.Context
+	batch           *task.Batch
+	tasks           chan *models.JavScrapeFileTask
+	seen            map[int64]struct{}
+	workers         sync.WaitGroup
+	covers          chan *models.JavScrapeFileTask
+	coverWorkers    sync.WaitGroup
+	metadata        chan func()
+	metadataWorkers sync.WaitGroup
 }
 
 func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger string) (*Summary, error) {
@@ -39,16 +39,26 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 	return summary, errors.Join(err, batch.Finish(err))
 }
 
-// Keep slow provider and cover requests out of the file lookup pool. The
-// shared job limits cover and metadata concurrency independently.
+// 元数据队列满时封面协程等待空位。取消后仍需排空队列，完成退订和状态保存。
 func (b *javLinkBatch) start() {
-	b.movies = make(chan *models.JavScrapeFileTask, javLinkQueueSize)
-	for range javMovieWindow {
-		b.movieWorkers.Go(func() {
-			for t := range b.movies {
-				if err := b.batch.Complete(t); err != nil && !errors.Is(err, context.Canceled) {
-					logging.Error("movie enrichment failed location=%d err=%v", t.LocationID, err)
+	b.covers = make(chan *models.JavScrapeFileTask, javLinkQueueSize)
+	b.metadata = make(chan func(), javLinkQueueSize)
+	for range task.MetadataConcurrency {
+		b.metadataWorkers.Go(func() {
+			for run := range b.metadata {
+				run()
+			}
+		})
+	}
+	for range task.CoverConcurrency {
+		b.coverWorkers.Go(func() {
+			for file := range b.covers {
+				complete, err := b.batch.PrepareCover(file)
+				if err != nil {
+					logEnrichmentError(file.LocationID, err)
+					continue
 				}
+				b.metadata <- func() { logEnrichmentError(file.LocationID, complete()) }
 			}
 		})
 	}
@@ -83,9 +93,11 @@ func (b *javLinkBatch) Wait() {
 	}
 	close(b.tasks)
 	b.workers.Wait()
-	if b.movies != nil {
-		close(b.movies)
-		b.movieWorkers.Wait()
+	if b.covers != nil {
+		close(b.covers)
+		b.coverWorkers.Wait()
+		close(b.metadata)
+		b.metadataWorkers.Wait()
 	}
 }
 
@@ -98,7 +110,7 @@ func (b *javLinkBatch) worker() {
 		}
 		if err == nil && t.JavID != 0 {
 			progress.record(true)
-			b.movies <- t
+			b.covers <- t
 			continue
 		}
 		// A skipped file or failed override may still have an existing link.
@@ -110,5 +122,11 @@ func (b *javLinkBatch) worker() {
 				progress.record(true)
 			}
 		}
+	}
+}
+
+func logEnrichmentError(locationID int64, err error) {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		logging.Error("movie enrichment failed location=%d err=%v", locationID, err)
 	}
 }
