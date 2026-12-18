@@ -39,15 +39,13 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 	return summary, errors.Join(err, batch.Finish(err))
 }
 
-// 封面完成后只排入元数据任务，不等待其完成。每个阶段都要排空已取消的任务。
+// 元数据队列满时封面协程等待空位。取消后仍需排空队列，完成退订和状态保存。
 func (b *javLinkBatch) start() {
 	b.covers = make(chan *models.JavScrapeFileTask, javLinkQueueSize)
-	b.metadata = make(chan func())
-	ready := make(chan func())
-	b.metadataWorkers.Go(func() { dispatchMetadata(b.metadata, ready) })
+	b.metadata = make(chan func(), javLinkQueueSize)
 	for range task.MetadataConcurrency {
 		b.metadataWorkers.Go(func() {
-			for run := range ready {
+			for run := range b.metadata {
 				run()
 			}
 		})
@@ -130,31 +128,5 @@ func (b *javLinkBatch) worker() {
 func logEnrichmentError(locationID int64, err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logging.Error("movie enrichment failed location=%d err=%v", locationID, err)
-	}
-}
-
-// 元数据慢时按入队顺序暂存后续工作，不为每项等待中的任务创建协程。
-// 输入关闭后仍要排空队列，确保取消时也能完成退订和状态保存。
-func dispatchMetadata(input <-chan func(), ready chan<- func()) {
-	defer close(ready)
-	var pending []func()
-
-	for input != nil || len(pending) > 0 {
-		var output chan<- func()
-		var next func()
-		if len(pending) > 0 {
-			output, next = ready, pending[0]
-		}
-		select {
-		case work, ok := <-input:
-			if !ok {
-				input = nil
-				continue
-			}
-			pending = append(pending, work)
-		case output <- next:
-			pending[0] = nil
-			pending = pending[1:]
-		}
 	}
 }
