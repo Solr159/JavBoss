@@ -128,7 +128,7 @@ func TestDownloadCoverRejectsPlaceholderAndPreservesExistingCover(t *testing.T) 
 	}
 }
 
-func TestHandleTaskReplacesPlaceholderUsingFallback(t *testing.T) {
+func TestEnsureReplacesPlaceholderUsingFallback(t *testing.T) {
 	placeholder := placeholderCoverFixture(t)
 	valid := bytes.Repeat([]byte("x"), 5120)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -150,12 +150,12 @@ func TestHandleTaskReplacesPlaceholderUsingFallback(t *testing.T) {
 		return &scrape.JavInfo{CoverURL: server.URL + "/valid.jpg"}, nil
 	}
 	providers := []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox}
-	manager := newQueue(t.TempDir(), nil)
+	manager := newDownloader(t.TempDir(), nil)
 	path := filepath.Join(manager.coverDir, "mum-184.jpg")
 	if err := os.WriteFile(path, placeholder, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.handleTask(context.Background(), "MUM-184"); err != nil {
+	if err := manager.ensure(context.Background(), "MUM-184"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(calls, providers) {

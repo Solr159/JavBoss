@@ -109,7 +109,7 @@ data/                  运行期数据库、封面、缩略图与缓存
 
 后端使用单一应用数据库：启动时通过 `db.SetDefault(db.NewStore(database))` 设置默认 Store，业务代码通过 `db.Default()` 访问，无需逐层传参。初始化必须早于 HTTP 服务和后台任务；数据库由入口负责关闭。替换默认 Store 的测试应串行运行，等待后台任务结束后恢复原值。
 
-封面、截图、流媒体、下载任务和 FFmpeg 安装通过业务包函数调用，例如 `cover.Enqueue(...)`、`screenshot.GetThumbnail(...)`、`download.Wake()` 和 `ffmpeg.GetStatus()`，不需要构造或传递默认实例。入口在消费者启动前调用 `cover.Start(ctx, coverDir)`、`screenshot.Start(ctx, dataDir)`、`stream.Start(ctx, cacheDir)`、`download.Start(ctx)` 和 `ffmpeg.Init(ctx, baseDir)`；队列、锁、进程和下载进度由包内私有结构保存，后台任务随 context 取消退出。启动配置只设置一次，不支持运行时替换；空封面或截图目录会停用对应队列。`cover.DownloadFromURL`、`cover.FindPath`、`screenshot.CaptureFile` 和 `stream.ServeManifest` 是独立函数，无需启动后台队列。
+封面、截图、流媒体、下载任务和 FFmpeg 安装通过业务包函数调用，例如 `cover.Ensure(ctx, code)`、`screenshot.GetThumbnail(...)`、`download.Wake()` 和 `ffmpeg.GetStatus()`，不需要构造或传递默认实例。入口在消费者启动前调用 `cover.Init(coverDir, store.GetJavCoverMetadata)`、`screenshot.Start(ctx, dataDir)`、`stream.Start(ctx, cacheDir)`、`download.Start(ctx)` 和 `ffmpeg.Init(ctx, baseDir)`；队列、锁、进程和下载进度由包内私有结构保存，后台任务随 context 取消退出。启动配置只设置一次，不支持运行时替换；空封面目录会停用刮削任务的封面下载，空截图目录会停用截图队列。读取封面、浏览列表及导出 NFO 时只查找本地封面。`cover.DownloadFromURL`、`cover.FindPath`、`screenshot.CaptureFile` 和 `stream.ServeManifest` 是独立函数，无需启动后台队列。
 
 `internal/jav` 只按抓取、翻译和后台补全划分为 `scrape`、`translation`、`enrichment` 三个子目录。抓取入口使用 `scrape.LookupJavByCode`、`scrape.ResolveJavByCodes` 等包函数；各站点实现、封面抓取、共享数据类型（`scrape/metadata`）和内部解析工具都归属于 `scrape`。`enrichment` 调用 `scrape` 获取补全数据；数据库仅引用 `scrape/metadata` 中的数据类型，无需依赖抓取客户端。
 

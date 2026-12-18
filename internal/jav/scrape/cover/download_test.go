@@ -39,34 +39,6 @@ func TestSetCoverDownloadHeadersForJavBus(t *testing.T) {
 	}
 }
 
-func TestEnqueueDeduplicatesScheduledCodes(t *testing.T) {
-	manager := &queue{
-		tasks:     make(chan string, 2),
-		scheduled: make(map[string]struct{}),
-	}
-
-	manager.Enqueue("ABC-001")
-	manager.Enqueue("abc-001")
-	manager.Enqueue(" ABC-001 ")
-	manager.Enqueue("ABC-002")
-
-	if got := len(manager.tasks); got != 2 {
-		t.Fatalf("queued tasks = %d, want 2", got)
-	}
-	if got := <-manager.tasks; got != "abc-001" {
-		t.Fatalf("first task = %q, want normalized abc-001", got)
-	}
-	if got := <-manager.tasks; got != "abc-002" {
-		t.Fatalf("second task = %q, want normalized abc-002", got)
-	}
-
-	manager.clearScheduled("ABC-001")
-	manager.Enqueue("ABC-001")
-	if got := len(manager.tasks); got != 1 {
-		t.Fatalf("queued tasks after clear = %d, want 1", got)
-	}
-}
-
 func TestDownloadCoverRejectsSmallFile(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/jpeg")
@@ -74,7 +46,7 @@ func TestDownloadCoverRejectsSmallFile(t *testing.T) {
 	}))
 	defer server.Close()
 
-	manager := &queue{coverDir: t.TempDir()}
+	manager := &downloader{coverDir: t.TempDir()}
 	err := downloadCover(context.Background(), manager.coverDir, "ABC-001", server.URL+"/small.jpg")
 	if !errors.Is(err, errInvalidCover) {
 		t.Fatalf("downloadCover error = %v, want errInvalidCover", err)
@@ -121,7 +93,7 @@ func TestDownloadCoverImageSizeLimit(t *testing.T) {
 							_, _ = w.Write(payload)
 						}))
 						defer server.Close()
-						manager := &queue{coverDir: t.TempDir()}
+						manager := &downloader{coverDir: t.TempDir()}
 						err = downloadCover(context.Background(), manager.coverDir, code, server.URL+"/cover."+format)
 						if size < 5*1024 {
 							if !errors.Is(err, errInvalidCover) {
@@ -144,7 +116,7 @@ func TestDownloadCoverImageSizeLimit(t *testing.T) {
 						if err != nil || !bytes.Equal(got, data.Bytes()) {
 							t.Fatalf("downloaded image differs from source: %v", err)
 						}
-						if err := manager.handleTask(context.Background(), code); err != nil || requests != 1 {
+						if err := manager.ensure(context.Background(), code); err != nil || requests != 1 {
 							t.Fatalf("existing cover was not reused: requests=%d err=%v", requests, err)
 						}
 						if err := os.WriteFile(path, data.Bytes()[:5*1024-1], 0o644); err != nil {
@@ -189,7 +161,7 @@ func TestDownloadCoverFromURLReplacesExistingCover(t *testing.T) {
 	}
 }
 
-func TestHandleTaskRetriesAfterSmallCover(t *testing.T) {
+func TestEnsureRetriesAfterSmallCover(t *testing.T) {
 	var small bytes.Buffer
 	if err := jpeg.Encode(&small, image.NewRGBA(image.Rect(0, 0, 120, 90)), nil); err != nil {
 		t.Fatal(err)
@@ -229,11 +201,11 @@ func TestHandleTaskRetriesAfterSmallCover(t *testing.T) {
 	}
 	t.Cleanup(func() { lookupJavByCodeAndDate = originalLookup })
 
-	manager := newQueue(t.TempDir(), func(context.Context, string) (*bool, int64, error) {
+	manager := newDownloader(t.TempDir(), func(context.Context, string) (*bool, int64, error) {
 		return nil, release, nil
 	})
-	if err := manager.handleTask(context.Background(), "ABC-001"); err != nil {
-		t.Fatalf("handleTask: %v", err)
+	if err := manager.ensure(context.Background(), "ABC-001"); err != nil {
+		t.Fatalf("ensure: %v", err)
 	}
 
 	if calls[scrape.ProviderAvsox] != 1 || calls[scrape.ProviderJavBus] != 1 {
@@ -249,7 +221,7 @@ func TestHandleTaskRetriesAfterSmallCover(t *testing.T) {
 	if !exists(manager.coverDir, "ABC-001") {
 		t.Fatal("fallback cover must be discoverable")
 	}
-	if err := manager.handleTask(context.Background(), "ABC-001"); err != nil {
+	if err := manager.ensure(context.Background(), "ABC-001"); err != nil {
 		t.Fatal(err)
 	}
 	if calls[scrape.ProviderAvsox] != 1 || calls[scrape.ProviderJavBus] != 1 {
@@ -290,21 +262,25 @@ func TestCoverProviderOrderByClassification(t *testing.T) {
 				calls = append(calls, provider)
 				return nil, scrape.ErrNotFound
 			}
-			manager := newQueue(t.TempDir(), func(_ context.Context, code string) (*bool, int64, error) {
+			manager := newDownloader(t.TempDir(), func(_ context.Context, code string) (*bool, int64, error) {
 				if code != strings.ToLower(tc.code) {
 					t.Fatalf("unexpected metadata lookup for %q", code)
 				}
 				return tc.uncensored, release, tc.lookupErr
 			})
-			err := manager.handleTask(t.Context(), tc.code)
-			if !errors.Is(err, tc.lookupErr) || !slices.Equal(calls, tc.want) {
-				t.Fatalf("calls=%v err=%v, want %v err=%v", calls, err, tc.want, tc.lookupErr)
+			err := manager.ensure(t.Context(), tc.code)
+			wantErr := tc.lookupErr
+			if wantErr == nil {
+				wantErr = errCoverNotFound
+			}
+			if !errors.Is(err, wantErr) || !slices.Equal(calls, tc.want) {
+				t.Fatalf("calls=%v err=%v, want %v err=%v", calls, err, tc.want, wantErr)
 			}
 		})
 	}
 }
 
-func TestHandleTaskFallsBackToJavMenu(t *testing.T) {
+func TestEnsureFallsBackToJavMenu(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write(bytes.Repeat([]byte("x"), int(minValidCoverSizeBytes)))
@@ -321,10 +297,10 @@ func TestHandleTaskFallsBackToJavMenu(t *testing.T) {
 		}
 		return &scrape.JavInfo{Code: code, CoverURL: server.URL + "/poster.jpg"}, nil
 	}
-	manager := newQueue(t.TempDir(), func(context.Context, string) (*bool, int64, error) {
+	manager := newDownloader(t.TempDir(), func(context.Context, string) (*bool, int64, error) {
 		return nil, 0, nil
 	})
-	if err := manager.handleTask(t.Context(), "GANA-1688"); err != nil {
+	if err := manager.ensure(t.Context(), "GANA-1688"); err != nil {
 		t.Fatal(err)
 	}
 	want := []scrape.Provider{scrape.ProviderJavBus, scrape.ProviderAvsox, scrape.ProviderJavMenu}
@@ -333,7 +309,7 @@ func TestHandleTaskFallsBackToJavMenu(t *testing.T) {
 	}
 }
 
-func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
+func TestEnsureFC2UsesBuiltInCoverProviders(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/missing.jpg" {
 			http.NotFound(w, r)
@@ -387,8 +363,8 @@ func TestHandleTaskFC2UsesBuiltInCoverProviders(t *testing.T) {
 					return nil, scrape.ErrNotFound
 				}
 			}
-			manager := newQueue(t.TempDir(), nil)
-			if err := manager.handleTask(context.Background(), " FC2PPV1234567 "); err != nil {
+			manager := newDownloader(t.TempDir(), nil)
+			if err := manager.ensure(context.Background(), " FC2PPV1234567 "); err != nil {
 				t.Fatal(err)
 			}
 			wantCalls := []scrape.Provider{scrape.ProviderAirAV}
@@ -469,9 +445,9 @@ func TestCoverProviderStopsWhenParentCanceled(t *testing.T) {
 		<-providerCtx.Done()
 		return nil, providerCtx.Err()
 	}
-	manager := newQueue(t.TempDir(), nil)
-	if err := manager.handleTask(ctx, "ABC-001"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("handleTask error = %v, want context canceled", err)
+	manager := newDownloader(t.TempDir(), nil)
+	if err := manager.ensure(ctx, "ABC-001"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ensure error = %v, want context canceled", err)
 	}
 	if calls != 1 {
 		t.Fatalf("provider calls = %d, want 1", calls)

@@ -96,7 +96,7 @@ func (work *movieSteps) recordFailure(err error) {
 }
 
 // 未启用封面服务或已有封面时跳过。否则由 cover.Ensure 按番号查找并下载封面。
-// 若 API 已触发同一番号的下载，这里会等待该下载完成。具体逻辑见 internal/jav/scrape/cover/queue.go。
+// 并发刮削同一番号时共享正在进行的封面下载。
 func (batch *Batch) downloadCover(ctx context.Context, task *models.JavScrapeMovieTask, recorder steps) error {
 	if !cover.Enabled() {
 		return recorder.skip("cover", "disabled")

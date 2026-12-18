@@ -74,8 +74,8 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 				_, _ = w.Write([]byte(strings.Repeat("x", 8192)))
 			}))
 			defer server.Close()
-			cover.Start(t.Context(), t.TempDir(), nil)
-			defer cover.Start(t.Context(), "", nil)
+			cover.Init(t.TempDir(), nil)
+			defer cover.Init("", nil)
 			cache := &delayedSeriesCache{server.URL + "/cover.jpg", make(chan struct{}, count), make(chan struct{})}
 			scrape.SetCache(cache)
 			defer scrape.SetCache(nil)

@@ -414,16 +414,11 @@ func enrichJavIdolSummary(ctx context.Context, item *dbpkg.JavIdolSummary, cover
 	if coverDir == "" || item.CoverCode == "" {
 		return
 	}
-	if item.CoverJavID != nil && item.CoverCode != "" {
-		if !cover.Exists(item.CoverCode) {
-			cover.Enqueue(item.CoverCode)
-		}
+	if item.CoverJavID != nil {
 		return
 	}
-	if item.CoverCode != "" {
-		if _, ok := cover.FindPath(coverDir, item.CoverCode); ok {
-			return
-		}
+	if _, ok := cover.FindPath(coverDir, item.CoverCode); ok {
+		return
 	}
 	codes, err := dbpkg.Default().ListIdolCoverCodes(ctx, item.ID, nil)
 	if err != nil {
@@ -442,8 +437,5 @@ func enrichJavIdolSummary(ctx context.Context, item *dbpkg.JavIdolSummary, cover
 	}
 	if chosen != "" {
 		item.CoverCode = chosen
-		if !cover.Exists(chosen) {
-			cover.Enqueue(chosen)
-		}
 	}
 }
