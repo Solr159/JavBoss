@@ -361,7 +361,11 @@ func TestSeriesStudioStepOutcomes(test *testing.T) {
 	check := func(status, detail string) {
 		test.Helper()
 		job := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code}
-		if err := batch.fill(test.Context(), &job); err != nil {
+		work, err := batch.fillCover(test.Context(), &job)
+		if err != nil {
+			test.Fatal(err)
+		}
+		if err := work.fillMetadata(test.Context(), &job); err != nil {
 			test.Fatal(err)
 		}
 		if len(job.Steps) != 5 || job.Steps[3].Name != "series_studio" || job.Steps[3].Status != status || job.Steps[3].Data != nil {
@@ -525,4 +529,59 @@ func waitSubscribers(test *testing.T, count int) {
 		time.Sleep(time.Millisecond)
 	}
 	test.Fatal("subscriber timeout")
+}
+
+func TestQueuedMovieAcrossBatches(test *testing.T) {
+	for _, outcome := range []string{"continue", "cancel", "changed code"} {
+		test.Run(outcome, func(test *testing.T) {
+			conn := openTaskDB(test)
+			store := db.NewStore(conn)
+			previous := db.SetDefault(store)
+			defer db.SetDefault(previous)
+			movie := models.Jav{Code: "ABC-001"}
+			if err := conn.Create(&movie).Error; err != nil {
+				test.Fatal(err)
+			}
+			file := models.JavScrapeFileTask{JavID: movie.ID, Code: movie.Code}
+			first, second := newBatch(test), newBatch(test)
+			firstMetadata, err := first.prepareCover(first.ctx, &file)
+			if err != nil {
+				test.Fatal(err)
+			}
+			secondMetadata, err := second.prepareCover(second.ctx, &file)
+			if err != nil {
+				test.Fatal(err)
+			}
+			first.cancel()
+			if _, err := firstMetadata(); !errors.Is(err, context.Canceled) {
+				test.Fatalf("first batch cancellation = %v", err)
+			}
+			job, err := store.MovieTask(test.Context(), movie.ID)
+			if err != nil || job.Status != "pending" || len(job.Steps) != 1 || job.Steps[0].Name != "cover" {
+				test.Fatalf("expected one shared cover step, got %+v, err=%v", job, err)
+			}
+			want := "success"
+			switch outcome {
+			case "cancel":
+				second.cancel()
+				want = "canceled"
+			case "changed code":
+				if err := conn.Model(&movie).Update("code", "ABC-002").Error; err != nil {
+					test.Fatal(err)
+				}
+				want = "failed"
+			}
+			_, err = secondMetadata()
+			if (err == nil) != (want == "success") || errors.Is(err, context.Canceled) != (want == "canceled") {
+				test.Fatalf("second batch error = %v, want %s", err, want)
+			}
+			job, err = store.MovieTask(test.Context(), movie.ID)
+			if err != nil || job.Status != want || job.Finished == 0 {
+				test.Fatalf("final job = %+v, err=%v, want %s", job, err, want)
+			}
+			if want != "success" && len(job.Steps) != 1 {
+				test.Fatalf("unexpected metadata steps: %+v", job.Steps)
+			}
+		})
+	}
 }

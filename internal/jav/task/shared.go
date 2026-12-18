@@ -13,15 +13,17 @@ type movieWork func(context.Context, *models.JavScrapeMovieTask, *flight) error
 // flight 表示一次可被多个文件等待的查询或补全。mu 保护进度快照和监听器，
 // coordinator 保护订阅计数和任务归属。等待方在 done 关闭后读取最终结果。
 type flight struct {
-	mu          sync.Mutex
-	snapshot    []models.JavScrapeStep
-	listeners   map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error
-	done        chan struct{}
-	cancel      context.CancelFunc
-	subscribers int
-	abandoned   bool
-	result      models.JavScrapeMovieTask
-	err         error
+	mu            sync.Mutex
+	snapshot      []models.JavScrapeStep
+	listeners     map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error
+	done          chan struct{}
+	coverDone     chan struct{}
+	startMetadata func()
+	cancel        context.CancelFunc
+	subscribers   int
+	abandoned     bool
+	result        models.JavScrapeMovieTask
+	err           error
 }
 
 // 影片尚未确定时，把查询步骤同步到每个等待中的文件。发送和退订共用一把锁，避免退订后继续写入。
@@ -35,7 +37,7 @@ func (shared *flight) publish(rows []models.JavScrapeStep) error {
 	return nil
 }
 
-// shared 让相同请求共用一次执行。resolve 按候选番号共享，movie 按影片 ID 共享。
+// shared 按候选番号共享查询并同步文件进度。影片补全通过 prepareCover 独立订阅。
 // 跨批次只复用正在执行的任务，同一批次还可以直接读取已完成的结果。
 func (batch *Batch) shared(ctx context.Context, key string, job models.JavScrapeMovieTask, file *models.JavScrapeFileTask, run movieWork) (models.JavScrapeMovieTask, error) {
 	if err := ctx.Err(); err != nil {
@@ -45,12 +47,8 @@ func (batch *Batch) shared(ctx context.Context, key string, job models.JavScrape
 	defer batch.unsubscribe(key, shared)
 
 	if file != nil {
-		if job.JavID == 0 {
-			defer shared.stopUpdates(file)
-			if err := batch.followLookup(shared, file); err != nil {
-				return job, err
-			}
-		} else if err := progress(batch.store.SaveFileTask(file)); err != nil {
+		defer shared.stopUpdates(file)
+		if err := batch.followLookup(shared, file); err != nil {
 			return job, err
 		}
 	}
@@ -80,7 +78,12 @@ func (batch *Batch) subscribe(ctx context.Context, key string, job *models.JavSc
 			cancel:    cancel,
 		}
 		coordinator.running[key] = shared
-		go batch.runShared(workCtx, key, *job, shared, run)
+		if job.JavID != 0 {
+			shared.coverDone = make(chan struct{})
+			go batch.prepareMovie(workCtx, key, *job, shared)
+		} else {
+			go batch.runShared(workCtx, key, *job, shared, run)
+		}
 	}
 	batch.cache[key] = shared
 	shared.subscribers++
@@ -100,6 +103,11 @@ func (batch *Batch) unsubscribe(key string, shared *flight) {
 	}
 	coordinator.Unlock()
 	if last {
+		// 最后一个订阅者可能在封面阶段取消，仍需保存取消状态并释放影片锁。
+		if shared.coverDone != nil {
+			<-shared.coverDone
+			shared.startMetadata()
+		}
 		<-shared.done
 	}
 }
@@ -123,29 +131,11 @@ func (shared *flight) stopUpdates(file *models.JavScrapeFileTask) {
 	shared.mu.Unlock()
 }
 
-// runShared 执行一次共享工作。查询阶段通过快照报告进度。补全阶段已有影片 ID，
-// 需持有影片锁，直到最终状态保存并通知等待方。
+// runShared 执行番号查询，影片补全由 prepareMovie 分阶段执行。
 func (batch *Batch) runShared(ctx context.Context, key string, job models.JavScrapeMovieTask, shared *flight, run movieWork) {
 	defer shared.cancel()
-	var err error
-	var release func()
-	if job.JavID != 0 {
-		release, err = acquireMovie(ctx, job.JavID)
-		if err == nil {
-			defer release()
-			job.Started = now()
-			err = progress(batch.store.SaveMovieTask(&job))
-		}
-	}
-	if err == nil {
-		err = run(ctx, &job, shared)
-	}
+	err := run(ctx, &job, shared)
 	finishMovie(&job, err)
-	if release != nil {
-		if saveErr := progress(batch.store.SaveMovieTask(&job)); saveErr != nil {
-			err = saveErr
-		}
-	}
 	shared.finish(key, job, err)
 }
 

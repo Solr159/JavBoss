@@ -52,7 +52,8 @@ func (c *delayedSeriesCache) Get(key string, _ time.Time) ([]byte, bool, error) 
 func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 	for _, stop := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancel=%t", stop), func(t *testing.T) {
-			const count = task.MetadataConcurrency + 4
+			// 超过旧的 256 个文件窗口，元数据全部阻塞时仍应下载最后一张封面。
+			const count = 260
 			conn, err := db.Open(filepath.Join(t.TempDir(), "links.db"))
 			if err != nil {
 				t.Fatal(err)
@@ -107,7 +108,7 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			done := make(chan struct{})
 			go func() { links.Wait(); close(done) }()
 			defer func() { release(); <-done }()
-			deadline := time.After(5 * time.Second)
+			deadline := time.After(45 * time.Second)
 			for range task.MetadataConcurrency {
 				select {
 				case <-cache.blocked:
@@ -133,9 +134,21 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 				t.Fatal("scan finished before enrichment")
 			default:
 			}
+			allTasks := func(ctx context.Context) (db.ScrapePage, error) {
+				page, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
+				for err == nil && int64(len(page.Tasks)) < page.Total {
+					var more db.ScrapePage
+					more, err = store.ScrapePage(ctx, dir.ID, "", "", len(page.Tasks))
+					if len(more.Tasks) == 0 {
+						break
+					}
+					page.Tasks = append(page.Tasks, more.Tasks...)
+				}
+				return page, err
+			}
 			// All covers must finish even while all metadata slots are blocked.
 			for {
-				page, err := store.ScrapePage(ctx, dir.ID, "", "", 0)
+				page, err := allTasks(ctx)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -178,7 +191,7 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			}
 			release()
 			<-done
-			page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
+			page, err := allTasks(t.Context())
 			if err != nil || page.Counts[want] != count {
 				t.Fatalf("finished counts=%v err=%v", page.Counts, err)
 			}

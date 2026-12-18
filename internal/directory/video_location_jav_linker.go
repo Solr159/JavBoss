@@ -14,18 +14,18 @@ import (
 const (
 	javLinkWorkerCount = 4
 	javLinkQueueSize   = 4096
-	// Bound the number of files holding a shared job while metadata lags behind covers.
-	javMovieWindow = 256
 )
 
 type javLinkBatch struct {
-	ctx          context.Context
-	batch        *task.Batch
-	tasks        chan *models.JavScrapeFileTask
-	seen         map[int64]struct{}
-	workers      sync.WaitGroup
-	movies       chan *models.JavScrapeFileTask
-	movieWorkers sync.WaitGroup
+	ctx             context.Context
+	batch           *task.Batch
+	tasks           chan *models.JavScrapeFileTask
+	seen            map[int64]struct{}
+	workers         sync.WaitGroup
+	covers          chan *models.JavScrapeFileTask
+	coverWorkers    sync.WaitGroup
+	metadata        chan func()
+	metadataWorkers sync.WaitGroup
 }
 
 func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger string) (*Summary, error) {
@@ -39,16 +39,28 @@ func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger str
 	return summary, errors.Join(err, batch.Finish(err))
 }
 
-// Keep slow provider and cover requests out of the file lookup pool. The
-// shared job limits cover and metadata concurrency independently.
+// 封面完成后只排入元数据任务，不等待其完成。每个阶段都要排空已取消的任务。
 func (b *javLinkBatch) start() {
-	b.movies = make(chan *models.JavScrapeFileTask, javLinkQueueSize)
-	for range javMovieWindow {
-		b.movieWorkers.Go(func() {
-			for t := range b.movies {
-				if err := b.batch.Complete(t); err != nil && !errors.Is(err, context.Canceled) {
-					logging.Error("movie enrichment failed location=%d err=%v", t.LocationID, err)
+	b.covers = make(chan *models.JavScrapeFileTask, javLinkQueueSize)
+	b.metadata = make(chan func())
+	ready := make(chan func())
+	b.metadataWorkers.Go(func() { dispatchMetadata(b.metadata, ready) })
+	for range task.MetadataConcurrency {
+		b.metadataWorkers.Go(func() {
+			for run := range ready {
+				run()
+			}
+		})
+	}
+	for range task.CoverConcurrency {
+		b.coverWorkers.Go(func() {
+			for file := range b.covers {
+				complete, err := b.batch.PrepareCover(file)
+				if err != nil {
+					logEnrichmentError(file.LocationID, err)
+					continue
 				}
+				b.metadata <- func() { logEnrichmentError(file.LocationID, complete()) }
 			}
 		})
 	}
@@ -83,9 +95,11 @@ func (b *javLinkBatch) Wait() {
 	}
 	close(b.tasks)
 	b.workers.Wait()
-	if b.movies != nil {
-		close(b.movies)
-		b.movieWorkers.Wait()
+	if b.covers != nil {
+		close(b.covers)
+		b.coverWorkers.Wait()
+		close(b.metadata)
+		b.metadataWorkers.Wait()
 	}
 }
 
@@ -98,7 +112,7 @@ func (b *javLinkBatch) worker() {
 		}
 		if err == nil && t.JavID != 0 {
 			progress.record(true)
-			b.movies <- t
+			b.covers <- t
 			continue
 		}
 		// A skipped file or failed override may still have an existing link.
@@ -109,6 +123,38 @@ func (b *javLinkBatch) worker() {
 			} else if v != nil && v.JavID != nil {
 				progress.record(true)
 			}
+		}
+	}
+}
+
+func logEnrichmentError(locationID int64, err error) {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		logging.Error("movie enrichment failed location=%d err=%v", locationID, err)
+	}
+}
+
+// 元数据慢时按入队顺序暂存后续工作，不为每项等待中的任务创建协程。
+// 输入关闭后仍要排空队列，确保取消时也能完成退订和状态保存。
+func dispatchMetadata(input <-chan func(), ready chan<- func()) {
+	defer close(ready)
+	var pending []func()
+
+	for input != nil || len(pending) > 0 {
+		var output chan<- func()
+		var next func()
+		if len(pending) > 0 {
+			output, next = ready, pending[0]
+		}
+		select {
+		case work, ok := <-input:
+			if !ok {
+				input = nil
+				continue
+			}
+			pending = append(pending, work)
+		case output <- next:
+			pending[0] = nil
+			pending = pending[1:]
 		}
 	}
 }
