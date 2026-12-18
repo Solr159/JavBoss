@@ -20,13 +20,14 @@ const (
 )
 
 type idolAvatarJob struct {
-	dir           string
-	loadIndex     func(context.Context) (gfriends.Index, error)
-	download      func(context.Context, int64, ...string) (string, error)
-	now           func() time.Time
-	mu            sync.Mutex
-	retryAt       map[int64]time.Time
-	sourceRetryAt time.Time
+	dir             string
+	loadIndex       func(context.Context) (gfriends.Index, error)
+	download        func(context.Context, int64, ...string) (string, error)
+	now             func() time.Time
+	mu              sync.Mutex
+	retryAt         map[int64]time.Time
+	sourceRetryAt   time.Time
+	sourceRetryStep int
 }
 
 // StartIdolAvatarEnrichment downloads missing portraits independently of profile
@@ -51,7 +52,29 @@ func StartIdolAvatarEnrichment(ctx context.Context, interval time.Duration) {
 		now:     time.Now,
 		retryAt: make(map[int64]time.Time),
 	}
-	startPeriodicJob(ctx, interval, "idol avatar", job.run)
+	go job.schedule(ctx, interval)
+}
+
+func (job *idolAvatarJob) schedule(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if err := job.run(ctx); err != nil && ctx.Err() == nil {
+			logging.Error("idol avatar enrichment failed: %v", err)
+		}
+		// A request can fail just after a tick. Wake at the retry deadline
+		// so a one-minute delay doesn't turn into two minutes.
+		var retry <-chan time.Time
+		if delay := job.sourceRetryAt.Sub(job.now()); delay > 0 {
+			retry = time.After(delay)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		case <-retry:
+		}
+	}
 }
 
 func (job *idolAvatarJob) run(ctx context.Context) error {
@@ -102,10 +125,14 @@ func (job *idolAvatarJob) run(ctx context.Context) error {
 	index, err := job.loadIndex(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			job.sourceRetryAt = job.now().Add(idolAvatarRetryDelay)
+			minutes := [...]time.Duration{1, 1, 1, 2, 5, 10}
+			job.sourceRetryAt = job.now().Add(minutes[job.sourceRetryStep] * time.Minute)
+			job.sourceRetryStep = min(job.sourceRetryStep+1, len(minutes)-1)
 		}
 		return err
 	}
+	job.sourceRetryAt = time.Time{}
+	job.sourceRetryStep = 0
 	// A bounded queue and two workers keep downloads asynchronous without
 	// allowing a large library to create an unbounded number of goroutines.
 	tasks := make(chan int)
