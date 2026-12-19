@@ -51,10 +51,12 @@ type JavScrapeStep struct {
 }
 
 type ScrapeAttempt struct {
-	Provider string `json:"provider"`
-	Code     string `json:"code"`
-	Status   string `json:"status"`
-	Duration int64  `json:"duration_ms"`
+	Provider  string `json:"provider"`
+	Code      string `json:"code"`
+	CodeGroup string `json:"code_group,omitempty"`
+	Cached    bool   `json:"cached,omitempty"`
+	Status    string `json:"status"`
+	Duration  int64  `json:"duration_ms"`
 }
 
 const (

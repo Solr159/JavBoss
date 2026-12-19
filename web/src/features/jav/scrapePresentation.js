@@ -53,7 +53,7 @@ export function readAttempts(values) {
     : []
 }
 
-export function failureMessage(error = '') {
+export function failureMessage(error = '', fallback) {
   if (/video location missing or replaced/i.test(error))
     return zh(
       '文件已移除或被替换，请重新扫描目录。',
@@ -91,18 +91,35 @@ export function failureMessage(error = '') {
       '无法连接数据源，请检查网络和代理设置。',
       'Could not reach the source. Check your network and proxy settings.'
     )
-  return zh(
-    '未能完成操作。可展开查看错误详情，或稍后重试。',
-    'The operation failed. Review the error details or try again later.'
+  return (
+    fallback ??
+    zh(
+      '未能完成操作。可展开查看错误详情，或稍后重试。',
+      'The operation failed. Review the error details or try again later.'
+    )
   )
 }
 
-export function describeStep(step) {
+export function describeStep(step, attempts = readAttempts(step.attempts)) {
   const { name, status, data, error } = step
-  if (status === 'failed')
+  if (status === 'failed') {
+    if (name === 'metadata') {
+      const failed = attempts.filter((attempt) => attempt.status === 'failed')
+      if (failed.length) {
+        const sources = [...new Set(failed.map((attempt) => attempt.provider))].join(zh('、', ', '))
+        const misses = attempts.filter((attempt) => attempt.status === 'not_found').length
+        const summary = zh(`${sources} 查询失败。`, `Lookup failed on ${sources}. `)
+        const fallback =
+          misses && misses + failed.length === attempts.length
+            ? zh('其余查询均未匹配。', 'No other lookup found a match.')
+            : zh('请稍后重试。', 'Try again later.')
+        return summary + failureMessage(error, fallback)
+      }
+    }
     return error
       ? failureMessage(error)
       : zh('此步骤未完成，请稍后重试。', 'This step failed. Try again later.')
+  }
   if (status === 'canceled') return zh('此步骤已停止。', 'This step was canceled.')
   if (status === 'pending') return zh('等待执行。', 'Waiting to start.')
   if (status === 'running') {

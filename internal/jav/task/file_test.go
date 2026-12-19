@@ -347,3 +347,61 @@ func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
 		return nil
 	}))
 }
+
+func TestIdentifyStepPersistsCandidateGroups(t *testing.T) {
+	store := taskDB(t)
+	dir, err := store.CreateDirectory(t.Context(), t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scrape.SetCache(&noMatchCache{})
+	defer scrape.SetCache(nil)
+	batch := newBatch(t)
+	for _, test := range []struct {
+		filename                         string
+		codes, censored, uncensored, fc2 []string
+	}{
+		{"FUN2048.mp4", []string{"FUN-2048", "FUN2048"}, []string{"FUN-2048"}, []string{"FUN2048", "FUN-2048"}, nil},
+		{"FC2PPV0012345.mp4", []string{"FC2-PPV-0012345"}, nil, nil, []string{"FC2-PPV-0012345"}},
+	} {
+		t.Run(test.filename, func(t *testing.T) {
+			video := models.Video{Fingerprint: test.filename}
+			if err := store.CreateVideo(t.Context(), &video); err != nil {
+				t.Fatal(err)
+			}
+			loc, err := store.UpsertVideoLocation(t.Context(), video.ID, dir.ID, test.filename, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			row, err := batch.Queue(loc.ID, video.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := batch.Link(row); !errors.Is(err, errUnmatched) {
+				t.Fatalf("expected a cache miss, got %v", err)
+			}
+			detail, err := store.ScrapeDetail(t.Context(), row.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(detail.Steps) < 2 || detail.Steps[1].Name != "identify" {
+				t.Fatalf("missing identification step: %+v", detail.Steps)
+			}
+			data, err := json.Marshal(detail.Steps[1].Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result struct {
+				Codes  []string            `json:"codes"`
+				Groups map[string][]string `json:"codes_by_group"`
+			}
+			if err := json.Unmarshal(data, &result); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(result.Codes, test.codes) || !slices.Equal(result.Groups["censored"], test.censored) ||
+				!slices.Equal(result.Groups["uncensored"], test.uncensored) || !slices.Equal(result.Groups["fc2"], test.fc2) {
+				t.Fatalf("unexpected identification data: %s", data)
+			}
+		})
+	}
+}

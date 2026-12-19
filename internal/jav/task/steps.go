@@ -68,7 +68,7 @@ func (recorder steps) run(ctx context.Context, name string, runStep func(context
 	return err
 }
 
-// 已发布的快照可能仍引用原切片。复制后再更新对应数据源、番号的请求状态。
+// 已发布的快照可能仍引用原切片。复制后再更新对应数据源、番号和匹配规则的请求状态。
 func recordAttempt(step *models.JavScrapeStep, attempt models.ScrapeAttempt) {
 	attempts := slices.Clone(step.Attempts)
 	if attempt.Status == "running" {
@@ -76,7 +76,8 @@ func recordAttempt(step *models.JavScrapeStep, attempt models.ScrapeAttempt) {
 		return
 	}
 	for index, prior := range attempts {
-		if prior.Provider == attempt.Provider && prior.Code == attempt.Code && prior.Status == "running" {
+		if prior.Provider == attempt.Provider && prior.Code == attempt.Code &&
+			prior.CodeGroup == attempt.CodeGroup && prior.Status == "running" {
 			attempts[index] = attempt
 			step.Attempts = attempts
 			return

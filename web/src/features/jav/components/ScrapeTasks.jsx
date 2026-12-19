@@ -131,6 +131,49 @@ function Duration({ started, finished }) {
   return finished ? formatDuration(started, finished) : <LiveDuration started={started} />
 }
 
+const lookupRules = {
+  censored: [
+    zh('有码规则', 'Censored rule'),
+    'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200',
+  ],
+  uncensored: [
+    zh('无码规则', 'Uncensored rule'),
+    'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200',
+  ],
+  fc2: [
+    zh('FC2 规则', 'FC2 rule'),
+    'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  ],
+}
+
+function LookupRule({ group }) {
+  if (!Object.hasOwn(lookupRules, group)) return null
+  const [name, color] = lookupRules[group]
+  return <span className={`shrink-0 rounded px-1 text-[11px] font-medium ${color}`}>{name}</span>
+}
+
+function StepDescription({ step, attempts }) {
+  const codes = step.name === 'identify' && step.status === 'success' && step.data?.codes_by_group
+  const groups =
+    codes &&
+    Object.keys(lookupRules).filter((group) => Array.isArray(codes[group]) && codes[group].length)
+  if (!groups?.length) {
+    return <p className="text-zinc-600 dark:text-ui-secondary">{describeStep(step, attempts)}</p>
+  }
+  return (
+    <ul aria-label={zh('候选番号', 'Candidate codes')} className="space-y-1">
+      {groups.map((group) => (
+        <li key={group} className="flex items-baseline gap-1.5">
+          <LookupRule group={group} />
+          <span className="min-w-0 text-zinc-600 dark:text-ui-secondary">
+            {codes[group].join(zh('、', ', '))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function SourceLookups({ attempts, ordered }) {
   const List = ordered ? 'ol' : 'ul'
   if (!attempts.length) return null
@@ -139,12 +182,13 @@ function SourceLookups({ attempts, ordered }) {
     failed: zh('查询失败', 'Lookup failed'),
     running: zh('查询中', 'Looking up'),
     not_found: zh('未匹配', 'No match'),
+    type_mismatch: zh('返回无码影片，已跳过', 'Skipped uncensored result'),
     canceled: zh('已取消', 'Canceled'),
   }
   return (
     <List
       aria-label={zh('数据源查询记录', 'Source lookups')}
-      className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-4"
+      className={`mt-1 flex text-[11px] leading-4 ${ordered ? 'flex-col gap-1' : 'flex-wrap gap-x-3 gap-y-0.5'}`}
     >
       {attempts.map((a, i) => (
         <li
@@ -156,11 +200,15 @@ function SourceLookups({ attempts, ordered }) {
               {i + 1}
             </span>
           )}
+          <LookupRule group={a.code_group} />
           <span className="font-medium">{a.provider}</span>
           {a.code && (
             <span className="break-all text-zinc-500 dark:text-ui-secondary">{a.code}</span>
           )}
           <span className={tone(a.status)}>{results[a.status] || label(a.status)}</span>
+          {a.cached && (
+            <span className="text-zinc-500 dark:text-ui-secondary">{zh('来自缓存', 'Cached')}</span>
+          )}
           {a.status !== 'running' && (
             <span className="tabular-nums text-zinc-500 dark:text-ui-secondary">
               {elapsed(a.duration_ms)}
@@ -288,6 +336,7 @@ function TaskSteps({ task, steps, shared }) {
       <ol className="mt-1 divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-ui-border dark:border-ui-border">
         {steps.map((s, i) => {
           const isShared = shared && i >= task.file_step_count
+          const attempts = readAttempts(s.attempts)
           const localMiss = s.name === 'local' && s.status === 'not_found'
           return (
             <li
@@ -306,11 +355,8 @@ function TaskSteps({ task, steps, shared }) {
                 )}
               </div>
               <div className="col-span-3 col-start-2 row-start-2 min-w-0 [overflow-wrap:anywhere] [@container(min-width:36rem)]:col-span-1 [@container(min-width:36rem)]:col-start-3 [@container(min-width:36rem)]:row-start-1">
-                <p className="text-zinc-600 dark:text-ui-secondary">{describeStep(s)}</p>
-                <SourceLookups
-                  attempts={readAttempts(s.attempts)}
-                  ordered={s.name === 'metadata'}
-                />
+                <StepDescription step={s} attempts={attempts} />
+                <SourceLookups attempts={attempts} ordered={s.name === 'metadata'} />
                 {s.status === 'failed' && <ErrorDetails error={s.error} />}
               </div>
               <span className={'text-right font-medium ' + tone(s.status)}>

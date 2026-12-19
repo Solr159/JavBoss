@@ -27,9 +27,14 @@ func LookupJavByCodeAndDate(ctx context.Context, code string, provider Provider,
 }
 
 // LookupJavByCode optionally filters results by proximity to a UTC release date.
-func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provider Provider, releaseUnix ...int64) (movie *JavInfo, lookupErr error) {
-	finish := observe(ctx, provider, code)
-	defer func() { finish(movie, lookupErr) }()
+func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provider Provider, releaseUnix ...int64) (*JavInfo, error) {
+	return c.lookupJavByCode(ctx, code, provider, "", releaseUnix...)
+}
+
+func (c *MetadataClient) lookupJavByCode(ctx context.Context, code string, provider Provider, group codeGroup, releaseUnix ...int64) (movie *JavInfo, lookupErr error) {
+	finish := observe(ctx, provider, code, group)
+	fromCache := false
+	defer func() { finish(movie, lookupErr, fromCache) }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -52,6 +57,7 @@ func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provi
 	refresh, _ := ctx.Value(movieCacheKey{}).(bool)
 	if !refresh {
 		if cached, ok, err := lookupCacheGet[JavInfo](c, key); ok {
+			fromCache = true
 			if cached != nil && !metadata.MatchesProviderReleaseDate(cached.ReleaseUnix, releaseUnix...) {
 				return nil, ErrNotFound
 			}
@@ -67,6 +73,7 @@ func (c *MetadataClient) LookupJavByCode(ctx context.Context, code string, provi
 			}
 			cached, ok, err := lookupCacheGet[JavInfo](c, codeKey)
 			if ok && err == nil && cached != nil && matches(cached.ReleaseUnix, releaseUnix...) {
+				fromCache = true
 				return cached, nil
 			}
 		}
