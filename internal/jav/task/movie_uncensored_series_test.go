@@ -56,7 +56,7 @@ func TestFillMovieUncensoredSeriesAvsox(test *testing.T) {
 			if tc.state == &uncensored {
 				wantKeys = []string{testReleaseKey + "v4:jav:avsox:lookup_jav:UNC-001"}
 			} else {
-				wantKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:UNC-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:UNC-001", testReleaseKey + "v4:jav:freejavbt:lookup_jav:UNC-001"}
+				wantKeys = []string{testReleaseKey + "v1:jav:avbase:lookup_jav:UNC-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:UNC-001", testReleaseKey + "v8:jav:javbus:lookup_jav:UNC-001"}
 			}
 			if !reflect.DeepEqual(cache.keys, wantKeys) {
 				test.Fatalf("lookups=%v, want %v", cache.keys, wantKeys)

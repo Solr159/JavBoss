@@ -239,11 +239,7 @@ export function describeStep(step) {
       )
     }
     case 'series':
-      if (data.no_series)
-        return zh(
-          'AVBase 已匹配影片，已标记为无系列。',
-          'AVBase matched the movie. Marked as standalone.'
-        )
+      if (data.no_series) return zh('已将影片标记为无系列。', 'Movie marked as standalone.')
       return zh('已关联系列「' + data.series + '」', 'Linked to the series “' + data.series + '”')
     case 'series_studio':
       if (!data.series) return zh('已关联系列与片商。', 'Linked the series to its studio.')

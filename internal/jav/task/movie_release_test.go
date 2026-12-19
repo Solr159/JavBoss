@@ -28,11 +28,12 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(test *testing.T) {
 	match := scrape.JavInfo{ReleaseUnix: testReleaseUnix + 10*86400, Studio: "Right Studio", Series: "Right Series", Actors: []string{"Right Idol"}}
 	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{
 		testReleaseKey + "v4:jav:freejavbt:lookup_jav:IDOL-FALLBACK": match,
-		testReleaseKey + "v4:jav:freejavbt:lookup_jav:SERIES-ONLY":   match,
+		testReleaseKey + "v8:jav:javbus:lookup_jav:SERIES-ONLY":      match,
 		testReleaseKey + "v1:jav:avbase:lookup_jav:NO-MATCH":         wrong,
 		testReleaseKey + "v5:jav:javmenu:lookup_jav:NO-MATCH":        unknown,
 		testReleaseKey + "v4:jav:javdatabase:lookup_jav:NO-MATCH":    wrong,
 		testReleaseKey + "v4:jav:freejavbt:lookup_jav:NO-MATCH":      wrong,
+		testReleaseKey + "v8:jav:javbus:lookup_jav:NO-MATCH":         wrong,
 		testReleaseKey + "v4:jav:avsox:lookup_jav:IDOL-FALLBACK":     unknown,
 		testReleaseKey + "v4:jav:avsox:lookup_jav:FALLBACK":          match,
 		testReleaseKey + "v8:jav:javbus:lookup_jav:FALLBACK":         wrong,
@@ -69,7 +70,7 @@ func TestEnrichmentRequiresMatchingReleaseAcrossProviders(test *testing.T) {
 			}
 		case "SERIES-ONLY":
 			if got.Series == nil || got.Series.Name != match.Series || got.StudioID != nil || len(got.Idols) != 0 {
-				test.Fatalf("unexpected FreeJavBT result: %+v", got)
+				test.Fatalf("unexpected JavBus result: %+v", got)
 			}
 		case "STUDIO-ONLY":
 			if got.Studio == nil || got.Studio.Name != match.Studio || got.SeriesID != nil {
