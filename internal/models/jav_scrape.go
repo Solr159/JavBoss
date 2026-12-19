@@ -1,5 +1,15 @@
 package models
 
+// 文件调度阶段由队列和 worker 写入。影片任务只记录共享工作的进度和结果。
+const (
+	ScrapePendingScrape     = "pending_scrape"
+	ScrapeScraping          = "scraping"
+	ScrapePendingCover      = "pending_cover"
+	ScrapeDownloadingCover  = "downloading_cover"
+	ScrapePendingEnrichment = "pending_enrichment"
+	ScrapeEnriching         = "enriching"
+)
+
 // Each location keeps its last file run. JavID joins the current movie progress.
 type JavScrapeFileTask struct {
 	ID          int64           `json:"id" gorm:"primaryKey"`

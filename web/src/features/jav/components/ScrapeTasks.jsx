@@ -11,6 +11,8 @@ import {
   useRef,
 } from 'react'
 import {
+  activeScrapeStatuses,
+  scrapeQueueLabels,
   describeStep,
   elapsed,
   failureMessage,
@@ -62,8 +64,7 @@ const TaskPagination = memo(function TaskPagination({ total, offset, onChange })
 
 const names = {
   pending: ['等待中', 'Pending'],
-  pending_scrape: ['等待刮削', 'Awaiting scrape'],
-  pending_enrichment: ['等待补全', 'Awaiting enrichment'],
+  ...scrapeQueueLabels,
   running: ['执行中', 'Running'],
   failed: ['失败', 'Failed'],
   partial: ['部分成功', 'Partial'],
@@ -78,14 +79,9 @@ const names = {
   retry: ['重试', 'Retry'],
 }
 const label = (k) => (Object.hasOwn(names, k) ? zh(...names[k]) : k)
-const taskLabel = (task) =>
-  task.status === 'pending_enrichment'
-    ? zh('已刮削，等待补全', 'Scraped, awaiting enrichment')
-    : label(task.status)
-const activeStatuses = ['running', 'pending_scrape', 'pending_enrichment']
 const filters = [
   '',
-  ...activeStatuses,
+  ...activeScrapeStatuses,
   'success',
   'partial',
   'unmatched',
@@ -199,7 +195,7 @@ export function VideoScrapeDetails({ task, expanded, onToggle, current }) {
         <strong className="shrink-0 text-sm font-semibold">
           {current ? zh('本次刮削', 'Current scrape') : zh('最近一次刮削', 'Last scrape')}
         </strong>
-        <span className={tone(task.status)}>{taskLabel(task)}</span>
+        <span className={tone(task.status)}>{label(task.status)}</span>
         <span className="ml-auto shrink-0 tabular-nums text-zinc-500 dark:text-ui-secondary">
           <TaskClock active={!!task.started && !task.finished}>
             <Duration started={task.started} finished={task.finished} />
@@ -214,7 +210,7 @@ export function VideoScrapeDetails({ task, expanded, onToggle, current }) {
 
 function Details({ task, action, busy }) {
   const steps = task.steps || []
-  const retry = task.finished > 0 && !activeStatuses.includes(task.status) && (
+  const retry = task.finished > 0 && !activeScrapeStatuses.includes(task.status) && (
     <button
       type="button"
       className={button + ' ml-auto shrink-0 !py-1'}
@@ -228,7 +224,7 @@ function Details({ task, action, busy }) {
     <div className="mb-1.5 rounded-md bg-zinc-50 px-2 py-1 text-xs leading-4 [container-type:inline-size] dark:bg-ui-muted sm:px-3">
       <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
         <strong className="font-semibold">{zh('刮削详情', 'Scrape details')}</strong>
-        <span className={tone(task.status)}>{taskLabel(task)}</span>
+        <span className={tone(task.status)}>{label(task.status)}</span>
         <span className="text-zinc-500 dark:text-ui-secondary">
           {zh(
             '共 ' + steps.length + ' 个步骤',
@@ -504,7 +500,7 @@ export default function ScrapeTasks({ directoryId }) {
   }
   const counts = page?.counts || {}
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
-  const unfinished = activeStatuses.reduce((sum, key) => sum + (counts[key] || 0), 0)
+  const unfinished = activeScrapeStatuses.reduce((sum, key) => sum + (counts[key] || 0), 0)
   const done = total - unfinished - (counts.canceled || 0)
   const active = page?.scan?.status === 'running'
   const notices = (
@@ -632,7 +628,7 @@ export default function ScrapeTasks({ directoryId }) {
                   code={t.jav_id > 0 ? t.code : ''}
                   shared={t.jav_id > 0 && t.shared}
                   status={t.status}
-                  statusText={t.current ? stepTitle(t.current) : taskLabel(t)}
+                  statusText={t.current ? stepTitle(t.current) : label(t.status)}
                   started={t.started}
                   finished={t.finished}
                   expanded={expanded === t.id}

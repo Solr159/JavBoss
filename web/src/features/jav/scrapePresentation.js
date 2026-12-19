@@ -1,6 +1,13 @@
 import { zh } from '@/utils/i18n'
 import { providerNames } from '@/features/jav/providerNames'
 
+export const scrapeQueueLabels = {
+  pending_scrape: ['等待刮削', 'Awaiting scrape'],
+  pending_cover: ['等待封面下载', 'Awaiting cover download'],
+  pending_enrichment: ['等待补全', 'Awaiting enrichment'],
+}
+export const activeScrapeStatuses = ['running', ...Object.keys(scrapeQueueLabels)]
+
 const steps = {
   check: ['检查刮削条件', 'Check eligibility'],
   identify: ['识别番号', 'Identify movie code'],

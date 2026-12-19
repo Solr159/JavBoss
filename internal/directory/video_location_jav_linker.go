@@ -108,7 +108,7 @@ func (b *javLinkBatch) worker() {
 		if err != nil && !errors.Is(err, context.Canceled) && t.Status != "unmatched" {
 			logging.Error("video location jav link failed location=%d err=%v", t.LocationID, err)
 		}
-		if err == nil && t.JavID != 0 {
+		if err == nil && t.Status == models.ScrapePendingCover {
 			progress.record(true)
 			b.covers <- t
 			continue

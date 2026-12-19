@@ -89,9 +89,10 @@ test(
  if(!window.updated){
  Object.assign(tasks[0],{status:'pending_enrichment'})
  Object.assign(tasks[1],{status:'pending_scrape',jav_id:0})
+ Object.assign(tasks[2],{status:'pending_cover'})
  }
  if(window.scanResult?.status==='canceled')Object.assign(tasks[0],{status:'unmatched',jav_id:0,code:'XYZ-999'})
- const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:window.scanResult?.status==='failed'?{success:600,failed:1}:window.updated?{success:601}:{running:598,failed:1,pending_scrape:1,pending_enrichment:1}
+ const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:window.scanResult?.status==='failed'?{success:600,failed:1}:window.updated?{success:601}:{running:597,failed:1,pending_scrape:1,pending_cover:1,pending_enrichment:1}
  return Response.json({scan:window.updated?{...batch,status:"partial",...window.scanResult}:batch,tasks,total:Object.values(counts).reduce((a,b)=>a+b,0),counts})
  }
  return original(input,init)
@@ -124,13 +125,13 @@ test(
     )
     assert.equal(
       await evaluate(
-        'list.textContent.includes("Scraped, awaiting enrichment") && list.textContent.includes("Awaiting scrape")'
+        'list.textContent.includes("Awaiting enrichment") && list.textContent.includes("Awaiting cover download") && list.textContent.includes("Awaiting scrape")'
       ),
       true
     )
     assert.ok(
       await evaluate(
-        `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601 && dialog.querySelector('option[value="pending_scrape"]').textContent==='Awaiting scrape 1' && dialog.querySelector('option[value="pending_enrichment"]').textContent==='Awaiting enrichment 1'`
+        `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601 && dialog.querySelector('option[value="pending_scrape"]').textContent==='Awaiting scrape 1' && dialog.querySelector('option[value="pending_cover"]').textContent==='Awaiting cover download 1' && dialog.querySelector('option[value="pending_enrichment"]').textContent==='Awaiting enrichment 1'`
       )
     )
     assert.ok(await evaluate("list.querySelector('button').offsetHeight <= 44"))
@@ -448,6 +449,8 @@ test(
     await waitFor(dialog + `?.textContent.includes('No scrape history yet')`)
     await evaluate(button('Scrape now') + '.click()')
     await waitFor(button('Download cover…') + '?.disabled')
+    await evaluate("window.files[0].status='pending_cover'; window.events.onmessage()")
+    await waitFor(button('Awaiting cover download…') + '?.disabled')
     await evaluate("window.files[0].status='pending_enrichment'; window.events.onmessage()")
     await waitFor(button('Awaiting enrichment…') + '?.disabled')
     await evaluate(

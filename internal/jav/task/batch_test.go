@@ -174,6 +174,14 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(test *testing.T) {
 		test.Fatal(err)
 	}
 	batch := newBatch(test)
+	// 记录实际落库的阶段变化，包含很快完成的缓存命中。
+	if err := conn.Exec(`CREATE TABLE phase_log (file_id INTEGER, phase TEXT);
+		CREATE TRIGGER log_phase AFTER UPDATE OF status ON jav_scrape_file_task
+		WHEN OLD.status <> NEW.status BEGIN
+			INSERT INTO phase_log VALUES (NEW.id, NEW.status);
+		END`).Error; err != nil {
+		test.Fatal(err)
+	}
 	var rows []*models.JavScrapeFileTask
 	for index := range 5 {
 		scanVideo := models.Video{Fingerprint: fmt.Sprintf("file-%d", index)}
@@ -188,6 +196,9 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(test *testing.T) {
 		if err != nil {
 			test.Fatal(err)
 		}
+		if row.Status != "pending_scrape" {
+			test.Fatalf("initial stage: %s", row.Status)
+		}
 		rows = append(rows, row)
 	}
 	var wg sync.WaitGroup
@@ -199,11 +210,57 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(test *testing.T) {
 		})
 	}
 	wg.Wait()
-	if err := batch.Run(rows[4]); err != nil {
+	// 最后一个文件命中已完成的共享影片，但还没被元数据 worker 取出。
+	queued := rows[4]
+	if err := batch.Link(queued); err != nil {
+		test.Fatal(err)
+	}
+	checkQueue := func(status string, coverReady bool) {
+		test.Helper()
+		detail, err := store.ScrapeDetail(test.Context(), queued.ID)
+		if err != nil || detail.Status != status || detail.FileStatus != status || detail.Current != "" || detail.Finished != 0 ||
+			detail.JobFinished != 0 || detail.FileStepCount == 0 || len(detail.Steps) < detail.FileStepCount {
+			test.Errorf("unexpected %s detail: %+v err=%v", status, detail, err)
+			return
+		}
+		if link := detail.Steps[detail.FileStepCount-1]; link.Name != "link" || link.Status != "success" {
+			test.Errorf("unexpected link: %+v", link)
+		}
+		steps := detail.Steps[detail.FileStepCount:]
+		if coverReady {
+			if len(steps) != 1 || steps[0].Name != "cover" {
+				test.Errorf("expected cover only: %+v", steps)
+			}
+		} else if len(steps) != 0 || detail.JobStarted != 0 {
+			test.Errorf("premature shared steps: %+v", detail)
+		}
+		waiting, err := store.ScrapePage(test.Context(), dir.ID, status, "", 0)
+		if err != nil || len(waiting.Tasks) != 1 || waiting.Tasks[0].ID != queued.ID ||
+			waiting.Tasks[0].Current != "" || waiting.Counts["running"] != 0 || waiting.Counts["success"] != 4 {
+			test.Errorf("unexpected queue state: %+v err=%v", waiting, err)
+		}
+	}
+	checkQueue("pending_cover", false)
+	complete, err := batch.PrepareCover(queued)
+	if err != nil {
+		test.Fatal(err)
+	}
+	checkQueue("pending_enrichment", true)
+	if err := complete(); err != nil {
 		test.Fatal(err)
 	}
 	if err := batch.Finish(nil); err != nil {
 		test.Fatal(err)
+	}
+	for _, row := range rows {
+		var phases []string
+		if err := conn.Raw("SELECT phase FROM phase_log WHERE file_id=? ORDER BY rowid", row.ID).Scan(&phases).Error; err != nil {
+			test.Fatal(err)
+		}
+		want := []string{"scraping", "pending_cover", "downloading_cover", "pending_enrichment", "enriching", "success"}
+		if !slices.Equal(phases, want) {
+			test.Fatalf("file %d stages: %v, want %v", row.ID, phases, want)
+		}
 	}
 	if cache.calls.Load() != 1 {
 		test.Fatalf("metadata lookups: %d", cache.calls.Load())

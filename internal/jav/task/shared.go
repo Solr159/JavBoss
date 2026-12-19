@@ -13,17 +13,19 @@ type movieWork func(context.Context, *models.JavScrapeMovieTask, *flight) error
 // flight 表示一次可被多个文件等待的查询或补全。mu 保护进度快照和监听器，
 // coordinator 保护订阅计数和任务归属。等待方在 done 关闭后读取最终结果。
 type flight struct {
-	mu            sync.Mutex
-	snapshot      []models.JavScrapeStep
-	listeners     map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error
-	done          chan struct{}
-	coverDone     chan struct{}
-	startMetadata func()
-	cancel        context.CancelFunc
-	subscribers   int
-	abandoned     bool
-	result        models.JavScrapeMovieTask
-	err           error
+	mu              sync.Mutex
+	snapshot        []models.JavScrapeStep
+	listeners       map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error
+	done            chan struct{}
+	coverStarted    chan struct{}
+	coverDone       chan struct{}
+	metadataStarted chan struct{}
+	startMetadata   func()
+	cancel          context.CancelFunc
+	subscribers     int
+	abandoned       bool
+	result          models.JavScrapeMovieTask
+	err             error
 }
 
 // 影片尚未确定时，把查询步骤同步到每个等待中的文件。发送和退订共用一把锁，避免退订后继续写入。
@@ -79,7 +81,9 @@ func (batch *Batch) subscribe(ctx context.Context, key string, job *models.JavSc
 		}
 		coordinator.running[key] = shared
 		if job.JavID != 0 {
+			shared.coverStarted = make(chan struct{})
 			shared.coverDone = make(chan struct{})
+			shared.metadataStarted = make(chan struct{})
 			go batch.prepareMovie(workCtx, key, *job, shared)
 		} else {
 			go batch.runShared(workCtx, key, *job, shared, run)
