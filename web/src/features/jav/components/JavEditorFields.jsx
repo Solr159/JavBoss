@@ -184,7 +184,7 @@ export function JavEditDropdown({
         aria-expanded={open}
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          {selected && <JavEditOptionStatus id={selected.id} />}
+          {selected && selected.id !== 0 && <JavEditOptionStatus id={selected.id} />}
           <span className="truncate">{getOptionLabel(selected) || emptyLabel}</span>
         </span>
         <span

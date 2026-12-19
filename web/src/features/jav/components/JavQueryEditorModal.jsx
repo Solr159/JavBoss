@@ -11,7 +11,12 @@ import SearchIcon from '@mui/icons-material/Search'
 import FavoriteRatingFilter from '@/features/favorites/components/FavoriteRatingFilter'
 import { fetchJavFilterOptions } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
-import { isUserJavTag, normalizeJavActorCounts, normalizeJavMovieType } from '@/constants/jav'
+import {
+  UNKNOWN_SERIES_ID,
+  isUserJavTag,
+  normalizeJavActorCounts,
+  normalizeJavMovieType,
+} from '@/constants/jav'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 import { getIdolDisplayName } from '@/utils/javIdol'
@@ -44,6 +49,12 @@ const cleanFavoriteRating = (value, fallback) => {
 }
 
 const unknownStudioOption = () => ({ id: 0, name: zh('未知片商', 'Unknown studio') })
+
+function selectedSeriesOption(id, name) {
+  if (id === UNKNOWN_SERIES_ID) return { id, name: zh('未知系列', 'Unknown series') }
+  if (id === 0) return { id: 0, name: zh('无系列', 'No series') }
+  return Number(id) > 0 ? { id: Number(id), name: String(name || '').trim() || `#${id}` } : null
+}
 
 function buildIdolSearchText(idol, preferChineseName) {
   const aliases = Array.isArray(idol?.aliases) ? idol.aliases : []
@@ -150,8 +161,6 @@ export default function JavQueryEditorModal({
     const parsedStudioId = Number(studioId)
     const hasStudioFilter =
       studioId !== null && studioId !== undefined && String(studioId).trim() !== ''
-    const trimmedSeriesName = String(seriesName || '').trim()
-    const parsedSeriesId = Number(seriesId)
     const cleanedPrefix = cleanJavPrefix(prefix)
     setKeyword(String(search || '').trim())
     setSelectedPrefix(cleanedPrefix ? { prefix: cleanedPrefix, work_count: 0 } : null)
@@ -176,11 +185,7 @@ export default function JavQueryEditorModal({
     )
     setStudioSearch('')
     setStudioPickerOpen(false)
-    setSelectedSeries(
-      Number.isFinite(parsedSeriesId) && parsedSeriesId > 0
-        ? { id: parsedSeriesId, name: trimmedSeriesName || `#${parsedSeriesId}` }
-        : null
-    )
+    setSelectedSeries(selectedSeriesOption(seriesId, seriesName))
     setSelectedActorCounts(
       normalizeJavActorCounts(actorCounts?.length ? actorCounts : soloOnly ? [1] : [])
     )
@@ -249,7 +254,14 @@ export default function JavQueryEditorModal({
             idols: Array.isArray(payload?.idols) ? payload.idols : [],
             tags: Array.isArray(payload?.tags) ? payload.tags : [],
             studios: Array.isArray(payload?.studios) ? payload.studios : [],
-            series: Array.isArray(payload?.series) ? payload.series : [],
+            series: [
+              {
+                ...selectedSeriesOption(UNKNOWN_SERIES_ID),
+                work_count: Number(payload?.unknown_series_count) || 0,
+              },
+              { ...selectedSeriesOption(0), work_count: Number(payload?.no_series_count) || 0 },
+              ...(Array.isArray(payload?.series) ? payload.series : []),
+            ],
           }
           setFilterOptions(next)
           setKnownIdols((current) => {
@@ -464,6 +476,7 @@ export default function JavQueryEditorModal({
           .includes(query)
       })
       .sort((a, b) => {
+        if (a.id <= 0 || b.id <= 0) return a.id - b.id
         const countA = Number.isFinite(a?.work_count) ? a.work_count : 0
         const countB = Number.isFinite(b?.work_count) ? b.work_count : 0
         if (countB !== countA) return countB - countA
@@ -521,11 +534,7 @@ export default function JavQueryEditorModal({
     )
     setStudioSearch('')
     setStudioPickerOpen(false)
-    setSelectedSeries(
-      pinnedValues.javSeriesId
-        ? { id: pinnedValues.javSeriesId, name: pinnedValues.javSeriesName }
-        : null
-    )
+    setSelectedSeries(selectedSeriesOption(pinnedValues.javSeriesId, pinnedValues.javSeriesName))
     setSelectedActorCounts(
       pinnedValues.javActorCounts?.length
         ? pinnedValues.javActorCounts

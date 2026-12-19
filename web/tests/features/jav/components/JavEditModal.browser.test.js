@@ -264,12 +264,12 @@ test(
     const picker = `${modal}.querySelectorAll('[aria-haspopup="listbox"]')[1]`
     await waitFor(`${modal} && ${picker}?.textContent.includes('当前系列') && !${picker}.disabled`)
     await evaluate(`${picker}.click()`)
-    await waitFor(`document.querySelectorAll('[role="option"]').length === 3`)
+    await waitFor(`document.querySelectorAll('[role="option"]').length === 4`)
     assert.deepEqual(
       await evaluate(
         `[...document.querySelectorAll('[role="option"]')].map(node => node.textContent)`
       ),
-      ['当前系列', 'Untranslated series', '雨天系列']
+      ['No series', '当前系列', 'Untranslated series', '雨天系列']
     )
     await evaluate(`window.searchSeries = value => {
       const input = document.querySelector('input[placeholder="Search or enter a series"]');

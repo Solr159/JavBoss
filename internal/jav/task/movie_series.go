@@ -40,11 +40,15 @@ func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, l
 
 		series := strings.TrimSpace(info.Series)
 		if series == "" {
-			// AVBase 已匹配影片但系列为空时停止查询。未匹配或查询出错时才尝试后续来源。
-			if provider == scrape.ProviderAVBase {
-				return nil, nil
+			// 只有 AVBase 匹配到影片且系列为空时，才确认无系列。
+			if provider != scrape.ProviderAVBase {
+				continue
 			}
-			continue
+			updated, err := batch.store.ConfirmJavNoSeriesIfMissing(ctx, item)
+			if err != nil || !updated {
+				return nil, err
+			}
+			return map[string]any{"no_series": true}, nil
 		}
 		updated, err := batch.store.UpdateJavSeriesIfMissing(ctx, item, series)
 		if err != nil || !updated {

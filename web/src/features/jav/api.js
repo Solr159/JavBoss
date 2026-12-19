@@ -268,7 +268,7 @@ export function javFilterParams({
   if (idolIds.length) params.set('idol_ids', idolIds.join(','))
   if (tagIds.length) params.set('tag_ids', tagIds.join(','))
   if (studioId !== null && studioId !== undefined) params.set('studio_id', String(studioId))
-  if (seriesId) params.set('series_id', String(seriesId))
+  if (seriesId != null) params.set('series_id', String(seriesId))
   if (prefix) params.set('prefix', prefix)
   if (movieType) params.set('movie_type', movieType)
   if (actorCounts.length) params.set('actor_counts', actorCounts.join(','))

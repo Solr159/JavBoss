@@ -9,6 +9,7 @@ import { resolveJavIdols } from '@/features/jav/api'
 import { generateRandomSeed } from '@/utils/urlState'
 import {
   IDOL_PROFILE_FILTER_DEFINITIONS,
+  UNKNOWN_SERIES_ID,
   normalizeIdolProfileFilters,
   normalizeJavActorCounts,
   normalizeJavMovieType,
@@ -421,14 +422,18 @@ export default function useLibraryFilters({
         onRemove: () => updateJavFilters({ javStudioId: null, javStudioName: '' }),
       })
     }
-    if (javSeriesId) {
+    if (javSeriesId != null) {
       const series =
         seriesItems.find((item) => Number(item.id) === Number(javSeriesId)) ||
         javItems.find((item) => Number(item.series?.id) === Number(javSeriesId))?.series
       const name =
-        getSeriesDisplayName(series, preferChineseSeries(config)) ||
-        javSeriesName ||
-        `#${javSeriesId}`
+        javSeriesId === UNKNOWN_SERIES_ID
+          ? zh('未知系列', 'Unknown series')
+          : javSeriesId === 0
+            ? zh('无系列', 'No series')
+            : getSeriesDisplayName(series, preferChineseSeries(config)) ||
+              javSeriesName ||
+              `#${javSeriesId}`
       items.push({
         key: 'jav-series',
         label: zh(`系列: ${name}`, `Series: ${name}`),
@@ -639,7 +644,7 @@ export default function useLibraryFilters({
       const hasStudio = Number.isFinite(nextStudioId) && nextStudioId >= 0
       const nextStudioName = hasStudio ? String(query?.studio?.name || '').trim() : ''
       const nextSeriesId = Number(query?.series?.id)
-      const hasSeries = Number.isFinite(nextSeriesId) && nextSeriesId > 0
+      const hasSeries = Number.isInteger(nextSeriesId) && nextSeriesId >= UNKNOWN_SERIES_ID
       const nextSeriesName = hasSeries
         ? getSeriesDisplayName(query?.series, preferChineseSeries(useStore.getState().config))
         : ''

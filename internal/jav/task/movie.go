@@ -155,7 +155,12 @@ func (work *movieSteps) runMetadata(ctx context.Context) error {
 		return err
 	}
 
-	hasSeries, err := work.fillField(ctx, "series", work.movie.SeriesID != nil)
+	var hasSeries bool
+	if work.movie.NoSeries {
+		err = work.steps.skip("series", "confirmed_no_series")
+	} else {
+		hasSeries, err = work.fillField(ctx, "series", work.movie.SeriesID != nil)
+	}
 	if err != nil {
 		return err
 	}

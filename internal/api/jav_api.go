@@ -35,6 +35,7 @@ type javFilterQuery struct {
 	Prefix            string
 	StudioID          int64
 	SeriesID          int64
+	NoSeries          bool
 	SoloOnly          bool
 	ActorCounts       []int64
 	MovieType         string
@@ -47,6 +48,7 @@ func (q javFilterQuery) filters() dbpkg.JavSearchFilters {
 	return dbpkg.JavSearchFilters{
 		StudioID:          q.StudioID,
 		SeriesID:          q.SeriesID,
+		NoSeries:          q.NoSeries,
 		SoloOnly:          q.SoloOnly,
 		ActorCounts:       q.ActorCounts,
 		MovieType:         q.MovieType,
@@ -92,13 +94,15 @@ func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 		}
 		query.StudioID = parsed
 	}
+	// series_id=-1 selects unknown series, 0 confirmed standalone works, and positive IDs a specific series.
 	if seriesParam := strings.TrimSpace(c.Query("series_id")); seriesParam != "" {
 		parsed, err := strconv.ParseInt(seriesParam, 10, 64)
-		if err != nil || parsed <= 0 {
+		if err != nil || parsed < dbpkg.UnknownSeriesID {
 			respondLocalizedError(c, http.StatusBadRequest, "系列 ID 无效", "Invalid series ID")
 			return query, false
 		}
 		query.SeriesID = parsed
+		query.NoSeries = parsed == 0
 	}
 	favoriteRatingMinParam := strings.TrimSpace(c.Query("favorite_rating_min"))
 	favoriteRatingMaxParam := strings.TrimSpace(c.Query("favorite_rating_max"))
@@ -659,6 +663,7 @@ type javItemUpdateRequest struct {
 	ScrapedTagIDs     *[]int64        `json:"scraped_tag_ids"`
 	StudioID          *int64          `json:"studio_id"`
 	SeriesID          *int64          `json:"series_id"`
+	NoSeries          *bool           `json:"no_series"`
 	ReleaseDate       *string         `json:"release_date"`
 	DurationMin       *int            `json:"duration_min"`
 	FavoriteRating    *float64        `json:"favorite_rating"`
@@ -738,6 +743,7 @@ func updateJavItem(c *gin.Context) {
 		ZhTitle:           req.ZhTitle,
 		StudioID:          req.StudioID,
 		SeriesID:          req.SeriesID,
+		NoSeries:          req.NoSeries,
 		IdolIDs:           req.IdolIDs,
 		UserTagIDs:        req.TagIDs,
 		ScrapedTagIDs:     req.ScrapedTagIDs,

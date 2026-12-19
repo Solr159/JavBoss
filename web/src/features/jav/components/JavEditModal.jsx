@@ -136,6 +136,7 @@ function JavEditForm({
     [item?.tags]
   )
   const currentSeries = item?.series
+  const noSeries = selectedSeriesId === '0'
   const mergedUserTagOptions = useMemo(
     () => mergeOptionsById(userTagOptions, [...currentUserTags, ...draftUserTags]),
     [draftUserTags, currentUserTags, userTagOptions]
@@ -149,7 +150,10 @@ function JavEditForm({
     [item?.studio, studioOptions]
   )
   const mergedSeriesOptions = useMemo(
-    () => mergeOptionsById(seriesOptions, currentSeries ? [currentSeries] : []),
+    () => [
+      { id: 0, name: zh('无系列', 'No series') },
+      ...mergeOptionsById(seriesOptions, currentSeries ? [currentSeries] : []),
+    ],
     [currentSeries, seriesOptions]
   )
   const mergedIdolOptions = useMemo(
@@ -276,7 +280,7 @@ function JavEditForm({
     setDraftScrapedTags([])
     setDraftIdols([])
     setSelectedStudioId(item?.studio?.id ? String(item.studio.id) : '')
-    setSelectedSeriesId(currentSeries?.id ? String(currentSeries.id) : '')
+    setSelectedSeriesId(item?.no_series ? '0' : currentSeries?.id ? String(currentSeries.id) : '')
     setIdolSearch('')
     setTagSearch('')
     setScrapedTagSearch('')
@@ -426,7 +430,7 @@ function JavEditForm({
       )
       setStudioSearch('')
     }
-    if (info.series) {
+    if (info.series && !noSeries) {
       selectNames(
         [info.series],
         mergedSeriesOptions,
@@ -493,6 +497,7 @@ function JavEditForm({
         ...(studio.names.length
           ? { studio_name: studio.names[0] }
           : { studio_id: studio.ids[0] || 0 }),
+        ...(noSeries !== Boolean(item?.no_series) ? { no_series: noSeries } : {}),
         ...(series.names.length
           ? { series_name: series.names[0] }
           : { series_id: series.ids[0] || 0 }),
@@ -513,7 +518,7 @@ function JavEditForm({
           ? { tags: [] }
           : {}),
         ...(selectedStudioId ? {} : { studio_id: null, studio: null }),
-        ...(selectedSeriesId ? {} : { series_id: null, series: null }),
+        ...(!selectedSeriesId || noSeries ? { series_id: null, series: null } : {}),
       }
       onSaved?.(normalizedUpdated, Boolean(trimmedCoverUrl))
     } catch (err) {
@@ -779,7 +784,7 @@ function JavEditForm({
             onCreate={(option) => setStudioOptions((current) => [...current, option])}
             open={studioDropdownOpen}
             onOpenChange={setStudioDropdownOpen}
-            emptyLabel={zh('无片商', 'No studio')}
+            emptyLabel={zh('未知片商', 'Unknown studio')}
             searchPlaceholder={zh('搜索或输入片商名称', 'Search or enter a studio')}
             disabled={saving || optionsLoading}
           />
@@ -795,7 +800,7 @@ function JavEditForm({
             onCreate={(option) => setSeriesOptions((current) => [...current, option])}
             open={seriesDropdownOpen}
             onOpenChange={setSeriesDropdownOpen}
-            emptyLabel={zh('无系列', 'No series')}
+            emptyLabel={zh('未知系列', 'Unknown series')}
             searchPlaceholder={zh('搜索或输入系列名称', 'Search or enter a series')}
             disabled={saving || optionsLoading}
           />

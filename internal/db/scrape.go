@@ -93,7 +93,7 @@ type ScrapeMovie struct {
 
 func (s *Store) ScrapeMovie(ctx context.Context, id int64) (ScrapeMovie, error) {
 	var m ScrapeMovie
-	err := s.conn.WithContext(ctx).Table("jav").Select("id,code,release_unix,studio_id,series_id,is_uncensored, EXISTS(SELECT 1 FROM jav_idol_map WHERE jav_id=jav.id) AS has_idols").Where("id=?", id).Take(&m).Error
+	err := s.conn.WithContext(ctx).Table("jav").Select("id,code,release_unix,studio_id,series_id,no_series,is_uncensored, EXISTS(SELECT 1 FROM jav_idol_map WHERE jav_id=jav.id) AS has_idols").Where("id=?", id).Take(&m).Error
 	return m, err
 }
 
