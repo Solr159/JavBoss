@@ -26,6 +26,7 @@ export default function JavView({
   selection,
   cardActions,
   buildJavUrl,
+  buildJavListUrl,
   javResolvedSort,
   javSortSource,
   setJavTempSort,
@@ -71,7 +72,7 @@ export default function JavView({
 
   return (
     <div className="jav-list-layout">
-      <JavIdolSidebar buildJavUrl={buildJavUrl} />
+      <JavIdolSidebar buildJavUrl={buildJavListUrl} />
       <div className="jav-list-content min-w-0">
         <div className="jav-pagination-toolbar sticky-pagination mb-4">
           <Pagination
@@ -208,7 +209,6 @@ export default function JavView({
               titleMaxRows={javTitleMaxRows}
               idolTagMaxRows={javIdolTagMaxRows}
               tagMaxRows={javTagMaxRows}
-              buildJavUrl={buildJavUrl}
               {...cardActions}
             />
           </div>

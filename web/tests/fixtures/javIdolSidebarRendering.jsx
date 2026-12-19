@@ -1,7 +1,7 @@
-import { StrictMode } from 'react'
+import { StrictMode, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import JavIdolSidebar from '@/features/jav/components/JavIdolSidebar'
-import { buildJavQueryLink } from '@/navigation/queryLinks'
+import useLibraryLinks from '@/navigation/useLibraryLinks'
 import { useStore } from '@/store'
 import { deleteJavVideos, updateJavIdol } from '@/features/jav/api'
 import { deleteVideoLocation } from '@/features/video/api'
@@ -36,12 +36,15 @@ window.fetch = async (input, init) => {
 }
 useStore.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javIdolIds: [1] })
 
-const buildJavUrl = (options) => {
-  window.sidebarLinkBuilds.push(options.idolIds[0])
-  return buildJavQueryLink(useStore.getState(), options, location.pathname)
-}
-
 function Parent() {
+  const { buildJavListUrl } = useLibraryLinks(location.pathname)
+  const buildJavUrl = useCallback(
+    (options) => {
+      window.sidebarLinkBuilds.push(options.idolIds[0])
+      return buildJavListUrl(options)
+    },
+    [buildJavListUrl]
+  )
   const loading = useStore((state) => state.javLoading)
   const { forceReload } = useListDisplay({ configLoaded: true, hydrated: true })
   return (

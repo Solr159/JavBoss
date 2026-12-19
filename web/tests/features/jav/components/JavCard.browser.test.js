@@ -785,3 +785,72 @@ test(
     await waitFor(`document.querySelector('[role="tooltip"]')?.textContent === 'Duration'`)
   }
 )
+
+test(
+  'card links update on pin and unpin without reloading and match ordinary navigation',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-card-test',
+    })
+    await command('Page.navigate', {
+      url: `${origin}/tests/fixtures/app.html?view=jav&search=Test&favorite_group_id=4`,
+    })
+    await waitFor('document.querySelector(".jav-card")')
+    await evaluate(`window.testStore.setState(state => ({
+      javItems: state.javItems.map(item => ({
+        ...item, studio:{id:72,name:'Studio'}, series:{id:81,name:'Series'},
+        idols:[{id:44,name:'Idol'}], tags:[{id:7,name:'Tag',provider:1}]
+      }))
+    }))`)
+    const keys = ['studio_id', 'series_id', 'idol_ids', 'tag_ids']
+    const link = (key) => `document.querySelector('.jav-card a[href*="${key}="]')`
+    const studio = link('studio_id')
+    await waitFor(link('tag_ids'))
+    const requests = "window.requests.filter(r=>r.url.startsWith('/jav?')).length"
+    const initialRequests = await evaluate(requests)
+    for (const [index, search] of [null, 'Test', null, 'Test'].entries()) {
+      if (index > 0) {
+        await evaluate("window.testStore.getState().toggleFilterPin('jav-search')")
+      }
+      await waitFor(
+        `new URL(${studio}.href).searchParams.get('search') === ${JSON.stringify(search)}`
+      )
+      for (const key of keys) {
+        const params = new URL(await evaluate(`${link(key)}.href`)).searchParams
+        assert.equal(params.get('search'), search, key)
+        assert.equal(params.get('favorite_group_id'), '4', key)
+        assert.equal(params.has('reset_filters'), false, key)
+      }
+    }
+    assert.equal(await evaluate(requests), initialRequests)
+    const href = await evaluate(`${studio}.href`)
+    const point = await evaluate(`(() => {
+      const anchor = ${studio}
+      anchor.scrollIntoView({ block: 'center' })
+      const rect = anchor.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })()`)
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', {
+        type,
+        ...point,
+        modifiers: process.platform === 'darwin' ? 4 : 2,
+        button: 'left',
+        clickCount: 1,
+      })
+    }
+    let newTab
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { result } = await command('Target.getTargets')
+      newTab = result.targetInfos.find((target) => target.type === 'page' && target.url === href)
+      if (newTab) break
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    assert.ok(newTab, 'modified click should open the rendered URL in a new tab')
+    await command('Target.closeTarget', { targetId: newTab.targetId })
+    assert.equal(await evaluate('new URL(location.href).searchParams.has("studio_id")'), false)
+    await evaluate(`${studio}.click()`)
+    await waitFor(`location.href === ${JSON.stringify(href)}`)
+  }
+)

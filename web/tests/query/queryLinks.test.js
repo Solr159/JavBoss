@@ -204,3 +204,34 @@ test('JAV pagination retains count/type filters while explicit relation override
   assert.deepEqual(query({ actorCounts: [], movieType: '' }).actorCounts, [])
   assert.equal(query({ actorCounts: [], movieType: '' }).movieType, '')
 })
+
+test('fresh works links reconcile deleted relations and apply only inherited pins', async (t) => {
+  const [{ buildJavListLink }] = await loadModules(t, ['navigation/queryLinks.js'])
+  const context = {
+    pinnedFilters: {
+      video: { 'video-search': { searchTerm: 'unrelated' } },
+      'jav-list': {
+        'jav-search': { javSearchTerm: 'Test' },
+        'jav-tag-9': { javTags: [9] },
+        'favorite-group': { javFavoriteGroupId: 4 },
+      },
+    },
+    tagFilterMutations: [{ kind: 'jav', id: 7, to: null }],
+    deletedFavoriteGroups: { jav: [4] },
+  }
+  const filters = { tagIds: [7, 8], favoriteGroupId: 4 }
+  const url = new URL(buildJavListLink(context, filters, '/library'), 'http://localhost')
+  assert.equal(url.pathname, '/library')
+  assert.equal(url.searchParams.get('tag_ids'), '8,9')
+  assert.equal(url.searchParams.get('search'), 'Test')
+  assert.equal(url.searchParams.has('favorite_group_id'), false)
+  assert.equal(url.searchParams.get('page'), '1')
+  const reset = new URL(
+    buildJavListLink(context, { reset: true, idolIds: [2] }),
+    'http://localhost'
+  )
+  assert.equal(reset.searchParams.get('reset_filters'), '1')
+  assert.equal(reset.searchParams.get('idol_ids'), '2')
+  assert.equal(reset.searchParams.has('search'), false)
+  assert.equal(reset.searchParams.has('tag_ids'), false)
+})

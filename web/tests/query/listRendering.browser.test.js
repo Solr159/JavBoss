@@ -34,6 +34,20 @@ test(
         window.testStore.setState(state=>({${items}:[...state.${items},entry(3)]}))`)
       await waitFor('window.cardReads.has(3)')
       assert.deepEqual(await evaluate('[...window.cardReads]'), [3], view)
+      if (view === 'jav') {
+        await evaluate(`window.cardReads.clear()
+          window.testStore.setState({
+            pinnedFilters: {video:{'video-search':{searchTerm:'Other'}}},
+            tagFilterMutations: [{kind:'video',id:7,to:null}],
+            deletedFavoriteGroups: {idol:[3]}
+          })`)
+        await waitFor('window.testStore.getState().pinnedFilters.video')
+        assert.deepEqual(
+          await evaluate('[...window.cardReads]'),
+          [],
+          'unrelated video and idol filters'
+        )
+      }
       if (!checkbox) continue
       await evaluate(`window.cardReads.clear();document.querySelector('${checkbox}').click()`)
       await waitFor('window.cardReads.has(1)')

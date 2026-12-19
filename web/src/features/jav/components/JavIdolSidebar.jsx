@@ -20,8 +20,6 @@ import { fetchJavIdolSidebar } from '@/features/jav/api'
 import useIdolSidebarPreference from '@/features/jav/hooks/useIdolSidebarPreference'
 import useVirtualIdolList from '@/features/jav/hooks/useVirtualIdolList'
 import { useLibraryRevision } from '@/query/libraryInvalidation'
-import { defaultJavListQuery } from '@/navigation/queryState'
-import { buildJavQueryLink } from '@/navigation/queryLinks'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
 import { getErrorMessage } from '@/utils/errors'
@@ -63,7 +61,6 @@ function IdolSidebarAvatar({ id, name }) {
   )
 }
 
-// linkContext invalidates memoized rows when the live URL builder's other filters change.
 const IdolSidebarItem = memo(function IdolSidebarItem({
   item,
   active,
@@ -75,7 +72,7 @@ const IdolSidebarItem = memo(function IdolSidebarItem({
   const workCount = Number(item.work_count) || 0
   return (
     <a
-      href={buildJavUrl({ ...defaultJavListQuery, idolIds: [item.id] })}
+      href={buildJavUrl({ idolIds: [item.id] })}
       aria-current={active ? 'true' : undefined}
       title={name}
       onClick={(event) => {
@@ -121,7 +118,6 @@ const IdolList = memo(function IdolList({
   favoriteGroup,
   visible,
   buildJavUrl,
-  linkContext,
   selectedIds,
   onSelect,
   preferChineseName,
@@ -189,7 +185,6 @@ const IdolList = memo(function IdolList({
                 item={item}
                 active={selectedIds.includes(Number(item.id))}
                 buildJavUrl={buildJavUrl}
-                linkContext={linkContext}
                 onSelect={onSelect}
                 preferChineseName={preferChineseName}
               />
@@ -355,8 +350,6 @@ export default function JavIdolSidebar({ buildJavUrl }) {
     ? zh('展开女优侧边栏', 'Expand idol sidebar')
     : zh('收起女优侧边栏', 'Collapse idol sidebar')
   const selectedIds = useStore((state) => state.javIdolIds)
-  // Only pinned conditions carry over to sidebar links.
-  const linkContext = useStore((state) => buildJavQueryLink(state, defaultJavListQuery))
   const preferChineseName = useStore((state) =>
     configFlag(state.config?.jav_idol_prefer_chinese_name)
   )
@@ -458,7 +451,6 @@ export default function JavIdolSidebar({ buildJavUrl }) {
           favoriteGroup={favoriteGroup}
           visible={!collapsed}
           buildJavUrl={buildJavUrl}
-          linkContext={linkContext}
           selectedIds={selectedIds}
           onSelect={select}
           preferChineseName={preferChineseName}

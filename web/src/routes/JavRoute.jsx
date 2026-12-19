@@ -14,6 +14,7 @@ function JavCatalog({
   tab,
   list,
   buildJavUrl,
+  buildResetJavUrl,
   handleSelectIdol,
   javCardActions,
   onWaterfallModeChange,
@@ -32,30 +33,13 @@ function JavCatalog({
   const onSelectSeries = useEventCallback((item) => onSeriesClick(item, { reset: true }))
   const onSelectPrefix = useEventCallback((item) => onPrefixClick(item, { reset: true }))
   const translateSeries = useStore((state) => preferChineseSeries(state.config))
-  const buildWorkUrl = useCallback(
-    (filters) =>
-      buildJavUrl({
-        page: 1,
-        search: '',
-        tab: 'list',
-        reset: true,
-        idolIds: [],
-        tagIds: [],
-        prefix: '',
-        favoriteRatingEnabled: false,
-        tempSort: '',
-        ...filters,
-      }),
-    [buildJavUrl]
-  )
   const buildSeriesUrl = useCallback(
     (series) =>
-      buildWorkUrl({
-        studioId: null,
+      buildResetJavUrl({
         seriesId: series.id,
         seriesName: getSeriesDisplayName(series, translateSeries),
       }),
-    [buildWorkUrl, translateSeries]
+    [buildResetJavUrl, translateSeries]
   )
   const shared = {
     ...list,
@@ -79,7 +63,7 @@ function JavCatalog({
         {...shared}
         onSelectIdol={onSelectIdol}
         onOpenFavorites={onOpenFavorites}
-        buildIdolUrl={(idol) => buildWorkUrl({ idolIds: [idol.id] })}
+        buildIdolUrl={(idol) => buildResetJavUrl({ idolIds: [idol.id] })}
         onMerged={onMerged}
       />
     )
@@ -94,7 +78,9 @@ function JavCatalog({
         onOpenFavorites={onOpenStudioFavorites}
         onOpenSeriesFavorites={onOpenSeriesFavorites}
         onMerged={onMerged}
-        buildStudioUrl={(studio) => buildWorkUrl({ studioId: studio.id, studioName: studio.name })}
+        buildStudioUrl={(studio) =>
+          buildResetJavUrl({ studioId: studio.id, studioName: studio.name })
+        }
         buildSeriesUrl={buildSeriesUrl}
       />
     )
@@ -125,6 +111,7 @@ function IdolList(props) {
 function JavWorks({
   list,
   buildJavUrl,
+  buildJavListUrl,
   javSelection,
   bulkPlaybackEnabled,
   javCardActions,
@@ -149,6 +136,7 @@ function JavWorks({
       {...options}
       list={list}
       buildJavUrl={buildJavUrl}
+      buildJavListUrl={buildJavListUrl}
       selection={javSelection}
       bulkPlaybackEnabled={bulkPlaybackEnabled}
       cardActions={javCardActions}

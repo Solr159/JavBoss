@@ -1,4 +1,4 @@
-import { navigationRoute } from '@/navigation/queryState'
+import { navigationRoute, defaultJavListQuery } from '@/navigation/queryState'
 import { buildUrlFromState, parseUrlState } from '@/utils/urlState'
 import { normalizeIdolSort, normalizeJavSort, normalizeIdolProfileFilters } from '@/constants/jav'
 import { normalizeVideoSort } from '@/constants/video'
@@ -30,7 +30,18 @@ export function buildJavQueryLink(state, options = {}, pathname = '/') {
   const current = reset
     ? parseUrlState(`?view=jav&tab=${tab}`)
     : navigationRoute({ ...state.navigation, javTab: tab })
-  const jav = { ...current.jav }
+  return serializeJavLink(current.jav, options, pathname, state)
+}
+
+// A fresh list starts from the same defaults as in-app filter selection.
+// A reset link intentionally has no inherited filter context.
+export function buildJavListLink(context, filters, pathname = '/') {
+  return serializeJavLink(defaultJavListQuery, filters, pathname, context)
+}
+
+function serializeJavLink(base, options, pathname, context) {
+  const jav = { ...base }
+  const tab = base.tab
   // Preserve explicit nulls for clearing relations and favorites.
   for (const key of ['studioId', 'seriesId', 'favoriteGroupId']) {
     if (has(options, key)) jav[key] = options[key]
@@ -53,30 +64,26 @@ export function buildJavQueryLink(state, options = {}, pathname = '/') {
   if (has(options, 'studioId') && options.studioName == null) jav.studioName = ''
   if (has(options, 'seriesId') && options.seriesName == null) jav.seriesName = ''
   jav.search = String(jav.search || '').trim()
-  jav.prefix = String(has(options, 'prefix') ? options.prefix || '' : current.jav.prefix || '')
+  jav.prefix = String(has(options, 'prefix') ? options.prefix || '' : base.prefix || '')
     .trim()
     .toUpperCase()
   for (const key of ['soloOnly', 'favoriteRatingEnabled']) {
     if (has(options, key)) jav[key] = Boolean(options[key])
   }
   jav.idolProfileFilters = normalizeIdolProfileFilters(
-    options.idolProfileFilters ?? current.jav.idolProfileFilters
+    options.idolProfileFilters ?? base.idolProfileFilters
   )
-  jav.random = tab === 'list' && (options.random ?? current.jav.random)
-  jav.seed = jav.random ? (options.seed ?? current.jav.seed) : null
-  jav.page = options.page ?? current.jav.page
+  jav.random = tab === 'list' && (options.random ?? base.random)
+  jav.seed = jav.random ? (options.seed ?? base.seed) : null
+  jav.page = options.page ?? base.page
   const normalizeSort = tab === 'idol' ? normalizeIdolSort : normalizeJavSort
-  jav.tempSort = has(options, 'tempSort')
-    ? normalizeSort(options.tempSort, '')
-    : current.jav.tempSort
-  if (reset) {
+  jav.tempSort = has(options, 'tempSort') ? normalizeSort(options.tempSort, '') : base.tempSort
+  const target = { view: 'jav', jav }
+  if (options.reset === true) {
     // Carry reset intent across native link navigation, including copied links
     // and new tabs that inherit session storage from their opener.
-    const route = buildUrlFromState({ ...current, view: 'jav', jav }, pathname)
+    const route = buildUrlFromState(target, pathname)
     return `${route}${route.includes('?') ? '&' : '?'}${RESET_JAV_FILTERS_PARAM}=1`
   }
-  return buildUrlFromState(
-    applyPinnedFilterRoute({ ...current, view: 'jav', jav }, state),
-    pathname
-  )
+  return buildUrlFromState(applyPinnedFilterRoute(target, context), pathname)
 }

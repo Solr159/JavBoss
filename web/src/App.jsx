@@ -196,6 +196,9 @@ export default function App() {
     switchLibraryTab,
     buildVideoUrl,
     buildJavUrl,
+    buildJavListUrl,
+    buildRelatedJavUrl,
+    buildResetJavUrl,
   } = useLibraryRoute({ configLoaded })
   const { forceReload, setWaterfallMode } = useListDisplay({
     configLoaded,
@@ -502,6 +505,7 @@ export default function App() {
   const navigateToStudioDetail = useEventCallback(openStudioDetail)
   const navigateToJavDetail = useEventCallback(openJavDetail)
   const javCardActions = {
+    buildJavUrl: buildRelatedJavUrl,
     onPlay: handleJavPlay,
     onOpenFile: handleJavOpenFile,
     openFileLabel: alternatePlayerLabel,
@@ -554,24 +558,10 @@ export default function App() {
       <SideTabs
         activeTab={isJavMode ? javTab : 'video'}
         buildJavPrefixUrl={(item) =>
-          buildJavUrl({
-            page: 1,
-            tab: 'list',
-            reset: true,
-            search: '',
-            idolIds: [],
-            tagIds: [],
+          buildResetJavUrl({
             studioId: item?.include_studio_filter ? item?.studio_id || 0 : null,
             studioName: item?.include_studio_filter ? item?.studio_name || '' : '',
-            seriesId: null,
             prefix: item?.prefix || '',
-            soloOnly: false,
-            actorCounts: [],
-            movieType: '',
-            favoriteRatingEnabled: false,
-            favoriteGroupId: null,
-            random: false,
-            tempSort: '',
           })
         }
         canGoBack={browserNavigation.canGoBack}
@@ -722,6 +712,8 @@ export default function App() {
               <JavRoute
                 list={list}
                 buildJavUrl={buildJavUrl}
+                buildJavListUrl={buildJavListUrl}
+                buildResetJavUrl={buildResetJavUrl}
                 handleSelectIdol={handleSelectIdol}
                 onWaterfallModeChange={(enabled) => setWaterfallMode(listName, enabled)}
                 javSelection={javSelection}
@@ -764,7 +756,6 @@ export default function App() {
             onRevealFile={handleJavRevealFile}
             onManageVideoCoverChanged={handleVideoCoverChanged}
             onManageVideoPlayAtTime={playVideoFromTime}
-            buildJavUrl={buildJavUrl}
             itemId={javDetailId}
             initialItem={javDetailItem}
             onLoaded={cacheJavDetail}
@@ -805,7 +796,7 @@ export default function App() {
             )
           }
           onOpenSeriesFavorites={(series) => handleOpenFavoriteModal('series', series)}
-          buildJavUrl={(options) => buildJavUrl({ ...options, reset: resetStudioDetailFilters })}
+          buildJavUrl={resetStudioDetailFilters ? buildResetJavUrl : buildRelatedJavUrl}
         />
       ) : null}
 
