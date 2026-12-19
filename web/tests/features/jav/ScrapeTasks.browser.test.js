@@ -33,7 +33,7 @@ test(
  const path=new URL(input,location.origin).pathname;
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,trigger:'manual',status:window.done?'completed':'running',started:Date.now()};
- const row={id:7,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,file_status:window.done?"success":"running",status:window.done?"partial":"running",started:batch.started,finished:window.done?Date.now():0};
+ const row={id:7,can_retry:!!window.available,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,file_status:window.done?"success":"running",status:window.done?"partial":"running",started:batch.started,finished:window.done?Date.now():0};
  if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1}});
  if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'cover',status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
@@ -52,7 +52,9 @@ test(
     assert.equal(await evaluate(button('Cancel task') + '===undefined'), true)
     assert.equal(await evaluate(button('Stop') + '!==undefined'), true)
     await evaluate('window.done=true; window.events.onmessage()')
-    await waitFor(button('Retry task'))
+    await waitFor(button('Retry task') + '?.disabled')
+    await evaluate('window.available=true; window.events.onmessage()')
+    await waitFor(button('Retry task') + '?.disabled === false')
     await waitFor("document.body.innerText.includes('Rescan this directory to retry.')")
     await evaluate(button('Retry task') + '.click()')
     await waitFor("window.retried && document.body.innerText.includes('Scrape details')")
@@ -89,9 +91,10 @@ test(
  if(!window.updated){
  Object.assign(tasks[0],{status:'pending_enrichment'})
  Object.assign(tasks[1],{status:'pending_scrape',jav_id:0})
+ Object.assign(tasks[2],{status:'pending_cover'})
  }
  if(window.scanResult?.status==='canceled')Object.assign(tasks[0],{status:'unmatched',jav_id:0,code:'XYZ-999'})
- const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:window.scanResult?.status==='failed'?{success:600,failed:1}:window.updated?{success:601}:{running:598,failed:1,pending_scrape:1,pending_enrichment:1}
+ const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:window.scanResult?.status==='failed'?{success:600,failed:1}:window.updated?{success:601}:{running:597,failed:1,pending_scrape:1,pending_cover:1,pending_enrichment:1}
  return Response.json({scan:window.updated?{...batch,status:"partial",...window.scanResult}:batch,tasks,total:Object.values(counts).reduce((a,b)=>a+b,0),counts})
  }
  return original(input,init)
@@ -124,13 +127,13 @@ test(
     )
     assert.equal(
       await evaluate(
-        'list.textContent.includes("Scraped, awaiting enrichment") && list.textContent.includes("Awaiting scrape")'
+        'list.textContent.includes("Awaiting enrichment") && list.textContent.includes("Awaiting cover download") && list.textContent.includes("Awaiting scrape")'
       ),
       true
     )
     assert.ok(
       await evaluate(
-        `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601 && dialog.querySelector('option[value="pending_scrape"]').textContent==='Awaiting scrape 1' && dialog.querySelector('option[value="pending_enrichment"]').textContent==='Awaiting enrichment 1'`
+        `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601 && dialog.querySelector('option[value="pending_scrape"]').textContent==='Awaiting scrape 1' && dialog.querySelector('option[value="pending_cover"]').textContent==='Awaiting cover download 1' && dialog.querySelector('option[value="pending_enrichment"]').textContent==='Awaiting enrichment 1'`
       )
     )
     assert.ok(await evaluate("list.querySelector('button').offsetHeight <= 44"))
@@ -448,6 +451,8 @@ test(
     await waitFor(dialog + `?.textContent.includes('No scrape history yet')`)
     await evaluate(button('Scrape now') + '.click()')
     await waitFor(button('Download cover…') + '?.disabled')
+    await evaluate("window.files[0].status='pending_cover'; window.events.onmessage()")
+    await waitFor(button('Awaiting cover download…') + '?.disabled')
     await evaluate("window.files[0].status='pending_enrichment'; window.events.onmessage()")
     await waitFor(button('Awaiting enrichment…') + '?.disabled')
     await evaluate(
@@ -538,7 +543,8 @@ test(
       const videos = Array.from({length: 75}, (_, i) => ({
         id:i+1, location_id:i+1, filename:'clip-'+i+'.mp4', directory:{id:1,path:'/videos'}, tags:[]
       }))
-      const task = {id:42,location_id:31,status:'failed',finished:100,steps:[]}
+      const task = {id:42,location_id:31,status:'failed',can_retry:false,finished:100,steps:[]}
+      window.allowRetry = () => { task.can_retry=true; window.events.onmessage() }
       window.EventSource = class { constructor(){window.events=this} close(){} }
       window.fetch = async (input,init) => {
         const url = new URL(input,location.origin)
@@ -576,9 +582,11 @@ test(
     await evaluate(cards + `[30].querySelector('[aria-label="Video scrape"]').click()`)
     const dialog = `document.querySelector('[role="dialog"][aria-label="Video scrape"]')`
     await waitFor(dialog + "?.innerText.includes('Scrape again')")
-    await evaluate(
-      `[...${dialog}.querySelectorAll('button')].find(b=>b.textContent==='Scrape again').click()`
-    )
+    const retry = `[...${dialog}.querySelectorAll('button')].find(b=>b.textContent==='Scrape again')`
+    assert.equal(await evaluate(retry + '.disabled'), true)
+    await evaluate('window.allowRetry()')
+    await waitFor(retry + '?.disabled === false')
+    await evaluate(retry + '.click()')
     await waitFor(dialog + ".innerText.includes('Running')")
     await evaluate(dialog + `.querySelector('[aria-label="Close video scrape"]').click()`)
     await waitFor('!' + dialog)

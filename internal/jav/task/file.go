@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
 	"javboss/internal/db"
@@ -32,7 +33,7 @@ func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask,
 		Sequence:    batch.sequence.Add(1),
 		LocationID:  locationID,
 		VideoID:     videoID,
-		Status:      "pending",
+		Status:      models.ScrapePendingScrape,
 	}
 	fileOwners.Lock()
 	defer fileOwners.Unlock()
@@ -47,23 +48,38 @@ func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask,
 
 // Run 用于单文件重试。只有关联成功并取得影片 ID 后才执行补全。
 func (batch *Batch) Run(task *models.JavScrapeFileTask) error {
-	if err := batch.Link(task); err != nil || task.JavID == 0 {
+	if err := batch.Link(task); err != nil || task.Status != models.ScrapePendingCover {
 		return err
 	}
 	return batch.Complete(task)
 }
 
-// Link 执行文件关联阶段，建立关联后将任务留在 pending 状态，等待扫描器调用 PrepareCover。
+// Link 执行文件关联阶段，建立关联后进入封面队列，等待扫描器调用 PrepareCover。
 func (batch *Batch) Link(task *models.JavScrapeFileTask) error {
-	return batch.runStage(task, batch.link)
+	return batch.runLink(task, batch.link)
 }
 
-func (batch *Batch) runStage(task *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) error {
-	ctx, finish, err := batch.claimStage(task)
+func (batch *Batch) runLink(task *models.JavScrapeFileTask, run func(context.Context, *models.JavScrapeFileTask) error) error {
+	ctx, finish, err := batch.claimFile(task)
 	if err != nil {
 		return err
 	}
-	return finish(run(ctx, task))
+	select {
+	case linkSlots <- struct{}{}:
+		defer func() { <-linkSlots }()
+	case <-ctx.Done():
+		return finish(ctx.Err())
+	}
+	task.Started = now()
+	if err := batch.setFileStage(task, models.ScrapeScraping); err != nil {
+		return finish(err)
+	}
+
+	err = run(ctx, task)
+	if err == nil && task.Status == models.ScrapeScraping {
+		task.Status = models.ScrapePendingCover
+	}
+	return finish(err)
 }
 
 // Complete 用于单文件重试，同步执行两个阶段。
@@ -77,7 +93,7 @@ func (batch *Batch) Complete(task *models.JavScrapeFileTask) error {
 
 // PrepareCover 在封面步骤结束后返回元数据任务。即使取消也要执行它来释放文件和影片的执行权。
 func (batch *Batch) PrepareCover(task *models.JavScrapeFileTask) (func() error, error) {
-	ctx, finish, err := batch.claimStage(task)
+	ctx, finish, err := batch.claimFile(task)
 	if err != nil {
 		return nil, err
 	}
@@ -91,8 +107,78 @@ func (batch *Batch) PrepareCover(task *models.JavScrapeFileTask) (func() error, 
 	}, nil
 }
 
+// 文件保留自己的阶段，即使同一影片的其他订阅者已经完成后续工作。
+func (batch *Batch) setFileStage(file *models.JavScrapeFileTask, stage string) error {
+	file.Status = stage
+	switch stage {
+	case models.ScrapeDownloadingCover:
+		file.SetMovieStage(models.MovieStageCover)
+	case models.ScrapeEnriching:
+		file.SetMovieStage(models.MovieStageEnrichment)
+	}
+	return progress(batch.store.SaveFileTask(file))
+}
+
+// 阶段信号只表示实际到达。复用已经结束的任务时，优先重放已到达的阶段。
+func (shared *flight) awaitStage(ctx context.Context, reached <-chan struct{}) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-reached:
+	case <-shared.done:
+		select {
+		case <-reached:
+		default:
+			return shared.err
+		}
+	}
+	return ctx.Err()
+}
+
+func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFileTask) (func() error, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if file.JavID == 0 {
+		return nil, errors.New("missing movie ID")
+	}
+	key := fmt.Sprintf("movie:%d", file.JavID)
+	job := models.JavScrapeMovieTask{JavID: file.JavID, Code: file.Code}
+	shared := batch.subscribe(ctx, key, &job, nil)
+	advance := func(stage string, reached <-chan struct{}) error {
+		if err := shared.awaitStage(ctx, reached); err != nil {
+			return err
+		}
+		return batch.setFileStage(file, stage)
+	}
+	err := advance(models.ScrapeDownloadingCover, shared.coverStarted)
+	if err == nil {
+		err = advance(models.ScrapePendingEnrichment, shared.metadataReady)
+	}
+	if err != nil {
+		batch.unsubscribe(key, shared)
+		return nil, err
+	}
+	return func() error {
+		defer batch.unsubscribe(key, shared)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		shared.startMetadata()
+		if err := advance(models.ScrapeEnriching, shared.metadataStarted); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-shared.done:
+			return shared.err
+		}
+	}, nil
+}
+
 // 先保存结果，再释放执行权。封面和元数据之间保持同一个文件的取消入口。
-func (batch *Batch) claimStage(task *models.JavScrapeFileTask) (context.Context, func(error) error, error) {
+func (batch *Batch) claimFile(task *models.JavScrapeFileTask) (context.Context, func(error) error, error) {
 	ctx, cancel := context.WithCancel(batch.ctx)
 	active := &activeFile{cancel: cancel}
 	if err := active.claim(batch.store, task); err != nil {
@@ -102,7 +188,6 @@ func (batch *Batch) claimStage(task *models.JavScrapeFileTask) (context.Context,
 	if batch.row.Trigger == "retry" {
 		ctx = scrape.RefreshMovie(ctx)
 	}
-	task.Status = "running"
 	return ctx, func(err error) error {
 		defer cancel()
 		defer active.release(task.ID)
@@ -151,7 +236,7 @@ func finishFile(task *models.JavScrapeFileTask, err error) {
 			task.Status = "unmatched"
 		}
 	}
-	if task.Status != "pending" {
+	if task.Status != models.ScrapePendingCover {
 		task.Finished = now()
 	}
 }

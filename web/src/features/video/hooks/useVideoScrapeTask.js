@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { activeScrapeStatuses } from '@/features/jav/scrapePresentation'
 import { scrapeRequest } from '@/features/jav/api'
 import { invalidateLibrary } from '@/query/libraryInvalidation'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 
-const active = (task) => ['running', 'pending_scrape', 'pending_enrichment'].includes(task?.status)
+const active = (task) => activeScrapeStatuses.includes(task?.status)
 
 // The modal stays mounted after close. Keep watching submitted tasks until the
 // corresponding cards can be refreshed, even if the user opens a different video.

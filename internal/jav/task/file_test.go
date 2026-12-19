@@ -178,8 +178,8 @@ func TestRecheckAutomaticLinks(test *testing.T) {
 		filename, status, step string
 		want                   int64
 	}{
-		{"DEF-002 ABC-001-CD1.mp4", "pending", "existing_link", old.ID},
-		{"DEF-002.mp4", "pending", "replace_link", replacement.ID},
+		{"DEF-002 ABC-001-CD1.mp4", "pending_cover", "existing_link", old.ID},
+		{"DEF-002.mp4", "pending_cover", "replace_link", replacement.ID},
 		{"收藏.mp4", "unmatched", "clear_link", 0},
 		{"XYZ-900.mp4", "unmatched", "clear_link", 0},
 		{"XYZ-901.mp4", "canceled", "metadata", old.ID},
@@ -309,7 +309,7 @@ func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
 
 	// Pause the standalone worker inside its stage while the older directory
 	// batch reaches this file. Its deferred save must not overwrite the result.
-	err = single.runStage(&standalone, func(active context.Context, file *models.JavScrapeFileTask) error {
+	err = single.runLink(&standalone, func(active context.Context, file *models.JavScrapeFileTask) error {
 		check(store.SaveFileTask(file))
 		if _, err := claim(); !errors.Is(err, db.ErrScrapeBusy) {
 			test.Fatalf("retry while running: %v", err)
@@ -338,7 +338,7 @@ func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
 	}
 	retry, err := claim()
 	check(err)
-	check(single.runStage(&retry, func(current context.Context, file *models.JavScrapeFileTask) error {
+	check(single.runLink(&retry, func(current context.Context, file *models.JavScrapeFileTask) error {
 		// A delayed stage with the larger standalone ID must not steal execution.
 		if err := single.Link(&standalone); !errors.Is(err, context.Canceled) || current.Err() != nil {
 			test.Fatalf("stale stage: %v, retry: %v", err, current.Err())

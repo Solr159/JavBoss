@@ -807,7 +807,7 @@ export default function JavQueryEditorModal({
                 placeholder={zh('搜索并选择番号', 'Search and choose a code')}
               />
               {prefixPickerOpen ? (
-                <div className="mt-1 max-h-52 overflow-y-auto rounded border border-slate-200 bg-white p-1 shadow-lg dark:border-ui-border dark:bg-ui-surface">
+                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
                   {filterOptionsLoading ? (
                     <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
                       {zh('加载中…', 'Loading...')}
@@ -828,25 +828,23 @@ export default function JavQueryEditorModal({
                             setPrefixPickerOpen(false)
                             prefixInputRef.current?.blur()
                           }}
-                          className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-ui-hover"
+                          className="jav-picker-option"
                         >
                           <input
                             type="radio"
                             checked={checked}
                             readOnly
                             tabIndex={-1}
-                            className="pointer-events-none h-4 w-4 shrink-0 border-slate-300 text-ui-primary dark:border-ui-border dark:text-blue-300"
+                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
                             aria-hidden="true"
                           />
-                          <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-ui-text">
-                            {item.prefix}
-                          </span>
+                          <span className="min-w-0 flex-1 truncate font-medium">{item.prefix}</span>
                           {item.studio_name ? (
-                            <span className="min-w-0 max-w-[45%] truncate text-xs text-slate-400 dark:text-ui-faint">
+                            <span className="min-w-0 max-w-[45%] truncate text-xs text-ui-faint">
                               {item.studio_name}
                             </span>
                           ) : null}
-                          <span className="shrink-0 text-xs text-slate-400 dark:text-ui-faint">
+                          <span className="jav-picker-count">
                             {zh(`${item.work_count || 0} 部`, `${item.work_count || 0} works`)}
                           </span>
                         </button>
@@ -892,7 +890,7 @@ export default function JavQueryEditorModal({
                 placeholder={zh('搜索女优', 'Search idols')}
               />
               {idolPickerOpen ? (
-                <div className="mt-1 max-h-52 overflow-y-auto rounded border border-slate-200 bg-white p-1 shadow-lg dark:border-ui-border dark:bg-ui-surface">
+                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
                   {filterOptionsLoading ? (
                     <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
                       {zh('加载中…', 'Loading...')}
@@ -914,21 +912,21 @@ export default function JavQueryEditorModal({
                             setIdolPickerOpen(false)
                             idolInputRef.current?.blur()
                           }}
-                          className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-ui-hover"
+                          className="jav-picker-option"
                         >
                           <input
                             type="checkbox"
                             checked={checked}
                             readOnly
                             tabIndex={-1}
-                            className="pointer-events-none h-4 w-4 shrink-0 rounded border-slate-300 text-ui-primary dark:border-ui-border dark:text-blue-300"
+                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
                             aria-hidden="true"
                           />
-                          <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-ui-text">
+                          <span className="min-w-0 flex-1 truncate">
                             {getIdolDisplayName(idol, preferChineseName)}
                           </span>
                           {Number.isFinite(idol?.work_count) ? (
-                            <span className="shrink-0 text-xs text-slate-400 dark:text-ui-faint">
+                            <span className="jav-picker-count">
                               {zh(`${idol.work_count} 部`, `${idol.work_count} works`)}
                             </span>
                           ) : null}
@@ -988,7 +986,7 @@ export default function JavQueryEditorModal({
                 placeholder={zh('搜索标签', 'Search tags')}
               />
               {tagPickerOpen ? (
-                <div className="mt-1 max-h-52 overflow-y-auto rounded border border-slate-200 bg-white p-1 shadow-lg dark:border-ui-border dark:bg-ui-surface">
+                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
                   {filterOptionsLoading ? (
                     <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
                       {zh('加载中…', 'Loading...')}
@@ -1011,21 +1009,19 @@ export default function JavQueryEditorModal({
                             setTagPickerOpen(false)
                             tagInputRef.current?.blur()
                           }}
-                          className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-ui-hover"
+                          className="jav-picker-option"
                         >
                           <input
                             type="checkbox"
                             checked={checked}
                             readOnly
                             tabIndex={-1}
-                            className="pointer-events-none h-4 w-4 shrink-0 rounded border-slate-300 text-ui-primary dark:border-ui-border dark:text-blue-300"
+                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
                             aria-hidden="true"
                           />
-                          <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-ui-text">
-                            {tag.name}
-                          </span>
+                          <span className="min-w-0 flex-1 truncate">{tag.name}</span>
                           <span
-                            className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
+                            className={`shrink-0 rounded px-1.5 text-[11px] leading-[18px] ${
                               isUser
                                 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                                 : 'bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
@@ -1036,7 +1032,7 @@ export default function JavQueryEditorModal({
                               : zh('刮削标签', 'Scraped tag')}
                           </span>
                           {Number.isFinite(tag?.count) ? (
-                            <span className="shrink-0 text-xs text-slate-400 dark:text-ui-faint">
+                            <span className="jav-picker-count">
                               {zh(`${tag.count} 部`, `${tag.count} works`)}
                             </span>
                           ) : null}
@@ -1092,7 +1088,7 @@ export default function JavQueryEditorModal({
                 placeholder={zh('搜索并选择片商', 'Search and choose a studio')}
               />
               {studioPickerOpen ? (
-                <div className="mt-1 max-h-52 overflow-y-auto rounded border border-slate-200 bg-white p-1 shadow-lg dark:border-ui-border dark:bg-ui-surface">
+                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
                   {filterOptionsLoading ? (
                     <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
                       {zh('加载中…', 'Loading...')}
@@ -1113,20 +1109,18 @@ export default function JavQueryEditorModal({
                             setStudioPickerOpen(false)
                             studioInputRef.current?.blur()
                           }}
-                          className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-ui-hover"
+                          className="jav-picker-option"
                         >
                           <input
                             type="radio"
                             checked={checked}
                             readOnly
                             tabIndex={-1}
-                            className="pointer-events-none h-4 w-4 shrink-0 border-slate-300 text-ui-primary dark:border-ui-border dark:text-blue-300"
+                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
                             aria-hidden="true"
                           />
-                          <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-ui-text">
-                            {studio.name}
-                          </span>
-                          <span className="shrink-0 text-xs text-slate-400 dark:text-ui-faint">
+                          <span className="min-w-0 flex-1 truncate">{studio.name}</span>
+                          <span className="jav-picker-count">
                             {zh(`${studio.work_count || 0} 部`, `${studio.work_count || 0} works`)}
                           </span>
                         </button>
@@ -1183,7 +1177,7 @@ export default function JavQueryEditorModal({
                 placeholder={zh('搜索并选择系列', 'Search and choose a series')}
               />
               {seriesPickerOpen ? (
-                <div className="mt-1 max-h-52 overflow-y-auto rounded border border-slate-200 bg-white p-1 shadow-lg dark:border-ui-border dark:bg-ui-surface">
+                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
                   {filterOptionsLoading ? (
                     <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
                       {zh('加载中…', 'Loading...')}
@@ -1208,20 +1202,20 @@ export default function JavQueryEditorModal({
                             setSeriesPickerOpen(false)
                             seriesInputRef.current?.blur()
                           }}
-                          className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-ui-hover"
+                          className="jav-picker-option"
                         >
                           <input
                             type="radio"
                             checked={checked}
                             readOnly
                             tabIndex={-1}
-                            className="pointer-events-none h-4 w-4 shrink-0 border-slate-300 text-ui-primary dark:border-ui-border dark:text-blue-300"
+                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
                             aria-hidden="true"
                           />
-                          <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-ui-text">
+                          <span className="min-w-0 flex-1 truncate">
                             {getSeriesDisplayName(series, preferChinese)}
                           </span>
-                          <span className="shrink-0 text-xs text-slate-400 dark:text-ui-faint">
+                          <span className="jav-picker-count">
                             {zh(`${series.work_count || 0} 部`, `${series.work_count || 0} works`)}
                           </span>
                         </button>

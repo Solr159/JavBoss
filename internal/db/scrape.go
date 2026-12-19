@@ -176,12 +176,17 @@ func (s *Store) ClaimScrape(ctx context.Context, id int64) (models.JavScrapeFile
 	return t, err
 }
 
+// 展示与原子认领共用条件，独立于详情是否展示共享影片进度。
+func canRetrySQL(file string) string {
+	return file + ".finished>0 AND NOT EXISTS (SELECT 1 FROM jav_scrape_movie_task busy WHERE busy.jav_id=" + file + ".jav_id AND busy.status IN ('running','pending'))"
+}
+
 func claimScrape(tx *gorm.DB, id int64, file *models.JavScrapeFileTask) error {
 	q := tx.Model(&models.JavScrapeFileTask{}).
-		Where("id=? AND finished>0", id).
-		Where("NOT EXISTS (SELECT 1 FROM jav_scrape_movie_task j WHERE j.jav_id=jav_scrape_file_task.jav_id AND j.status IN ('running','pending'))").
+		Where("id=?", id).
+		Where(canRetrySQL("jav_scrape_file_task")).
 		Updates(map[string]any{
-			"status": "pending", "finished": 0, "started": 0, "steps": nil,
+			"status": models.ScrapePendingScrape, "finished": 0, "started": 0, "steps": nil,
 			"error": "", "jav_id": 0, "code": "",
 		})
 	if q.Error != nil {
@@ -219,7 +224,7 @@ func (s *Store) ClaimVideoScrape(ctx context.Context, videoID, locationID, scanI
 		}
 		file = models.JavScrapeFileTask{
 			LocationID: locationID, VideoID: videoID, DirectoryID: location.DirectoryID,
-			ScanID: scanID, Sequence: 1, Status: "pending",
+			ScanID: scanID, Sequence: 1, Status: models.ScrapePendingScrape,
 		}
 		return tx.Create(&file).Error
 	})
@@ -254,28 +259,38 @@ type ScrapeListItem struct {
 	JobStarted    int64  `json:"job_started"`
 	JobFinished   int64  `json:"job_finished"`
 	Shared        bool   `json:"shared"`
+	CanRetry      bool   `json:"can_retry"`
 	FileStatus    string `json:"file_status"`
 	FileStepCount int    `json:"file_step_count"`
 }
 
-// Never copy the movie outcome into the file status. Every reader sees retries
-// through this join, including tasks outside the directory's latest scan.
+// file_status 保留文件的精确阶段，列表和筛选统一将三个执行阶段归为 running。
+// 已处理的文件只共享影片的最终结果，其他文件的调度不改变它的阶段。
 const effectiveStatus = `CASE
- WHEN t.status='pending' THEN CASE WHEN t.jav_id>0 THEN 'pending_enrichment' ELSE 'pending_scrape' END
- WHEN t.status IN ('running','success') AND j.status='pending' THEN 'pending_enrichment'
+ WHEN t.status IN ('scraping','downloading_cover','enriching') THEN 'running'
  WHEN t.status='success' THEN coalesce(j.status,t.status)
  ELSE t.status END`
-const scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,vl.video_id,vl.relative_path AS filename,t.code,t.jav_id,
+
+var scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,vl.video_id,vl.relative_path AS filename,t.code,t.jav_id,
  t.jav_id>0 AND EXISTS(SELECT 1 FROM jav_scrape_file_task sibling WHERE sibling.jav_id=t.jav_id AND sibling.id<>t.id) AS shared,
- t.started,t.finished,t.status AS file_status,d.path AS directory_path,j.started AS job_started,j.finished AS job_finished,
+ ` + canRetrySQL("t") + ` AS can_retry,
+ t.started,t.finished,t.status AS file_status,d.path AS directory_path,
+ CASE WHEN t.status='success' THEN j.finished END AS job_finished,
  CASE WHEN t.status='success' THEN coalesce(j.error,'') ELSE t.error END AS error,` + effectiveStatus + ` AS status,
- CASE WHEN j.status='running' AND t.status IN ('running','success') THEN json_extract(j.steps,'$[#-1].name')
- WHEN t.status='running' AND j.status IS NOT 'pending' THEN json_extract(t.steps,'$[#-1].name') END AS current`
+ CASE t.status
+ WHEN 'scraping' THEN json_extract(t.steps,'$[#-1].name')
+ WHEN 'downloading_cover' THEN 'cover'
+ WHEN 'enriching' THEN CASE WHEN json_extract(j.steps,'$[#-1].status')='running' THEN json_extract(j.steps,'$[#-1].name') END
+ END AS current`
+
+var scrapeListColumns = scrapeColumns + `,CASE WHEN t.status IN ('downloading_cover','pending_enrichment','enriching','success') THEN j.started END AS job_started`
 
 const scrapeLocationJoin = "JOIN video_location vl ON vl.id=t.location_id"
 
 func scrapeQuery(conn *gorm.DB) *gorm.DB {
-	return conn.Table("jav_scrape_file_task t").Joins("JOIN directory d ON d.id=t.directory_id LEFT JOIN jav_scrape_movie_task j ON j.jav_id=t.jav_id AND t.status<>'pending'")
+	return conn.Table("jav_scrape_file_task t").Joins(`JOIN directory d ON d.id=t.directory_id
+		LEFT JOIN jav_scrape_movie_task j ON j.jav_id=t.jav_id AND
+			(t.status<>'success' OR j.status NOT IN ('pending','running'))`)
 }
 
 func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string, offset int) (ScrapePage, error) {
@@ -318,35 +333,50 @@ func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string,
 				return err
 			}
 		}
-		return q.Select(scrapeColumns).Order("t.sequence,t.id").Offset(offset).Limit(50).Scan(&p.Tasks).Error
+		return q.Select(scrapeListColumns).Order("t.sequence,t.id").Offset(offset).Limit(50).Scan(&p.Tasks).Error
 	})
 	return p, err
 }
 
 func (s *Store) VideoScrapes(ctx context.Context, id int64) ([]ScrapeListItem, error) {
 	rows := []ScrapeListItem{}
-	err := scrapeQuery(s.conn.WithContext(ctx)).Joins(scrapeLocationJoin).Select(scrapeColumns).Where("vl.video_id=?", id).Order("t.started DESC,t.id DESC").Scan(&rows).Error
+	err := scrapeQuery(s.conn.WithContext(ctx)).Joins(scrapeLocationJoin).Select(scrapeListColumns).Where("vl.video_id=?", id).Order("t.started DESC,t.id DESC").Scan(&rows).Error
 	return rows, err
 }
 
 func (s *Store) ScrapeDetail(ctx context.Context, id int64) (ScrapeListItem, error) {
-	var d ScrapeListItem
-	err := s.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := scrapeQuery(tx).Joins(scrapeLocationJoin).Select(scrapeColumns+",t.steps").Where("t.id=?", id).Take(&d).Error; err != nil {
-			return err
+	var detail struct {
+		ScrapeListItem
+		MovieSteps []models.JavScrapeStep `gorm:"serializer:json;type:text"`
+	}
+	err := scrapeQuery(s.conn.WithContext(ctx)).Joins(scrapeLocationJoin).
+		Select(scrapeColumns+",t.steps,j.started AS job_started,j.steps AS movie_steps").
+		Where("t.id=?", id).Take(&detail).Error
+	if err != nil {
+		return ScrapeListItem{}, err
+	}
+	detail.FileStepCount = len(detail.Steps)
+	stage := detail.MovieStage()
+	if stage == "" {
+		// 旧记录没有 movie_stage，只能从仍可确定的文件状态推断。
+		switch detail.FileStatus {
+		case models.ScrapeDownloadingCover, models.ScrapePendingEnrichment:
+			stage = models.MovieStageCover
+		case models.ScrapeEnriching, "success":
+			stage = models.MovieStageEnrichment
 		}
-		d.FileStepCount = len(d.Steps)
-		if d.JavID == 0 || d.FileStatus == "pending" {
-			return nil
+	}
+	switch stage {
+	case models.MovieStageCover:
+		if len(detail.MovieSteps) > 0 && detail.MovieSteps[0].Name == "cover" {
+			detail.Steps = append(detail.Steps, detail.MovieSteps[0])
 		}
-		var j models.JavScrapeMovieTask
-		if err := tx.Where("jav_id=?", d.JavID).Find(&j).Error; err != nil {
-			return err
-		}
-		d.Steps = append(d.Steps, j.Steps...)
-		return nil
-	})
-	return d, err
+	case models.MovieStageEnrichment:
+		detail.Steps = append(detail.Steps, detail.MovieSteps...)
+	default:
+		detail.JobStarted = 0
+	}
+	return detail.ScrapeListItem, nil
 }
 
 func (s *Store) MovieTask(ctx context.Context, id int64) (models.JavScrapeMovieTask, error) {

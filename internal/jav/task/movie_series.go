@@ -13,13 +13,16 @@ import (
 func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, lookup movieLookup) (map[string]any, error) {
 	code := strings.TrimSpace(item.Code)
 	var providers []scrape.Provider
+	confirmNoSeries := false
 	if fc2, ok := util.NormalizeFC2Code(code); ok {
 		code = fc2
 		providers = scrape.FC2Providers()
 	} else if isUncensored(item) {
 		providers = []scrape.Provider{scrape.ProviderAvsox}
 	} else {
-		providers = []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
+		providers = []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderJavBus}
+		// 仅当三个来源都匹配到影片且系列均为空时，才确认无系列。
+		confirmNoSeries = true
 	}
 
 	var failure error
@@ -32,6 +35,7 @@ func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, l
 			return nil, ctx.Err()
 		}
 		if err != nil || info == nil {
+			confirmNoSeries = false
 			if err != nil && !errors.Is(err, scrape.ErrNotFound) {
 				failure = err
 			}
@@ -40,21 +44,20 @@ func (batch *Batch) fillSeries(ctx context.Context, item db.JavEnrichmentItem, l
 
 		series := strings.TrimSpace(info.Series)
 		if series == "" {
-			// 只有 AVBase 匹配到影片且系列为空时，才确认无系列。
-			if provider != scrape.ProviderAVBase {
-				continue
-			}
-			updated, err := batch.store.ConfirmJavNoSeriesIfMissing(ctx, item)
-			if err != nil || !updated {
-				return nil, err
-			}
-			return map[string]any{"no_series": true}, nil
+			continue
 		}
 		updated, err := batch.store.UpdateJavSeriesIfMissing(ctx, item, series)
 		if err != nil || !updated {
 			return nil, err
 		}
 		return map[string]any{"series": series}, nil
+	}
+	if confirmNoSeries {
+		updated, err := batch.store.ConfirmJavNoSeriesIfMissing(ctx, item)
+		if err != nil || !updated {
+			return nil, err
+		}
+		return map[string]any{"no_series": true}, nil
 	}
 	return nil, failure
 }

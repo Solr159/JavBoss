@@ -4,10 +4,10 @@ import {
   getSeriesDisplayName,
   parseTranslationConfig,
 } from '@/features/jav/titleTranslation'
-import { useCloseOnOutsidePointer } from '@/shared/hooks/useCloseOnOutsidePointer'
+import JavAddPicker from '@/features/jav/components/JavAddPicker'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
-import { useState, useRef, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   mergeOptionsById,
   includeSelectedOptions,
@@ -47,7 +47,6 @@ import { zh } from '@/utils/i18n'
 import AppModal from '@/shared/ui/AppModal'
 import { getIdolDisplayName, getIdolDisplayNames } from '@/utils/javIdol'
 import AddIcon from '@mui/icons-material/Add'
-import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 
 function addSelection(name, match, setDrafts, setSelected) {
@@ -100,9 +99,7 @@ function JavEditForm({
   const [scrapedTagSearch, setScrapedTagSearch] = useState('')
   const [studioSearch, setStudioSearch] = useState('')
   const [seriesSearch, setSeriesSearch] = useState('')
-  const [idolPickerOpen, setIdolPickerOpen] = useState(false)
-  const [tagPickerOpen, setTagPickerOpen] = useState(false)
-  const [scrapedTagPickerOpen, setScrapedTagPickerOpen] = useState(false)
+  const [activePicker, setActivePicker] = useState(null)
   const [studioDropdownOpen, setStudioDropdownOpen] = useState(false)
   const [seriesDropdownOpen, setSeriesDropdownOpen] = useState(false)
   const [optionsLoading, setOptionsLoading] = useState(false)
@@ -115,12 +112,6 @@ function JavEditForm({
   const translating = translationMode !== ''
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
-  const idolPickerRef = useRef(null)
-  const scrapedTagPickerRef = useRef(null)
-  const tagPickerRef = useRef(null)
-  useCloseOnOutsidePointer(idolPickerOpen, idolPickerRef, setIdolPickerOpen)
-  useCloseOnOutsidePointer(scrapedTagPickerOpen, scrapedTagPickerRef, setScrapedTagPickerOpen)
-  useCloseOnOutsidePointer(tagPickerOpen, tagPickerRef, setTagPickerOpen)
   const code = String(item?.code || '').trim()
   const userTagOptions = useMemo(() => tagOptions.filter((tag) => isUserJavTag(tag)), [tagOptions])
   const scrapedTagOptions = useMemo(
@@ -286,9 +277,7 @@ function JavEditForm({
     setScrapedTagSearch('')
     setStudioSearch('')
     setSeriesSearch('')
-    setIdolPickerOpen(false)
-    setTagPickerOpen(false)
-    setScrapedTagPickerOpen(false)
+    setActivePicker(null)
     setStudioDropdownOpen(false)
     setSeriesDropdownOpen(false)
     setOptionsError('')
@@ -631,7 +620,7 @@ function JavEditForm({
               }
               if (error) setError('')
             }}
-            className="form-field mt-2 w-full resize-y rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="form-field mt-2 w-full resize-y rounded-lg border border-ui-border/80 bg-ui-canvas px-3 py-2 text-sm leading-relaxed text-ui-text outline-none hover:border-ui-faint/50 focus:border-blue-400 focus:bg-ui-surface focus:ring-2 focus:ring-blue-500/10"
             disabled={saving || translating}
           />
         </div>
@@ -689,7 +678,7 @@ function JavEditForm({
               setRefreshedTitle(null)
               if (error) setError('')
             }}
-            className="form-field mt-2 w-full resize-y rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="form-field mt-2 w-full resize-y rounded-lg border border-ui-border/80 bg-ui-canvas px-3 py-2 text-sm leading-relaxed text-ui-text outline-none hover:border-ui-faint/50 focus:border-blue-400 focus:bg-ui-surface focus:ring-2 focus:ring-blue-500/10"
             disabled={saving || translating}
           />
           {translationEnabled && (
@@ -753,7 +742,7 @@ function JavEditForm({
           <label className="block text-[13px] font-semibold text-black dark:text-ui-text">
             {zh('影片类型', 'Movie type')}
             <select
-              className="form-field mt-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-900 dark:text-ui-text"
+              className="jav-movie-type form-field mt-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-900 dark:text-ui-text"
               value={movieType}
               disabled={saving}
               onChange={(event) => setMovieType(event.target.value)}
@@ -805,7 +794,7 @@ function JavEditForm({
             disabled={saving || optionsLoading}
           />
         </div>
-        <div ref={idolPickerRef}>
+        <div>
           <div className="text-[13px] font-semibold text-black dark:text-ui-text">
             {zh('女优', 'Idols')}
           </div>
@@ -820,109 +809,80 @@ function JavEditForm({
                 onRemove={() => toggleIdol(idol.id, false)}
               />
             ))}
-            <button
-              type="button"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-              onClick={() => {
-                setIdolPickerOpen((current) => !current)
-                setScrapedTagPickerOpen(false)
-                setTagPickerOpen(false)
-                setScrapedTagSearch('')
-                setTagSearch('')
+            <JavAddPicker
+              label={zh('新增女优', 'Add idol')}
+              placeholder={zh('搜索或输入女优名称', 'Search or enter an idol name')}
+              open={activePicker === 'idol'}
+              onOpenChange={(open) => {
+                setIdolSearch('')
+                setActivePicker(open ? 'idol' : null)
               }}
+              search={idolSearch}
+              onSearchChange={setIdolSearch}
+              onSubmit={addIdol}
               disabled={saving}
-              title={zh('新增女优', 'Add idol')}
-              aria-label={zh('新增女优', 'Add idol')}
+              loading={optionsLoading}
             >
-              <AddIcon sx={{ fontSize: 13 }} />
-            </button>
+              {() => (
+                <>
+                  {!optionsLoading && idolSearch.trim() && !matchingIdolOption ? (
+                    <button
+                      type="button"
+                      className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
+                      onClick={addIdol}
+                      disabled={saving}
+                    >
+                      <AddIcon sx={{ fontSize: 15 }} />
+                      {zh(`新建“${idolSearch.trim()}”`, `Create “${idolSearch.trim()}”`)}
+                    </button>
+                  ) : null}
+                  {optionsLoading ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('加载中...', 'Loading...')}
+                    </div>
+                  ) : availableIdolOptions.length === 0 && !idolSearch.trim() ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('暂无可添加女优', 'No idols to add')}
+                    </div>
+                  ) : (
+                    availableIdolOptions.map((idol) => {
+                      const { primaryName, secondaryName } = getIdolDisplayNames(idol, false)
+                      return (
+                        <button
+                          key={idol.id}
+                          type="button"
+                          className="jav-picker-option"
+                          onClick={() => toggleIdol(idol.id, true)}
+                          disabled={saving}
+                        >
+                          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                            <span className="truncate">{primaryName}</span>
+                            {secondaryName ? (
+                              <span className="truncate text-xs text-gray-500 dark:text-ui-faint">
+                                {secondaryName}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="jav-picker-count">
+                            {isJavEditDraft(idol.id) ? (
+                              <JavEditOptionStatus id={idol.id} />
+                            ) : (
+                              javEditWorkCountLabel(idol?.work_count)
+                            )}
+                          </span>
+                        </button>
+                      )
+                    })
+                  )}
+                </>
+              )}
+            </JavAddPicker>
           </div>
-          {idolPickerOpen ? (
-            <div className="mt-2 rounded-md border border-gray-200 p-2 dark:border-ui-border">
-              <div className="mb-2 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={idolSearch}
-                  onChange={(event) => setIdolSearch(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                    event.preventDefault()
-                    addIdol()
-                  }}
-                  placeholder={zh('搜索或输入女优名称', 'Search or enter an idol name')}
-                  className="form-field min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  disabled={saving || optionsLoading}
-                />
-                <button
-                  type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-700 hover:bg-gray-50 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-                  onClick={() => {
-                    setIdolSearch('')
-                    setIdolPickerOpen(false)
-                  }}
-                >
-                  <CloseOutlinedIcon sx={{ fontSize: 14 }} />
-                  {zh('完成', 'Done')}
-                </button>
-              </div>
-              <div className="max-h-44 overflow-y-auto">
-                {!optionsLoading && idolSearch.trim() && !matchingIdolOption ? (
-                  <button
-                    type="button"
-                    className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
-                    onClick={addIdol}
-                    disabled={saving}
-                  >
-                    <AddIcon sx={{ fontSize: 15 }} />
-                    {zh(`新建“${idolSearch.trim()}”`, `Create “${idolSearch.trim()}”`)}
-                  </button>
-                ) : null}
-                {optionsLoading ? (
-                  <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                    {zh('加载中...', 'Loading...')}
-                  </div>
-                ) : availableIdolOptions.length === 0 && !idolSearch.trim() ? (
-                  <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                    {zh('暂无可添加女优', 'No idols to add')}
-                  </div>
-                ) : (
-                  availableIdolOptions.map((idol) => {
-                    const { primaryName, secondaryName } = getIdolDisplayNames(idol, false)
-                    return (
-                      <button
-                        key={idol.id}
-                        type="button"
-                        className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50 dark:text-ui-text dark:hover:bg-ui-hover"
-                        onClick={() => toggleIdol(idol.id, true)}
-                        disabled={saving}
-                      >
-                        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                          <span className="truncate">{primaryName}</span>
-                          {secondaryName ? (
-                            <span className="truncate text-xs text-gray-500 dark:text-ui-faint">
-                              {secondaryName}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
-                          {isJavEditDraft(idol.id) ? (
-                            <JavEditOptionStatus id={idol.id} />
-                          ) : (
-                            javEditWorkCountLabel(idol?.work_count)
-                          )}
-                        </span>
-                      </button>
-                    )
-                  })
-                )}
-              </div>
-            </div>
-          ) : null}
         </div>
         {optionsError ? (
           <div className="text-sm text-red-600 dark:text-red-300">{optionsError}</div>
         ) : null}
-        <div ref={scrapedTagPickerRef}>
+        <div>
           <div className="text-[13px] font-semibold text-black dark:text-ui-text">
             {zh('刮削标签', 'Scraped tags')}
           </div>
@@ -941,100 +901,74 @@ function JavEditForm({
                 }
               />
             ))}
-            <button
-              type="button"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-              onClick={() => {
-                setScrapedTagPickerOpen((current) => !current)
-                setIdolPickerOpen(false)
-                setTagPickerOpen(false)
-                setIdolSearch('')
-                setTagSearch('')
+            <JavAddPicker
+              label={zh('新增刮削标签', 'Add scraped tag')}
+              placeholder={zh('搜索或输入刮削标签', 'Search or enter a scraped tag')}
+              open={activePicker === 'scrapedTag'}
+              onOpenChange={(open) => {
+                setScrapedTagSearch('')
+                setActivePicker(open ? 'scrapedTag' : null)
               }}
+              search={scrapedTagSearch}
+              onSearchChange={setScrapedTagSearch}
+              onSubmit={addScrapedTag}
               disabled={saving}
-              title={zh('新增刮削标签', 'Add scraped tag')}
-              aria-label={zh('新增刮削标签', 'Add scraped tag')}
+              loading={tagOptionsLoading}
             >
-              <AddIcon sx={{ fontSize: 13 }} />
-            </button>
-          </div>
-          {scrapedTagPickerOpen ? (
-            <div className="mt-2 rounded-md border border-gray-200 p-2 dark:border-ui-border">
-              <div className="mb-2 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={scrapedTagSearch}
-                  onChange={(event) => setScrapedTagSearch(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                    event.preventDefault()
-                    addScrapedTag()
-                  }}
-                  placeholder={zh('搜索或输入刮削标签', 'Search or enter a scraped tag')}
-                  className="form-field min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  disabled={saving || tagOptionsLoading}
-                />
-                <button
-                  type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-700 hover:bg-gray-50 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-                  onClick={() => {
-                    setScrapedTagSearch('')
-                    setScrapedTagPickerOpen(false)
-                  }}
-                >
-                  <CloseOutlinedIcon sx={{ fontSize: 14 }} />
-                  {zh('完成', 'Done')}
-                </button>
-              </div>
-              <div className="max-h-40 overflow-y-auto">
-                {!tagOptionsLoading && scrapedTagSearch.trim() && !matchingScrapedTagOption ? (
-                  <button
-                    type="button"
-                    className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
-                    onClick={addScrapedTag}
-                    disabled={saving}
-                  >
-                    <AddIcon sx={{ fontSize: 15 }} />
-                    {zh(`新建“${scrapedTagSearch.trim()}”`, `Create “${scrapedTagSearch.trim()}”`)}
-                  </button>
-                ) : null}
-                {tagOptionsLoading ? (
-                  <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                    {zh('加载中...', 'Loading...')}
-                  </div>
-                ) : availableScrapedTagOptions.length === 0 && !scrapedTagSearch.trim() ? (
-                  <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                    {zh('暂无可添加刮削标签', 'No scraped tags to add')}
-                  </div>
-                ) : (
-                  availableScrapedTagOptions.map((tag) => (
+              {() => (
+                <>
+                  {!tagOptionsLoading && scrapedTagSearch.trim() && !matchingScrapedTagOption ? (
                     <button
-                      key={`${tag.id}-${tag.name}`}
                       type="button"
-                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50 dark:text-ui-text dark:hover:bg-ui-hover"
-                      onClick={() =>
-                        setSelectedScrapedTagIds((current) =>
-                          Array.from(new Set([...current, String(tag.id)]))
-                        )
-                      }
+                      className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
+                      onClick={addScrapedTag}
                       disabled={saving}
                     >
-                      <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
-                      <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
-                        {isJavEditDraft(tag.id) ? (
-                          <JavEditOptionStatus id={tag.id} />
-                        ) : (
-                          javEditWorkCountLabel(tag?.count)
-                        )}
-                      </span>
+                      <AddIcon sx={{ fontSize: 15 }} />
+                      {zh(
+                        `新建“${scrapedTagSearch.trim()}”`,
+                        `Create “${scrapedTagSearch.trim()}”`
+                      )}
                     </button>
-                  ))
-                )}
-              </div>
-            </div>
-          ) : null}
+                  ) : null}
+                  {tagOptionsLoading ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('加载中...', 'Loading...')}
+                    </div>
+                  ) : availableScrapedTagOptions.length === 0 && !scrapedTagSearch.trim() ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('暂无可添加刮削标签', 'No scraped tags to add')}
+                    </div>
+                  ) : (
+                    availableScrapedTagOptions.map((tag) => (
+                      <button
+                        key={`${tag.id}-${tag.name}`}
+                        type="button"
+                        className="jav-picker-option"
+                        onClick={() =>
+                          setSelectedScrapedTagIds((current) =>
+                            Array.from(new Set([...current, String(tag.id)]))
+                          )
+                        }
+                        disabled={saving}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
+                        <span className="jav-picker-count">
+                          {isJavEditDraft(tag.id) ? (
+                            <JavEditOptionStatus id={tag.id} />
+                          ) : (
+                            javEditWorkCountLabel(tag?.count)
+                          )}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </>
+              )}
+            </JavAddPicker>
+          </div>
         </div>
-        <div ref={tagPickerRef}>
+        <div>
           <div className="text-[13px] font-semibold text-black dark:text-ui-text">
             {zh('自定义标签', 'Custom tags')}
           </div>
@@ -1049,90 +983,61 @@ function JavEditForm({
                 onRemove={() => toggleTag(tag.id, false)}
               />
             ))}
-            <button
-              type="button"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-              onClick={() => {
-                setTagPickerOpen((current) => !current)
-                setIdolPickerOpen(false)
-                setScrapedTagPickerOpen(false)
-                setIdolSearch('')
-                setScrapedTagSearch('')
+            <JavAddPicker
+              label={zh('新增自定义标签', 'Add custom tag')}
+              placeholder={zh('搜索或输入自定义标签', 'Search or enter a custom tag')}
+              open={activePicker === 'tag'}
+              onOpenChange={(open) => {
+                setTagSearch('')
+                setActivePicker(open ? 'tag' : null)
               }}
+              search={tagSearch}
+              onSearchChange={setTagSearch}
+              onSubmit={addCustomTag}
               disabled={saving}
-              title={zh('新增自定义标签', 'Add custom tag')}
-              aria-label={zh('新增自定义标签', 'Add custom tag')}
+              loading={tagOptionsLoading}
             >
-              <AddIcon sx={{ fontSize: 13 }} />
-            </button>
-          </div>
-          {tagPickerOpen ? (
-            <div className="mt-2 rounded-md border border-gray-200 p-2 dark:border-ui-border">
-              <div className="mb-2 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={tagSearch}
-                  onChange={(event) => setTagSearch(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                    event.preventDefault()
-                    addCustomTag()
-                  }}
-                  placeholder={zh('搜索或输入自定义标签', 'Search or enter a custom tag')}
-                  className="form-field min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  disabled={saving || tagOptionsLoading}
-                />
-                <button
-                  type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-700 hover:bg-gray-50 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-                  onClick={() => {
-                    setTagSearch('')
-                    setTagPickerOpen(false)
-                  }}
-                >
-                  <CloseOutlinedIcon sx={{ fontSize: 14 }} />
-                  {zh('完成', 'Done')}
-                </button>
-              </div>
-              <div className="max-h-40 overflow-y-auto">
-                {!tagOptionsLoading && tagSearch.trim() && !matchingUserTagOption ? (
-                  <button
-                    type="button"
-                    className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
-                    onClick={addCustomTag}
-                    disabled={saving}
-                  >
-                    <AddIcon sx={{ fontSize: 15 }} />
-                    {zh(`新建“${tagSearch.trim()}”`, `Create “${tagSearch.trim()}”`)}
-                  </button>
-                ) : null}
-                {availableTagOptions.length === 0 && !tagSearch.trim() ? (
-                  <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                    {zh('暂无可添加标签', 'No tags to add')}
-                  </div>
-                ) : (
-                  availableTagOptions.map((tag) => (
+              {() => (
+                <>
+                  {!tagOptionsLoading && tagSearch.trim() && !matchingUserTagOption ? (
                     <button
-                      key={`${tag.id}-${tag.provider || 0}`}
                       type="button"
-                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50 dark:text-ui-text dark:hover:bg-ui-hover"
-                      onClick={() => toggleTag(tag.id, true)}
+                      className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
+                      onClick={addCustomTag}
                       disabled={saving}
                     >
-                      <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                      <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
-                        {isJavEditDraft(tag.id) ? (
-                          <JavEditOptionStatus id={tag.id} />
-                        ) : (
-                          javEditWorkCountLabel(tag?.count)
-                        )}
-                      </span>
+                      <AddIcon sx={{ fontSize: 15 }} />
+                      {zh(`新建“${tagSearch.trim()}”`, `Create “${tagSearch.trim()}”`)}
                     </button>
-                  ))
-                )}
-              </div>
-            </div>
-          ) : null}
+                  ) : null}
+                  {availableTagOptions.length === 0 && !tagSearch.trim() ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('暂无可添加标签', 'No tags to add')}
+                    </div>
+                  ) : (
+                    availableTagOptions.map((tag) => (
+                      <button
+                        key={`${tag.id}-${tag.provider || 0}`}
+                        type="button"
+                        className="jav-picker-option"
+                        onClick={() => toggleTag(tag.id, true)}
+                        disabled={saving}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                        <span className="jav-picker-count">
+                          {isJavEditDraft(tag.id) ? (
+                            <JavEditOptionStatus id={tag.id} />
+                          ) : (
+                            javEditWorkCountLabel(tag?.count)
+                          )}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </>
+              )}
+            </JavAddPicker>
+          </div>
         </div>
         {error ? <div className="text-sm text-red-600 dark:text-red-300">{error}</div> : null}
       </div>

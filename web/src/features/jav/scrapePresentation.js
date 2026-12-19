@@ -1,6 +1,13 @@
 import { zh } from '@/utils/i18n'
 import { providerNames } from '@/features/jav/providerNames'
 
+export const scrapeQueueLabels = {
+  pending_scrape: ['等待刮削', 'Awaiting scrape'],
+  pending_cover: ['等待封面下载', 'Awaiting cover download'],
+  pending_enrichment: ['等待补全', 'Awaiting enrichment'],
+}
+export const activeScrapeStatuses = ['running', ...Object.keys(scrapeQueueLabels)]
+
 const steps = {
   check: ['检查刮削条件', 'Check eligibility'],
   identify: ['识别番号', 'Identify movie code'],
@@ -239,11 +246,7 @@ export function describeStep(step) {
       )
     }
     case 'series':
-      if (data.no_series)
-        return zh(
-          'AVBase 已匹配影片，已标记为无系列。',
-          'AVBase matched the movie. Marked as standalone.'
-        )
+      if (data.no_series) return zh('已将影片标记为无系列。', 'Movie marked as standalone.')
       return zh('已关联系列「' + data.series + '」', 'Linked to the series “' + data.series + '”')
     case 'series_studio':
       if (!data.series) return zh('已关联系列与片商。', 'Linked the series to its studio.')

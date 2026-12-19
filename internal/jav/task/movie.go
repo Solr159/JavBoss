@@ -3,7 +3,6 @@ package task
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 
 	"javboss/internal/db"
@@ -12,56 +11,32 @@ import (
 	"javboss/internal/models"
 )
 
-// prepareCover 等待共享影片的封面步骤。调用方必须执行返回的函数以结束订阅。
-func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFileTask) (func() error, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if file.JavID == 0 {
-		return nil, errors.New("missing movie ID")
-	}
-	key := fmt.Sprintf("movie:%d", file.JavID)
-	job := models.JavScrapeMovieTask{JavID: file.JavID, Code: file.Code}
-	shared := batch.subscribe(ctx, key, &job, nil)
-	if err := progress(batch.store.SaveFileTask(file)); err != nil {
-		batch.unsubscribe(key, shared)
-		return nil, err
-	}
-	select {
-	case <-ctx.Done():
-		batch.unsubscribe(key, shared)
-		return nil, ctx.Err()
-	case <-shared.coverDone:
-	}
-	return func() error {
-		defer batch.unsubscribe(key, shared)
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		shared.startMetadata()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-shared.done:
-			return shared.err
-		}
-	}, nil
-}
-
 // 两阶段共用影片锁和步骤记录。排队期间只保留后续工作，不占用封面协程。
 func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.JavScrapeMovieTask, shared *flight) {
 	release, err := acquireMovie(ctx, job.JavID)
+	// 获得影片锁后立即登记排队状态，让重试检查覆盖等待封面名额的时间。
+	queue := func() error {
+		job.Status = "pending"
+		return progress(batch.store.SaveMovieTask(&job))
+	}
 	if err == nil {
-		job.Started = now()
-		err = progress(batch.store.SaveMovieTask(&job))
+		err = queue()
 	}
 	var work *movieSteps
 	if err == nil {
-		work, err = batch.fillCover(ctx, &job)
+		err = runMovieStage(ctx, coverSlots, shared.coverStarted, func() error {
+			job.Status = "running"
+			job.Started = now()
+			if err := progress(batch.store.SaveMovieTask(&job)); err != nil {
+				return err
+			}
+			var coverErr error
+			work, coverErr = batch.fillCover(ctx, &job)
+			return coverErr
+		})
 	}
 	if err == nil {
-		job.Status = "pending"
-		err = progress(batch.store.SaveMovieTask(&job))
+		err = queue()
 	}
 	finish := func(err error) {
 		defer shared.cancel()
@@ -76,14 +51,17 @@ func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.Jav
 	}
 	if err != nil {
 		finish(err)
-		shared.startMetadata = func() {}
-	} else {
-		// 多个批次都能接手元数据，最后一个订阅者取消时也会调用此函数收尾。
-		shared.startMetadata = sync.OnceFunc(func() {
-			go func() { finish(work.fillMetadata(ctx, &job)) }()
-		})
+		return
 	}
-	close(shared.coverDone)
+	// 只有成功交接才允许文件进入补全队列。多个批次共享同一次启动。
+	shared.startMetadata = sync.OnceFunc(func() {
+		go func() {
+			finish(runMovieStage(ctx, metadataSlots, shared.metadataStarted, func() error {
+				return work.fillMetadata(ctx, &job)
+			}))
+		}()
+	})
+	close(shared.metadataReady)
 }
 
 func (batch *Batch) fillCover(ctx context.Context, task *models.JavScrapeMovieTask) (*movieSteps, error) {
@@ -109,12 +87,6 @@ func (batch *Batch) currentMovie(ctx context.Context, task *models.JavScrapeMovi
 }
 
 func (work *movieSteps) fillMetadata(ctx context.Context, task *models.JavScrapeMovieTask) error {
-	select {
-	case metadataSlots <- struct{}{}:
-		defer func() { <-metadataSlots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 	movie, err := work.batch.currentMovie(ctx, task)
 	if err != nil {
 		return err
@@ -178,10 +150,6 @@ func (batch *Batch) downloadCover(ctx context.Context, task *models.JavScrapeMov
 	if cover.Exists(task.Code) {
 		return recorder.skip("cover", "exists")
 	}
-	if err := batch.enterStage(ctx, task, coverSlots); err != nil {
-		return err
-	}
-	defer func() { <-coverSlots }()
 	return recorder.run(ctx, "cover", func(ctx context.Context) (stepResult, error) {
 		return stepResult{data: map[string]any{"code": task.Code}}, cover.Ensure(ctx, task.Code)
 	})

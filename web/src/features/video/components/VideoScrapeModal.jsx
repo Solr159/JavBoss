@@ -3,7 +3,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import { startVideoScrape } from '@/features/jav/api'
 import { VideoScrapeDetails } from '@/features/jav/components/ScrapeTasks'
-import { stepTitle } from '@/features/jav/scrapePresentation'
+import { scrapeQueueLabels, stepTitle } from '@/features/jav/scrapePresentation'
 import useVideoScrapeTask from '@/features/video/hooks/useVideoScrapeTask'
 import {
   JAV_SCRAPE_OVERRIDE_SKIP,
@@ -15,8 +15,8 @@ import { getErrorMessage } from '@/utils/errors'
 import VideoScrapeSettingsModal from '@/features/video/components/VideoScrapeSettingsModal'
 
 function scrapeProgress(task) {
-  if (task?.status === 'pending_scrape') return zh('等待刮削…', 'Awaiting scrape…')
-  if (task?.status === 'pending_enrichment') return zh('等待补全…', 'Awaiting enrichment…')
+  if (Object.hasOwn(scrapeQueueLabels, task?.status))
+    return zh(...scrapeQueueLabels[task.status]) + '…'
   const step = task?.current || task?.steps?.find((item) => item.status === 'running')?.name
   return step ? stepTitle(step) + '…' : zh('刮削中…', 'Scraping…')
 }
@@ -57,8 +57,10 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
   const unavailable = video.directory?.missing || video.directory?.enabled === false
   const canScrape = Boolean(locationId) && !unavailable
 
+  const disabled = starting || running || !canScrape || history.loading || task?.can_retry === false
+
   const run = async () => {
-    if (!canScrape || running || starting) return
+    if (disabled) return
     setStarting(true)
     setSubmitError('')
     try {
@@ -182,7 +184,7 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
             <button
               type="button"
               onClick={run}
-              disabled={starting || running || !canScrape || history.loading}
+              disabled={disabled}
               className="rounded bg-ui-primary px-3 py-1.5 font-medium text-white hover:bg-ui-primary-hover disabled:opacity-50"
             >
               {starting

@@ -21,7 +21,7 @@ func TestFillMovieCensoredSeriesJavMenuFallback(test *testing.T) {
 		wantKeys []string
 	}{
 		{"AVBASE not found", &censored, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
-		{"AVBASE series empty", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, false, "", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
+		{"AVBASE series empty", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 		{"AVBASE release mismatch", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix - 11*86400, Series: "Wrong series"}, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
 		{"AVBASE preferred", &censored, &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "AVBASE Series"}, false, "AVBASE Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"}},
 		{"unknown censor state", nil, nil, false, "Menu Series", []string{testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001", testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001"}},
@@ -77,7 +77,7 @@ func TestFillMovieCensoredSeriesJavMenuFallback(test *testing.T) {
 	}
 }
 
-func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
+func TestFillMovieCensoredSeriesJavBusFallback(test *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		info         map[scrape.Provider]*scrape.JavInfo
@@ -86,18 +86,19 @@ func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 		wantSeries   string
 		wantCalls    int
 	}{
-		{name: "AVBASE hit without series", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Code: "SER-001"}}, wantNoSeries: true, wantCalls: 1},
-		{name: "AVBASE nil and menu series empty", wantSeries: "FreeJavBT Series", wantCalls: 3},
+		{name: "all matched without series", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavBus: {Series: "  "}}, wantNoSeries: true, wantCalls: 3},
+		{name: "AVBASE missing", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: nil, scrape.ProviderJavBus: {}}, wantCalls: 3},
+		{name: "menu not found", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavBus: {}}, errs: map[scrape.Provider]error{scrape.ProviderJavMenu: scrape.ErrNotFound}, wantCalls: 3},
+		{name: "first two matched without series", wantSeries: "JavBus Series", wantCalls: 3},
 		{name: "AVBASE preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Series: "AVBASE Series"}}, wantSeries: "AVBASE Series", wantCalls: 1},
 		{name: "menu preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavMenu: {Series: "Menu Series"}}, wantSeries: "Menu Series", wantCalls: 2},
-		{name: "both not found", errs: map[scrape.Provider]error{scrape.ProviderAVBase: scrape.ErrNotFound, scrape.ProviderJavMenu: scrape.ErrNotFound}, wantSeries: "FreeJavBT Series", wantCalls: 3},
-		{name: "AVBASE failed", errs: map[scrape.Provider]error{scrape.ProviderAVBase: errors.New("request failed")}, wantSeries: "FreeJavBT Series", wantCalls: 3},
-		{name: "menu failed", errs: map[scrape.Provider]error{scrape.ProviderJavMenu: errors.New("request failed")}, wantSeries: "FreeJavBT Series", wantCalls: 3},
-		{name: "both returned nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: nil, scrape.ProviderJavMenu: nil}, wantSeries: "FreeJavBT Series", wantCalls: 3},
-		{name: "FreeJavBT series empty", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderFreeJavBT: {Series: "  "}}, wantCalls: 3},
-		{name: "FreeJavBT nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderFreeJavBT: nil}, wantCalls: 3},
-		{name: "FreeJavBT not found", errs: map[scrape.Provider]error{scrape.ProviderFreeJavBT: scrape.ErrNotFound}, wantCalls: 3},
-		{name: "FreeJavBT failed", errs: map[scrape.Provider]error{scrape.ProviderFreeJavBT: errors.New("request failed")}, wantCalls: 3},
+		{name: "both not found", errs: map[scrape.Provider]error{scrape.ProviderAVBase: scrape.ErrNotFound, scrape.ProviderJavMenu: scrape.ErrNotFound}, wantSeries: "JavBus Series", wantCalls: 3},
+		{name: "AVBASE failed", errs: map[scrape.Provider]error{scrape.ProviderAVBase: errors.New("request failed")}, wantSeries: "JavBus Series", wantCalls: 3},
+		{name: "menu failed", errs: map[scrape.Provider]error{scrape.ProviderJavMenu: errors.New("request failed")}, wantSeries: "JavBus Series", wantCalls: 3},
+		{name: "both returned nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: nil, scrape.ProviderJavMenu: nil}, wantSeries: "JavBus Series", wantCalls: 3},
+		{name: "JavBus nil", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavBus: nil}, wantCalls: 3},
+		{name: "JavBus not found", errs: map[scrape.Provider]error{scrape.ProviderJavBus: scrape.ErrNotFound}, wantCalls: 3},
+		{name: "JavBus failed", errs: map[scrape.Provider]error{scrape.ProviderJavBus: errors.New("request failed")}, wantCalls: 3},
 	} {
 		test.Run(tc.name, func(test *testing.T) {
 			batch, gdb := movieTestBatch(test)
@@ -107,10 +108,9 @@ func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 				test.Fatal(err)
 			}
 			results := map[scrape.Provider]*scrape.JavInfo{
-				scrape.ProviderAVBase:  nil,
+				scrape.ProviderAVBase:  {Code: "SER-001"},
 				scrape.ProviderJavMenu: {Series: "  "},
-
-				scrape.ProviderFreeJavBT: {Series: " FreeJavBT Series ", Studio: "Unwanted Studio", Title: "Unwanted Title", Actors: []string{"Unwanted Idol"}},
+				scrape.ProviderJavBus:  {Series: " JavBus Series ", Studio: "Unwanted Studio", Title: "Unwanted Title", Actors: []string{"Unwanted Idol"}},
 			}
 			for provider, info := range tc.info {
 				results[provider] = info
@@ -127,14 +127,14 @@ func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 				}
 				return info, tc.errs[provider]
 			})
-			wantErr := tc.errs[scrape.ProviderFreeJavBT]
+			wantErr := tc.errs[scrape.ProviderJavBus]
 			if errors.Is(wantErr, scrape.ErrNotFound) {
 				wantErr = nil
 			}
 			if !errors.Is(err, wantErr) {
 				test.Fatalf("err=%v, want %v", err, wantErr)
 			}
-			wantProviders := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderFreeJavBT}
+			wantProviders := []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu, scrape.ProviderJavBus}
 			if !reflect.DeepEqual(calls, wantProviders[:tc.wantCalls]) {
 				test.Fatalf("providers=%v, want %v", calls, wantProviders[:tc.wantCalls])
 			}
@@ -184,7 +184,7 @@ func TestFillMovieCensoredSeriesStopsAfterCanceledJavMenu(test *testing.T) {
 	}
 }
 
-func TestAVBaseEmptySeriesCompletesOnce(test *testing.T) {
+func TestCensoredEmptySeriesCompletesOnce(test *testing.T) {
 	batch, conn := movieTestBatch(test)
 	studio := models.JavStudio{Name: "Studio"}
 	idol := models.JavIdol{Name: "Idol"}
@@ -201,8 +201,15 @@ func TestAVBaseEmptySeriesCompletesOnce(test *testing.T) {
 	if err := conn.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
 		test.Fatal(err)
 	}
-	key := testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"
-	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{key: {ReleaseUnix: testReleaseUnix, Series: "  "}}}
+	keys := []string{
+		testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001",
+		testReleaseKey + "v5:jav:javmenu:lookup_jav:SER-001",
+		testReleaseKey + "v8:jav:javbus:lookup_jav:SER-001",
+	}
+	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{}}
+	for _, key := range keys {
+		cache.values[key] = scrape.JavInfo{ReleaseUnix: testReleaseUnix, Series: "  "}
+	}
 	scrape.SetCache(cache)
 	test.Cleanup(func() { scrape.SetCache(nil) })
 	for pass := range 2 {
@@ -224,12 +231,12 @@ func TestAVBaseEmptySeriesCompletesOnce(test *testing.T) {
 			test.Fatalf("pass %d: %+v", pass, step)
 		}
 	}
-	if !reflect.DeepEqual(cache.keys, []string{key}) {
+	if !reflect.DeepEqual(cache.keys, keys) {
 		test.Fatalf("lookups: %v", cache.keys)
 	}
 }
 
-func TestAVBaseEmptySeriesPreservesConcurrentEdits(test *testing.T) {
+func TestCensoredEmptySeriesPreservesConcurrentEdits(test *testing.T) {
 	for _, change := range []struct {
 		field string
 		value any

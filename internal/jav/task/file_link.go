@@ -23,17 +23,6 @@ type fileLink struct {
 
 // link 先核对文件位置和视频身份，再检查跳过规则、识别番号并建立关联。
 func (batch *Batch) link(ctx context.Context, task *models.JavScrapeFileTask) error {
-	select {
-	case linkSlots <- struct{}{}:
-		defer func() { <-linkSlots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	task.Started = now()
-	if err := progress(batch.store.SaveFileTask(task)); err != nil {
-		return err
-	}
-
 	video, err := batch.store.GetVideoForJavScan(ctx, task.LocationID)
 	if err != nil {
 		return err
@@ -150,7 +139,6 @@ func (link fileLink) save(ctx context.Context, name string, movieID int64) error
 		return err
 	}
 	link.task.JavID = movieID
-	link.task.Status = "pending"
 	return nil
 }
 
