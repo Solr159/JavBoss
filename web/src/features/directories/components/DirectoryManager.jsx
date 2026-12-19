@@ -629,7 +629,7 @@ export default function DirectoryManager({
             const scanModeDisplay = d.cloud_scan_mode
               ? zh('网盘模式', 'Cloud drive mode')
               : zh('普通模式', 'Normal mode')
-            const scanSettingsDisplay = `${zh('扫描设置：', 'Scan settings: ')}${scanScheduleDisplay} · ${scanModeDisplay}`
+            const scanSettingsDisplay = `${scanScheduleDisplay} · ${scanModeDisplay}`
             const working =
               savingId === d.id ||
               savingEnabledId === d.id ||

@@ -35,7 +35,7 @@ function ScanPanel({ directories, onManage, onTasks }) {
   const [expanded, setExpanded] = useState(true)
   const useHostPaths = useStore((state) => hostPathsEnabled(state.config))
   const stopping = directories.every((dir) => directoryWorkStatus(dir) === 'stopping')
-  const title = stopping ? zh('正在停止扫描', 'Stopping scan') : zh('目录扫描中', 'Scanning')
+  const title = stopping ? zh('正在停止扫描', 'Stopping scan') : zh('目录扫描及刮削中', 'Scanning')
   return (
     <section
       aria-label={zh('目录扫描进度', 'Directory scan progress')}
