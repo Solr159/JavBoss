@@ -57,8 +57,10 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
   const unavailable = video.directory?.missing || video.directory?.enabled === false
   const canScrape = Boolean(locationId) && !unavailable
 
+  const disabled = starting || running || !canScrape || history.loading || task?.can_retry === false
+
   const run = async () => {
-    if (!canScrape || running || starting) return
+    if (disabled) return
     setStarting(true)
     setSubmitError('')
     try {
@@ -182,7 +184,7 @@ export default function VideoScrapeModal({ open, video, saving, onClose, ...sett
             <button
               type="button"
               onClick={run}
-              disabled={starting || running || !canScrape || history.loading}
+              disabled={disabled}
               className="rounded bg-ui-primary px-3 py-1.5 font-medium text-white hover:bg-ui-primary-hover disabled:opacity-50"
             >
               {starting

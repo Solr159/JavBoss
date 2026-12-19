@@ -196,17 +196,35 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 				t.Fatalf("finished counts=%v err=%v", page.Counts, err)
 			}
 			if stop {
+				enriching := 0
 				for _, row := range page.Tasks {
 					if row.Error != "" {
 						t.Fatalf("canceled file error: %q", row.Error)
 					}
-					if row.JobStarted == 0 {
-						continue // Canceled before a movie worker picked it up.
+					detail, err := store.ScrapeDetail(t.Context(), row.ID)
+					if err != nil || detail.JobStarted == 0 || len(detail.Steps) <= detail.FileStepCount || detail.Steps[detail.FileStepCount].Name != "cover" {
+						t.Fatalf("missing canceled cover: %+v err=%v", detail, err)
+					}
+					switch detail.MovieStage() {
+					case models.MovieStageCover:
+						if len(detail.Steps) != detail.FileStepCount+1 {
+							t.Fatalf("unexpected enrichment: %+v", detail)
+						}
+					case models.MovieStageEnrichment:
+						enriching++
+						if len(detail.Steps) <= detail.FileStepCount+1 {
+							t.Fatalf("missing enrichment: %+v", detail)
+						}
+					default:
+						t.Fatalf("missing movie stage: %+v", detail)
 					}
 					job, err := store.MovieTask(t.Context(), row.JavID)
 					if err != nil || job.Error != "" {
 						t.Fatalf("movie job error %q, read error %v", job.Error, err)
 					}
+				}
+				if enriching != task.MetadataConcurrency {
+					t.Fatalf("got %d canceled enrichment tasks, want %d", enriching, task.MetadataConcurrency)
 				}
 			} else {
 				var n int64

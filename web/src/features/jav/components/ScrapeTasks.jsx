@@ -214,7 +214,7 @@ function Details({ task, action, busy }) {
     <button
       type="button"
       className={button + ' ml-auto shrink-0 !py-1'}
-      disabled={busy}
+      disabled={busy || task.can_retry === false}
       onClick={() => action('tasks/' + task.id + '/retry')}
     >
       {zh('重试任务', 'Retry task')}

@@ -55,15 +55,26 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 		if directory.Scan.Status != "completed" || directory.Counts[want] != 1 {
 			t.Fatalf("scan status %q, counts %v", directory.Scan.Status, directory.Counts)
 		}
+		files, err := store.VideoScrapes(ctx, videos[0].ID)
+		check(err)
+		wantRetry := status != "running" && status != "pending"
+		for _, item := range append(page.Tasks, files...) {
+			if item.CanRetry != wantRetry {
+				t.Fatalf("movie %s: can_retry=%v", status, item.CanRetry)
+			}
+		}
 		for _, row := range rows {
 			d, err := store.ScrapeDetail(ctx, row.ID)
 			check(err)
-			if d.Status != want || d.Finished != row.Finished || len(d.Steps) != visibleSteps || (visibleSteps == 2 && d.Steps[1].Status != status) || d.FileStepCount != 1 {
+			if d.CanRetry != wantRetry || d.Status != want || d.Finished != row.Finished || len(d.Steps) != visibleSteps || (visibleSteps == 2 && d.Steps[1].Status != status) || d.FileStepCount != 1 {
 				t.Fatalf("detail %+v", d)
 			}
 			if status == "running" || status == "pending" {
 				if _, err := store.ClaimScrape(ctx, row.ID); !errors.Is(err, ErrScrapeBusy) {
 					t.Fatalf("duplicate retry %v", err)
+				}
+				if _, err := store.ClaimVideoScrape(ctx, videos[0].ID, row.LocationID, 99); !errors.Is(err, ErrScrapeBusy) {
+					t.Fatalf("duplicate video scrape %v", err)
 				}
 			}
 		}
@@ -136,12 +147,63 @@ func TestScrapeFileQueueAndSharedMovieProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			detail, err := store.ScrapeDetail(t.Context(), file.ID)
-			if err != nil || detail.FileStatus != tc.fileStatus || detail.Status != tc.wantStatus || detail.Current != tc.current || len(detail.Steps) != tc.visible {
+			if err != nil || detail.CanRetry || detail.FileStatus != tc.fileStatus || detail.Status != tc.wantStatus || detail.Current != tc.current || len(detail.Steps) != tc.visible {
 				t.Fatalf("detail=%+v err=%v", detail, err)
 			}
 			files, err := store.VideoScrapes(t.Context(), video.ID)
 			if err != nil || len(files) != 1 || files[0].Status != tc.wantStatus || files[0].Current != tc.current {
 				t.Fatalf("files=%+v err=%v", files, err)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		link, stage, status string
+		visible             int
+	}{
+		{"link", "", "canceled", 1},
+		{"existing_link", models.MovieStageCover, "canceled", 2},
+		{"replace_link", models.MovieStageEnrichment, "canceled", 3},
+		{"link", models.MovieStageCover, "failed", 2},
+		{"link", models.MovieStageEnrichment, models.ScrapeEnriching, 3},
+	} {
+		t.Run(tc.link+"/"+tc.stage+"/"+tc.status, func(t *testing.T) {
+			ctx := t.Context()
+			file.Status, file.Finished = tc.status, 10
+			file.Steps = []models.JavScrapeStep{{Name: tc.link, Status: "success", Data: map[string]any{"code": movie.Code}}}
+			if tc.stage != "" {
+				file.SetMovieStage(tc.stage)
+			}
+			recovering := tc.status == models.ScrapeEnriching
+			if recovering {
+				file.Finished = 0
+			}
+			if err := store.QueueScrape(&file); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Started: 1, Status: "running", Steps: activeSeries}); err != nil {
+				t.Fatal(err)
+			}
+			want := tc.status
+			if recovering {
+				if err := store.RecoverScrapes(ctx); err != nil {
+					t.Fatal(err)
+				}
+				want = "canceled"
+			}
+			detail, err := store.ScrapeDetail(ctx, file.ID)
+			if err != nil || detail.Status != want || detail.Current != "" || detail.CanRetry != recovering ||
+				detail.FileStepCount != 1 || len(detail.Steps) != tc.visible ||
+				(detail.JobStarted > 0) != (tc.stage != "") || detail.Steps[0].Data["code"] != movie.Code {
+				t.Fatalf("detail=%+v err=%v", detail, err)
+			}
+			if recovering {
+				if detail.Steps[2].Status != "canceled" {
+					t.Fatalf("recovered steps=%+v", detail.Steps)
+				}
+				retry, err := store.ClaimScrape(ctx, file.ID)
+				if err != nil || retry.MovieStage() != "" || len(retry.Steps) != 0 {
+					t.Fatalf("retry=%+v err=%v", retry, err)
+				}
 			}
 		})
 	}

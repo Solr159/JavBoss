@@ -110,6 +110,12 @@ func (batch *Batch) PrepareCover(task *models.JavScrapeFileTask) (func() error, 
 // 文件保留自己的阶段，即使同一影片的其他订阅者已经完成后续工作。
 func (batch *Batch) setFileStage(file *models.JavScrapeFileTask, stage string) error {
 	file.Status = stage
+	switch stage {
+	case models.ScrapeDownloadingCover:
+		file.SetMovieStage(models.MovieStageCover)
+	case models.ScrapeEnriching:
+		file.SetMovieStage(models.MovieStageEnrichment)
+	}
 	return progress(batch.store.SaveFileTask(file))
 }
 
