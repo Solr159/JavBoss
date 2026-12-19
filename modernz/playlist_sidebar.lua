@@ -103,7 +103,143 @@ local function publish_width(value)
     end
 end
 
+local function append_rect(parts, x1, y1, x2, y2, color, alpha)
+    parts[#parts + 1] = string.format(
+        "{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%s&\\p1}m %d %d l %d %d %d %d %d %d{\\p0}",
+        color,
+        alpha,
+        x1,
+        y1,
+        x2,
+        y1,
+        x2,
+        y2,
+        x1,
+        y2
+    )
+end
+
+-- mpv overlay IDs are 0..63. Leave 42 to Thumbfast.
+local max_slots = 63
+local function overlay_id(slot)
+    return slot <= 42 and slot - 1 or slot
+end
+
+local min_thumb_width, padding, gap = 160, 14, 10
+local columns, grid_left, cell_width = 1, 0, 0
+local shots, thumbnails, drawn = {}, {}, {}
+local revision, requested, preferred_tab, override, defer_open
+local shots_tab, following = false, true
+local first, active, rows, row_height = 1, 0, 0, 1
+local hovered_shot, follow_timer
+local request_render
+
+local function remove_images(keep)
+    for slot in pairs(drawn) do
+        if slot > keep then
+            mp.commandv("overlay-remove", overlay_id(slot))
+            drawn[slot] = nil
+        end
+    end
+end
+
+local function sync_time(time)
+    local lo, hi = 0, #shots
+    while lo < hi do
+        local mid = math.ceil((lo + hi) / 2)
+        if shots[mid].time <= time then lo = mid else hi = mid - 1 end
+    end
+    if active ~= lo then
+        active = lo
+        if shots_tab and sidebar_visible then request_render() end
+    end
+end
+
+local function shot_at(x, y)
+    if not x or not y or rows == 0 or x < grid_left or y < opts.header_height then return end
+    local dx, dy = x - grid_left, y - opts.header_height
+    local col = math.floor(dx / (cell_width + gap))
+    local row = math.floor(dy / row_height)
+    if col >= columns or row >= rows or dx % (cell_width + gap) >= cell_width
+        or dy % row_height < 7 then return end
+    local index = first + row * columns + col
+    if shots[index] then return index end
+end
+
+local function caption(parts, x, y, label, color, size)
+    parts[#parts + 1] = string.format(
+        "{\\an5\\pos(%d,%d)\\bord0\\shad0\\fs%d\\fn%s\\1c&H%s&}%s",
+        x, y, size, sidebar_font, color, ass_escape(label))
+end
+
+local function draw_shots(parts, height, pane_width)
+    local available = height - opts.header_height - opts.footer_height
+    local inner = pane_width - 2 * padding
+    columns = clamp(math.floor((inner + gap) / (min_thumb_width + gap)), 1, max_slots)
+    cell_width = math.min(math.floor((inner + gap) / columns) - gap, math.floor((available - 38) * 16 / 9))
+    grid_left = pane_left + math.floor((pane_width - columns * (cell_width + gap) + gap) / 2)
+    local center = pane_left + math.floor(pane_width / 2)
+    rows = 0
+    if cell_width < 16 or #shots == 0 then
+        remove_images(0)
+        if cell_width >= 16 then
+            local hint = "使用截图快捷键添加"
+            for _, binding in ipairs(mp.get_property_native("input-bindings", {})) do
+                if binding.cmd == "screenshot" and not binding.is_default then
+                    hint = "按 " .. binding.key .. " 键截图"
+                    break
+                end
+            end
+            caption(parts, center, math.floor(height / 2), "暂无截图 · " .. hint, "AAAEB8", 15)
+        end
+        return
+    end
+    local image_height = math.floor(cell_width * 9 / 16)
+    row_height = image_height + 38
+    rows = math.min(math.floor(max_slots / columns), math.floor(available / row_height))
+    -- Reflow around the previous first item, always starting on a whole row.
+    local start_row = math.floor((first - 1) / columns)
+    if following then
+        local current_row = math.floor((math.max(1, active) - 1) / columns)
+        start_row = clamp(start_row, current_row - rows + 1, current_row)
+    end
+    start_row = clamp(start_row, 0, math.max(0, math.ceil(#shots / columns) - rows))
+    first = start_row * columns + 1
+    hovered_shot = shot_at(get_mouse_position())
+    local last = math.min(#shots, first + rows * columns - 1)
+    local range = table.concat({revision, first, last, columns}, ":")
+    if requested ~= range then
+        requested = range
+        mp.commandv("script-message", "javboss-screenshot-range", revision, first, last, columns)
+    end
+    local w, h = math.floor(cell_width * scale_x + 0.5), math.floor(image_height * scale_y + 0.5)
+    for index = first, last do
+        local slot = index - first + 1
+        local left = grid_left + (slot - 1) % columns * (cell_width + gap)
+        local x = math.floor(left * scale_x + 0.5)
+        local top = opts.header_height + math.floor((slot - 1) / columns) * row_height + 9
+        local y = math.floor(top * scale_y + 0.5)
+        local color = index == active and "F0A34A" or index == hovered_shot and "FFFFFF" or "AAAEB8"
+        append_rect(parts, left - 2, top - 2, left + cell_width + 2, top + image_height + 2,
+            (index == active or index == hovered_shot) and color or "30333A", "00")
+        caption(parts, left + math.floor(cell_width / 2), top + image_height + 15, shots[index].label, color, 16)
+        local path = thumbnails[tostring(index)]
+        local key = path and table.concat({path, x, y, w, h}, ":")
+        if drawn[slot] ~= key then
+            if path then
+                mp.commandv("overlay-add", overlay_id(slot), x, y, path, 0, "bgra", 480, 270, 1920, w, h)
+            else
+                mp.commandv("overlay-remove", overlay_id(slot))
+            end
+            drawn[slot] = key
+        end
+    end
+    remove_images(last - first + 1)
+end
+
 local function hide_sidebar()
+    remove_images(0)
+    dragging, click_armed, hovered_shot = false, false, nil
     if sidebar_visible then
         overlay:remove()
         mp.disable_key_bindings(section)
@@ -145,22 +281,6 @@ local function update_interaction_area(width, height, expanded)
     end
 end
 
-local function append_rect(parts, x1, y1, x2, y2, color, alpha)
-    parts[#parts + 1] = string.format(
-        "{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%s&\\p1}m %d %d l %d %d %d %d %d %d{\\p0}",
-        color,
-        alpha,
-        x1,
-        y1,
-        x2,
-        y1,
-        x2,
-        y2,
-        x1,
-        y2
-    )
-end
-
 local function ensure_current_visible(current, count)
     local max_start = math.max(1, count - visible_rows + 1)
     visible_start = clamp(visible_start, 1, max_start)
@@ -182,10 +302,12 @@ local function render()
     local playlist = mp.get_property_native("playlist", {}) or {}
     local count = #playlist
     local fullscreen = mp.get_property_native("fullscreen", false)
+    shots_tab = preferred_tab == "shots" or (not preferred_tab and count == 1)
+    local hidden = (opts.auto_hide_single and count <= 1 and (#shots == 0 or defer_open))
+        or (opts.hide_fullscreen and fullscreen)
     local pixel_width, pixel_height = mp.get_osd_size()
     if not pixel_width or not pixel_height or pixel_width < 1 or pixel_height < 1
-        or (opts.auto_hide_single and count <= 1)
-        or (opts.hide_fullscreen and fullscreen) then
+        or count == 0 or override == false or (override == nil and hidden) then
         hide_sidebar()
         return
     end
@@ -226,57 +348,57 @@ local function render()
     local parts = {}
     append_rect(parts, pane_left, 0, width, height, "17191F", "08")
     append_rect(parts, pane_left, opts.header_height - 1, width, opts.header_height, "424650", "00")
-    parts[#parts + 1] = string.format(
-        "{\\an4\\pos(%d,%d)\\bord0\\shad0\\fs25\\b1\\fsp0\\fn%s\\1c&HFFFFFF&}%s",
-        pane_left + 18,
-        math.floor(opts.header_height / 2),
-        sidebar_font,
-        ass_escape(opts.title)
-    )
-    parts[#parts + 1] = string.format(
-        "{\\an6\\pos(%d,%d)\\bord0\\shad0\\fs16\\b0\\fsp0\\fn%s\\1c&HAAAEB8&}%d / %d",
-        width - 16,
-        math.floor(opts.header_height / 2),
-        sidebar_font,
-        current,
-        count
-    )
+    local mid = pane_left + math.floor(pane_width / 2)
+    local tab_y = math.floor(opts.header_height / 2)
+    local font_size = math.min(18, math.max(12, math.floor(pane_width / 16)))
+    caption(parts, pane_left + math.floor(pane_width / 4), tab_y,
+        opts.title .. " " .. current .. "/" .. count, shots_tab and "AAAEB8" or "FFFFFF", font_size)
+    caption(parts, mid + math.floor(pane_width / 4), tab_y,
+        "视频截图 " .. #shots, shots_tab and "FFFFFF" or "AAAEB8", font_size)
+    append_rect(parts, shots_tab and mid or pane_left, opts.header_height - 3,
+        shots_tab and width or mid, opts.header_height, "F0A34A", "00")
 
-    local last_visible = math.min(count, visible_start + visible_rows - 1)
-    for index = visible_start, last_visible do
-        local entry = playlist[index]
-        local row = index - visible_start
-        local top = opts.header_height + row * opts.row_height
-        local text_y = top + math.floor(opts.row_height / 2)
-        local is_current = index == current
-        if is_current then
-            append_rect(parts, pane_left + 8, top + 2, width - 8, top + opts.row_height - 2, "49331E", "00")
-            append_rect(parts, pane_left + 8, top + 2, pane_left + 12, top + opts.row_height - 2, "F0A34A", "00")
-        elseif row % 2 == 1 then
-            append_rect(parts, pane_left + 8, top + 2, width - 8, top + opts.row_height - 2, "20232A", "30")
+    if shots_tab then
+        draw_shots(parts, height, pane_width)
+    else
+        remove_images(0)
+        local last_visible = math.min(count, visible_start + visible_rows - 1)
+        for index = visible_start, last_visible do
+            local entry = playlist[index]
+            local row = index - visible_start
+            local top = opts.header_height + row * opts.row_height
+            local text_y = top + math.floor(opts.row_height / 2)
+            local is_current = index == current
+            if is_current then
+                append_rect(parts, pane_left + 8, top + 2, width - 8, top + opts.row_height - 2, "49331E", "00")
+                append_rect(parts, pane_left + 8, top + 2, pane_left + 12, top + opts.row_height - 2, "F0A34A", "00")
+            elseif row % 2 == 1 then
+                append_rect(parts, pane_left + 8, top + 2, width - 8, top + opts.row_height - 2, "20232A", "30")
+            end
+            parts[#parts + 1] = string.format(
+                "{\\an4\\pos(%d,%d)\\bord0\\shad0\\fs15\\b0\\fsp0\\fn%s\\1c&H%s&}%02d",
+                pane_left + 18,
+                text_y,
+                sidebar_font,
+                is_current and "F0A34A" or "858A94",
+                index
+            )
+            parts[#parts + 1] = string.format(
+                "{\\an4\\pos(%d,%d)\\clip(%d,%d,%d,%d)\\bord0\\shad0\\fs%d\\b%d\\fsp0\\fn%s\\1c&H%s&}%s",
+                pane_left + 52,
+                text_y,
+                pane_left + 14,
+                top,
+                width - 12,
+                top + opts.row_height,
+                opts.font_size,
+                is_current and 1 or 0,
+                sidebar_font,
+                is_current and "FFFFFF" or "CDD0D7",
+                entry_label(entry)
+            )
         end
-        parts[#parts + 1] = string.format(
-            "{\\an4\\pos(%d,%d)\\bord0\\shad0\\fs15\\b0\\fsp0\\fn%s\\1c&H%s&}%02d",
-            pane_left + 18,
-            text_y,
-            sidebar_font,
-            is_current and "F0A34A" or "858A94",
-            index
-        )
-        parts[#parts + 1] = string.format(
-            "{\\an4\\pos(%d,%d)\\clip(%d,%d,%d,%d)\\bord0\\shad0\\fs%d\\b%d\\fsp0\\fn%s\\1c&H%s&}%s",
-            pane_left + 52,
-            text_y,
-            pane_left + 14,
-            top,
-            width - 12,
-            top + opts.row_height,
-            opts.font_size,
-            is_current and 1 or 0,
-            sidebar_font,
-            is_current and "FFFFFF" or "CDD0D7",
-            entry_label(entry)
-        )
+
     end
 
     append_rect(parts, pane_left, height - opts.footer_height, width, height, "111319", "10")
@@ -301,14 +423,15 @@ local function render()
         )
     end
     parts[#parts + 1] = string.format(
-        "{\\an5\\pos(%d,%d)\\clip(%d,%d,%d,%d)\\bord0\\shad0\\fs14\\b0\\fsp0\\fn%s\\1c&H9297A2&}拖动左边缘调宽 · 滚轮浏览 · 点击播放",
+        "{\\an5\\pos(%d,%d)\\clip(%d,%d,%d,%d)\\bord0\\shad0\\fs14\\b0\\fsp0\\fn%s\\1c&H9297A2&}%s",
         pane_left + math.floor(pane_width / 2),
         height - math.floor(opts.footer_height / 2),
         pane_left + 6,
         height - opts.footer_height,
         width - 6,
         height,
-        sidebar_font
+        sidebar_font,
+        shots_tab and "滚轮浏览 · 点击跳转 · Ctrl+G 收起" or "拖动左边缘调宽 · 滚轮浏览 · 点击播放"
     )
 
     overlay.res_x = width
@@ -323,7 +446,7 @@ local function render()
     sidebar_visible = true
 end
 
-local function request_render()
+request_render = function()
     if render_pending then
         return
     end
@@ -333,6 +456,17 @@ end
 
 local function scroll(direction)
     if not sidebar_visible then
+        return
+    end
+    if shots_tab then
+        following = false
+        if follow_timer then follow_timer:kill() end
+        follow_timer = mp.add_timeout(6, function()
+            following = true
+            request_render()
+        end)
+        first = first + direction * columns
+        request_render()
         return
     end
     local playlist = mp.get_property_native("playlist", {}) or {}
@@ -345,8 +479,20 @@ local function play_clicked_row()
     if not sidebar_visible then
         return
     end
-    local _, mouse_y = get_mouse_position()
-    if not mouse_y or mouse_y < opts.header_height then
+    local mouse_x, mouse_y = get_mouse_position()
+    if not mouse_y or not mouse_x or mouse_x < pane_left then return end
+    if mouse_y < opts.header_height then
+        preferred_tab = mouse_x >= (pane_left + window_width) / 2 and "shots" or "playlist"
+        following = true
+        request_render()
+        return
+    end
+    if shots_tab then
+        local index = shot_at(mouse_x, mouse_y)
+        if index then
+            following = true
+            mp.commandv("seek", shots[index].time, "absolute+exact")
+        end
         return
     end
     local row = math.floor((mouse_y - opts.header_height) / opts.row_height)
@@ -412,7 +558,8 @@ local function resize_from_mouse()
 end
 
 local function cancel_drag()
-    local was_active = dragging or handle_hovered
+    local was_active = dragging or handle_hovered or hovered_shot
+    hovered_shot = nil
     handle_hovered = false
     handle_mouse_y = nil
     if dragging then
@@ -431,6 +578,11 @@ local function handle_mouse_move()
         handle_mouse_y = mouse_y
         resize_from_mouse()
         return
+    end
+    local shot = shots_tab and shot_at(mouse_x, mouse_y) or nil
+    if hovered_shot ~= shot then
+        hovered_shot = shot
+        request_render()
     end
     local hovered = mouse_x ~= nil and math.abs(mouse_x - pane_left) <= opts.resize_handle_width
     local changed = hovered ~= handle_hovered
@@ -470,7 +622,59 @@ mp.set_key_bindings({
 }, section, "force")
 mp.disable_key_bindings(section)
 
-for _, property in ipairs({"playlist", "playlist-pos", "fullscreen", "osd-dimensions", "display-hidpi-scale", "user-data/javboss/playlist-titles"}) do
+local function current_entry()
+    local playlist = mp.get_property_native("playlist", {}) or {}
+    local entry = playlist[playlist_position(playlist)]
+    return entry and tostring(entry.id)
+end
+
+mp.register_script_message("javboss-shots", function(id, version, data)
+    if id ~= current_entry() then return end
+    local next_shots = utils.parse_json(data) or {}
+    -- The first capture should not shrink the video during playback.
+    if revision and #shots == 0 and #next_shots > 0 and not sidebar_visible
+        and mp.get_property_number("playlist-count", 0) == 1 and override == nil then
+        defer_open = true
+        mp.osd_message("已截图 · Ctrl+G 查看截图")
+    end
+    revision, requested = version, nil
+    shots, thumbnails = next_shots, {}
+    sync_time(mp.get_property_number("time-pos", 0))
+    request_render()
+end)
+
+mp.register_script_message("javboss-thumbs", function(id, version, data)
+    if version ~= requested or id ~= current_entry() then return end
+    thumbnails = utils.parse_json(data) or {}
+    request_render()
+end)
+
+mp.register_event("start-file", function()
+    shots, thumbnails, revision, requested = {}, {}, nil, nil
+    defer_open = false
+    first, active, following, hovered_shot = 1, 0, true, nil
+    remove_images(0)
+    request_render()
+end)
+
+mp.observe_property("time-pos", "number", function(_, time)
+    if time and #shots > 0 then sync_time(time) end
+end)
+
+mp.observe_property("fullscreen", "bool", function()
+    override = nil
+    request_render()
+end)
+
+mp.add_key_binding(nil, "toggle-screenshots", function()
+    defer_open = false
+    override = not (sidebar_visible and shots_tab)
+    preferred_tab = "shots"
+    following = true
+    request_render()
+end)
+
+for _, property in ipairs({"playlist", "playlist-pos", "osd-dimensions", "display-hidpi-scale", "user-data/javboss/playlist-titles"}) do
     mp.observe_property(property, "native", request_render)
 end
 

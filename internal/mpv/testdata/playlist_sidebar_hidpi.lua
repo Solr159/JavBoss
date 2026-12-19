@@ -18,6 +18,9 @@ local function harness(scale, width, height, position)
             playlist = {},
         },
         observers = {},
+        messages = {},
+        events = {},
+        keys = {},
         bindings = {},
         timers = {},
         commands = {},
@@ -52,10 +55,18 @@ local function harness(scale, width, height, position)
             for _, binding in ipairs(bindings) do state.bindings[binding[1]] = binding end
         end,
         observe_property = function(name, _, callback) state.observers[name] = callback end,
-        add_timeout = function(_, callback) state.timers[#state.timers + 1] = callback end,
+        add_timeout = function(delay, callback)
+            if delay == 6 then
+                state.resume_follow = callback
+                return {kill = function() state.resume_follow = nil end}
+            end
+            state.timers[#state.timers + 1] = callback
+        end,
         commandv = function(...) state.commands[#state.commands + 1] = {...} end,
         add_hook = function() end,
-        register_event = function() end,
+        register_event = function(name, cb) state.events[name] = cb end,
+        register_script_message = function(name, cb) state.messages[name] = cb end,
+        add_key_binding = function(_, name, cb) state.keys[name] = cb end,
     }
     package.loaded["mp.options"] = {read_options = function() end}
     package.loaded["mp.utils"] = real_utils
@@ -82,7 +93,7 @@ local function harness(scale, width, height, position)
     end
     function state:change(name, value)
         self.properties[name] = value
-        assert(self.observers[name], "missing observer: " .. name)()
+        assert(self.observers[name], "missing observer: " .. name)(name, value)
         self:flush()
     end
     state:flush()
@@ -137,6 +148,103 @@ local function run_tests()
         assert(not state.overlay.visible and not state.enabled)
         near(state.properties["user-data/javboss/playlist-sidebar-width"], 0)
         near(state.properties["video-margin-ratio-right"], 0)
+    end
+
+    for _, scale in ipairs({1, 1.5, 2}) do
+        local panel = harness(scale)
+        panel:change("playlist", {{id = 1}})
+        assert(not panel.overlay.visible)
+        local list = panel.messages["javboss-shots"]
+        local thumbs = panel.messages["javboss-thumbs"]
+        local data = '[{"time":1,"label":"first"},{"time":3.25,"label":"second"},{"time":5,"label":"third"}]'
+        list("1", "v1", data)
+        panel:flush()
+        assert(panel.overlay.visible and panel.overlay.data:find("second"))
+        local range = panel.commands[1]
+        assert(range[2] == "javboss-screenshot-range" and range[4] == 1 and range[5] == 2)
+        thumbs("1", "v1:1:2:1", '{"1":"one.bgra","2":"two.bgra"}')
+        panel:flush()
+        local add = panel.commands[2]
+        assert(add[1] == "overlay-add" and add[5] == "one.bgra")
+        near(add[3], math.floor(694 * scale + 0.5))
+        panel:click(900, 320)
+        local seek = panel.commands[#panel.commands]
+        assert(seek[1] == "seek" and seek[2] == 3.25 and seek[3] == "absolute+exact")
+        panel:change("time-pos", 5)
+        assert(panel.overlay.data:find("third") and not panel.overlay.data:find("first"))
+        panel.bindings.wheel_up[2]()
+        panel:flush()
+        assert(panel.overlay.data:find("first"))
+        panel:change("time-pos", 5.1)
+        assert(panel.overlay.data:find("first"))
+        panel.resume_follow()
+        panel:flush()
+        assert(panel.overlay.data:find("third"))
+        panel:click(750, 30)
+        assert(panel.overlay.data:find("01"))
+        panel:click(920, 30)
+        panel:change("fullscreen", true)
+        assert(not panel.overlay.visible)
+        panel.keys["toggle-screenshots"]()
+        panel:flush()
+        assert(panel.overlay.visible and panel.overlay.data:find("third"))
+        panel.events["start-file"]()
+        panel:change("playlist", {{id = 2}})
+        list("1", "v2", data)
+        thumbs("1", "v1:1:2:1", '{"1":"stale.bgra"}')
+        panel:flush()
+        assert(not panel.overlay.data:find("third"))
+        panel.keys["toggle-screenshots"]()
+        panel:flush()
+        assert(not panel.overlay.visible)
+    end
+
+    for _, scale in ipairs({1, 1.25, 1.5, 2}) do
+        local grid = harness(scale)
+        grid:change("playlist", {{id = 1}})
+        local items = {}
+        for i = 1, 11 do items[i] = {time = i, label = "shot-" .. i} end
+        grid.messages["javboss-shots"]("1", "v2", real_utils.format_json(items))
+        grid:flush()
+        local function resize(from, to)
+            grid:mouse(1000 - from, 100)
+            grid.bindings.mbtn_left[3]()
+            grid:mouse(1000 - to, 100)
+            grid.bindings.mouse_move[2]()
+            grid.bindings.mbtn_left[2]()
+            grid:flush()
+        end
+        local function check_range(first, last, columns)
+            local cmd = grid.commands[#grid.commands]
+            assert(cmd[2] == "javboss-screenshot-range")
+            assert(cmd[4] == first and cmd[5] == last and cmd[6] == columns, real_utils.format_json(cmd))
+        end
+        resize(320, 400)
+        check_range(1, 6, 2)
+        grid.bindings.wheel_down[2]()
+        grid:flush()
+        check_range(3, 8, 2)
+        grid.bindings.wheel_down[2]()
+        grid:flush()
+        check_range(5, 10, 2)
+        resize(400, 540)
+        check_range(4, 11, 3)
+        grid.messages["javboss-thumbs"]("1", "v2:4:11:3", '{"4":"a","5":"b","7":"c"}')
+        grid:flush()
+        local n = #grid.commands
+        local a, b, c = grid.commands[n-2], grid.commands[n-1], grid.commands[n]
+        assert(a[4] == b[4] and a[3] == c[3])
+        near(b[3], math.floor(648 * scale + 0.5))
+        near(c[4], math.floor(197 * scale + 0.5))
+        grid:click(710, 210)
+        assert(grid.commands[#grid.commands][2] == 8)
+        local before = #grid.commands
+        grid:click(643, 120) -- column gap
+        grid:click(910, 360) -- empty cell in final row
+        assert(#grid.commands == before)
+        grid:change("time-pos", 11)
+        resize(540, 320)
+        assert(grid.overlay.data:find("shot%-11"))
     end
 
     local fractional = harness(1.5, 1501, 901)
