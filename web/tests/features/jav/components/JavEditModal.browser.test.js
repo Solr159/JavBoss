@@ -529,3 +529,43 @@ for (const matches of [true, false]) {
     }
   )
 }
+
+test(
+  'JAV add pickers stay open inside and dismiss on the blank part of their own row',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const edit = `document.querySelector('.jav-card [aria-label="Edit JAV"]')`
+    await waitFor(edit)
+    await evaluate(`${edit}.click()`)
+    const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
+    await waitFor(`${modal} && !${modal}.querySelector('[aria-haspopup="listbox"]').disabled`)
+    const clickAt = async (position) => {
+      const point = await evaluate(position)
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await command('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
+      }
+    }
+    for (const name of ['idol', 'scraped tag', 'custom tag']) {
+      const add = `${modal}.querySelector('[aria-label="Add ${name}"]')`
+      await evaluate(`${add}.scrollIntoView({block:'center'})`)
+      await clickAt(`(() => {
+        const rect = ${add}.getBoundingClientRect()
+        return {x:rect.left+10,y:rect.top+10}
+      })()`)
+      const input = `${modal}.querySelector('input[placeholder^="Search or enter"]')`
+      await waitFor(`${input} && !${input}.disabled`)
+      await clickAt(`(() => {
+        const rect = ${input}.getBoundingClientRect()
+        return {x:rect.left+12,y:rect.top+8}
+      })()`)
+      assert.ok(await evaluate(`document.activeElement === ${input}`))
+      await clickAt(`(() => {
+        const rect = ${modal}.getBoundingClientRect()
+        return {x:rect.right-48,y:${add}.getBoundingClientRect().top+10}
+      })()`)
+      await waitFor(`!${input} && ${add}.getAttribute('aria-expanded') === 'false'`)
+    }
+  }
+)
