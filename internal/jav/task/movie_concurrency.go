@@ -34,7 +34,7 @@ func acquireMovie(ctx context.Context, movieID int64) (func(), error) {
 	}
 }
 
-const CoverConcurrency = 3
+const CoverConcurrency = 5
 const MetadataConcurrency = 8
 
 // 封面和元数据分别限制并发。不同影片可以同时处于不同阶段。

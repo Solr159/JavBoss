@@ -1,5 +1,6 @@
 @import './app/theme/theme.css';
 @import './shared/ui/formFields.css';
+@import './features/jav/components/javPicker.css';
 
 @tailwind base;
 @tailwind components;

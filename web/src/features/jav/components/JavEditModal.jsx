@@ -753,7 +753,7 @@ function JavEditForm({
           <label className="block text-[13px] font-semibold text-black dark:text-ui-text">
             {zh('影片类型', 'Movie type')}
             <select
-              className="form-field mt-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-900 dark:text-ui-text"
+              className="jav-movie-type form-field mt-2 w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-900 dark:text-ui-text"
               value={movieType}
               disabled={saving}
               onChange={(event) => setMovieType(event.target.value)}
@@ -838,8 +838,8 @@ function JavEditForm({
             </button>
           </div>
           {idolPickerOpen ? (
-            <div className="mt-2 rounded-md border border-gray-200 p-2 dark:border-ui-border">
-              <div className="mb-2 flex items-center gap-2">
+            <div className="jav-picker-panel mt-2 p-1.5">
+              <div className="mb-1.5 flex items-center gap-2">
                 <input
                   type="text"
                   value={idolSearch}
@@ -865,11 +865,11 @@ function JavEditForm({
                   {zh('完成', 'Done')}
                 </button>
               </div>
-              <div className="max-h-44 overflow-y-auto">
+              <div className="jav-picker-list max-h-[182px]">
                 {!optionsLoading && idolSearch.trim() && !matchingIdolOption ? (
                   <button
                     type="button"
-                    className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
+                    className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
                     onClick={addIdol}
                     disabled={saving}
                   >
@@ -892,7 +892,7 @@ function JavEditForm({
                       <button
                         key={idol.id}
                         type="button"
-                        className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50 dark:text-ui-text dark:hover:bg-ui-hover"
+                        className="jav-picker-option"
                         onClick={() => toggleIdol(idol.id, true)}
                         disabled={saving}
                       >
@@ -904,7 +904,7 @@ function JavEditForm({
                             </span>
                           ) : null}
                         </span>
-                        <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
+                        <span className="jav-picker-count">
                           {isJavEditDraft(idol.id) ? (
                             <JavEditOptionStatus id={idol.id} />
                           ) : (
@@ -959,8 +959,8 @@ function JavEditForm({
             </button>
           </div>
           {scrapedTagPickerOpen ? (
-            <div className="mt-2 rounded-md border border-gray-200 p-2 dark:border-ui-border">
-              <div className="mb-2 flex items-center gap-2">
+            <div className="jav-picker-panel mt-2 p-1.5">
+              <div className="mb-1.5 flex items-center gap-2">
                 <input
                   type="text"
                   value={scrapedTagSearch}
@@ -986,11 +986,11 @@ function JavEditForm({
                   {zh('完成', 'Done')}
                 </button>
               </div>
-              <div className="max-h-40 overflow-y-auto">
+              <div className="jav-picker-list max-h-[182px]">
                 {!tagOptionsLoading && scrapedTagSearch.trim() && !matchingScrapedTagOption ? (
                   <button
                     type="button"
-                    className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
+                    className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
                     onClick={addScrapedTag}
                     disabled={saving}
                   >
@@ -1011,7 +1011,7 @@ function JavEditForm({
                     <button
                       key={`${tag.id}-${tag.name}`}
                       type="button"
-                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50 dark:text-ui-text dark:hover:bg-ui-hover"
+                      className="jav-picker-option"
                       onClick={() =>
                         setSelectedScrapedTagIds((current) =>
                           Array.from(new Set([...current, String(tag.id)]))
@@ -1020,7 +1020,7 @@ function JavEditForm({
                       disabled={saving}
                     >
                       <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
-                      <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
+                      <span className="jav-picker-count">
                         {isJavEditDraft(tag.id) ? (
                           <JavEditOptionStatus id={tag.id} />
                         ) : (
@@ -1067,8 +1067,8 @@ function JavEditForm({
             </button>
           </div>
           {tagPickerOpen ? (
-            <div className="mt-2 rounded-md border border-gray-200 p-2 dark:border-ui-border">
-              <div className="mb-2 flex items-center gap-2">
+            <div className="jav-picker-panel mt-2 p-1.5">
+              <div className="mb-1.5 flex items-center gap-2">
                 <input
                   type="text"
                   value={tagSearch}
@@ -1094,11 +1094,11 @@ function JavEditForm({
                   {zh('完成', 'Done')}
                 </button>
               </div>
-              <div className="max-h-40 overflow-y-auto">
+              <div className="jav-picker-list max-h-[182px]">
                 {!tagOptionsLoading && tagSearch.trim() && !matchingUserTagOption ? (
                   <button
                     type="button"
-                    className="mb-1 flex w-full items-center gap-1 rounded bg-blue-50 px-2 py-1.5 text-left text-sm text-ui-primary-hover hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
+                    className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
                     onClick={addCustomTag}
                     disabled={saving}
                   >
@@ -1115,12 +1115,12 @@ function JavEditForm({
                     <button
                       key={`${tag.id}-${tag.provider || 0}`}
                       type="button"
-                      className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50 dark:text-ui-text dark:hover:bg-ui-hover"
+                      className="jav-picker-option"
                       onClick={() => toggleTag(tag.id, true)}
                       disabled={saving}
                     >
                       <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                      <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-ui-faint">
+                      <span className="jav-picker-count">
                         {isJavEditDraft(tag.id) ? (
                           <JavEditOptionStatus id={tag.id} />
                         ) : (
