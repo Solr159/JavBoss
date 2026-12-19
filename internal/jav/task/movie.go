@@ -14,9 +14,18 @@ import (
 // 两阶段共用影片锁和步骤记录。排队期间只保留后续工作，不占用封面协程。
 func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.JavScrapeMovieTask, shared *flight) {
 	release, err := acquireMovie(ctx, job.JavID)
+	// 获得影片锁后立即登记排队状态，让重试检查覆盖等待封面名额的时间。
+	queue := func() error {
+		job.Status = "pending"
+		return progress(batch.store.SaveMovieTask(&job))
+	}
+	if err == nil {
+		err = queue()
+	}
 	var work *movieSteps
 	if err == nil {
 		err = runMovieStage(ctx, coverSlots, shared.coverStarted, func() error {
+			job.Status = "running"
 			job.Started = now()
 			if err := progress(batch.store.SaveMovieTask(&job)); err != nil {
 				return err
@@ -25,12 +34,9 @@ func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.Jav
 			work, coverErr = batch.fillCover(ctx, &job)
 			return coverErr
 		})
-	} else {
-		close(shared.coverStarted)
 	}
 	if err == nil {
-		job.Status = "pending"
-		err = progress(batch.store.SaveMovieTask(&job))
+		err = queue()
 	}
 	finish := func(err error) {
 		defer shared.cancel()
@@ -45,19 +51,17 @@ func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.Jav
 	}
 	if err != nil {
 		finish(err)
-		close(shared.metadataStarted)
-		shared.startMetadata = func() {}
-	} else {
-		// 多个批次都能接手元数据，最后一个订阅者取消时也会调用此函数收尾。
-		shared.startMetadata = sync.OnceFunc(func() {
-			go func() {
-				finish(runMovieStage(ctx, metadataSlots, shared.metadataStarted, func() error {
-					return work.fillMetadata(ctx, &job)
-				}))
-			}()
-		})
+		return
 	}
-	close(shared.coverDone)
+	// 只有成功交接才允许文件进入补全队列。多个批次共享同一次启动。
+	shared.startMetadata = sync.OnceFunc(func() {
+		go func() {
+			finish(runMovieStage(ctx, metadataSlots, shared.metadataStarted, func() error {
+				return work.fillMetadata(ctx, &job)
+			}))
+		}()
+	})
+	close(shared.metadataReady)
 }
 
 func (batch *Batch) fillCover(ctx context.Context, task *models.JavScrapeMovieTask) (*movieSteps, error) {

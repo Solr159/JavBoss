@@ -119,17 +119,20 @@ func (batch *Batch) setFileStage(file *models.JavScrapeFileTask, stage string) e
 	return progress(batch.store.SaveFileTask(file))
 }
 
-// 只有当前文件的 worker 和共享影片的并发名额都就绪后，才进入执行阶段。
-func (batch *Batch) awaitStage(ctx context.Context, file *models.JavScrapeFileTask, stage string, started <-chan struct{}) error {
+// 阶段信号只表示实际到达。复用已经结束的任务时，优先重放已到达的阶段。
+func (shared *flight) awaitStage(ctx context.Context, reached <-chan struct{}) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-started:
-		if err := ctx.Err(); err != nil {
-			return err
+	case <-reached:
+	case <-shared.done:
+		select {
+		case <-reached:
+		default:
+			return shared.err
 		}
-		return batch.setFileStage(file, stage)
 	}
+	return ctx.Err()
 }
 
 func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFileTask) (func() error, error) {
@@ -142,9 +145,15 @@ func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFile
 	key := fmt.Sprintf("movie:%d", file.JavID)
 	job := models.JavScrapeMovieTask{JavID: file.JavID, Code: file.Code}
 	shared := batch.subscribe(ctx, key, &job, nil)
-	err := batch.awaitStage(ctx, file, models.ScrapeDownloadingCover, shared.coverStarted)
+	advance := func(stage string, reached <-chan struct{}) error {
+		if err := shared.awaitStage(ctx, reached); err != nil {
+			return err
+		}
+		return batch.setFileStage(file, stage)
+	}
+	err := advance(models.ScrapeDownloadingCover, shared.coverStarted)
 	if err == nil {
-		err = batch.awaitStage(ctx, file, models.ScrapePendingEnrichment, shared.coverDone)
+		err = advance(models.ScrapePendingEnrichment, shared.metadataReady)
 	}
 	if err != nil {
 		batch.unsubscribe(key, shared)
@@ -156,7 +165,7 @@ func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFile
 			return err
 		}
 		shared.startMetadata()
-		if err := batch.awaitStage(ctx, file, models.ScrapeEnriching, shared.metadataStarted); err != nil {
+		if err := advance(models.ScrapeEnriching, shared.metadataStarted); err != nil {
 			return err
 		}
 		select {

@@ -42,10 +42,12 @@ func runMovieStage(ctx context.Context, slots chan struct{}, started chan struct
 	select {
 	case slots <- struct{}{}:
 		defer func() { <-slots }()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		close(started)
 		return run()
 	case <-ctx.Done():
-		close(started)
 		return ctx.Err()
 	}
 }

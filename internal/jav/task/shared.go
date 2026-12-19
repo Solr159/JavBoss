@@ -18,7 +18,7 @@ type flight struct {
 	listeners       map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error
 	done            chan struct{}
 	coverStarted    chan struct{}
-	coverDone       chan struct{}
+	metadataReady   chan struct{}
 	metadataStarted chan struct{}
 	startMetadata   func()
 	cancel          context.CancelFunc
@@ -70,8 +70,6 @@ func (batch *Batch) subscribe(ctx context.Context, key string, job *models.JavSc
 		shared = coordinator.running[key]
 	}
 	if shared == nil {
-		job.Started = now()
-		job.Status = "running"
 		// 共享任务保留请求上下文中的值，取消权交给最后一个退出的订阅者。
 		workCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		shared = &flight{
@@ -82,10 +80,12 @@ func (batch *Batch) subscribe(ctx context.Context, key string, job *models.JavSc
 		coordinator.running[key] = shared
 		if job.JavID != 0 {
 			shared.coverStarted = make(chan struct{})
-			shared.coverDone = make(chan struct{})
+			shared.metadataReady = make(chan struct{})
 			shared.metadataStarted = make(chan struct{})
 			go batch.prepareMovie(workCtx, key, *job, shared)
 		} else {
+			job.Started = now()
+			job.Status = "running"
 			go batch.runShared(workCtx, key, *job, shared, run)
 		}
 	}
@@ -108,11 +108,12 @@ func (batch *Batch) unsubscribe(key string, shared *flight) {
 	coordinator.Unlock()
 	if last {
 		// 最后一个订阅者可能在封面阶段取消，仍需保存取消状态并释放影片锁。
-		if shared.coverDone != nil {
-			<-shared.coverDone
+		select {
+		case <-shared.metadataReady:
 			shared.startMetadata()
+			<-shared.done
+		case <-shared.done:
 		}
-		<-shared.done
 	}
 }
 
