@@ -70,7 +70,7 @@ export default function JavAddPicker({
               {zh('关闭', 'Close')}
             </button>
           </div>
-          <div className="jav-picker-list max-h-[min(182px,35vh)]">{children}</div>
+          <div className="jav-picker-list max-h-[min(182px,35vh)]">{open && children()}</div>
         </div>
       </Popper>
     </div>

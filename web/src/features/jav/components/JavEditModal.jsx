@@ -823,54 +823,58 @@ function JavEditForm({
               disabled={saving}
               loading={optionsLoading}
             >
-              {!optionsLoading && idolSearch.trim() && !matchingIdolOption ? (
-                <button
-                  type="button"
-                  className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
-                  onClick={addIdol}
-                  disabled={saving}
-                >
-                  <AddIcon sx={{ fontSize: 15 }} />
-                  {zh(`新建“${idolSearch.trim()}”`, `Create “${idolSearch.trim()}”`)}
-                </button>
-              ) : null}
-              {optionsLoading ? (
-                <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                  {zh('加载中...', 'Loading...')}
-                </div>
-              ) : availableIdolOptions.length === 0 && !idolSearch.trim() ? (
-                <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                  {zh('暂无可添加女优', 'No idols to add')}
-                </div>
-              ) : (
-                availableIdolOptions.map((idol) => {
-                  const { primaryName, secondaryName } = getIdolDisplayNames(idol, false)
-                  return (
+              {() => (
+                <>
+                  {!optionsLoading && idolSearch.trim() && !matchingIdolOption ? (
                     <button
-                      key={idol.id}
                       type="button"
-                      className="jav-picker-option"
-                      onClick={() => toggleIdol(idol.id, true)}
+                      className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
+                      onClick={addIdol}
                       disabled={saving}
                     >
-                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate">{primaryName}</span>
-                        {secondaryName ? (
-                          <span className="truncate text-xs text-gray-500 dark:text-ui-faint">
-                            {secondaryName}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="jav-picker-count">
-                        {isJavEditDraft(idol.id) ? (
-                          <JavEditOptionStatus id={idol.id} />
-                        ) : (
-                          javEditWorkCountLabel(idol?.work_count)
-                        )}
-                      </span>
+                      <AddIcon sx={{ fontSize: 15 }} />
+                      {zh(`新建“${idolSearch.trim()}”`, `Create “${idolSearch.trim()}”`)}
                     </button>
-                  )
-                })
+                  ) : null}
+                  {optionsLoading ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('加载中...', 'Loading...')}
+                    </div>
+                  ) : availableIdolOptions.length === 0 && !idolSearch.trim() ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('暂无可添加女优', 'No idols to add')}
+                    </div>
+                  ) : (
+                    availableIdolOptions.map((idol) => {
+                      const { primaryName, secondaryName } = getIdolDisplayNames(idol, false)
+                      return (
+                        <button
+                          key={idol.id}
+                          type="button"
+                          className="jav-picker-option"
+                          onClick={() => toggleIdol(idol.id, true)}
+                          disabled={saving}
+                        >
+                          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                            <span className="truncate">{primaryName}</span>
+                            {secondaryName ? (
+                              <span className="truncate text-xs text-gray-500 dark:text-ui-faint">
+                                {secondaryName}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="jav-picker-count">
+                            {isJavEditDraft(idol.id) ? (
+                              <JavEditOptionStatus id={idol.id} />
+                            ) : (
+                              javEditWorkCountLabel(idol?.work_count)
+                            )}
+                          </span>
+                        </button>
+                      )
+                    })
+                  )}
+                </>
               )}
             </JavAddPicker>
           </div>
@@ -911,48 +915,55 @@ function JavEditForm({
               disabled={saving}
               loading={tagOptionsLoading}
             >
-              {!tagOptionsLoading && scrapedTagSearch.trim() && !matchingScrapedTagOption ? (
-                <button
-                  type="button"
-                  className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
-                  onClick={addScrapedTag}
-                  disabled={saving}
-                >
-                  <AddIcon sx={{ fontSize: 15 }} />
-                  {zh(`新建“${scrapedTagSearch.trim()}”`, `Create “${scrapedTagSearch.trim()}”`)}
-                </button>
-              ) : null}
-              {tagOptionsLoading ? (
-                <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                  {zh('加载中...', 'Loading...')}
-                </div>
-              ) : availableScrapedTagOptions.length === 0 && !scrapedTagSearch.trim() ? (
-                <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                  {zh('暂无可添加刮削标签', 'No scraped tags to add')}
-                </div>
-              ) : (
-                availableScrapedTagOptions.map((tag) => (
-                  <button
-                    key={`${tag.id}-${tag.name}`}
-                    type="button"
-                    className="jav-picker-option"
-                    onClick={() =>
-                      setSelectedScrapedTagIds((current) =>
-                        Array.from(new Set([...current, String(tag.id)]))
-                      )
-                    }
-                    disabled={saving}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
-                    <span className="jav-picker-count">
-                      {isJavEditDraft(tag.id) ? (
-                        <JavEditOptionStatus id={tag.id} />
-                      ) : (
-                        javEditWorkCountLabel(tag?.count)
+              {() => (
+                <>
+                  {!tagOptionsLoading && scrapedTagSearch.trim() && !matchingScrapedTagOption ? (
+                    <button
+                      type="button"
+                      className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
+                      onClick={addScrapedTag}
+                      disabled={saving}
+                    >
+                      <AddIcon sx={{ fontSize: 15 }} />
+                      {zh(
+                        `新建“${scrapedTagSearch.trim()}”`,
+                        `Create “${scrapedTagSearch.trim()}”`
                       )}
-                    </span>
-                  </button>
-                ))
+                    </button>
+                  ) : null}
+                  {tagOptionsLoading ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('加载中...', 'Loading...')}
+                    </div>
+                  ) : availableScrapedTagOptions.length === 0 && !scrapedTagSearch.trim() ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('暂无可添加刮削标签', 'No scraped tags to add')}
+                    </div>
+                  ) : (
+                    availableScrapedTagOptions.map((tag) => (
+                      <button
+                        key={`${tag.id}-${tag.name}`}
+                        type="button"
+                        className="jav-picker-option"
+                        onClick={() =>
+                          setSelectedScrapedTagIds((current) =>
+                            Array.from(new Set([...current, String(tag.id)]))
+                          )
+                        }
+                        disabled={saving}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{getJavTagDisplayName(tag)}</span>
+                        <span className="jav-picker-count">
+                          {isJavEditDraft(tag.id) ? (
+                            <JavEditOptionStatus id={tag.id} />
+                          ) : (
+                            javEditWorkCountLabel(tag?.count)
+                          )}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </>
               )}
             </JavAddPicker>
           </div>
@@ -986,40 +997,44 @@ function JavEditForm({
               disabled={saving}
               loading={tagOptionsLoading}
             >
-              {!tagOptionsLoading && tagSearch.trim() && !matchingUserTagOption ? (
-                <button
-                  type="button"
-                  className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
-                  onClick={addCustomTag}
-                  disabled={saving}
-                >
-                  <AddIcon sx={{ fontSize: 15 }} />
-                  {zh(`新建“${tagSearch.trim()}”`, `Create “${tagSearch.trim()}”`)}
-                </button>
-              ) : null}
-              {availableTagOptions.length === 0 && !tagSearch.trim() ? (
-                <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
-                  {zh('暂无可添加标签', 'No tags to add')}
-                </div>
-              ) : (
-                availableTagOptions.map((tag) => (
-                  <button
-                    key={`${tag.id}-${tag.provider || 0}`}
-                    type="button"
-                    className="jav-picker-option"
-                    onClick={() => toggleTag(tag.id, true)}
-                    disabled={saving}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                    <span className="jav-picker-count">
-                      {isJavEditDraft(tag.id) ? (
-                        <JavEditOptionStatus id={tag.id} />
-                      ) : (
-                        javEditWorkCountLabel(tag?.count)
-                      )}
-                    </span>
-                  </button>
-                ))
+              {() => (
+                <>
+                  {!tagOptionsLoading && tagSearch.trim() && !matchingUserTagOption ? (
+                    <button
+                      type="button"
+                      className="jav-picker-option mb-1 bg-blue-50 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300"
+                      onClick={addCustomTag}
+                      disabled={saving}
+                    >
+                      <AddIcon sx={{ fontSize: 15 }} />
+                      {zh(`新建“${tagSearch.trim()}”`, `Create “${tagSearch.trim()}”`)}
+                    </button>
+                  ) : null}
+                  {availableTagOptions.length === 0 && !tagSearch.trim() ? (
+                    <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
+                      {zh('暂无可添加标签', 'No tags to add')}
+                    </div>
+                  ) : (
+                    availableTagOptions.map((tag) => (
+                      <button
+                        key={`${tag.id}-${tag.provider || 0}`}
+                        type="button"
+                        className="jav-picker-option"
+                        onClick={() => toggleTag(tag.id, true)}
+                        disabled={saving}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                        <span className="jav-picker-count">
+                          {isJavEditDraft(tag.id) ? (
+                            <JavEditOptionStatus id={tag.id} />
+                          ) : (
+                            javEditWorkCountLabel(tag?.count)
+                          )}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </>
               )}
             </JavAddPicker>
           </div>

@@ -569,3 +569,48 @@ test(
     }
   }
 )
+
+test(
+  'JAV editor reads option counts only for the open add picker',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const edit = `document.querySelector('.jav-card [aria-label="Edit JAV"]')`
+    await waitFor(edit)
+    // A closed Popper has no DOM even when the parent eagerly builds every option.
+    await evaluate(`{
+      window.reads = new Set()
+      const original = window.fetch
+      window.fetch = async (input, init) => {
+        if (new URL(input, location.origin).pathname !== '/jav/idols/options') return original(input, init)
+        const response = Response.json({})
+        response.json = async () => ({total:1,items:[
+          {id:901,name:'Idol',get work_count(){window.reads.add('idol');return 1}}
+        ]})
+        return response
+      }
+      window.testStore.setState({
+        loadJavTags: async () => {},
+        javTagOptions: [
+          {id:902,provider:1,name:'Scraped',get count(){window.reads.add('scraped tag');return 1}},
+          {id:903,provider:3,name:'Custom',get count(){window.reads.add('custom tag');return 1}}
+        ]
+      })
+      ${edit}.click()
+    }`)
+    const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
+    await waitFor(`${modal} && !${modal}.querySelector('[aria-haspopup="listbox"]').disabled`)
+    await evaluate(`${modal}.querySelector('textarea').focus(); window.reads.clear()`)
+    await command('Input.insertText', { text: 'edited' })
+    await waitFor(`${modal}.querySelector('textarea').value.includes('edited')`)
+    assert.deepEqual(await evaluate('[...window.reads]'), [])
+    for (const name of ['idol', 'scraped tag', 'custom tag']) {
+      await evaluate(
+        `window.reads.clear(); ${modal}.querySelector('[aria-label="Add ${name}"]').click()`
+      )
+      await waitFor(`window.reads.has('${name}')`)
+      assert.deepEqual(await evaluate('[...window.reads]'), [name])
+    }
+  }
+)
