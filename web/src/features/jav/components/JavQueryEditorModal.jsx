@@ -1,5 +1,6 @@
 import { mergePinnedFilterValues } from '@/state/pinnedFilters'
-import { ToggleButton, ToggleButtonGroup } from '@mui/material'
+import useAutocomplete from '@mui/material/useAutocomplete'
+import { Popper, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import { useStore } from '@/store'
@@ -92,6 +93,130 @@ function SelectedIdolChip({ idol, preferChineseName, onRemove, disabled }) {
   )
 }
 
+function QueryOptionPicker({
+  id,
+  label,
+  placeholder,
+  emptyLabel,
+  removeLabel,
+  disabled,
+  selected,
+  onSelect,
+  options,
+  loading,
+  search,
+  onSearchChange,
+  getOptionLabel,
+  getOptionKey = (option) => option.id,
+}) {
+  const [open, setOpen] = useState(false)
+  const {
+    getRootProps,
+    getInputLabelProps,
+    getInputProps,
+    getListboxProps,
+    getOptionProps,
+    groupedOptions,
+    anchorEl,
+    setAnchorEl,
+  } = useAutocomplete({
+    id,
+    open,
+    openOnFocus: true,
+    blurOnSelect: true,
+    disabled,
+    disableClearable: true,
+    value: selected,
+    options: loading ? [] : options,
+    filterOptions: (items) => items,
+    getOptionLabel,
+    getOptionKey,
+    isOptionEqualToValue: (option, value) => getOptionKey(option) === getOptionKey(value),
+    inputValue: open ? search : selected ? getOptionLabel(selected) : '',
+    onInputChange: (_, value, reason) => {
+      if (reason === 'input') onSearchChange(value)
+    },
+    onChange: (_, option) => onSelect(option),
+    onOpen: () => setOpen(true),
+    onClose: () => {
+      setOpen(false)
+      onSearchChange('')
+    },
+  })
+
+  return (
+    <section className="min-w-0 space-y-2">
+      <label
+        {...getInputLabelProps()}
+        className="block w-fit text-sm font-semibold text-slate-800 dark:text-ui-text"
+      >
+        {label}
+      </label>
+      <div
+        ref={setAnchorEl}
+        aria-disabled={disabled}
+        className="form-field-group flex items-center rounded border border-slate-200 bg-white text-sm focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500"
+      >
+        <div {...getRootProps()} className="flex min-w-0 flex-1 items-center">
+          <input
+            {...getInputProps()}
+            placeholder={placeholder}
+            className="form-field-input min-w-0 flex-1 truncate bg-transparent px-3 py-2 outline-none disabled:cursor-not-allowed"
+          />
+        </div>
+        {selected && (
+          <button
+            type="button"
+            aria-label={removeLabel}
+            disabled={disabled}
+            onClick={() => onSelect(null)}
+            className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded text-ui-secondary hover:bg-ui-muted disabled:cursor-not-allowed"
+          >
+            <DeleteOutlineIcon fontSize="small" />
+          </button>
+        )}
+      </div>
+      <Popper
+        open={open && Boolean(anchorEl)}
+        anchorEl={anchorEl}
+        placement="bottom-start"
+        style={{ width: anchorEl?.offsetWidth, zIndex: 1500 }}
+      >
+        <div className="jav-picker-panel my-1">
+          {groupedOptions.length ? (
+            <ul {...getListboxProps()} className="jav-picker-list max-h-[218px]">
+              {groupedOptions.map((option, index) => {
+                const { key, ...props } = getOptionProps({ option, index })
+                return (
+                  <li
+                    key={key}
+                    {...props}
+                    className="jav-picker-option cursor-pointer [&.Mui-focused]:bg-blue-50 dark:[&.Mui-focused]:bg-ui-blue-hover"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{getOptionLabel(option)}</span>
+                    {option.prefix && option.studio_name && (
+                      <span className="min-w-0 max-w-[45%] truncate text-xs text-ui-faint">
+                        {option.studio_name}
+                      </span>
+                    )}
+                    <span className="jav-picker-count">
+                      {zh(`${option.work_count || 0} 部`, `${option.work_count || 0} works`)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <div role="status" className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
+              {loading ? zh('加载中…', 'Loading...') : emptyLabel}
+            </div>
+          )}
+        </div>
+      </Popper>
+    </section>
+  )
+}
+
 export default function JavQueryEditorModal({
   open,
   onClose,
@@ -119,21 +244,14 @@ export default function JavQueryEditorModal({
   const pins = useStore((state) => state.pinnedFilters['jav-list'])
   const pinnedValues = useMemo(() => mergePinnedFilterValues({}, pins), [pins])
   const preferChinese = useStore((state) => preferChineseSeries(state.config))
-  const prefixInputRef = useRef(null)
   const idolInputRef = useRef(null)
   const tagInputRef = useRef(null)
-  const studioInputRef = useRef(null)
-  const seriesInputRef = useRef(null)
-  const prefixPickerRef = useRef(null)
   const idolPickerRef = useRef(null)
   const tagPickerRef = useRef(null)
-  const studioPickerRef = useRef(null)
-  const seriesPickerRef = useRef(null)
   const mouseDownTargetRef = useRef(null)
   const [keyword, setKeyword] = useState('')
   const [selectedPrefix, setSelectedPrefix] = useState(null)
   const [prefixSearch, setPrefixSearch] = useState('')
-  const [prefixPickerOpen, setPrefixPickerOpen] = useState(false)
   const [selectedIdolIds, setSelectedIdolIds] = useState([])
   const [idolSearch, setIdolSearch] = useState('')
   const [idolPickerOpen, setIdolPickerOpen] = useState(false)
@@ -143,14 +261,12 @@ export default function JavQueryEditorModal({
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const [selectedStudio, setSelectedStudio] = useState(null)
   const [studioSearch, setStudioSearch] = useState('')
-  const [studioPickerOpen, setStudioPickerOpen] = useState(false)
   const [selectedSeries, setSelectedSeries] = useState(null)
   const [selectedMovieType, setSelectedMovieType] = useState('')
   const [selectedActorCounts, setSelectedActorCounts] = useState([])
   const [selectedFavoriteRatingEnabled, setSelectedFavoriteRatingEnabled] = useState(false)
   const [selectedFavoriteRatingRange, setSelectedFavoriteRatingRange] = useState([0.5, 5])
   const [seriesSearch, setSeriesSearch] = useState('')
-  const [seriesPickerOpen, setSeriesPickerOpen] = useState(false)
   const [filterOptions, setFilterOptions] = useState(EMPTY_FILTER_OPTIONS)
   const [filterOptionsLoading, setFilterOptionsLoading] = useState(false)
   const [filterOptionsError, setFilterOptionsError] = useState('')
@@ -163,9 +279,8 @@ export default function JavQueryEditorModal({
       studioId !== null && studioId !== undefined && String(studioId).trim() !== ''
     const cleanedPrefix = cleanJavPrefix(prefix)
     setKeyword(String(search || '').trim())
-    setSelectedPrefix(cleanedPrefix ? { prefix: cleanedPrefix, work_count: 0 } : null)
+    setSelectedPrefix(cleanedPrefix ? { prefix: cleanedPrefix } : null)
     setPrefixSearch('')
-    setPrefixPickerOpen(false)
     setSelectedIdolIds(cleanIds(idolIds))
     setIdolSearch('')
     setIdolPickerOpen(false)
@@ -184,7 +299,6 @@ export default function JavQueryEditorModal({
         : null
     )
     setStudioSearch('')
-    setStudioPickerOpen(false)
     setSelectedSeries(selectedSeriesOption(seriesId, seriesName))
     setSelectedActorCounts(
       normalizeJavActorCounts(actorCounts?.length ? actorCounts : soloOnly ? [1] : [])
@@ -199,7 +313,6 @@ export default function JavQueryEditorModal({
         : [0.5, 5]
     )
     setSeriesSearch('')
-    setSeriesPickerOpen(false)
     setFilterOptions(EMPTY_FILTER_OPTIONS)
     setFilterOptionsError('')
   }, [
@@ -248,6 +361,7 @@ export default function JavQueryEditorModal({
         signal: controller.signal,
       })
         .then((payload) => {
+          if (controller.signal.aborted) return
           const next = {
             total: Number(payload?.total) || 0,
             prefixes: Array.isArray(payload?.prefixes) ? payload.prefixes : [],
@@ -310,11 +424,8 @@ export default function JavQueryEditorModal({
     if (!open) return undefined
 
     const pickers = [
-      [prefixPickerRef, setPrefixPickerOpen],
       [idolPickerRef, setIdolPickerOpen],
       [tagPickerRef, setTagPickerOpen],
-      [studioPickerRef, setStudioPickerOpen],
-      [seriesPickerRef, setSeriesPickerOpen],
     ]
     const handleMouseDown = (event) => {
       mouseDownTargetRef.current = event.target
@@ -416,14 +527,6 @@ export default function JavQueryEditorModal({
       })
   }, [filterOptions.idols, idolSearch, preferChineseName, selectedIdolIds])
 
-  const selectedPrefixDisplay = useMemo(() => {
-    const prefixValue = cleanJavPrefix(selectedPrefix?.prefix)
-    if (!prefixValue) return null
-    return (
-      (filterOptions.prefixes || []).find((item) => item.prefix === prefixValue) || selectedPrefix
-    )
-  }, [filterOptions.prefixes, selectedPrefix])
-
   const filteredPrefixes = useMemo(() => {
     const query = prefixSearch.trim().toLowerCase()
     return [...(filterOptions.prefixes || [])]
@@ -518,11 +621,8 @@ export default function JavQueryEditorModal({
 
   const clearAll = () => {
     setKeyword(pinnedValues.javSearchTerm || '')
-    setSelectedPrefix(
-      pinnedValues.javPrefix ? { prefix: pinnedValues.javPrefix, work_count: 0 } : null
-    )
+    setSelectedPrefix(pinnedValues.javPrefix ? { prefix: pinnedValues.javPrefix } : null)
     setPrefixSearch('')
-    setPrefixPickerOpen(false)
     setSelectedIdolIds(pinnedValues.javIdolIds || [])
     setIdolSearch('')
     setSelectedTagIds(pinnedValues.javTags || [])
@@ -533,7 +633,6 @@ export default function JavQueryEditorModal({
         : null
     )
     setStudioSearch('')
-    setStudioPickerOpen(false)
     setSelectedSeries(selectedSeriesOption(pinnedValues.javSeriesId, pinnedValues.javSeriesName))
     setSelectedActorCounts(
       pinnedValues.javActorCounts?.length
@@ -549,7 +648,6 @@ export default function JavQueryEditorModal({
       pinnedValues.javFavoriteRatingMax ?? 5,
     ])
     setSeriesSearch('')
-    setSeriesPickerOpen(false)
   }
 
   const applyQuery = () => {
@@ -600,8 +698,8 @@ export default function JavQueryEditorModal({
               : filterOptionsLoading
                 ? zh('正在更新可添加条件…', 'Updating available filters…')
                 : zh(
-                    `当前条件匹配 ${filterOptions.total} 部，选项右侧数字表示添加该选项后剩余作品数。`,
-                    `${filterOptions.total} works match. The number to the right of an option shows how many works remain after adding it.`
+                    `当前条件匹配 ${filterOptions.total} 部，右侧数字表示选中该项后的作品数。`,
+                    `${filterOptions.total} works match. Counts show how many works would match each choice.`
                   )}
           </div>
         </div>
@@ -756,109 +854,22 @@ export default function JavQueryEditorModal({
             </div>
           </section>
 
-          <section className="min-w-0 space-y-2">
-            <div className="text-sm font-semibold leading-5 text-slate-800 dark:text-ui-text">
-              {zh('番号', 'Code')}
-            </div>
-            {selectedPrefixDisplay ? (
-              <div className="flex items-center justify-between gap-2 rounded border border-cyan-100 bg-cyan-50 px-3 py-2 text-sm text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-300">
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {selectedPrefixDisplay.prefix}
-                </span>
-                {Number.isFinite(selectedPrefixDisplay?.work_count) &&
-                selectedPrefixDisplay.work_count > 0 ? (
-                  <span className="shrink-0 text-xs text-cyan-600 dark:text-cyan-300">
-                    {zh(
-                      `${selectedPrefixDisplay.work_count} 部`,
-                      `${selectedPrefixDisplay.work_count} works`
-                    )}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedPrefix(null)
-                    setPrefixSearch('')
-                  }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded hover:bg-cyan-100 dark:hover:bg-cyan-900"
-                  disabled={Boolean(pins?.['jav-prefix'])}
-                  aria-label={zh('删除番号条件', 'Remove code filter')}
-                >
-                  <DeleteOutlineIcon fontSize="small" />
-                </button>
-              </div>
-            ) : null}
-            <div
-              ref={prefixPickerRef}
-              className={selectedPrefixDisplay ? 'hidden' : ''}
-              onBlur={closePickerOnBlur(setPrefixPickerOpen)}
-            >
-              <input
-                ref={prefixInputRef}
-                id="jav-query-prefix"
-                value={prefixSearch}
-                onFocus={() => setPrefixPickerOpen(true)}
-                onChange={(event) => {
-                  setPrefixSearch(cleanJavPrefix(event.target.value))
-                  setPrefixPickerOpen(true)
-                  setSelectedPrefix(null)
-                }}
-                className="form-field w-full rounded border border-slate-200 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                placeholder={zh('搜索并选择番号', 'Search and choose a code')}
-              />
-              {prefixPickerOpen ? (
-                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
-                  {filterOptionsLoading ? (
-                    <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
-                      {zh('加载中…', 'Loading...')}
-                    </div>
-                  ) : filteredPrefixes.length > 0 ? (
-                    filteredPrefixes.map((item) => {
-                      const checked = selectedPrefix?.prefix === item.prefix
-                      return (
-                        <button
-                          key={item.prefix}
-                          type="button"
-                          role="radio"
-                          aria-checked={checked}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            setSelectedPrefix(item)
-                            setPrefixSearch('')
-                            setPrefixPickerOpen(false)
-                            prefixInputRef.current?.blur()
-                          }}
-                          className="jav-picker-option"
-                        >
-                          <input
-                            type="radio"
-                            checked={checked}
-                            readOnly
-                            tabIndex={-1}
-                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
-                            aria-hidden="true"
-                          />
-                          <span className="min-w-0 flex-1 truncate font-medium">{item.prefix}</span>
-                          {item.studio_name ? (
-                            <span className="min-w-0 max-w-[45%] truncate text-xs text-ui-faint">
-                              {item.studio_name}
-                            </span>
-                          ) : null}
-                          <span className="jav-picker-count">
-                            {zh(`${item.work_count || 0} 部`, `${item.work_count || 0} works`)}
-                          </span>
-                        </button>
-                      )
-                    })
-                  ) : (
-                    <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
-                      {zh('没有匹配番号', 'No matching codes')}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </section>
+          <QueryOptionPicker
+            id="jav-query-prefix"
+            label={zh('番号', 'Code')}
+            placeholder={zh('搜索并选择番号', 'Search and choose a code')}
+            emptyLabel={zh('没有匹配番号', 'No matching codes')}
+            removeLabel={zh('删除番号条件', 'Remove code filter')}
+            disabled={Boolean(pins?.['jav-prefix'])}
+            selected={selectedPrefix}
+            onSelect={setSelectedPrefix}
+            options={filteredPrefixes}
+            loading={filterOptionsLoading}
+            search={prefixSearch}
+            onSearchChange={(value) => setPrefixSearch(cleanJavPrefix(value))}
+            getOptionKey={(item) => item.prefix}
+            getOptionLabel={(item) => item.prefix}
+          />
 
           <section className="min-w-0 space-y-2">
             <div className="text-sm font-semibold text-slate-800 dark:text-ui-text">
@@ -1049,187 +1060,34 @@ export default function JavQueryEditorModal({
             </div>
           </section>
 
-          <section className="min-w-0 space-y-2">
-            <div className="text-sm font-semibold text-slate-800 dark:text-ui-text">
-              {zh('片商', 'Studio')}
-            </div>
-            {selectedStudio ? (
-              <div className="flex items-center justify-between gap-2 rounded border border-violet-100 bg-violet-50 px-3 py-2 text-sm text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-300">
-                <span className="min-w-0 truncate font-medium">{selectedStudio.name}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedStudio(null)
-                    setStudioSearch('')
-                  }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded hover:bg-violet-100 dark:hover:bg-violet-900"
-                  disabled={Boolean(pins?.['jav-studio'])}
-                  aria-label={zh('删除片商条件', 'Remove studio filter')}
-                >
-                  <DeleteOutlineIcon fontSize="small" />
-                </button>
-              </div>
-            ) : null}
-            <div
-              ref={studioPickerRef}
-              className={selectedStudio ? 'hidden' : ''}
-              onBlur={closePickerOnBlur(setStudioPickerOpen)}
-            >
-              <input
-                ref={studioInputRef}
-                value={studioSearch}
-                onFocus={() => setStudioPickerOpen(true)}
-                onChange={(event) => {
-                  setStudioSearch(event.target.value)
-                  setStudioPickerOpen(true)
-                  setSelectedStudio(null)
-                }}
-                className="form-field w-full rounded border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                placeholder={zh('搜索并选择片商', 'Search and choose a studio')}
-              />
-              {studioPickerOpen ? (
-                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
-                  {filterOptionsLoading ? (
-                    <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
-                      {zh('加载中…', 'Loading...')}
-                    </div>
-                  ) : filteredStudios.length > 0 ? (
-                    filteredStudios.map((studio) => {
-                      const checked = Number(selectedStudio?.id) === Number(studio.id)
-                      return (
-                        <button
-                          key={studio.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={checked}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            setSelectedStudio({ id: studio.id, name: studio.name })
-                            setStudioSearch('')
-                            setStudioPickerOpen(false)
-                            studioInputRef.current?.blur()
-                          }}
-                          className="jav-picker-option"
-                        >
-                          <input
-                            type="radio"
-                            checked={checked}
-                            readOnly
-                            tabIndex={-1}
-                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
-                            aria-hidden="true"
-                          />
-                          <span className="min-w-0 flex-1 truncate">{studio.name}</span>
-                          <span className="jav-picker-count">
-                            {zh(`${studio.work_count || 0} 部`, `${studio.work_count || 0} works`)}
-                          </span>
-                        </button>
-                      )
-                    })
-                  ) : (
-                    <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
-                      {zh('没有匹配片商', 'No matching studios')}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </section>
-
-          <section className="min-w-0 space-y-2">
-            <div className="text-sm font-semibold text-slate-800 dark:text-ui-text">
-              {zh('系列', 'Series')}
-            </div>
-            {selectedSeries ? (
-              <div className="flex items-center justify-between gap-2 rounded border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                <span className="min-w-0 truncate font-medium">
-                  {getSeriesDisplayName(selectedSeries, preferChinese)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedSeries(null)
-                    setSeriesSearch('')
-                  }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded hover:bg-emerald-100 dark:hover:bg-emerald-900"
-                  disabled={Boolean(pins?.['jav-series'])}
-                  aria-label={zh('删除系列条件', 'Remove series filter')}
-                >
-                  <DeleteOutlineIcon fontSize="small" />
-                </button>
-              </div>
-            ) : null}
-            <div
-              ref={seriesPickerRef}
-              className={selectedSeries ? 'hidden' : ''}
-              onBlur={closePickerOnBlur(setSeriesPickerOpen)}
-            >
-              <input
-                ref={seriesInputRef}
-                value={seriesSearch}
-                onFocus={() => setSeriesPickerOpen(true)}
-                onChange={(event) => {
-                  setSeriesSearch(event.target.value)
-                  setSeriesPickerOpen(true)
-                  setSelectedSeries(null)
-                }}
-                className="form-field w-full rounded border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                placeholder={zh('搜索并选择系列', 'Search and choose a series')}
-              />
-              {seriesPickerOpen ? (
-                <div className="jav-picker-panel jav-picker-list mt-1 max-h-[218px]">
-                  {filterOptionsLoading ? (
-                    <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
-                      {zh('加载中…', 'Loading...')}
-                    </div>
-                  ) : filteredSeries.length > 0 ? (
-                    filteredSeries.map((series) => {
-                      const checked = Number(selectedSeries?.id) === Number(series.id)
-                      return (
-                        <button
-                          key={series.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={checked}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            setSelectedSeries({
-                              id: series.id,
-                              name: series.name,
-                              zh_name: series.zh_name,
-                            })
-                            setSeriesSearch('')
-                            setSeriesPickerOpen(false)
-                            seriesInputRef.current?.blur()
-                          }}
-                          className="jav-picker-option"
-                        >
-                          <input
-                            type="radio"
-                            checked={checked}
-                            readOnly
-                            tabIndex={-1}
-                            className="pointer-events-none h-3.5 w-3.5 shrink-0 accent-ui-primary"
-                            aria-hidden="true"
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {getSeriesDisplayName(series, preferChinese)}
-                          </span>
-                          <span className="jav-picker-count">
-                            {zh(`${series.work_count || 0} 部`, `${series.work_count || 0} works`)}
-                          </span>
-                        </button>
-                      )
-                    })
-                  ) : (
-                    <div className="px-2 py-3 text-sm text-slate-500 dark:text-ui-faint">
-                      {zh('没有匹配系列', 'No matching series')}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </section>
+          <QueryOptionPicker
+            label={zh('片商', 'Studio')}
+            placeholder={zh('搜索并选择片商', 'Search and choose a studio')}
+            emptyLabel={zh('没有匹配片商', 'No matching studios')}
+            removeLabel={zh('删除片商条件', 'Remove studio filter')}
+            disabled={Boolean(pins?.['jav-studio'])}
+            selected={selectedStudio}
+            onSelect={setSelectedStudio}
+            options={filteredStudios}
+            loading={filterOptionsLoading}
+            search={studioSearch}
+            onSearchChange={setStudioSearch}
+            getOptionLabel={(studio) => studio.name}
+          />
+          <QueryOptionPicker
+            label={zh('系列', 'Series')}
+            placeholder={zh('搜索并选择系列', 'Search and choose a series')}
+            emptyLabel={zh('没有匹配系列', 'No matching series')}
+            removeLabel={zh('删除系列条件', 'Remove series filter')}
+            disabled={Boolean(pins?.['jav-series'])}
+            selected={selectedSeries}
+            onSelect={setSelectedSeries}
+            options={filteredSeries}
+            loading={filterOptionsLoading}
+            search={seriesSearch}
+            onSearchChange={setSeriesSearch}
+            getOptionLabel={(series) => getSeriesDisplayName(series, preferChinese)}
+          />
         </div>
       </div>
 

@@ -53,7 +53,7 @@ for (const [label, id] of [
       await command('Page.bringToFront')
       await command('Emulation.setFocusEmulationEnabled', { enabled: true })
       await evaluate(`${input}.focus()`)
-      const option = `[...document.querySelectorAll('.jav-query-editor-modal button[role="radio"]')].find(b=>b.textContent.includes('${label}'))`
+      const option = `[...document.querySelectorAll('[role="listbox"] [role="option"]')].find(b=>b.textContent.includes('${label}'))`
       await waitFor(option)
       await evaluate(`${option}.click()`)
       await waitFor(

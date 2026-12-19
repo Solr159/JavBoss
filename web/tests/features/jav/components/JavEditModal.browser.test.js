@@ -229,10 +229,11 @@ for (const fromDetail of [false, true]) {
 }
 
 test(
-  'JAV series picker follows the series translation switch and searches both names',
+  'JAV editor replaces studio and series and supports searching both series names',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Emulation.setFocusEmulationEnabled', { enabled: true })
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/javDetailNavigation.html?view=jav`,
     })
@@ -250,7 +251,8 @@ test(
           {id:4,name:'Untranslated series',zh_name:''},
           {id:5,name:'Rainy day',zh_name:'雨天系列'},
         ],total:3}));
-        if (['/jav/studios/options','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
+        if (path === '/jav/studios/options') return Promise.resolve(Response.json({items:[{id:6,name:'Other studio'}],total:1}));
+        if (path === '/jav/idols/options') return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/jav/tags') return Promise.resolve(Response.json([]));
         if (path === '/jav/items/1' && init.method === 'PUT') {
           window.savedPayload = JSON.parse(init.body);
@@ -263,6 +265,23 @@ test(
     const modal = `document.querySelector('[aria-label="Edit JAV info"]')`
     const picker = `${modal}.querySelectorAll('[aria-haspopup="listbox"]')[1]`
     await waitFor(`${modal} && ${picker}?.textContent.includes('当前系列') && !${picker}.disabled`)
+    const studio = `${modal}.querySelectorAll('[aria-haspopup="listbox"]')[0]`
+    const search = `${modal}.querySelector('input[placeholder="Search or enter a studio"]')`
+    await waitFor(`${studio}.textContent === 'ExistingTest studio'`)
+    await evaluate(`${studio}.click()`)
+    await waitFor(`document.activeElement === ${search}`)
+    await command('Input.insertText', { text: 'cancelled' })
+    await waitFor(`${search}.value === 'cancelled'`)
+    await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+    await waitFor(
+      `!${search} && document.activeElement === ${studio} && ${studio}.textContent.includes('Test studio')`
+    )
+    await evaluate(`${studio}.click()`)
+    await waitFor(`document.activeElement === ${search} && ${search}.value === ''`)
+    await evaluate(
+      `[...${modal}.querySelectorAll('[role="option"]')].find(node => node.textContent === 'Other studio').click()`
+    )
+    await waitFor(`${studio}.textContent.includes('Other studio')`)
     await evaluate(`${picker}.click()`)
     await waitFor(`document.querySelectorAll('[role="option"]').length === 4`)
     assert.deepEqual(
@@ -312,6 +331,7 @@ test(
       `[...${modal}.querySelectorAll('button')].find(button => button.textContent === 'Save').click()`
     )
     await waitFor('window.savedPayload')
+    assert.equal(await evaluate('window.savedPayload.studio_id'), 6)
     assert.equal(await evaluate('window.savedPayload.series_id'), 5)
   }
 )

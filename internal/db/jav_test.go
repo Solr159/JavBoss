@@ -312,6 +312,53 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 		t.Fatalf("searched options = %#v", searched)
 	}
 
+	for _, test := range []struct {
+		name            string
+		filters         JavSearchFilters
+		total, noSeries int64
+		studioCount     int
+	}{
+		{"replace either selection", JavSearchFilters{StudioID: studios[0].ID, SeriesID: series[0].ID}, 1, 0, 2},
+		{"replace no series", JavSearchFilters{StudioID: -1, NoSeries: true}, 1, 1, 1},
+		{"replace unknown series", JavSearchFilters{StudioID: -1, SeriesID: UnknownSeriesID}, 0, 1, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			options, err := deps.store.ListJavFilterOptions(ctx, nil, nil, "", "", nil, test.filters, JavFilterOptionSearches{}, 120)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if options.Total != test.total || options.NoSeriesCount != test.noSeries ||
+				len(options.Studios) != test.studioCount || len(options.Series) != 2 {
+				t.Fatalf("replacement options = %#v", options)
+			}
+			if test.filters.StudioID == studios[0].ID {
+				for _, item := range options.Studios {
+					if item.WorkCount != 1 {
+						t.Fatalf("studio count ignores selected series: %#v", item)
+					}
+				}
+				for _, item := range options.Series {
+					if item.WorkCount != 1 {
+						t.Fatalf("series count ignores selected studio: %#v", item)
+					}
+				}
+			}
+		})
+	}
+
+	t.Run("replace code prefix while keeping series", func(t *testing.T) {
+		filters := JavSearchFilters{StudioID: -1, SeriesID: series[0].ID}
+		options, err := deps.store.ListJavFilterOptions(ctx, nil, nil, "", "AAA", nil, filters, JavFilterOptionSearches{}, 120)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if options.Total != 1 || len(options.Studios) != 1 || options.Studios[0].Name != studios[0].Name ||
+			len(options.Prefixes) != 2 || options.Prefixes[0].Prefix != "AAA" || options.Prefixes[1].Prefix != "BBB" ||
+			options.Prefixes[0].WorkCount != 1 || options.Prefixes[1].WorkCount != 1 {
+			t.Fatalf("replacement prefix options = %#v", options)
+		}
+	})
+
 	// The topbar picker must retain the complete tag catalogue, including tags
 	// absent from the current result set and more than the facet API's 500 cap.
 	emptyTags := make([]models.JavTag, 510)
