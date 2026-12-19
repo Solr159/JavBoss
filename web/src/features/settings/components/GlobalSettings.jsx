@@ -9,7 +9,7 @@ import { processDirectory, scanDirectory, stopDirectoryScan } from '@/features/d
 import { updateConfig } from '@/features/settings/api'
 import { normalizeDefaultPlayer } from '@/features/playback/model'
 
-export default function GlobalSettings({ onToast, open, onClose }) {
+export default function GlobalSettings({ onToast, open, onClose, initialSection }) {
   const {
     config,
     directories,
@@ -39,6 +39,7 @@ export default function GlobalSettings({ onToast, open, onClose }) {
 
   return (
     <GlobalSettingsModal
+      initialSection={initialSection}
       onToast={onToast}
       open={open}
       onClose={onClose}
@@ -55,8 +56,8 @@ export default function GlobalSettings({ onToast, open, onClose }) {
         await loadDirectories()
         onToast(
           zh(
-            '目录添加成功，首次扫描目录里的视频需要一定时间，请耐心等待，您可手动刷新页面查看扫描进度',
-            'Directory added. The first scan may take some time. You can refresh manually to check progress.'
+            '目录添加成功，首次扫描目录里的视频需要一定时间，请耐心等待，扫描进度会自动更新',
+            'Directory added. The first scan may take some time. Scan progress updates automatically.'
           ),
           4000
         )

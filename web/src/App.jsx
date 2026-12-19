@@ -17,6 +17,7 @@ import useSectionNavigation from '@/navigation/useSectionNavigation'
 import useDocumentTitle from '@/shared/hooks/useDocumentTitle'
 import { buildLibraryPageTitle, formatPageTitle } from '@/navigation/pageTitle'
 import useJavSelection from '@/features/jav/hooks/useJavSelection'
+import DirectoryScanStatus from '@/features/directories/components/DirectoryScanStatus'
 import SideTabs from '@/app/layout/SideTabs'
 import TopBar from '@/app/layout/TopBar'
 import {
@@ -147,6 +148,11 @@ export default function App() {
 
   const [displaySettingsTab, setDisplaySettingsTab] = useState(null)
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false)
+  const [initialSettingsSection, setInitialSettingsSection] = useState('')
+  const openSettings = (section = '') => {
+    setInitialSettingsSection(section)
+    setGlobalSettingsOpen(true)
+  }
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [javTagModalOpen, setJavTagModalOpen] = useState(false)
 
@@ -155,7 +161,7 @@ export default function App() {
   const [searchInput, setSearchInput] = useState('')
   const [javSearchInput, setJavSearchInput] = useState('')
 
-  const { configLoaded, directoryStateKey } = useApplicationData()
+  const { configLoaded, directoryStateKey } = useApplicationData(globalSettingsOpen)
 
   const {
     hydrated,
@@ -557,7 +563,7 @@ export default function App() {
         onBrowserBack={handleBrowserBack}
         onBrowserForward={handleBrowserForward}
         onOpenDownload={() => setDownloadOpen(true)}
-        onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
+        onOpenGlobalSettings={() => openSettings()}
         onOpenDisplaySettings={openDisplaySettings}
         onOpenJavTagModal={handleOpenJavTagModal}
         onJavPrefixClick={(prefix) => handleSelectJavPrefix(prefix, { reset: true })}
@@ -1066,7 +1072,9 @@ export default function App() {
         displayJavTagOptions={displayJavTagOptions}
         applyJavTagFilter={(ids) => applyJavTagFilter(ids, { reset: true })}
       />
+      <DirectoryScanStatus onManage={() => openSettings('directories')} />
       <GlobalSettings
+        initialSection={initialSettingsSection}
         onToast={showToast}
         open={globalSettingsOpen}
         onClose={() => setGlobalSettingsOpen(false)}

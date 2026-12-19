@@ -2,8 +2,9 @@ import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect } from 'react'
 import useWatchedTimeSync from '@/query/useWatchedTimeSync'
+import { isDirectoryScanning } from '@/features/directories/scanStatus'
 
-export default function useApplicationData() {
+export default function useApplicationData(settingsOpen) {
   useWatchedTimeSync()
   const { directories, loadConfig, loadDirectories, loadTags, loadJavTags, videoHideJav } =
     useStore(
@@ -38,8 +39,25 @@ export default function useApplicationData() {
   }, [loadConfig])
 
   useEffect(() => {
-    loadDirectories()
-  }, [loadDirectories])
+    if (!settingsOpen) loadDirectories()
+  }, [loadDirectories, settingsOpen])
+
+  const refreshInterval = directories.some(isDirectoryScanning) ? 1000 : 15000
+  useEffect(() => {
+    // DirectoryManager handles refreshes while settings are open and pauses
+    // them during scrape details. Poll slowly when idle to discover scheduled scans.
+    if (settingsOpen) return undefined
+    let cancelled = false
+    const refresh = async () => {
+      await loadDirectories()
+      if (!cancelled) timer = window.setTimeout(refresh, refreshInterval)
+    }
+    let timer = window.setTimeout(refresh, refreshInterval)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [loadDirectories, refreshInterval, settingsOpen])
 
   useEffect(() => {
     loadTags({ skipUnchanged: true })
