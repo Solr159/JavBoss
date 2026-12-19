@@ -171,14 +171,13 @@ export default function SelectionJavTagsModal({
             ))}
             <button
               type="button"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
+              className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-gray-300 px-2 text-xs text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
               onClick={() => setPickerOpen((current) => !current)}
               disabled={disabled}
-              title={zh('新增自定义标签', 'Add custom tag')}
-              aria-label={zh('新增自定义标签', 'Add custom tag')}
               aria-expanded={pickerOpen}
             >
               <AddRoundedIcon sx={{ fontSize: 15 }} />
+              {zh('选择或新建标签', 'Choose or create tag')}
             </button>
           </div>
 
@@ -227,7 +226,7 @@ export default function SelectionJavTagsModal({
                       ? zh('创建中...', 'Creating...')
                       : exactMatch
                         ? zh(`选择“${search.trim()}”`, `Select “${search.trim()}”`)
-                        : zh(`添加“${search.trim()}”`, `Add “${search.trim()}”`)}
+                        : zh(`新建“${search.trim()}”`, `Create “${search.trim()}”`)}
                   </button>
                 ) : null}
                 {availableTags.length === 0 && !search.trim() ? (

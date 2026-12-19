@@ -123,7 +123,7 @@ test(
     await evaluate(`document.querySelector('button[aria-label="Selection menu"]').click()`)
     await waitFor(`document.querySelector('[role="menuitem"]')`)
     await evaluate(
-      `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === 'Select all').click()`
+      `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === 'Select all pages').click()`
     )
     await waitFor(`window.testStore.getState().selectedVideoIds.size === 2`)
     query = new URLSearchParams(await evaluate(`window.directoryRequests.at(-1)`))

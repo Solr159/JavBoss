@@ -12,6 +12,7 @@ export default function SelectionOpsModal({
   selectedList,
   selectedCount,
   selectedJavCount = 0,
+  onOpenScrape,
   onOpenTags,
   onOpenJavTags,
   onOpenRemoveTags,
@@ -107,7 +108,15 @@ export default function SelectionOpsModal({
             {zh('移除标签', 'Remove Tags')}
           </Button>
         </div>
-        <div className="flex flex-nowrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={onOpenScrape}
+            disabled={count === 0 || busy}
+          >
+            {zh('刮削设置', 'Scrape Settings')}
+          </Button>
           <Button
             variant="contained"
             size="small"

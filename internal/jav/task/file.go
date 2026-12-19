@@ -86,7 +86,7 @@ func (batch *Batch) PrepareCover(task *models.JavScrapeFileTask) (func() error, 
 		return nil, finish(err)
 	}
 	return func() error {
-		_, err := metadata()
+		err := metadata()
 		return finish(batch.complete(ctx, task, err))
 	}, nil
 }

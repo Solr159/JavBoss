@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react'
-import AddRoundedIcon from '@mui/icons-material/AddRounded'
-import { Button } from '@mui/material'
+import { useState } from 'react'
+import TagCreateForm from '@/features/tags/components/TagCreateForm'
 import AppModal from '@/shared/ui/AppModal'
-import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 
 export default function TagPickerModal({
@@ -15,38 +13,12 @@ export default function TagPickerModal({
   onSave,
   saveDisabled,
 }) {
-  const [newTagName, setNewTagName] = useState('')
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
-
-  useEffect(() => {
-    if (open) return
-    setNewTagName('')
-    setCreating(false)
-    setCreateError('')
-  }, [open])
 
   if (!open) return null
 
   const list = Array.isArray(tags) ? tags : []
   const selected = Array.isArray(selectedIds) ? selectedIds : []
-
-  const handleCreate = async (event) => {
-    event.preventDefault()
-    const name = newTagName.trim()
-    if (!name || creating) return
-    setCreating(true)
-    setCreateError('')
-    try {
-      const tag = await onCreateTag?.(name)
-      if (tag?.id) onToggleChoice?.(tag.id, true)
-      setNewTagName('')
-    } catch (error) {
-      setCreateError(getErrorMessage(error))
-    } finally {
-      setCreating(false)
-    }
-  }
 
   return (
     <AppModal
@@ -67,26 +39,13 @@ export default function TagPickerModal({
           ✕
         </button>
       </div>
-      <form onSubmit={handleCreate} className="mb-3 flex gap-2">
-        <input
-          value={newTagName}
-          onChange={(event) => setNewTagName(event.target.value)}
-          placeholder={zh('新建标签', 'New tag')}
-          className="form-field min-w-0 flex-1 rounded border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-          disabled={creating}
-        />
-        <Button
-          type="submit"
-          variant="outlined"
-          startIcon={<AddRoundedIcon fontSize="small" />}
-          disabled={!newTagName.trim() || creating}
-        >
-          {zh('新建', 'Create')}
-        </Button>
-      </form>
-      {createError ? (
-        <div className="mb-3 text-sm text-red-600 dark:text-red-300">{createError}</div>
-      ) : null}
+      <TagCreateForm
+        tags={list}
+        onCreateTag={onCreateTag}
+        onToggleChoice={onToggleChoice}
+        onCreatingChange={setCreating}
+        disabled={creating}
+      />
       <div className="max-h-64 space-y-1 overflow-y-auto rounded border p-2">
         {list.map((tag) => {
           const checked = selected.includes(String(tag.id))

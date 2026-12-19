@@ -138,3 +138,33 @@ func TestFC2MetadataProviders(test *testing.T) {
 		})
 	}
 }
+
+func TestConfirmedNoSeriesSkipsLookupAndLink(test *testing.T) {
+	batch, conn := movieTestBatch(test)
+	studio := models.JavStudio{Name: "Studio"}
+	idol := models.JavIdol{Name: "Idol"}
+	for _, record := range []any{&studio, &idol} {
+		if err := conn.Create(record).Error; err != nil {
+			test.Fatal(err)
+		}
+	}
+	row := models.Jav{Code: "TEST-002", ReleaseUnix: testReleaseUnix, NoSeries: true, StudioID: &studio.ID}
+	if err := conn.Create(&row).Error; err != nil {
+		test.Fatal(err)
+	}
+	if err := conn.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
+		test.Fatal(err)
+	}
+	movie, err := batch.store.ScrapeMovie(test.Context(), row.ID)
+	if err != nil {
+		test.Fatal(err)
+	}
+	var recorded []models.JavScrapeStep
+	work := movieSteps{batch: batch, movie: movie, steps: steps{list: &recorded, flush: func() error { return nil }}}
+	if err := work.runMetadata(test.Context()); err != nil {
+		test.Fatal(err)
+	}
+	if work.partial || len(recorded) != 4 || recorded[1].SkipReason != "confirmed_no_series" || recorded[2].SkipReason != "no_series" || recorded[3].Name != "idols" {
+		test.Fatalf("unexpected metadata steps: %+v", recorded)
+	}
+}

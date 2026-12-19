@@ -11,6 +11,7 @@ export default function JavSelectionOpsModal({
   onClose,
   items,
   onRemoveSelected,
+  onOpenMetadata,
   onOpenTags,
   onOpenFavorites,
   onPlaySelected,
@@ -73,6 +74,14 @@ export default function JavSelectionOpsModal({
         ))}
       </ul>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={onOpenMetadata}
+          disabled={list.length === 0 || disabled}
+        >
+          {zh('批量编辑', 'Bulk edit')}
+        </Button>
         <Button
           variant="outlined"
           size="small"

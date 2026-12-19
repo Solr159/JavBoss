@@ -33,7 +33,8 @@ func (work *movieSteps) fillField(ctx context.Context, name string, exists bool)
 		if len(data) == 0 {
 			return stepResult{}, scrape.ErrNotFound
 		}
-		filled = true
+		// 确认无系列也是成功补全，但没有可关联片商的系列。
+		filled = data["no_series"] != true
 		return stepResult{data: data}, nil
 	})
 	work.recordFailure(err)

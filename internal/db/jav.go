@@ -65,13 +65,15 @@ type JavFilterOptionSearches struct {
 // currently matching JAV works. A candidate count is the result size after
 // adding that candidate to the current filters.
 type JavFilterOptions struct {
-	Total     int64              `json:"total"`
-	SoloCount int64              `json:"solo_count"`
-	Prefixes  []JavPrefixSummary `json:"prefixes"`
-	Idols     []JavIdolSummary   `json:"idols"`
-	Tags      []JavTagCount      `json:"tags"`
-	Studios   []JavStudioSummary `json:"studios"`
-	Series    []JavSeriesSummary `json:"series"`
+	Total              int64              `json:"total"`
+	NoSeriesCount      int64              `json:"no_series_count"`
+	UnknownSeriesCount int64              `json:"unknown_series_count"`
+	SoloCount          int64              `json:"solo_count"`
+	Prefixes           []JavPrefixSummary `json:"prefixes"`
+	Idols              []JavIdolSummary   `json:"idols"`
+	Tags               []JavTagCount      `json:"tags"`
+	Studios            []JavStudioSummary `json:"studios"`
+	Series             []JavSeriesSummary `json:"series"`
 }
 
 func javCodePrefixSQL(column string) string {
@@ -104,6 +106,7 @@ type JavUpdateInput struct {
 	ZhTitle           *string
 	StudioID          *int64
 	SeriesID          *int64
+	NoSeries          *bool
 	IdolIDs           *[]int64
 	UserTagIDs        *[]int64
 	ScrapedTagIDs     *[]int64
@@ -140,6 +143,7 @@ type JavEnrichmentItem struct {
 	ReleaseUnix  int64  `gorm:"column:release_unix"`
 	StudioID     *int64 `gorm:"column:studio_id"`
 	SeriesID     *int64 `gorm:"column:series_id"`
+	NoSeries     bool   `gorm:"column:no_series"`
 	IsUncensored *bool  `gorm:"column:is_uncensored"`
 }
 
@@ -181,10 +185,14 @@ func (store *Store) SearchJav(ctx context.Context, idolIDs []int64, tagIDs []int
 	return store.SearchJavWithPrefix(ctx, idolIDs, tagIDs, search, "", sort, limit, offset, seed, directoryIDs, filterIDs...)
 }
 
+// UnknownSeriesID is a filter value only. Stored series IDs are always positive or NULL.
+const UnknownSeriesID int64 = -1
+
 // JavSearchFilters contains optional filters for a JAV list query.
 type JavSearchFilters struct {
 	StudioID          int64
 	SeriesID          int64
+	NoSeries          bool
 	SoloOnly          bool
 	ActorCounts       []int64
 	MovieType         string
@@ -497,50 +505,8 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 			}
 			updates["cover_crop_position"] = position
 		}
-		if input.IsUncensored != nil {
-			updates["is_uncensored"] = *input.IsUncensored
-		} else if input.ClearMovieType {
-			updates["is_uncensored"] = nil
-		}
-		// Resolve draft names in the same transaction as the edited associations.
-		if input.StudioID == nil && strings.TrimSpace(input.StudioName) != "" {
-			studio, err := ensureStudioTx(tx, input.StudioName)
-			if err != nil {
-				return err
-			}
-			updates["studio_id"] = studio.ID
-			javRec.StudioID = &studio.ID
-		} else if input.StudioID != nil {
-			studioID := *input.StudioID
-			if studioID <= 0 {
-				updates["studio_id"] = nil
-				javRec.StudioID = nil
-			} else {
-				var studio models.JavStudio
-				if err := tx.Select("id").Where("id = ?", studioID).First(&studio).Error; err != nil {
-					return fmt.Errorf("find jav studio: %w", err)
-				}
-				updates["studio_id"] = studio.ID
-				javRec.StudioID = &studio.ID
-			}
-		}
-		if input.SeriesID == nil && strings.TrimSpace(input.SeriesName) != "" {
-			series, err := ensureSeriesWithStudioTx(tx, input.SeriesName, javRec.StudioID)
-			if err != nil {
-				return err
-			}
-			updates["series_id"] = series.ID
-		} else if input.SeriesID != nil {
-			seriesID := *input.SeriesID
-			if seriesID <= 0 {
-				updates["series_id"] = nil
-			} else {
-				var series models.JavSeries
-				if err := tx.Select("id").Where("id = ?", seriesID).First(&series).Error; err != nil {
-					return fmt.Errorf("find jav series: %w", err)
-				}
-				updates["series_id"] = series.ID
-			}
+		if err := resolveJavMetadataTx(tx, input, javRec.StudioID, updates); err != nil {
+			return err
 		}
 		if len(updates) > 0 {
 			if err := tx.Model(&models.Jav{}).Where("id = ?", javID).Updates(updates).Error; err != nil {
@@ -1135,38 +1101,11 @@ func (store *Store) DeleteJavTags(ctx context.Context, ids []int64) error {
 	})
 }
 
-// AddJavTagToJavs associates a user-created tag with JAV entries.
 func (store *Store) AddJavTagToJavs(ctx context.Context, tagID int64, javIDs []int64) error {
 	if tagID == 0 || len(javIDs) == 0 {
 		return nil
 	}
-	cleanIDs := uniqueInt64s(javIDs)
-	if len(cleanIDs) == 0 {
-		return nil
-	}
-
-	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var tag models.JavTag
-		if err := tx.First(&tag, tagID).Error; err != nil {
-			return fmt.Errorf("find jav tag: %w", err)
-		}
-		if !tag.IsUser {
-			return errors.New("tag is not user-defined")
-		}
-
-		now := time.Now()
-		rows := make([]models.JavTagMap, 0, len(cleanIDs))
-		for _, javID := range cleanIDs {
-			rows = append(rows, models.JavTagMap{JavID: javID, JavTagID: tagID, Provider: int(metadata.ProviderUser), CreatedAt: now})
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error; err != nil {
-			return fmt.Errorf("insert jav tag map: %w", err)
-		}
-		return nil
-	})
+	return store.AddJavTagsBatch(ctx, javIDs, []int64{tagID})
 }
 
 // RemoveJavTagFromJavs detaches a user-created tag from JAV entries.
@@ -1278,7 +1217,11 @@ func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs 
 	if prefix != "" {
 		q = q.Where(javCodePrefixSQL("code")+" = ?", prefix)
 	}
-	if filters.SeriesID > 0 {
+	if filters.NoSeries {
+		q = q.Where("jav.no_series = ?", true)
+	} else if filters.SeriesID == UnknownSeriesID {
+		q = q.Where("jav.series_id IS NULL AND jav.no_series = ?", false)
+	} else if filters.SeriesID > 0 {
 		q = q.Where("series_id = ?", filters.SeriesID)
 	}
 	if filters.FavoriteGroupID > 0 {
@@ -1364,9 +1307,17 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 		Studios:  []JavStudioSummary{},
 		Series:   []JavSeriesSummary{},
 	}
-	if err := store.conn.WithContext(ctx).Table("(?) matched", matched()).Count(&result.Total).Error; err != nil {
+	var counts struct{ Total, NoSeriesCount, UnknownSeriesCount int64 }
+	if err := store.conn.WithContext(ctx).
+		Table("(?) matched", matched().Select("jav.id, jav.series_id, jav.no_series")).
+		Select(`COUNT(*) AS total,
+            COUNT(CASE WHEN matched.no_series THEN 1 END) AS no_series_count,
+            COUNT(CASE WHEN matched.series_id IS NULL AND NOT matched.no_series THEN 1 END) AS unknown_series_count`).
+		Scan(&counts).Error; err != nil {
 		return result, fmt.Errorf("count JAV filter matches: %w", err)
 	}
+	result.Total, result.NoSeriesCount = counts.Total, counts.NoSeriesCount
+	result.UnknownSeriesCount = counts.UnknownSeriesCount
 
 	soloJavs := store.conn.WithContext(ctx).
 		Table("jav_idol_map jim_solo_option").
@@ -3176,8 +3127,7 @@ func (store *Store) ListJavsNeedingStudioNames(ctx context.Context) ([]JavEnrich
 	return items, nil
 }
 
-// ListJavsMissingSeries returns dated, coded JAVs with no series, regardless of censor
-// state or internal English-series hints.
+// ListJavsMissingSeries returns dated, coded works whose series is still unknown.
 func (store *Store) ListJavsMissingSeries(ctx context.Context) ([]JavEnrichmentItem, error) {
 	var items []JavEnrichmentItem
 	if err := store.conn.WithContext(ctx).
@@ -3185,7 +3135,7 @@ func (store *Store) ListJavsMissingSeries(ctx context.Context) ([]JavEnrichmentI
 		Select("id, code, release_unix, studio_id, series_id, is_uncensored").
 		Where("release_unix > 0").
 		Where("TRIM(COALESCE(code, '')) <> ''").
-		Where("series_id IS NULL").
+		Where("series_id IS NULL AND no_series = ?", false).
 		Order("created_at ASC, id ASC").
 		Find(&items).Error; err != nil {
 		return nil, fmt.Errorf("list javs missing series: %w", err)
@@ -3331,8 +3281,11 @@ func (store *Store) UpdateJavSeries(ctx context.Context, javID int64, series str
 	}
 	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var javRec models.Jav
-		if err := tx.Select("id", "studio_id").Where("id = ?", javID).First(&javRec).Error; err != nil {
+		if err := tx.Select("id", "studio_id", "no_series").Where("id = ?", javID).First(&javRec).Error; err != nil {
 			return fmt.Errorf("get jav for series: %w", err)
+		}
+		if javRec.NoSeries {
+			return nil
 		}
 		rec, err := ensureSeriesWithStudioTx(tx, series, javRec.StudioID)
 		if err != nil {
@@ -3345,6 +3298,20 @@ func (store *Store) UpdateJavSeries(ctx context.Context, javID int64, series str
 		}
 		return nil
 	})
+}
+
+// ConfirmJavNoSeriesIfMissing only applies to the still-unassigned movie that
+// started the lookup. Never clear a series chosen while the request was in flight.
+func (store *Store) ConfirmJavNoSeriesIfMissing(ctx context.Context, item JavEnrichmentItem) (bool, error) {
+	result := store.conn.WithContext(ctx).Model(&models.Jav{}).
+		Where("id = ? AND code = ? AND release_unix = ?", item.ID, item.Code, item.ReleaseUnix).
+		Where("series_id IS NULL AND no_series = ?", false).
+		Where("is_uncensored IS NULL OR is_uncensored = ?", false).
+		Update("no_series", true)
+	if result.Error != nil {
+		return false, fmt.Errorf("confirm jav has no series: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
 }
 
 // UpdateJavSeriesIfMissing records the series lookup result without overwriting an existing series.
@@ -3361,12 +3328,12 @@ func (store *Store) UpdateJavSeriesIfMissing(ctx context.Context, item JavEnrich
 	err := store.movieWrite(ctx, func(tx *gorm.DB) error {
 		var javRec models.Jav
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "code", "release_unix", "series_id").
+			Select("id", "code", "release_unix", "series_id", "no_series").
 			Where("id = ?", javID).
 			First(&javRec).Error; err != nil {
 			return fmt.Errorf("get jav for series: %w", err)
 		}
-		if javRec.SeriesID != nil || !item.sameMovie(&javRec) {
+		if javRec.NoSeries || javRec.SeriesID != nil || !item.sameMovie(&javRec) {
 			return nil
 		}
 		// Scans assign the studio in the separate series_studio step.
@@ -3375,7 +3342,7 @@ func (store *Store) UpdateJavSeriesIfMissing(ctx context.Context, item JavEnrich
 			return err
 		}
 		res := tx.Model(&models.Jav{}).
-			Where("id = ? AND series_id IS NULL", javID).
+			Where("id = ? AND series_id IS NULL AND no_series = ?", javID, false).
 			Update("series_id", rec.ID)
 		if res.Error != nil {
 			return fmt.Errorf("update missing jav series: %w", res.Error)
@@ -3443,12 +3410,15 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 		}
 		javRec.StudioID = &studioRec.ID
 	}
-	if series := strings.TrimSpace(info.Series); manualMetadata && series != "" {
+	series := strings.TrimSpace(info.Series)
+	explicitSeries := manualMetadata && series != ""
+	if explicitSeries {
 		seriesRec, err := ensureSeriesTx(tx, series)
 		if err != nil {
 			return nil, err
 		}
 		javRec.SeriesID = &seriesRec.ID
+		javRec.NoSeries = false
 	}
 	// Sample images are resolved lazily by the detail API. Metadata scans must
 	// neither import provider sample images nor overwrite a previously resolved
@@ -3456,8 +3426,11 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 	// manual input may write them during a scrape. Preserve the user-selected
 	// portrait crop position as well.
 	omit := []string{"sample_images", "watched_ms", "cover_crop_position"}
+	if !explicitSeries {
+		omit = append(omit, "series_id", "no_series")
+	}
 	if !manualMetadata {
-		omit = append(omit, "studio_id", "series_id")
+		omit = append(omit, "studio_id")
 	}
 	if err := tx.Omit(omit...).Save(javRec).Error; err != nil {
 		return nil, fmt.Errorf("save jav: %w", err)

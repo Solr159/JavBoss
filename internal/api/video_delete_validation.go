@@ -1,17 +1,17 @@
 package api
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"os"
 
-	"github.com/gin-gonic/gin"
 	"javboss/internal/common/logging"
 	dbpkg "javboss/internal/db"
 )
 
 // Check the root itself before treating a missing file as a stale database entry.
-func verifyVideoDeletionRoot(c *gin.Context, root string) bool {
+func verifyVideoDeletionRoot(root string) *videoDeletionFailure {
 	dir, err := os.Open(root)
 	if err == nil {
 		defer dir.Close()
@@ -19,20 +19,18 @@ func verifyVideoDeletionRoot(c *gin.Context, root string) bool {
 		if statErr == nil && info.IsDir() {
 			_, readErr := dir.ReadDir(1)
 			if readErr == nil || readErr == io.EOF {
-				return true
+				return nil
 			}
 		}
 	}
-	respondLocalizedError(c, http.StatusConflict, "目录当前不可用，已保留视频记录", "The directory is unavailable; the video location was preserved")
-	return false
+	return &videoDeletionFailure{http.StatusConflict, "目录当前不可用，已保留视频记录", "The directory is unavailable; the video location was preserved"}
 }
 
-func verifyRetainedVideoLocation(c *gin.Context, videoID, retainID int64, target os.FileInfo) bool {
-	loc, err := dbpkg.Default().GetVideoLocationForDeletion(c.Request.Context(), videoID, retainID)
+func verifyRetainedVideoLocation(ctx context.Context, videoID, retainID int64, target os.FileInfo) *videoDeletionFailure {
+	loc, err := dbpkg.Default().GetVideoLocationForDeletion(ctx, videoID, retainID)
 	if err != nil {
 		logging.Error("get retained video location: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "读取保留视频位置失败", "Failed to load the retained video location")
-		return false
+		return &videoDeletionFailure{http.StatusInternalServerError, "读取保留视频位置失败", "Failed to load the retained video location"}
 	}
 	if loc != nil && !loc.DirectoryRef.Missing {
 		path, _, pathErr := resolveVideoPath(loc.RelativePath, loc.DirectoryRef.Path)
@@ -40,10 +38,9 @@ func verifyRetainedVideoLocation(c *gin.Context, videoID, retainID int64, target
 			info, statErr := os.Stat(path)
 			if statErr == nil && info.Mode().IsRegular() && !os.SameFile(info, target) && info.Size() == target.Size() &&
 				(loc.ModifiedAt.IsZero() || loc.ModifiedAt.Equal(info.ModTime())) {
-				return true
+				return nil
 			}
 		}
 	}
-	respondLocalizedError(c, http.StatusConflict, "保留的视频文件不存在、不可用或已变化，已停止该组删除，请重新查找", "The retained video is missing, unavailable or changed; deletion of this group stopped. Refresh the results")
-	return false
+	return &videoDeletionFailure{http.StatusConflict, "保留的视频文件不存在、不可用或已变化，已停止该组删除，请重新查找", "The retained video is missing, unavailable or changed; deletion of this group stopped. Refresh the results"}
 }

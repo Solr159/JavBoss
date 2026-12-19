@@ -9,11 +9,14 @@ import { directoryScopeResetState } from '@/state/model'
 import { directoryLibraryChanged, invalidateLibrary } from '@/query/libraryInvalidation'
 
 export function createDirectorySlice({ set, get, invalidateDirectoryScopedRequests }) {
+  let directoryRequest = 0
   return {
     directories: [],
     loadDirectories: async () => {
+      const request = ++directoryRequest
       try {
         const directories = await fetchDirectories()
+        if (request !== directoryRequest) return
         const active = directories.filter((d) => !d.is_delete)
         const changed = directoryLibraryChanged(get().directories, active)
         set({ directories: active })

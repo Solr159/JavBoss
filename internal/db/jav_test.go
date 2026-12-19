@@ -195,7 +195,7 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 		{Code: "AAA-001", Title: "First", StudioID: &studios[0].ID, SeriesID: &series[0].ID},
 		{Code: "AAA-002", Title: "Second", StudioID: &studios[0].ID, SeriesID: &series[1].ID},
 		{Code: "BBB-001", Title: "Third", StudioID: &studios[1].ID, SeriesID: &series[0].ID},
-		{Code: "CCC-001", Title: "Fourth"},
+		{Code: "CCC-001", Title: "Fourth", NoSeries: true},
 	}
 	if err := gdb.Create(&javs).Error; err != nil {
 		t.Fatalf("create JAVs: %v", err)
@@ -240,6 +240,9 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("ListJavFilterOptions: %v", err)
+	}
+	if options.NoSeriesCount != 1 {
+		t.Fatalf("no series count = %d, want 1", options.NoSeriesCount)
 	}
 	if options.Total != 3 || options.SoloCount != 1 {
 		t.Fatalf("counts = total %d solo %d, want 3 and 1", options.Total, options.SoloCount)
@@ -355,6 +358,7 @@ func TestListJavFilterOptionsUsesCurrentFilterIntersection(t *testing.T) {
 		{name: "search", search: " First ", filters: JavSearchFilters{StudioID: -1}, want: []int64{1, 1, 0, 1}},
 		{name: "prefix", prefix: " aaa ", filters: JavSearchFilters{StudioID: -1}, want: []int64{2, 1, 1, 1}},
 		{name: "studio and series", filters: JavSearchFilters{StudioID: studios[0].ID, SeriesID: series[0].ID}, want: []int64{1, 1, 0, 1}},
+		{name: "confirmed no series", filters: JavSearchFilters{StudioID: -1, NoSeries: true}, want: []int64{1, 1, 0, 0}},
 		{name: "unknown studio", filters: JavSearchFilters{StudioID: 0}, want: []int64{1, 1, 0, 0}},
 		{name: "solo", filters: JavSearchFilters{StudioID: -1, SoloOnly: true}, want: []int64{1, 2, 0, 1}},
 		{name: "actor counts", filters: JavSearchFilters{StudioID: -1, ActorCounts: []int64{2}}, want: []int64{2, 1, 1, 0}},
@@ -1678,6 +1682,28 @@ func TestListJavSeriesAndSearchBySeries(t *testing.T) {
 	}
 	if len(codes) != 2 {
 		t.Fatalf("unexpected cover codes: %#v", codes)
+	}
+
+	// Both records lose the link, but only the explicitly confirmed one matches.
+	zero := int64(0)
+	for index, confirmed := range []bool{true, false} {
+		saved, err := deps.store.UpdateJav(ctx, javs[index].ID, JavUpdateInput{SeriesID: &zero, NoSeries: &confirmed}, nil)
+		if err != nil || saved.SeriesID != nil || saved.Series != nil || saved.NoSeries != confirmed {
+			t.Fatalf("clear series: saved=%+v err=%v", saved, err)
+		}
+	}
+	items, total, err = deps.store.SearchJavWithPrefixFilters(ctx, nil, nil, "", "", "code", 20, 0, nil, nil, JavSearchFilters{StudioID: -1, NoSeries: true})
+	if err != nil || total != 1 || len(items) != 1 || items[0].ID != javs[0].ID || !items[0].NoSeries {
+		t.Fatalf("no series filter: total=%d items=%+v err=%v", total, items, err)
+	}
+	filters := JavSearchFilters{StudioID: -1, SeriesID: UnknownSeriesID}
+	items, total, err = deps.store.SearchJavWithPrefixFilters(ctx, nil, nil, "", "", "code", 20, 0, nil, nil, filters)
+	if err != nil || total != 1 || len(items) != 1 || items[0].ID != javs[1].ID {
+		t.Fatalf("unknown series filter: total=%d items=%+v err=%v", total, items, err)
+	}
+	options, err := deps.store.ListJavFilterOptions(ctx, nil, nil, "", "", nil, JavSearchFilters{StudioID: -1}, JavFilterOptionSearches{}, 120)
+	if err != nil || options.NoSeriesCount != 1 || options.UnknownSeriesCount != 1 {
+		t.Fatalf("series counts: options=%+v err=%v", options, err)
 	}
 }
 

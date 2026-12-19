@@ -16,9 +16,11 @@ func TestManualScrapeReplacesMetadata(t *testing.T) {
 		name       string
 		targetCode string
 		newTarget  bool
+		noSeries   bool
 		empty      bool
 	}{
 		{name: "same JAV", targetCode: "OLD-001"},
+		{name: "override confirmed no series", targetCode: "OLD-001", noSeries: true},
 		{name: "different existing JAV", targetCode: "NEW-001"},
 		{name: "new JAV", targetCode: "NEW-001", newTarget: true},
 		{name: "clear same JAV", targetCode: "OLD-001", empty: true},
@@ -51,6 +53,11 @@ func TestManualScrapeReplacesMetadata(t *testing.T) {
 			target := old
 			if tt.targetCode != old.Code && !tt.newTarget {
 				target = seed(tt.targetCode)
+			}
+			if tt.noSeries {
+				if err := gdb.Model(target).Update("no_series", true).Error; err != nil {
+					t.Fatal(err)
+				}
 			}
 			userTag, err := deps.store.CreateJavTag(ctx, "User tag")
 			if err != nil {
@@ -118,8 +125,8 @@ func TestManualScrapeReplacesMetadata(t *testing.T) {
 			if updatedJav.Studio == nil || updatedJav.Studio.Name != "Manual Studio" {
 				t.Fatalf("manual studio not saved: %+v", updatedJav.Studio)
 			}
-			if updatedJav.Series == nil || updatedJav.Series.Name != "Manual Series" {
-				t.Fatalf("manual series not saved: %+v", updatedJav.Series)
+			if updatedJav.NoSeries || updatedJav.Series == nil || updatedJav.Series.Name != "Manual Series" {
+				t.Fatalf("manual series not saved: %+v no_series=%v", updatedJav.Series, updatedJav.NoSeries)
 			}
 			wantTags := map[string]int{}
 			if !tt.newTarget {
@@ -152,6 +159,49 @@ func TestManualScrapeReplacesMetadata(t *testing.T) {
 				if !reflect.DeepEqual(storedTags, oldTags) {
 					t.Fatalf("original JAV tags changed: got %+v, want %+v", storedTags, oldTags)
 				}
+			}
+		})
+	}
+}
+
+func TestScrapePreservesConfirmedNoSeries(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		provider     metadata.Provider
+		series       string
+		missingVideo bool
+	}{
+		{"blank manual input", metadata.ProviderManualScrape, "   ", false},
+		{"automatic lookup", metadata.ProviderAVBase, "Automatic series", false},
+		{"failed manual link rolls back", metadata.ProviderManualScrape, "Manual series", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := newTestDependencies()
+			conn := openTestDB(deps, t)
+			ctx := t.Context()
+			work := models.Jav{Code: "TEST-123", NoSeries: true}
+			if err := conn.Create(&work).Error; err != nil {
+				t.Fatal(err)
+			}
+			info := &metadata.JavInfo{Code: work.Code, Provider: tc.provider, Series: tc.series}
+			if tc.missingVideo {
+				saved, err := deps.store.SaveManualJavInfoAndLinkVideoLocations(ctx, info, 999)
+				if err != nil || saved != nil {
+					t.Fatalf("expected missing video, got %+v, %v", saved, err)
+				}
+			} else if _, err := deps.store.SaveJavInfo(ctx, info); err != nil {
+				t.Fatal(err)
+			}
+			var reloaded models.Jav
+			if err := conn.First(&reloaded, work.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !reloaded.NoSeries || reloaded.SeriesID != nil {
+				t.Fatalf("no_series=%v series_id=%v", reloaded.NoSeries, reloaded.SeriesID)
+			}
+			var count int64
+			if err := conn.Model(&models.JavSeries{}).Count(&count).Error; err != nil || count != 0 {
+				t.Fatalf("unexpected series count=%d error=%v", count, err)
 			}
 		})
 	}

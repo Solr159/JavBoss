@@ -698,3 +698,42 @@ test(
     }
   }
 )
+
+test(
+  'Ctrl-click toggles JAV covers including the play target and shows the selection shortcut',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const cover = "document.querySelector('.jav-card .card-hover-scope')"
+    const menu = 'document.querySelector(\'button[aria-label="Selection menu"]\')'
+    const hint = "document.querySelector('.filter-topbar__actions kbd')"
+    const checked = `${cover}.querySelector('[role=checkbox]').getAttribute('aria-checked')`
+    await waitFor(cover)
+    const clickCover = async (fraction, modifiers) => {
+      const point = await evaluate(`(() => {
+        const rect = ${cover}.getBoundingClientRect()
+        return { x: rect.left + rect.width * ${fraction}, y: rect.top + rect.height / 2 }
+      })()`)
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await command('Input.dispatchMouseEvent', {
+          type,
+          ...point,
+          modifiers,
+          button: 'left',
+          clickCount: 1,
+        })
+      }
+    }
+    assert.equal(await evaluate(`Boolean(${hint})`), false)
+    await clickCover(0.2, 2)
+    await waitFor(
+      `${checked} === 'true' && ${menu}?.textContent.includes('1 selected') && ${hint}?.checkVisibility()`
+    )
+    assert.equal(await evaluate(`Boolean(document.querySelector('[role=dialog]'))`), false)
+    await clickCover(0.5, 2)
+    await waitFor(`${checked} === 'false' && !${hint} && !${menu}`)
+    await clickCover(0.2, 0)
+    await waitFor(`document.querySelector('[aria-labelledby="jav-detail-title-1"]')`)
+  }
+)

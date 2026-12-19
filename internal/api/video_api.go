@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"javboss/internal/common"
 	"javboss/internal/common/logging"
@@ -802,6 +803,30 @@ func renameVideoLocation(c *gin.Context) {
 	c.JSON(http.StatusOK, video)
 }
 
+// PATCH /videos/jav-scrape accepts video ids and mode auto (filename) or skip.
+// Saving settings does not enqueue a scrape.
+func updateVideoJavScrapeSettingsBatch(c *gin.Context) {
+	var req struct {
+		IDs  []int64 `json:"ids" binding:"required,min=1,dive,gt=0"`
+		Mode string  `json:"mode" binding:"required,oneof=auto skip"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "批量刮削设置无效", "Invalid bulk scrape settings")
+		return
+	}
+	count, err := dbpkg.Default().UpdateVideoJavScrapeSettingsBatch(c.Request.Context(), req.IDs, req.Mode == "skip")
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		respondLocalizedError(c, http.StatusNotFound, "部分视频已不存在，未保存任何修改", "Some selected videos no longer exist. No changes were saved.")
+		return
+	}
+	if err != nil {
+		logging.Error("update video scrape settings batch: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "批量保存刮削设置失败", "Failed to save bulk scrape settings")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"updated": count})
+}
+
 func updateVideoJavScrapeSettings(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -1249,64 +1274,112 @@ func deleteVideoLocation(c *gin.Context) {
 		}
 	}
 
-	loc, err := dbpkg.Default().GetVideoLocationForDeletion(c.Request.Context(), videoID, locationID)
+	if failure := deleteVideoFile(c.Request.Context(), videoID, locationID, retainID); failure != nil {
+		respondLocalizedError(c, failure.status, failure.ZH, failure.EN)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+type videoDeletionFailure struct {
+	status int
+	ZH     string `json:"error_zh"`
+	EN     string `json:"error_en"`
+}
+
+func deleteVideoFile(ctx context.Context, videoID, locationID, retainID int64) *videoDeletionFailure {
+	loc, err := dbpkg.Default().GetVideoLocationForDeletion(ctx, videoID, locationID)
 	if err != nil {
 		logging.Error("get video location for delete error: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "读取视频位置失败", "Failed to load video location")
-		return
+		return &videoDeletionFailure{http.StatusInternalServerError, "读取视频位置失败", "Failed to load video location"}
 	}
 	if loc == nil {
-		respondLocalizedError(c, http.StatusNotFound, "视频位置不存在", "Video location does not exist")
-		return
+		return &videoDeletionFailure{http.StatusNotFound, "视频位置不存在", "Video location does not exist"}
 	}
 	if loc.DirectoryRef.Missing {
-		respondLocalizedError(c, http.StatusConflict, "目录缺失，无法删除视频", "The directory is missing; video cannot be deleted")
-		return
+		return &videoDeletionFailure{http.StatusConflict, "目录缺失，无法删除视频", "The directory is missing; video cannot be deleted"}
 	}
 
 	fullPath, _, err := resolveVideoPath(loc.RelativePath, loc.DirectoryRef.Path)
 	if err != nil {
-		respondLocalizedError(c, http.StatusBadRequest, "视频文件路径无效", "Invalid video file path")
-		return
+		return &videoDeletionFailure{http.StatusBadRequest, "视频文件路径无效", "Invalid video file path"}
 	}
 	info, err := os.Stat(fullPath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			logging.Error("stat video before delete error: %v", err)
-			respondLocalizedError(c, http.StatusInternalServerError, "读取视频文件失败", "Failed to inspect video file")
-			return
+			return &videoDeletionFailure{http.StatusInternalServerError, "读取视频文件失败", "Failed to inspect video file"}
 		}
 		// ENOENT can also mean a disconnected root, rather than a deleted file.
-		if !verifyVideoDeletionRoot(c, loc.DirectoryRef.Path) {
-			return
+		if failure := verifyVideoDeletionRoot(loc.DirectoryRef.Path); failure != nil {
+			return failure
 		}
 	} else if info.IsDir() {
-		respondLocalizedError(c, http.StatusBadRequest, "目标路径不是文件", "Path is not a file")
-		return
+		return &videoDeletionFailure{http.StatusBadRequest, "目标路径不是文件", "Path is not a file"}
 	} else {
 		// Recheck immediately before every physical deletion, not just at preview time.
-		if retainID > 0 && !verifyRetainedVideoLocation(c, videoID, retainID, info) {
-			return
+		if retainID > 0 {
+			if failure := verifyRetainedVideoLocation(ctx, videoID, retainID, info); failure != nil {
+				return failure
+			}
 		}
 		if err := util.MoveFileToTrash(fullPath); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				if !verifyVideoDeletionRoot(c, loc.DirectoryRef.Path) {
-					return
+				if failure := verifyVideoDeletionRoot(loc.DirectoryRef.Path); failure != nil {
+					return failure
 				}
 			} else {
 				logging.Error("delete video file error: %v", err)
-				respondLocalizedError(c, http.StatusInternalServerError, "删除视频文件失败", "Failed to delete video file")
-				return
+				return &videoDeletionFailure{http.StatusInternalServerError, "删除视频文件失败", "Failed to delete video file"}
 			}
 		}
 	}
 
-	if err := dbpkg.Default().DeleteVideoLocationsByIDs(c.Request.Context(), []int64{locationID}); err != nil {
+	if err := dbpkg.Default().DeleteVideoLocationsByIDs(ctx, []int64{locationID}); err != nil {
 		logging.Error("delete video location record error: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "更新视频记录失败", "Failed to update video record")
+		return &videoDeletionFailure{http.StatusInternalServerError, "更新视频记录失败", "Failed to update video record"}
+	}
+	return nil
+}
+
+// POST /videos/locations/delete accepts explicit video/location pairs. Filesystem
+// operations cannot be rolled back, so report each failure alongside deleted IDs.
+func deleteVideoLocationsBatch(c *gin.Context) {
+	var req struct {
+		Items []struct {
+			VideoID    int64 `json:"video_id" binding:"gt=0"`
+			LocationID int64 `json:"location_id" binding:"gt=0"`
+		} `json:"items" binding:"required,min=1,dive"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "批量删除请求无效", "Invalid bulk deletion request")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	seen := make(map[int64]bool, len(req.Items))
+	for _, item := range req.Items {
+		if seen[item.LocationID] {
+			respondLocalizedError(c, http.StatusBadRequest, "文件位置重复", "Duplicate file location")
+			return
+		}
+		seen[item.LocationID] = true
+	}
+	if !disableCleanupWriteDeadline(c) {
+		return
+	}
+	deleted := make([]int64, 0, len(req.Items))
+	failed := make([]gin.H, 0)
+	ctx := c.Request.Context()
+	for _, item := range req.Items {
+		if ctx.Err() != nil {
+			return
+		}
+		if failure := deleteVideoFile(ctx, item.VideoID, item.LocationID, 0); failure != nil {
+			failed = append(failed, gin.H{"location_id": item.LocationID, "error_zh": failure.ZH, "error_en": failure.EN})
+			continue
+		}
+		deleted = append(deleted, item.LocationID)
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted_location_ids": deleted, "failed": failed})
 }
 
 func parseVideoLocationParams(c *gin.Context) (int64, int64, bool) {

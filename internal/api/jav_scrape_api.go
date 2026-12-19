@@ -28,7 +28,6 @@ func scrapeRoutes(r gin.IRoutes) {
 	r.GET("/jav/scrape/tasks/:id", scrapeDetail)
 	r.POST("/jav/scrape/tasks/:id/retry", retryScrape)
 	r.POST("/jav/scrape/scans/:id/cancel", cancelScrape)
-	r.POST("/jav/scrape/library", scrapeLibrary)
 }
 
 func scrapeResult(c *gin.Context, value any, err error) {
@@ -58,10 +57,7 @@ func scrapeID(c *gin.Context) int64 {
 // Each page contains up to 50 files.
 func scrapeTasks(c *gin.Context) {
 	page, err := db.Default().ScrapePage(c.Request.Context(), int64(queryInt(c, "directory_id", 0)), c.Query("status"), c.Query("q"), max(0, queryInt(c, "offset", 0)))
-	scrapeResult(c, struct {
-		db.ScrapePage
-		Maintenance []task.Maintenance `json:"maintenance,omitempty"`
-	}{page, task.LibraryProgress()}, err)
+	scrapeResult(c, page, err)
 }
 
 func scrapeDetail(c *gin.Context) {
@@ -116,11 +112,6 @@ func retryScrape(c *gin.Context) {
 		c.Status(http.StatusConflict)
 		return
 	}
-	scrapeResult(c, gin.H{"id": id}, err)
-}
-
-func scrapeLibrary(c *gin.Context) {
-	id, err := task.Library(directory.Context())
 	scrapeResult(c, gin.H{"id": id}, err)
 }
 

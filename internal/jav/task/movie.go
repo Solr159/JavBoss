@@ -12,17 +12,8 @@ import (
 	"javboss/internal/models"
 )
 
-// 全库补全直接执行两个阶段，目录扫描把第二阶段交给独立的工作协程。
-func (batch *Batch) enrich(ctx context.Context, file *models.JavScrapeFileTask) (string, error) {
-	finish, err := batch.prepareCover(ctx, file)
-	if err != nil {
-		return "", err
-	}
-	return finish()
-}
-
 // prepareCover 等待共享影片的封面步骤。调用方必须执行返回的函数以结束订阅。
-func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFileTask) (func() (string, error), error) {
+func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFileTask) (func() error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -32,11 +23,9 @@ func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFile
 	key := fmt.Sprintf("movie:%d", file.JavID)
 	job := models.JavScrapeMovieTask{JavID: file.JavID, Code: file.Code}
 	shared := batch.subscribe(ctx, key, &job, nil)
-	if file.LocationID != 0 {
-		if err := progress(batch.store.SaveFileTask(file)); err != nil {
-			batch.unsubscribe(key, shared)
-			return nil, err
-		}
+	if err := progress(batch.store.SaveFileTask(file)); err != nil {
+		batch.unsubscribe(key, shared)
+		return nil, err
 	}
 	select {
 	case <-ctx.Done():
@@ -44,17 +33,17 @@ func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFile
 		return nil, ctx.Err()
 	case <-shared.coverDone:
 	}
-	return func() (string, error) {
+	return func() error {
 		defer batch.unsubscribe(key, shared)
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return err
 		}
 		shared.startMetadata()
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return ctx.Err()
 		case <-shared.done:
-			return shared.result.Status, shared.err
+			return shared.err
 		}
 	}, nil
 }
@@ -155,7 +144,12 @@ func (work *movieSteps) runMetadata(ctx context.Context) error {
 		return err
 	}
 
-	hasSeries, err := work.fillField(ctx, "series", work.movie.SeriesID != nil)
+	var hasSeries bool
+	if work.movie.NoSeries {
+		err = work.steps.skip("series", "confirmed_no_series")
+	} else {
+		hasSeries, err = work.fillField(ctx, "series", work.movie.SeriesID != nil)
+	}
 	if err != nil {
 		return err
 	}

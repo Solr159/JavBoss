@@ -93,7 +93,7 @@ type ScrapeMovie struct {
 
 func (s *Store) ScrapeMovie(ctx context.Context, id int64) (ScrapeMovie, error) {
 	var m ScrapeMovie
-	err := s.conn.WithContext(ctx).Table("jav").Select("id,code,release_unix,studio_id,series_id,is_uncensored, EXISTS(SELECT 1 FROM jav_idol_map WHERE jav_id=jav.id) AS has_idols").Where("id=?", id).Take(&m).Error
+	err := s.conn.WithContext(ctx).Table("jav").Select("id,code,release_unix,studio_id,series_id,no_series,is_uncensored, EXISTS(SELECT 1 FROM jav_idol_map WHERE jav_id=jav.id) AS has_idols").Where("id=?", id).Take(&m).Error
 	return m, err
 }
 
@@ -347,13 +347,6 @@ func (s *Store) ScrapeDetail(ctx context.Context, id int64) (ScrapeListItem, err
 		return nil
 	})
 	return d, err
-}
-
-func (s *Store) ScrapeLibrary(ctx context.Context) ([]models.JavScrapeFileTask, error) {
-	var rows []models.JavScrapeFileTask
-	q := s.conn.WithContext(ctx).Table("jav").Where("trim(code)<>''")
-	err := q.Select("id AS jav_id, code").Order("id").Scan(&rows).Error
-	return rows, err
 }
 
 func (s *Store) MovieTask(ctx context.Context, id int64) (models.JavScrapeMovieTask, error) {

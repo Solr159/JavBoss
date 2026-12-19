@@ -35,6 +35,7 @@ type javFilterQuery struct {
 	Prefix            string
 	StudioID          int64
 	SeriesID          int64
+	NoSeries          bool
 	SoloOnly          bool
 	ActorCounts       []int64
 	MovieType         string
@@ -47,6 +48,7 @@ func (q javFilterQuery) filters() dbpkg.JavSearchFilters {
 	return dbpkg.JavSearchFilters{
 		StudioID:          q.StudioID,
 		SeriesID:          q.SeriesID,
+		NoSeries:          q.NoSeries,
 		SoloOnly:          q.SoloOnly,
 		ActorCounts:       q.ActorCounts,
 		MovieType:         q.MovieType,
@@ -92,13 +94,15 @@ func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 		}
 		query.StudioID = parsed
 	}
+	// series_id=-1 selects unknown series, 0 confirmed standalone works, and positive IDs a specific series.
 	if seriesParam := strings.TrimSpace(c.Query("series_id")); seriesParam != "" {
 		parsed, err := strconv.ParseInt(seriesParam, 10, 64)
-		if err != nil || parsed <= 0 {
+		if err != nil || parsed < dbpkg.UnknownSeriesID {
 			respondLocalizedError(c, http.StatusBadRequest, "系列 ID 无效", "Invalid series ID")
 			return query, false
 		}
 		query.SeriesID = parsed
+		query.NoSeries = parsed == 0
 	}
 	favoriteRatingMinParam := strings.TrimSpace(c.Query("favorite_rating_min"))
 	favoriteRatingMaxParam := strings.TrimSpace(c.Query("favorite_rating_max"))
@@ -644,25 +648,67 @@ func assignJavTagsCategory(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+type javMetadataRequest struct {
+	StudioName   string          `json:"studio_name"`
+	SeriesName   string          `json:"series_name"`
+	IsUncensored json.RawMessage `json:"is_uncensored"`
+	StudioID     *int64          `json:"studio_id"`
+	SeriesID     *int64          `json:"series_id"`
+	NoSeries     *bool           `json:"no_series"`
+}
+
+// Omitted fields remain unchanged. A null movie type resets it to unknown.
+func (req javMetadataRequest) metadataInput() (dbpkg.JavUpdateInput, error) {
+	input := dbpkg.JavUpdateInput{StudioID: req.StudioID, StudioName: req.StudioName, SeriesID: req.SeriesID, SeriesName: req.SeriesName, NoSeries: req.NoSeries}
+	if req.IsUncensored != nil {
+		if err := json.Unmarshal(req.IsUncensored, &input.IsUncensored); err != nil {
+			return input, err
+		}
+		input.ClearMovieType = input.IsUncensored == nil
+	}
+	return input, nil
+}
+
+// PATCH /jav/items accepts ids and optional studio_id/studio_name, series_id/series_name,
+// no_series and is_uncensored. Zero IDs clear links. Set no_series=false to reset a standalone work.
+func updateJavMetadataBatch(c *gin.Context) {
+	var req struct {
+		javMetadataRequest
+		IDs []int64 `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "批量编辑请求无效", "Invalid bulk edit request")
+		return
+	}
+	input, err := req.metadataInput()
+	if err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
+		return
+	}
+	count, err := dbpkg.Default().UpdateJavMetadataBatch(c.Request.Context(), req.IDs, input)
+	if err != nil {
+		logging.Error("batch update jav metadata: %v", err)
+		respondLocalizedError(c, http.StatusBadRequest, "批量编辑失败，请检查所选作品、片商和系列。未保存任何修改。", "Bulk edit failed. Check the selected works, studio and series. No changes were saved.")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"updated": count})
+}
+
 type javItemUpdateRequest struct {
-	StudioName        string          `json:"studio_name"`
-	SeriesName        string          `json:"series_name"`
-	IdolNames         []string        `json:"idol_names"`
-	ScrapedTagNames   []string        `json:"scraped_tag_names"`
-	UserTagNames      []string        `json:"tag_names"`
-	IsUncensored      json.RawMessage `json:"is_uncensored"`
-	Title             *string         `json:"title"`
-	ZhTitle           *string         `json:"zh_title"`
-	CoverURL          *string         `json:"cover_url"`
-	TagIDs            *[]int64        `json:"tag_ids"`
-	IdolIDs           *[]int64        `json:"idol_ids"`
-	ScrapedTagIDs     *[]int64        `json:"scraped_tag_ids"`
-	StudioID          *int64          `json:"studio_id"`
-	SeriesID          *int64          `json:"series_id"`
-	ReleaseDate       *string         `json:"release_date"`
-	DurationMin       *int            `json:"duration_min"`
-	FavoriteRating    *float64        `json:"favorite_rating"`
-	CoverCropPosition *float64        `json:"cover_crop_position"`
+	javMetadataRequest
+	IdolNames         []string `json:"idol_names"`
+	ScrapedTagNames   []string `json:"scraped_tag_names"`
+	UserTagNames      []string `json:"tag_names"`
+	Title             *string  `json:"title"`
+	ZhTitle           *string  `json:"zh_title"`
+	CoverURL          *string  `json:"cover_url"`
+	TagIDs            *[]int64 `json:"tag_ids"`
+	IdolIDs           *[]int64 `json:"idol_ids"`
+	ScrapedTagIDs     *[]int64 `json:"scraped_tag_ids"`
+	ReleaseDate       *string  `json:"release_date"`
+	DurationMin       *int     `json:"duration_min"`
+	FavoriteRating    *float64 `json:"favorite_rating"`
+	CoverCropPosition *float64 `json:"cover_crop_position"`
 }
 
 // PUT accepts the same optional filter parameters as GET /jav. When supplied,
@@ -684,13 +730,10 @@ func updateJavItem(c *gin.Context) {
 		return
 	}
 
-	// An omitted type keeps the current value. Explicit null resets it to unknown.
-	var isUncensored *bool
-	if req.IsUncensored != nil {
-		if err := json.Unmarshal(req.IsUncensored, &isUncensored); err != nil {
-			respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
-			return
-		}
+	input, err := req.metadataInput()
+	if err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "影片类型无效", "Invalid movie type")
+		return
 	}
 
 	var releaseUnix *int64
@@ -726,26 +769,19 @@ func updateJavItem(c *gin.Context) {
 		}
 	}
 
-	updated, err := dbpkg.Default().UpdateJav(c.Request.Context(), id, dbpkg.JavUpdateInput{
-		StudioName:        req.StudioName,
-		SeriesName:        req.SeriesName,
-		IdolNames:         req.IdolNames,
-		ScrapedTagNames:   req.ScrapedTagNames,
-		UserTagNames:      req.UserTagNames,
-		IsUncensored:      isUncensored,
-		ClearMovieType:    req.IsUncensored != nil && isUncensored == nil,
-		Title:             req.Title,
-		ZhTitle:           req.ZhTitle,
-		StudioID:          req.StudioID,
-		SeriesID:          req.SeriesID,
-		IdolIDs:           req.IdolIDs,
-		UserTagIDs:        req.TagIDs,
-		ScrapedTagIDs:     req.ScrapedTagIDs,
-		ReleaseUnix:       releaseUnix,
-		DurationMin:       req.DurationMin,
-		FavoriteRating:    req.FavoriteRating,
-		CoverCropPosition: req.CoverCropPosition,
-	}, nil)
+	input.IdolNames = req.IdolNames
+	input.ScrapedTagNames = req.ScrapedTagNames
+	input.UserTagNames = req.UserTagNames
+	input.Title = req.Title
+	input.ZhTitle = req.ZhTitle
+	input.IdolIDs = req.IdolIDs
+	input.UserTagIDs = req.TagIDs
+	input.ScrapedTagIDs = req.ScrapedTagIDs
+	input.ReleaseUnix = releaseUnix
+	input.DurationMin = req.DurationMin
+	input.FavoriteRating = req.FavoriteRating
+	input.CoverCropPosition = req.CoverCropPosition
+	updated, err := dbpkg.Default().UpdateJav(c.Request.Context(), id, input, nil)
 	if err != nil {
 		logging.Error("update jav item error: %v", err)
 		respondLocalizedError(c, http.StatusBadRequest, "保存 JAV 作品信息失败", "Failed to save JAV item information")
@@ -879,18 +915,18 @@ type javTagsBatchDeleteRequest struct {
 }
 
 func addJavTagsToItems(c *gin.Context) {
-	var req javTagRequest
+	var req struct {
+		batchTagRequest
+		JavIDs []int64 `json:"jav_ids"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "添加 JAV 标签请求无效", "Invalid add-JAV-tag request")
 		return
 	}
-	if req.TagID <= 0 {
-		respondLocalizedError(c, http.StatusBadRequest, "JAV 标签 ID 无效", "Invalid JAV tag ID")
-		return
-	}
-	if err := dbpkg.Default().AddJavTagToJavs(c.Request.Context(), req.TagID, req.JavIDs); err != nil {
-		logging.Error("add jav tag error: %v", err)
-		respondLocalizedError(c, http.StatusBadRequest, "添加 JAV 标签失败", "Failed to add JAV tag")
+	err := dbpkg.Default().AddJavTagsBatch(c.Request.Context(), req.JavIDs, req.ids())
+	if err != nil {
+		logging.Error("add jav tags: %v", err)
+		respondLocalizedError(c, http.StatusBadRequest, "添加 JAV 标签失败", "Failed to add JAV tags")
 		return
 	}
 	c.Status(http.StatusNoContent)

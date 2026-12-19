@@ -136,6 +136,8 @@ export function describeStep(step) {
         )
       case 'series_has_studio':
         return zh('该系列已有所属片商，无需补全。', 'The series already has a studio.')
+      case 'confirmed_no_series':
+        return zh('已标记为无系列，跳过系列查询。', 'Marked as standalone. Series lookup skipped.')
       case 'no_series':
         return zh('影片未关联系列，无需补全。', 'This movie has no linked series.')
       case 'no_studio':
@@ -237,6 +239,11 @@ export function describeStep(step) {
       )
     }
     case 'series':
+      if (data.no_series)
+        return zh(
+          'AVBase 已匹配影片，已标记为无系列。',
+          'AVBase matched the movie. Marked as standalone.'
+        )
       return zh('已关联系列「' + data.series + '」', 'Linked to the series “' + data.series + '”')
     case 'series_studio':
       if (!data.series) return zh('已关联系列与片商。', 'Linked the series to its studio.')

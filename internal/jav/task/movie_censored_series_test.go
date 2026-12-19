@@ -79,13 +79,14 @@ func TestFillMovieCensoredSeriesJavMenuFallback(test *testing.T) {
 
 func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		info       map[scrape.Provider]*scrape.JavInfo
-		errs       map[scrape.Provider]error
-		wantSeries string
-		wantCalls  int
+		name         string
+		info         map[scrape.Provider]*scrape.JavInfo
+		errs         map[scrape.Provider]error
+		wantNoSeries bool
+		wantSeries   string
+		wantCalls    int
 	}{
-		{name: "AVBASE hit without series", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Code: "SER-001"}}, wantCalls: 1},
+		{name: "AVBASE hit without series", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Code: "SER-001"}}, wantNoSeries: true, wantCalls: 1},
 		{name: "AVBASE nil and menu series empty", wantSeries: "FreeJavBT Series", wantCalls: 3},
 		{name: "AVBASE preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderAVBase: {Series: "AVBASE Series"}}, wantSeries: "AVBASE Series", wantCalls: 1},
 		{name: "menu preferred", info: map[scrape.Provider]*scrape.JavInfo{scrape.ProviderJavMenu: {Series: "Menu Series"}}, wantSeries: "Menu Series", wantCalls: 2},
@@ -115,7 +116,7 @@ func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 				results[provider] = info
 			}
 			var calls []scrape.Provider
-			_, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "series", func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
+			data, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "series", func(_ context.Context, code string, provider scrape.Provider, _ int64) (*scrape.JavInfo, error) {
 				if code != row.Code {
 					test.Fatalf("code=%s, want %s", code, row.Code)
 				}
@@ -140,6 +141,9 @@ func TestFillMovieCensoredSeriesFreeJavBTFallback(test *testing.T) {
 			var got models.Jav
 			if err := gdb.Preload("Series").Preload("Idols").First(&got, row.ID).Error; err != nil {
 				test.Fatal(err)
+			}
+			if got.NoSeries != tc.wantNoSeries || (data["no_series"] == true) != tc.wantNoSeries {
+				test.Fatalf("no_series=%v data=%v, want confirmed=%v", got.NoSeries, data, tc.wantNoSeries)
 			}
 			if tc.wantSeries == "" {
 				if got.SeriesID != nil {
@@ -177,5 +181,83 @@ func TestFillMovieCensoredSeriesStopsAfterCanceledJavMenu(test *testing.T) {
 	}
 	if !reflect.DeepEqual(calls, []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderJavMenu}) {
 		test.Fatalf("unexpected calls after cancellation: %v", calls)
+	}
+}
+
+func TestAVBaseEmptySeriesCompletesOnce(test *testing.T) {
+	batch, conn := movieTestBatch(test)
+	studio := models.JavStudio{Name: "Studio"}
+	idol := models.JavIdol{Name: "Idol"}
+	for _, record := range []any{&studio, &idol} {
+		if err := conn.Create(record).Error; err != nil {
+			test.Fatal(err)
+		}
+	}
+	censored := false
+	row := models.Jav{Code: "SER-001", ReleaseUnix: testReleaseUnix, StudioID: &studio.ID, IsUncensored: &censored}
+	if err := conn.Create(&row).Error; err != nil {
+		test.Fatal(err)
+	}
+	if err := conn.Create(&models.JavIdolMap{JavID: row.ID, JavIdolID: idol.ID}).Error; err != nil {
+		test.Fatal(err)
+	}
+	key := testReleaseKey + "v1:jav:avbase:lookup_jav:SER-001"
+	cache := &metadataLookupCache{values: map[string]scrape.JavInfo{key: {ReleaseUnix: testReleaseUnix, Series: "  "}}}
+	scrape.SetCache(cache)
+	test.Cleanup(func() { scrape.SetCache(nil) })
+	for pass := range 2 {
+		movie, err := batch.store.ScrapeMovie(test.Context(), row.ID)
+		if err != nil {
+			test.Fatal(err)
+		}
+		var recorded []models.JavScrapeStep
+		work := movieSteps{batch: batch, movie: movie, steps: steps{list: &recorded, flush: func() error { return nil }}}
+		if err := work.runMetadata(test.Context()); err != nil {
+			test.Fatal(err)
+		}
+		if work.partial || len(recorded) != 4 || recorded[2].SkipReason != "no_series" || recorded[3].Name != "idols" {
+			test.Fatalf("unexpected steps: %+v", recorded)
+		}
+		step := recorded[1]
+		if pass == 0 && (step.Status != "success" || step.Data["no_series"] != true) ||
+			pass == 1 && (step.Status != "skipped" || step.SkipReason != "confirmed_no_series") {
+			test.Fatalf("pass %d: %+v", pass, step)
+		}
+	}
+	if !reflect.DeepEqual(cache.keys, []string{key}) {
+		test.Fatalf("lookups: %v", cache.keys)
+	}
+}
+
+func TestAVBaseEmptySeriesPreservesConcurrentEdits(test *testing.T) {
+	for _, change := range []struct {
+		field string
+		value any
+	}{
+		{"series_id", int64(1)}, {"code", "NEW-002"}, {"release_unix", testReleaseUnix + 86400}, {"is_uncensored", true},
+	} {
+		test.Run(change.field, func(test *testing.T) {
+			batch, conn := movieTestBatch(test)
+			row := models.Jav{Code: "SER-001", ReleaseUnix: testReleaseUnix}
+			if err := conn.Create(&models.JavSeries{ID: 1, Name: "Manual"}).Error; err != nil {
+				test.Fatal(err)
+			}
+			if err := conn.Create(&row).Error; err != nil {
+				test.Fatal(err)
+			}
+			data, err := batch.fillSeries(test.Context(), movieItem(row), func(context.Context, string, scrape.Provider, int64) (*scrape.JavInfo, error) {
+				if err := conn.Model(&row).Update(change.field, change.value).Error; err != nil {
+					test.Fatal(err)
+				}
+				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix}, nil
+			})
+			if err != nil || len(data) != 0 {
+				test.Fatalf("data=%v err=%v", data, err)
+			}
+			got, err := batch.store.ScrapeMovie(test.Context(), row.ID)
+			if err != nil || got.NoSeries || (change.field == "series_id" && got.SeriesID == nil) {
+				test.Fatalf("movie=%+v err=%v", got, err)
+			}
+		})
 	}
 }

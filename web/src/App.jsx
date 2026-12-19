@@ -17,6 +17,7 @@ import useSectionNavigation from '@/navigation/useSectionNavigation'
 import useDocumentTitle from '@/shared/hooks/useDocumentTitle'
 import { buildLibraryPageTitle, formatPageTitle } from '@/navigation/pageTitle'
 import useJavSelection from '@/features/jav/hooks/useJavSelection'
+import DirectoryScanStatus from '@/features/directories/components/DirectoryScanStatus'
 import SideTabs from '@/app/layout/SideTabs'
 import TopBar from '@/app/layout/TopBar'
 import {
@@ -42,9 +43,11 @@ import { buildVideoFullPath } from '@/utils/display'
 import JavFavoriteModal from '@/features/favorites/components/JavFavoriteModal'
 import JavFavoriteManageModal from '@/features/favorites/components/JavFavoriteManageModal'
 import { zh } from '@/utils/i18n'
+import JavSelectionMetadataModal from '@/features/jav/components/JavSelectionMetadataModal'
 import JavSelectionOpsModal from '@/features/jav/components/JavSelectionOpsModal'
 import JavSelectionFavoritesModal from '@/features/favorites/components/JavSelectionFavoritesModal'
 import JavSelectionTagsModal from '@/features/tags/components/JavSelectionTagsModal'
+import SelectionScrapeModal from '@/features/video/components/SelectionScrapeModal'
 import SelectionOpsModal from '@/features/video/components/SelectionOpsModal'
 import SelectionTagsModal from '@/features/tags/components/SelectionTagsModal'
 import SelectionJavTagsModal from '@/features/tags/components/SelectionJavTagsModal'
@@ -147,6 +150,11 @@ export default function App() {
 
   const [displaySettingsTab, setDisplaySettingsTab] = useState(null)
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false)
+  const [initialSettingsSection, setInitialSettingsSection] = useState('')
+  const openSettings = (section = '') => {
+    setInitialSettingsSection(section)
+    setGlobalSettingsOpen(true)
+  }
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [javTagModalOpen, setJavTagModalOpen] = useState(false)
 
@@ -155,7 +163,7 @@ export default function App() {
   const [searchInput, setSearchInput] = useState('')
   const [javSearchInput, setJavSearchInput] = useState('')
 
-  const { configLoaded, directoryStateKey } = useApplicationData()
+  const { configLoaded, directoryStateKey } = useApplicationData(globalSettingsOpen)
 
   const {
     hydrated,
@@ -311,8 +319,12 @@ export default function App() {
   const {
     selectionOpsOpen,
     setSelectionOpsOpen,
+    selectionScrapeOpen,
+    setSelectionScrapeOpen,
+    handleSaveSelectionScrape,
     selectionTagsOpen,
     setSelectionTagsOpen,
+    selectionTagSaving,
     selectionTagAction,
     setSelectionTagAction,
     selectionTagChoices,
@@ -363,6 +375,12 @@ export default function App() {
       document.body.classList.remove('has-page-scroll')
     }
   }, [])
+
+  const handleCreateJavTag = async (name) => {
+    const tag = await createJavTag(name)
+    await loadJavTags({ force: true })
+    return tag
+  }
 
   const handleOpenTagModal = useCallback(() => {
     loadTags()
@@ -557,7 +575,7 @@ export default function App() {
         onBrowserBack={handleBrowserBack}
         onBrowserForward={handleBrowserForward}
         onOpenDownload={() => setDownloadOpen(true)}
-        onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
+        onOpenGlobalSettings={() => openSettings()}
         onOpenDisplaySettings={openDisplaySettings}
         onOpenJavTagModal={handleOpenJavTagModal}
         onJavPrefixClick={(prefix) => handleSelectJavPrefix(prefix, { reset: true })}
@@ -955,9 +973,20 @@ export default function App() {
         playing={javSelection.playing}
         onRemoveSelected={javSelection.remove}
         onPlaySelected={javSelection.playSelected}
+        onOpenMetadata={javSelection.openMetadata}
         onOpenTags={javSelection.openTags}
         onOpenFavorites={javSelection.openFavorites}
       />
+
+      {javSelection.metadataOpen && (
+        <JavSelectionMetadataModal
+          selectedCount={javSelection.count}
+          saving={javSelection.metadataSaving}
+          error={javSelection.metadataError}
+          onClose={javSelection.closeMetadata}
+          onConfirm={javSelection.applyMetadata}
+        />
+      )}
 
       <JavSelectionFavoritesModal
         open={javSelection.favoritesOpen}
@@ -981,6 +1010,7 @@ export default function App() {
         tags={displayJavTagOptions.filter(isUserJavTag)}
         selectedIds={javSelection.tagChoices}
         onToggleChoice={javSelection.toggleTag}
+        onCreateTag={handleCreateJavTag}
         onClose={javSelection.closeTags}
         onConfirm={javSelection.applyTags}
         saving={javSelection.saving}
@@ -1014,16 +1044,27 @@ export default function App() {
           setSelectionTagChoices([])
           setSelectionTagsOpen(true)
         }}
+        onOpenScrape={() => setSelectionScrapeOpen(true)}
         onDeleteSelected={handleDeleteSelection}
       />
+
+      {selectionScrapeOpen && selectedCount > 0 && (
+        <SelectionScrapeModal
+          items={selectedList}
+          onClose={() => setSelectionScrapeOpen(false)}
+          onSave={handleSaveSelectionScrape}
+        />
+      )}
 
       <SelectionTagsModal
         open={selectionTagsOpen}
         onClose={handleSelectionTagsClose}
         tags={tags}
         action={selectionTagAction}
+        saving={selectionTagSaving}
         selectedChoices={selectionTagChoices}
         onToggleChoice={handleSelectionTagChoiceToggle}
+        onCreateTag={createTag}
         onConfirm={handleApplySelectionTags}
         confirmDisabled={!selectionTagChoices.length || selectedVideoIds.size === 0}
       />
@@ -1034,11 +1075,7 @@ export default function App() {
         tags={displayJavTagOptions.filter((tag) => isUserJavTag(tag))}
         selectedIds={selectionJavTagChoices}
         onToggleChoice={handleSelectionJavTagChoiceToggle}
-        onCreateTag={async (name) => {
-          const tag = await createJavTag(name)
-          await loadJavTags({ force: true })
-          return tag
-        }}
+        onCreateTag={handleCreateJavTag}
         onClose={handleSelectionJavTagsClose}
         onConfirm={handleApplySelectionJavTags}
         saving={selectionJavTagSaving}
@@ -1066,7 +1103,9 @@ export default function App() {
         displayJavTagOptions={displayJavTagOptions}
         applyJavTagFilter={(ids) => applyJavTagFilter(ids, { reset: true })}
       />
+      <DirectoryScanStatus onManage={() => openSettings('directories')} />
       <GlobalSettings
+        initialSection={initialSettingsSection}
         onToast={showToast}
         open={globalSettingsOpen}
         onClose={() => setGlobalSettingsOpen(false)}

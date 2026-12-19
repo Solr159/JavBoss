@@ -2,6 +2,16 @@ import { apiFetch, jsonHeaders, apiError } from '@/api/client'
 import { zh } from '@/utils/i18n'
 import { fetchLibraryMutation } from '@/query/libraryInvalidation'
 
+export async function updateJavMetadataBatch(ids, changes) {
+  const res = await fetchLibraryMutation('/jav/items', {
+    method: 'PATCH',
+    headers: jsonHeaders,
+    body: JSON.stringify({ ...changes, ids }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export function translateJavTitles(ids, options) {
   return translateTexts('/jav/title-translation/items', ids, options)
 }
@@ -268,7 +278,7 @@ export function javFilterParams({
   if (idolIds.length) params.set('idol_ids', idolIds.join(','))
   if (tagIds.length) params.set('tag_ids', tagIds.join(','))
   if (studioId !== null && studioId !== undefined) params.set('studio_id', String(studioId))
-  if (seriesId) params.set('series_id', String(seriesId))
+  if (seriesId != null) params.set('series_id', String(seriesId))
   if (prefix) params.set('prefix', prefix)
   if (movieType) params.set('movie_type', movieType)
   if (actorCounts.length) params.set('actor_counts', actorCounts.join(','))
@@ -535,11 +545,15 @@ export async function replaceJavTagsForItems(javIds, tagIds) {
   }
 }
 
-export async function addJavTagToJavs(tagId, javIds) {
+export function addJavTagToJavs(tagId, javIds) {
+  return addJavTagsToJavs([tagId], javIds)
+}
+
+export async function addJavTagsToJavs(tagIds, javIds) {
   const res = await apiFetch('/jav/tags/add', {
     method: 'POST',
     headers: jsonHeaders,
-    body: JSON.stringify({ tag_id: tagId, jav_ids: javIds }),
+    body: JSON.stringify({ tag_ids: tagIds, jav_ids: javIds }),
   })
   if (!res.ok) {
     throw await apiError(res)

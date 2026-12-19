@@ -77,3 +77,37 @@ func TestManualJavMetadataSavesAndUpdatesStudioAndSeries(t *testing.T) {
 		})
 	}
 }
+
+func TestNoSeriesBlocksInFlightEnrichmentUntilReset(t *testing.T) {
+	deps := newTestDependencies()
+	conn := openTestDB(deps, t)
+	ctx := t.Context()
+	row := models.Jav{Code: "TEST-002", ReleaseUnix: 1704067200}
+	if err := conn.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	pending, err := deps.store.ListJavsMissingSeries(ctx)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("pending=%v error=%v", pending, err)
+	}
+	for _, confirmed := range []bool{true, false} {
+		saved, err := deps.store.UpdateJav(ctx, row.ID, JavUpdateInput{NoSeries: &confirmed}, nil)
+		if err != nil || saved.NoSeries != confirmed || saved.SeriesID != nil {
+			t.Fatalf("saved=%v error=%v", saved, err)
+		}
+		candidates, err := deps.store.ListJavsMissingSeries(ctx)
+		if err != nil || (len(candidates) == 0) != confirmed {
+			t.Fatalf("candidates=%v error=%v", candidates, err)
+		}
+		updated, err := deps.store.UpdateJavSeriesIfMissing(ctx, pending[0], "Background Series")
+		if err != nil || updated == confirmed {
+			t.Fatalf("confirmed=%v updated=%v error=%v", confirmed, updated, err)
+		}
+		if confirmed {
+			var count int64
+			if err := conn.Model(&models.JavSeries{}).Count(&count).Error; err != nil || count != 0 {
+				t.Fatalf("unexpected series count=%d error=%v", count, err)
+			}
+		}
+	}
+}

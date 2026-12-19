@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -226,6 +227,30 @@ func (store *Store) UpdateVideoJavScrapeOverride(ctx context.Context, videoID in
 	return store.GetVideo(ctx, videoID)
 }
 
+// UpdateVideoJavScrapeSettingsBatch changes the policy on each video, including all copies.
+func (store *Store) UpdateVideoJavScrapeSettingsBatch(ctx context.Context, ids []int64, skip bool) (int, error) {
+	if len(ids) == 0 || slices.ContainsFunc(ids, func(id int64) bool { return id <= 0 }) {
+		return 0, errors.New("invalid video ids")
+	}
+	ids = uniqueInt64s(ids)
+	override := ""
+	if skip {
+		override = models.JavScrapeOverrideSkip
+	}
+	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for chunk := range slices.Chunk(ids, 500) {
+			if err := updateVideoJavScrapeOverridesTx(tx, chunk, override, 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return len(ids), nil
+}
+
 func updateVideoJavScrapeOverrideTx(tx *gorm.DB, videoID int64, override string, manualScrapedAt int64) error {
 	if tx == nil {
 		return errors.New("tx is nil")
@@ -233,24 +258,28 @@ func updateVideoJavScrapeOverrideTx(tx *gorm.DB, videoID int64, override string,
 	if videoID <= 0 {
 		return errors.New("video id cannot be zero")
 	}
+	return updateVideoJavScrapeOverridesTx(tx, []int64{videoID}, override, manualScrapedAt)
+}
+
+func updateVideoJavScrapeOverridesTx(tx *gorm.DB, ids []int64, override string, manualScrapedAt int64) error {
 	override = util.NormalizeJavScrapeOverride(override)
 
 	updates := map[string]any{"jav_scrape_override": override}
 	if manualScrapedAt > 0 {
 		updates["manual_scraped_at"] = manualScrapedAt
 	}
-	res := tx.Model(&models.Video{}).Where("id = ?", videoID).Updates(updates)
+	res := tx.Model(&models.Video{}).Where("id IN ?", ids).Updates(updates)
 	if res.Error != nil {
 		return fmt.Errorf("update video jav scrape override: %w", res.Error)
 	}
-	if res.RowsAffected == 0 {
+	if res.RowsAffected != int64(len(ids)) {
 		return gorm.ErrRecordNotFound
 	}
 	if override == "" {
 		return nil
 	}
 	clearLinks := tx.Model(&models.VideoLocation{}).
-		Where("video_id = ?", videoID)
+		Where("video_id IN ?", ids)
 	if override != models.JavScrapeOverrideSkip {
 		overrideCode := strings.TrimPrefix(override, models.JavScrapeOverrideManualPrefix)
 		clearLinks = clearLinks.

@@ -10,7 +10,8 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
 import StopRoundedIcon from '@mui/icons-material/StopRounded'
 import { CircularProgress, IconButton, Switch } from '@mui/material'
 
-import ScrapeTasks from '@/features/jav/components/ScrapeTasks'
+import { directoryWorkStatus, formatScanElapsedTime } from '@/features/directories/scanStatus'
+import DirectoryScrapeTasksModal from '@/features/directories/components/DirectoryScrapeTasksModal'
 import DirectoryPickerModal from '@/features/directories/components/DirectoryPickerModal'
 import DirectoryCleanupPanel from '@/features/directories/components/DirectoryCleanupPanel'
 import DirectoryDuplicatesPanel from '@/features/directories/components/DirectoryDuplicatesPanel'
@@ -125,17 +126,6 @@ const formatScanDuration = (summary) => {
   const minutes = totalMinutes % 60
   return zh(`${hours} 小时 ${minutes} 分`, `${hours} hr ${minutes} min`)
 }
-
-const formatScanElapsedTime = (elapsedMS) => {
-  const value = Number(elapsedMS)
-  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value / 1000)) : 0
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-    .map((part) => String(part).padStart(2, '0'))
-    .join(':')
-}
-
-const directoryWorkStatus = (directory) =>
-  directory?.work_status || (directory?.is_scanning ? 'scanning' : 'idle')
 
 const directoryWorkStatusDisplay = (status) => {
   switch (status) {
@@ -1002,35 +992,10 @@ export default function DirectoryManager({
         </div>
       )}
       {open && scrapeDirectory && (
-        <AppModal
-          ariaLabelledby="directory-scrapes-title"
-          className="p-2 sm:p-5"
-          contentClassName="flex h-[90dvh] max-h-[960px] w-full max-w-5xl flex-col gap-3 overflow-hidden rounded-2xl bg-white p-3 shadow-xl sm:p-5 dark:bg-ui-surface"
+        <DirectoryScrapeTasksModal
+          directory={scrapeDirectory}
           onClose={() => setScrapeDirectory(null)}
-          zIndex={1400}
-        >
-          <header className="flex shrink-0 items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <h3 id="directory-scrapes-title" className="font-semibold dark:text-ui-text">
-                {zh('刮削任务', 'Scrape tasks')}
-              </h3>
-              <p
-                className="truncate text-xs text-zinc-500 dark:text-ui-secondary"
-                title={displayPath(scrapeDirectory.path)}
-              >
-                {displayPath(scrapeDirectory.path)}
-              </p>
-            </div>
-            <IconButton
-              aria-label={zh('关闭', 'Close')}
-              onClick={() => setScrapeDirectory(null)}
-              size="small"
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </header>
-          <ScrapeTasks directoryId={scrapeDirectory.id} />
-        </AppModal>
+        />
       )}
       {ffmpegPrompt && (
         <AppModal

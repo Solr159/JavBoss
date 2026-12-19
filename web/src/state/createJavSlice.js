@@ -1,4 +1,4 @@
-import { javFilterParams, updateJavItem } from '@/features/jav/api'
+import { javFilterParams, updateJavItem, updateJavMetadataBatch } from '@/features/jav/api'
 import { javQuery, javQueryKey } from '@/query/listQueries'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
 import { mergeJavItem, mergeJavIdol } from '@/features/jav/entityUpdates'
@@ -51,6 +51,13 @@ export function createJavSlice({ set, get, lists }) {
       void get().loadTags({ force: true })
       void get().loadJavFavoriteGroups('jav', { force: true })
       return Promise.all(refreshed)
+    },
+    saveJavMetadataBatch: async (ids, changes) => {
+      const result = await updateJavMetadataBatch(ids, changes)
+      await Promise.all(
+        Object.values(lists).map((list) => list.reconcile(undefined, { silent: true }))
+      )
+      return result
     },
     saveJavItem: async (id, payload) => {
       const state = get()

@@ -179,6 +179,18 @@ func TestUpdateJavReportsFilterMembershipAfterSave(t *testing.T) {
 	router := gin.New()
 	router.PUT("/jav/items/:id", updateJavItem)
 	for _, tc := range []struct{ query, body, want string }{
+		{"series_id=-1", `{"title":"Unknown"}`, "true"},
+		{"series_id=0", `{"title":"Unknown"}`, "false"},
+		{"series_id=0", `{"no_series":true,"series_id":0}`, "true"},
+		{"series_id=-1", `{"title":"Standalone"}`, "false"},
+		{"series_id=0", `{"title":"Still standalone"}`, "true"},
+		{"series_id=0", `{"series_name":"New series"}`, "false"},
+		{"series_id=0", `{"no_series":true}`, "true"},
+		{"series_id=0", `{"series_id":1}`, "false"},
+		{"series_id=-1", `{"title":"Linked"}`, "false"},
+		{"series_id=1", `{"title":"Linked"}`, "true"},
+		{"series_id=0", `{"no_series":true}`, "true"},
+		{"series_id=0", `{"no_series":false,"series_id":0}`, "false"},
 		{"movie_type=unknown", `{"is_uncensored":false}`, "false"},
 		{"movie_type=censored&search=New", `{"title":"New"}`, "true"},
 		{"search=New", `{"title":"Changed"}`, "false"},

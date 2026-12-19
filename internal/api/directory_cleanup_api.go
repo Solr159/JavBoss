@@ -36,10 +36,10 @@ func cleanupDirectory(c *gin.Context) *models.Directory {
 }
 
 func disableCleanupWriteDeadline(c *gin.Context) bool {
-	// Recursive scans and sequential probes can outlast the server's 30s write
+	// Scans, probes and batch deletions can outlast the server's 30s write
 	// timeout. Keep the request context so client disconnects still cancel work.
 	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		logging.Error("disable directory cleanup write deadline: %v", err)
+		logging.Error("disable cleanup write deadline for %s: %v", c.FullPath(), err)
 		respondLocalizedError(c, http.StatusInternalServerError, "无法启动清理请求，请稍后重试", "Unable to start cleanup request; please try again")
 		return false
 	}

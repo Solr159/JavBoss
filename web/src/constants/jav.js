@@ -1,3 +1,6 @@
+// Query-only value. Zero means confirmed no series, null clears the filter.
+export const UNKNOWN_SERIES_ID = -1
+
 export const JAV_PROVIDER_UNKNOWN = 0
 export const JAV_PROVIDER_JAVBUS = 1
 export const JAV_PROVIDER_JAVDATABASE = 2
