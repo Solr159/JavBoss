@@ -1,3 +1,4 @@
+import { directoryScopeKey } from '@/query/listQueries'
 import { useStore } from '@/store'
 import { useCallback, useRef } from 'react'
 import {
@@ -7,11 +8,7 @@ import {
 } from '@/features/jav/api'
 
 export default function useJavPreviews() {
-  const directoryVisibilityKey = useStore((state) =>
-    (state.directories || [])
-      .map((directory) => `${directory.id}:${directory.enabled !== false ? '1' : '0'}`)
-      .join(',')
-  )
+  const directoryVisibilityKey = useStore(directoryScopeKey)
   const idolPreviewCacheRef = useRef(new Map())
   const idolPreviewInflightRef = useRef(new Map())
   const studioPreviewCacheRef = useRef(new Map())
