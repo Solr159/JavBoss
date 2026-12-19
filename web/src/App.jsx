@@ -375,6 +375,12 @@ export default function App() {
     }
   }, [])
 
+  const handleCreateJavTag = async (name) => {
+    const tag = await createJavTag(name)
+    await loadJavTags({ force: true })
+    return tag
+  }
+
   const handleOpenTagModal = useCallback(() => {
     loadTags()
     setTagModalApplyMode('replace')
@@ -1003,6 +1009,7 @@ export default function App() {
         tags={displayJavTagOptions.filter(isUserJavTag)}
         selectedIds={javSelection.tagChoices}
         onToggleChoice={javSelection.toggleTag}
+        onCreateTag={handleCreateJavTag}
         onClose={javSelection.closeTags}
         onConfirm={javSelection.applyTags}
         saving={javSelection.saving}
@@ -1055,6 +1062,7 @@ export default function App() {
         action={selectionTagAction}
         selectedChoices={selectionTagChoices}
         onToggleChoice={handleSelectionTagChoiceToggle}
+        onCreateTag={createTag}
         onConfirm={handleApplySelectionTags}
         confirmDisabled={!selectionTagChoices.length || selectedVideoIds.size === 0}
       />
@@ -1065,11 +1073,7 @@ export default function App() {
         tags={displayJavTagOptions.filter((tag) => isUserJavTag(tag))}
         selectedIds={selectionJavTagChoices}
         onToggleChoice={handleSelectionJavTagChoiceToggle}
-        onCreateTag={async (name) => {
-          const tag = await createJavTag(name)
-          await loadJavTags({ force: true })
-          return tag
-        }}
+        onCreateTag={handleCreateJavTag}
         onClose={handleSelectionJavTagsClose}
         onConfirm={handleApplySelectionJavTags}
         saving={selectionJavTagSaving}

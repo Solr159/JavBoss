@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import TagCreateForm from '@/features/tags/components/TagCreateForm'
 import { Button } from '@mui/material'
 import AppModal from '@/shared/ui/AppModal'
 import { zh } from '@/utils/i18n'
@@ -9,9 +11,12 @@ export default function JavSelectionTagsModal({
   tags,
   selectedIds,
   onToggleChoice,
+  onCreateTag,
   onConfirm,
   saving = false,
 }) {
+  const [creating, setCreating] = useState(false)
+  const busy = saving || creating
   if (!open) return null
 
   const list = Array.isArray(tags) ? tags : []
@@ -20,7 +25,7 @@ export default function JavSelectionTagsModal({
     <AppModal
       ariaLabel={zh('添加 JAV 标签', 'Add JAV Tags')}
       className="px-4"
-      closeDisabled={saving}
+      closeDisabled={busy}
       contentClassName="flex max-h-[85vh] w-full max-w-sm flex-col rounded-lg bg-white dark:bg-ui-surface p-4 shadow-xl"
       onClose={onClose}
       zIndex={1600}
@@ -38,13 +43,20 @@ export default function JavSelectionTagsModal({
         <button
           type="button"
           onClick={onClose}
-          disabled={saving}
+          disabled={busy}
           className="rounded px-2 py-1 text-gray-500 hover:bg-gray-100 dark:text-ui-faint dark:hover:bg-ui-hover"
           aria-label={zh('关闭标签选择', 'Close Tag Picker')}
         >
           ✕
         </button>
       </div>
+      <TagCreateForm
+        tags={list}
+        onCreateTag={onCreateTag}
+        onToggleChoice={onToggleChoice}
+        onCreatingChange={setCreating}
+        disabled={busy}
+      />
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto rounded border p-2">
         {list.length === 0 ? (
           <p className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
@@ -59,7 +71,7 @@ export default function JavSelectionTagsModal({
               <input
                 type="checkbox"
                 checked={selected.has(String(tag.id))}
-                disabled={saving}
+                disabled={busy}
                 onChange={(event) => onToggleChoice(tag.id, event.target.checked)}
                 aria-label={tag.name}
               />
@@ -78,14 +90,14 @@ export default function JavSelectionTagsModal({
           {zh(`已选 ${selected.size} 个标签`, `${selected.size} tags selected`)}
         </span>
         <div className="flex gap-2">
-          <Button variant="outlined" size="small" onClick={onClose} disabled={saving}>
+          <Button variant="outlined" size="small" onClick={onClose} disabled={busy}>
             {zh('取消', 'Cancel')}
           </Button>
           <Button
             variant="contained"
             size="small"
             onClick={onConfirm}
-            disabled={saving || selected.size === 0 || selectedCount === 0}
+            disabled={busy || selected.size === 0 || selectedCount === 0}
           >
             {saving ? zh('添加中...', 'Adding...') : zh('添加', 'Add')}
           </Button>

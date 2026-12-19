@@ -4,7 +4,7 @@ import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
 
 for (const view of ['video', 'jav']) {
   test(
-    `${view} bulk actions close both dialogs and keep the selection for the next action`,
+    `${view} bulk actions create and select tags, close dialogs and keep the selection`,
     { skip: browserUnavailable, timeout: 60000 },
     async (t) => {
       const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -18,11 +18,20 @@ for (const view of ['video', 'jav']) {
       await evaluate(`{
       const fallback=window.fetch
       const tags=[{id:5,provider:3,name:'Example'}]
+      const lists={'/tags':[...tags],'/jav/tags':[...tags]}
       window.testStore.setState({tags,javTagOptions:tags})
       window.mutations=[]
       window.fetch=async(input,init={})=>{
         const path=new URL(input,location.origin).pathname
-        if(path==='/tags'||path==='/jav/tags')return Response.json(tags)
+        if(lists[path]){
+          if(init.method!=='POST')return Response.json(lists[path])
+          const payload=JSON.parse(init.body)
+          if(payload.name==='Rejected')return Response.json({error_en:'Cannot create tag'},{status:400})
+          window.mutations.push([path,payload])
+          const tag={id:6,provider:3,name:payload.name}
+          lists[path].push(tag)
+          return Response.json(tag,{status:201})
+        }
         if(path==='/jav/jav-favorite-groups')return Response.json({items:[{id:9,name:'Watch later'}]})
         if(init.method==='POST' && ['/videos/tags/add','/videos/tags/remove','/jav/tags/add','/jav/items/favorite-groups/add'].includes(path)){
           window.mutations.push([path,JSON.parse(init.body)])
@@ -65,12 +74,34 @@ for (const view of ['video', 'jav']) {
         await click(button(ops, label))
         await waitFor(`document.querySelectorAll('[role=dialog]').length===2`)
         const dialog = `document.querySelectorAll('[role=dialog]')[1]`
+        const typeName = async (input, name) => {
+          await waitFor(input)
+          await evaluate(`{
+            const field=${input}
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'  '+ '${name}' +'  ')
+            field.dispatchEvent(new Event('input',{bubbles:true}))
+          }`)
+        }
+        const newTag = `${dialog}.querySelector('input[aria-label="New tag"]')`
         if (label === 'Add JAV Tags') {
-          await click(`${dialog}.querySelector('[aria-label="Add custom tag"]')`)
-          await click(
-            `[...${dialog}.querySelectorAll('button')].find(el=>el.textContent.startsWith('Example'))`
+          await click(button(dialog, 'Choose or create tag'))
+          await typeName(`${dialog}.querySelector('input[type=text]')`, 'Linked')
+          await click(button(dialog, 'Create “Linked”'))
+          await waitFor(`${dialog}.querySelector('[aria-label="Remove Linked"]')`)
+        } else if (label === 'Add Tags') {
+          await typeName(newTag, 'Example')
+          await click(button(dialog, 'Select'))
+          await typeName(newTag, 'Rejected')
+          await click(button(dialog, 'Create'))
+          await waitFor(
+            `${dialog}.querySelector('[role=alert]')?.textContent.includes('Cannot create tag')`
           )
+          assert.equal(await evaluate(`${newTag}.value.trim()`), 'Rejected')
+          await typeName(newTag, 'New label')
+          await click(button(dialog, 'Create'))
+          await waitFor(`${dialog}.querySelectorAll('input[type=checkbox]:checked').length===2`)
         } else {
+          if (label === 'Remove Tags') assert.equal(await evaluate(`Boolean(${newTag})`), false)
           await click(`${dialog}.querySelector('input[type=checkbox]')`)
         }
         await click(button(dialog, submit))
@@ -84,12 +115,17 @@ for (const view of ['video', 'jav']) {
         await evaluate('window.mutations'),
         video
           ? [
+              ['/tags', { name: 'New label' }],
               ['/videos/tags/add', { tag_id: 5, video_ids: [1, 2] }],
+              ['/videos/tags/add', { tag_id: 6, video_ids: [1, 2] }],
               ['/videos/tags/remove', { tag_id: 5, video_ids: [1, 2] }],
-              ['/jav/tags/add', { tag_id: 5, jav_ids: [1, 2] }],
+              ['/jav/tags', { name: 'Linked' }],
+              ['/jav/tags/add', { tag_id: 6, jav_ids: [1, 2] }],
             ]
           : [
+              ['/jav/tags', { name: 'New label' }],
               ['/jav/tags/add', { tag_id: 5, jav_ids: [1] }],
+              ['/jav/tags/add', { tag_id: 6, jav_ids: [1] }],
               ['/jav/items/favorite-groups/add', { jav_ids: [1], group_ids: [9] }],
             ]
       )

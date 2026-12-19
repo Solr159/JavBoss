@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import TagCreateForm from '@/features/tags/components/TagCreateForm'
 import { Button } from '@mui/material'
 import AppModal from '@/shared/ui/AppModal'
 import { zh } from '@/utils/i18n'
@@ -9,9 +11,11 @@ export default function SelectionTagsModal({
   action = 'add',
   selectedChoices,
   onToggleChoice,
+  onCreateTag,
   onConfirm,
   confirmDisabled,
 }) {
+  const [creating, setCreating] = useState(false)
   if (!open) return null
 
   const list = Array.isArray(tags) ? tags : []
@@ -24,7 +28,8 @@ export default function SelectionTagsModal({
     <AppModal
       ariaLabel={title}
       className="px-4"
-      contentClassName="w-full max-w-xs rounded-lg bg-white dark:bg-ui-surface p-4 shadow-xl"
+      closeDisabled={creating}
+      contentClassName="flex max-h-[85vh] flex-col w-full max-w-xs rounded-lg bg-white dark:bg-ui-surface p-4 shadow-xl"
       onClose={onClose}
       zIndex={1600}
     >
@@ -32,13 +37,23 @@ export default function SelectionTagsModal({
         <h2 className="text-base font-semibold">{title}</h2>
         <button
           onClick={onClose}
+          disabled={creating}
           className="rounded px-2 py-1 text-gray-500 hover:bg-gray-100 dark:text-ui-faint dark:hover:bg-ui-hover"
           aria-label={zh('关闭标签选择', 'Close Tag Picker')}
         >
           ✕
         </button>
       </div>
-      <div className="max-h-64 space-y-1 overflow-y-auto rounded border p-2">
+      {!isRemove && (
+        <TagCreateForm
+          tags={list}
+          onCreateTag={onCreateTag}
+          onToggleChoice={onToggleChoice}
+          onCreatingChange={setCreating}
+          disabled={creating}
+        />
+      )}
+      <div className="max-h-64 min-h-0 space-y-1 overflow-y-auto rounded border p-2">
         {list.length === 0 ? (
           <div className="px-2 py-1 text-sm text-gray-500 dark:text-ui-faint">
             {zh('暂无标签', 'No tags')}
@@ -54,6 +69,7 @@ export default function SelectionTagsModal({
                 <input
                   type="checkbox"
                   checked={checked}
+                  disabled={creating}
                   onChange={(e) => onToggleChoice?.(tag.id, e.target.checked)}
                 />
                 <span className="text-sm text-gray-800 dark:text-ui-text">{tag.name}</span>
@@ -63,10 +79,15 @@ export default function SelectionTagsModal({
         )}
       </div>
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="outlined" size="small" onClick={onClose}>
+        <Button variant="outlined" size="small" disabled={creating} onClick={onClose}>
           {zh('取消', 'Cancel')}
         </Button>
-        <Button variant="contained" size="small" onClick={onConfirm} disabled={confirmDisabled}>
+        <Button
+          variant="contained"
+          size="small"
+          onClick={onConfirm}
+          disabled={confirmDisabled || creating}
+        >
           {confirmLabel}
         </Button>
       </div>
