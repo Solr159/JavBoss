@@ -545,11 +545,15 @@ export async function replaceJavTagsForItems(javIds, tagIds) {
   }
 }
 
-export async function addJavTagToJavs(tagId, javIds) {
+export function addJavTagToJavs(tagId, javIds) {
+  return addJavTagsToJavs([tagId], javIds)
+}
+
+export async function addJavTagsToJavs(tagIds, javIds) {
   const res = await apiFetch('/jav/tags/add', {
     method: 'POST',
     headers: jsonHeaders,
-    body: JSON.stringify({ tag_id: tagId, jav_ids: javIds }),
+    body: JSON.stringify({ tag_ids: tagIds, jav_ids: javIds }),
   })
   if (!res.ok) {
     throw await apiError(res)

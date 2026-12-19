@@ -915,18 +915,18 @@ type javTagsBatchDeleteRequest struct {
 }
 
 func addJavTagsToItems(c *gin.Context) {
-	var req javTagRequest
+	var req struct {
+		batchTagRequest
+		JavIDs []int64 `json:"jav_ids"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondLocalizedError(c, http.StatusBadRequest, "添加 JAV 标签请求无效", "Invalid add-JAV-tag request")
 		return
 	}
-	if req.TagID <= 0 {
-		respondLocalizedError(c, http.StatusBadRequest, "JAV 标签 ID 无效", "Invalid JAV tag ID")
-		return
-	}
-	if err := dbpkg.Default().AddJavTagToJavs(c.Request.Context(), req.TagID, req.JavIDs); err != nil {
-		logging.Error("add jav tag error: %v", err)
-		respondLocalizedError(c, http.StatusBadRequest, "添加 JAV 标签失败", "Failed to add JAV tag")
+	err := dbpkg.Default().AddJavTagsBatch(c.Request.Context(), req.JavIDs, req.ids())
+	if err != nil {
+		logging.Error("add jav tags: %v", err)
+		respondLocalizedError(c, http.StatusBadRequest, "添加 JAV 标签失败", "Failed to add JAV tags")
 		return
 	}
 	c.Status(http.StatusNoContent)

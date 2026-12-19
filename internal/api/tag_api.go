@@ -11,9 +11,23 @@ import (
 	"javboss/internal/models"
 )
 
+// Bulk tag requests use tag_ids for all selected labels.
+// Keep tag_id for clients that submit one tag.
+type batchTagRequest struct {
+	TagID  *int64  `json:"tag_id"`
+	TagIDs []int64 `json:"tag_ids"`
+}
+
+func (req batchTagRequest) ids() []int64 {
+	if req.TagID != nil {
+		return append(req.TagIDs, *req.TagID)
+	}
+	return req.TagIDs
+}
+
 type videoTagRequest struct {
+	batchTagRequest
 	VideoIDs []int64 `json:"video_ids"`
-	TagID    int64   `json:"tag_id"`
 }
 
 type videoTagsReplaceRequest struct {
@@ -196,41 +210,19 @@ func deleteTag(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func addTagsToVideos(c *gin.Context) {
+func addTagsToVideos(c *gin.Context)      { updateVideoTags(c, false) }
+func removeTagsFromVideos(c *gin.Context) { updateVideoTags(c, true) }
+
+func updateVideoTags(c *gin.Context, remove bool) {
 	var req videoTagRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondLocalizedError(c, http.StatusBadRequest, "添加视频标签请求无效", "Invalid add-video-tags request")
+		respondLocalizedError(c, http.StatusBadRequest, "视频标签请求无效", "Invalid video tag request")
 		return
 	}
-
-	if req.TagID <= 0 {
-		respondLocalizedError(c, http.StatusBadRequest, "标签 ID 无效", "Invalid tag ID")
-		return
-	}
-
-	if err := dbpkg.Default().AddTagToVideos(c.Request.Context(), req.TagID, req.VideoIDs); err != nil {
-		logging.Error("add tag error: %v", err)
-		respondLocalizedError(c, http.StatusBadRequest, "添加视频标签失败", "Failed to add video tags")
-		return
-	}
-	c.Status(http.StatusNoContent)
-}
-
-func removeTagsFromVideos(c *gin.Context) {
-	var req videoTagRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondLocalizedError(c, http.StatusBadRequest, "移除视频标签请求无效", "Invalid remove-video-tags request")
-		return
-	}
-
-	if req.TagID <= 0 {
-		respondLocalizedError(c, http.StatusBadRequest, "标签 ID 无效", "Invalid tag ID")
-		return
-	}
-
-	if err := dbpkg.Default().RemoveTagFromVideos(c.Request.Context(), req.TagID, req.VideoIDs); err != nil {
-		logging.Error("remove tag error: %v", err)
-		respondLocalizedError(c, http.StatusBadRequest, "移除视频标签失败", "Failed to remove video tags")
+	err := dbpkg.Default().UpdateVideoTagsBatch(c.Request.Context(), req.VideoIDs, req.ids(), remove)
+	if err != nil {
+		logging.Error("update video tags: %v", err)
+		respondLocalizedError(c, http.StatusBadRequest, "更新视频标签失败", "Failed to update video tags")
 		return
 	}
 	c.Status(http.StatusNoContent)

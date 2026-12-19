@@ -324,6 +324,7 @@ export default function App() {
     handleSaveSelectionScrape,
     selectionTagsOpen,
     setSelectionTagsOpen,
+    selectionTagSaving,
     selectionTagAction,
     setSelectionTagAction,
     selectionTagChoices,
@@ -1060,6 +1061,7 @@ export default function App() {
         onClose={handleSelectionTagsClose}
         tags={tags}
         action={selectionTagAction}
+        saving={selectionTagSaving}
         selectedChoices={selectionTagChoices}
         onToggleChoice={handleSelectionTagChoiceToggle}
         onCreateTag={createTag}

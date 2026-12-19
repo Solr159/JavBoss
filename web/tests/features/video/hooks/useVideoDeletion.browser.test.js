@@ -28,6 +28,14 @@ for (const batch of [false, true]) {
             window.videoRequests.push({offset,limit});
             return Promise.resolve(Response.json({items:window.videoRows.slice(offset,offset+limit),total:window.videoRows.length}));
           }
+          if (init.method === 'POST' && url.pathname === '/videos/locations/delete') {
+            const {items}=JSON.parse(init.body)
+            window.deleteRequests.push(items)
+            const deleted=items.map(item=>item.location_id).filter(id=>id!==window.failLocation)
+            const failed=items.filter(item=>item.location_id===window.failLocation).map(item=>({...item,error_en:'File is busy'}))
+            window.videoRows=window.videoRows.filter(row=>!deleted.includes(row.location_id))
+            return Promise.resolve(Response.json({deleted_location_ids:deleted,failed}))
+          }
           if (init.method === 'DELETE' && url.pathname.includes('/locations/')) {
             const locationId = Number(url.pathname.split('/').at(-1));
             window.deleteRequests.push(locationId);
@@ -78,7 +86,13 @@ for (const batch of [false, true]) {
         assert.equal(await evaluate('window.videoRequests.length'), 3)
         await evaluate(`window.failLocation = null; ${deleteButton}.click()`)
         await waitFor(`!${modal} && window.testStore.getState().videos.length === 48`)
-        assert.deepEqual(await evaluate('window.deleteRequests'), [25, 27, 27])
+        assert.deepEqual(await evaluate('window.deleteRequests'), [
+          [
+            { video_id: 13, location_id: 25 },
+            { video_id: 14, location_id: 27 },
+          ],
+          [{ video_id: 14, location_id: 27 }],
+        ])
       } else {
         const openMenu = `document.querySelectorAll('.video-card')[24].querySelector('[aria-label="Edit video"]').click()`
         const deleteButton = `[...document.querySelectorAll('.MuiPopover-root button')].find(button => button.textContent === 'Delete')`

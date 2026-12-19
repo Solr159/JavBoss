@@ -1101,38 +1101,11 @@ func (store *Store) DeleteJavTags(ctx context.Context, ids []int64) error {
 	})
 }
 
-// AddJavTagToJavs associates a user-created tag with JAV entries.
 func (store *Store) AddJavTagToJavs(ctx context.Context, tagID int64, javIDs []int64) error {
 	if tagID == 0 || len(javIDs) == 0 {
 		return nil
 	}
-	cleanIDs := uniqueInt64s(javIDs)
-	if len(cleanIDs) == 0 {
-		return nil
-	}
-
-	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var tag models.JavTag
-		if err := tx.First(&tag, tagID).Error; err != nil {
-			return fmt.Errorf("find jav tag: %w", err)
-		}
-		if !tag.IsUser {
-			return errors.New("tag is not user-defined")
-		}
-
-		now := time.Now()
-		rows := make([]models.JavTagMap, 0, len(cleanIDs))
-		for _, javID := range cleanIDs {
-			rows = append(rows, models.JavTagMap{JavID: javID, JavTagID: tagID, Provider: int(metadata.ProviderUser), CreatedAt: now})
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error; err != nil {
-			return fmt.Errorf("insert jav tag map: %w", err)
-		}
-		return nil
-	})
+	return store.AddJavTagsBatch(ctx, javIDs, []int64{tagID})
 }
 
 // RemoveJavTagFromJavs detaches a user-created tag from JAV entries.

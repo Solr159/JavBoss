@@ -59,6 +59,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/videos/:id/jav-scrape/manual", manualVideoJavScrape)
 	router.DELETE("/videos/:id/screenshots/:name", deleteVideoScreenshot)
 	router.PATCH("/videos/:id/locations/:location_id", renameVideoLocation)
+	router.POST("/videos/locations/delete", deleteVideoLocationsBatch)
 	router.DELETE("/videos/:id/locations/:location_id", deleteVideoLocation)
 	router.POST("/videos/:id/play", incrementVideoPlayCount)
 	router.POST("/videos/:id/playback-sessions", createPlaybackSession)

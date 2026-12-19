@@ -193,6 +193,16 @@ export async function renameVideoLocation(videoId, locationId, filename) {
   return res.json()
 }
 
+export async function deleteVideoLocationsBatch(items) {
+  const res = await fetchLibraryMutation('/videos/locations/delete', {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ items }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function deleteVideoLocation(videoId, locationId, { retainLocationId } = {}) {
   const query = retainLocationId
     ? `?${new URLSearchParams({ retain_location_id: retainLocationId })}`

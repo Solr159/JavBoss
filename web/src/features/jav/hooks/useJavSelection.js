@@ -1,7 +1,7 @@
 import { getJavDisplayTitle } from '@/utils/jav'
 import { preferChineseTitle } from '@/features/jav/titleTranslation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addJavTagToJavs, fetchJavs } from '@/features/jav/api'
+import { addJavTagsToJavs, fetchJavs } from '@/features/jav/api'
 import { addJavsToFavoriteGroups } from '@/features/favorites/api'
 import { resolveJavSort } from '@/constants/jav'
 import { useStore } from '@/store'
@@ -170,23 +170,20 @@ export default function useJavSelection({
       const ids = Array.from(selectedIds)
       if (ids.length === 0 || tagChoices.length === 0) return
       try {
-        for (const tagId of tagChoices) {
-          await addJavTagToJavs(Number(tagId), ids)
-          const tag = useStore
-            .getState()
-            .javTagOptions.find((item) => Number(item.id) === Number(tagId))
-          if (!tag) continue
-          const updateItem = (item) => {
-            if (!selectedIds.has(Number(item.id))) return item
-            const tags = item.tags || []
-            if (tags.some((current) => Number(current.id) === Number(tag.id))) return item
-            return { ...item, tags: [...tags, tag] }
-          }
-          useStore.setState((state) => ({ javItems: state.javItems.map(updateItem) }))
-          setSelection(
-            (current) => new Map(Array.from(current, ([id, item]) => [id, updateItem(item)]))
-          )
+        const tagIds = new Set(tagChoices.map(Number))
+        await addJavTagsToJavs([...tagIds], ids)
+        const added = useStore.getState().javTagOptions.filter((tag) => tagIds.has(Number(tag.id)))
+        const updateItem = (item) => {
+          if (!selectedIds.has(Number(item.id))) return item
+          const tags = item.tags || []
+          const existing = new Set(tags.map((tag) => Number(tag.id)))
+          const extra = added.filter((tag) => !existing.has(Number(tag.id)))
+          return extra.length ? { ...item, tags: [...tags, ...extra] } : item
         }
+        useStore.setState((state) => ({ javItems: state.javItems.map(updateItem) }))
+        setSelection(
+          (current) => new Map(Array.from(current, ([id, item]) => [id, updateItem(item)]))
+        )
         setTagsOpen(false)
         setOpsOpen(false)
         setTagChoices([])

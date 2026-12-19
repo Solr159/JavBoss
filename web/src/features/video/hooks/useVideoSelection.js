@@ -1,12 +1,11 @@
-import { batchLibraryMutations } from '@/query/libraryInvalidation'
 import { useStore, videoSelectionKey } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { zh } from '@/utils/i18n'
-import { deleteVideoLocation, fetchVideos } from '@/features/video/api'
+import { deleteVideoLocationsBatch, fetchVideos } from '@/features/video/api'
 import { getErrorMessage } from '@/utils/errors'
-import { removeTagFromVideos, addTagToVideos } from '@/features/tags/api'
-import { addJavTagToJavs } from '@/features/jav/api'
+import { removeTagsFromVideos, addTagsToVideos } from '@/features/tags/api'
+import { addJavTagsToJavs } from '@/features/jav/api'
 
 export default function useVideoSelection({
   bulkPlaybackEnabled,
@@ -53,6 +52,8 @@ export default function useVideoSelection({
   const [selectionScrapeOpen, setSelectionScrapeOpen] = useState(false)
 
   const [selectionTagsOpen, setSelectionTagsOpen] = useState(false)
+
+  const [selectionTagSaving, setSelectionTagSaving] = useState(false)
 
   const [selectionTagAction, setSelectionTagAction] = useState('add')
 
@@ -225,27 +226,19 @@ export default function useVideoSelection({
     if (!window.confirm(confirmMessage)) return
 
     setSelectionDeleting(true)
-    const deletedKeys = []
-    const failed = []
     try {
-      await batchLibraryMutations(async () => {
-        for (const target of targets) {
-          try {
-            await deleteVideoLocation(target.videoId, target.locationId)
-            deletedKeys.push(target.key)
-          } catch (err) {
-            failed.push({ target, err })
-          }
-        }
-      })
-
+      const { deleted_location_ids, failed } = await deleteVideoLocationsBatch(
+        targets.map(({ videoId, locationId }) => ({ video_id: videoId, location_id: locationId }))
+      )
+      const deleted = new Set(deleted_location_ids)
+      const deletedKeys = targets
+        .filter((target) => deleted.has(target.locationId))
+        .map((target) => target.key)
       if (deletedKeys.length > 0) {
         useStore.getState().removeVideoLocations(deletedKeys)
       }
-
       if (failed.length > 0) {
-        console.error('batch delete videos failed', failed)
-        showCenterToast(getErrorMessage(failed[0]?.err))
+        showCenterToast(zh(failed[0].error_zh, failed[0].error_en))
       } else if (skipped > 0) {
         showCenterToast(
           zh(
@@ -257,6 +250,8 @@ export default function useVideoSelection({
         setSelectionOpsOpen(false)
         showToast(zh(`已删除 ${deletedKeys.length} 个视频`, `Deleted ${deletedKeys.length} videos`))
       }
+    } catch (error) {
+      showCenterToast(getErrorMessage(error))
     } finally {
       setSelectionDeleting(false)
     }
@@ -292,13 +287,16 @@ export default function useVideoSelection({
           .filter(Boolean)
       )
     )
+    if (!ids.length || !vidIds.length || selectionTagSaving) return
+    setSelectionTagSaving(true)
+    const affected = new Set(vidIds)
     try {
       if (selectionTagAction === 'remove') {
-        await Promise.all(ids.map((tid) => removeTagFromVideos(tid, vidIds)))
+        await removeTagsFromVideos(ids, vidIds)
         const removedIds = new Set(ids)
         useStore.setState(({ videos }) => {
           const next = videos.map((v) => {
-            if (!vidIds.includes(v.id)) return v
+            if (!affected.has(v.id)) return v
             const existing = Array.isArray(v.tags) ? v.tags : []
             const nextTags = existing.filter((tag) => !removedIds.has(tag.id))
             return nextTags.length === existing.length ? v : { ...v, tags: nextTags }
@@ -306,11 +304,11 @@ export default function useVideoSelection({
           return { videos: next }
         })
       } else {
-        await Promise.all(ids.map((tid) => addTagToVideos(tid, vidIds)))
+        await addTagsToVideos(ids, vidIds)
         const addedTags = tags.filter((t) => ids.includes(t.id))
         useStore.setState(({ videos }) => {
           const next = videos.map((v) => {
-            if (!vidIds.includes(v.id)) return v
+            if (!affected.has(v.id)) return v
             const existing = Array.isArray(v.tags) ? v.tags : []
             const mergedById = new Map()
             for (const tag of existing) mergedById.set(tag.id, tag)
@@ -325,6 +323,8 @@ export default function useVideoSelection({
     } catch (err) {
       console.error(`${selectionTagAction} tags for selection failed`, err)
       showCenterToast(getErrorMessage(err))
+    } finally {
+      setSelectionTagSaving(false)
     }
   }
 
@@ -351,7 +351,7 @@ export default function useVideoSelection({
 
     setSelectionJavTagSaving(true)
     try {
-      await Promise.all(tagIds.map((tagId) => addJavTagToJavs(tagId, selectedJavIds)))
+      await addJavTagsToJavs(tagIds, selectedJavIds)
       await loadJavTags({ force: true })
       const skipped = Math.max(0, selectedCount - selectedJavVideoCount)
       showToast(
@@ -563,6 +563,7 @@ export default function useVideoSelection({
     handleSaveSelectionScrape,
     selectionTagsOpen,
     setSelectionTagsOpen,
+    selectionTagSaving,
     selectionTagAction,
     setSelectionTagAction,
     selectionTagChoices,

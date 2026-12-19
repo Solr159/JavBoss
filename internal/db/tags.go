@@ -311,61 +311,18 @@ func (store *Store) AssignTagsCategory(ctx context.Context, tagIDs []int64, cate
 	return nil
 }
 
-// AddTagToVideos associates a single tag with multiple videos.
 func (store *Store) AddTagToVideos(ctx context.Context, tagID int64, videoIDs []int64) error {
 	if tagID == 0 || len(videoIDs) == 0 {
 		return nil
 	}
-
-	cleanIDs := uniqueInt64s(videoIDs)
-	if len(cleanIDs) == 0 {
-		return nil
-	}
-
-	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var tag models.Tag
-		if err := tx.First(&tag, tagID).Error; err != nil {
-			return fmt.Errorf("find tag: %w", err)
-		}
-
-		now := time.Now()
-		rows := make([]models.VideoTag, 0, len(cleanIDs))
-		for _, vid := range cleanIDs {
-			rows = append(rows, models.VideoTag{VideoID: vid, TagID: tag.ID, CreatedAt: now})
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error; err != nil {
-			return fmt.Errorf("insert video tags: %w", err)
-		}
-		return nil
-	})
+	return store.UpdateVideoTagsBatch(ctx, videoIDs, []int64{tagID}, false)
 }
 
-// RemoveTagFromVideos detaches a single tag from multiple videos.
 func (store *Store) RemoveTagFromVideos(ctx context.Context, tagID int64, videoIDs []int64) error {
 	if tagID == 0 || len(videoIDs) == 0 {
 		return nil
 	}
-
-	cleanIDs := uniqueInt64s(videoIDs)
-	if len(cleanIDs) == 0 {
-		return nil
-	}
-
-	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var tag models.Tag
-		if err := tx.First(&tag, tagID).Error; err != nil {
-			return fmt.Errorf("find tag: %w", err)
-		}
-
-		if err := tx.Where("video_id IN ? AND tag_id = ?", cleanIDs, tagID).Delete(&models.VideoTag{}).Error; err != nil {
-			return fmt.Errorf("delete video tags: %w", err)
-		}
-		return nil
-	})
+	return store.UpdateVideoTagsBatch(ctx, videoIDs, []int64{tagID}, true)
 }
 
 // ReplaceTagsForVideos replaces the full tag list for the provided videos.

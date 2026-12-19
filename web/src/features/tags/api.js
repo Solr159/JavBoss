@@ -98,22 +98,30 @@ export async function renameTag(id, name) {
   }
 }
 
-export async function addTagToVideos(tagId, videoIds) {
+export function addTagToVideos(tagId, videoIds) {
+  return addTagsToVideos([tagId], videoIds)
+}
+
+export async function addTagsToVideos(tagIds, videoIds) {
   const res = await apiFetch('/videos/tags/add', {
     method: 'POST',
     headers: jsonHeaders,
-    body: JSON.stringify({ tag_id: tagId, video_ids: videoIds }),
+    body: JSON.stringify({ tag_ids: tagIds, video_ids: videoIds }),
   })
   if (!res.ok) {
     throw await apiError(res)
   }
 }
 
-export async function removeTagFromVideos(tagId, videoIds) {
+export function removeTagFromVideos(tagId, videoIds) {
+  return removeTagsFromVideos([tagId], videoIds)
+}
+
+export async function removeTagsFromVideos(tagIds, videoIds) {
   const res = await apiFetch('/videos/tags/remove', {
     method: 'POST',
     headers: jsonHeaders,
-    body: JSON.stringify({ tag_id: tagId, video_ids: videoIds }),
+    body: JSON.stringify({ tag_ids: tagIds, video_ids: videoIds }),
   })
   if (!res.ok) {
     throw await apiError(res)

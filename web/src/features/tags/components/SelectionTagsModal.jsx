@@ -14,8 +14,10 @@ export default function SelectionTagsModal({
   onCreateTag,
   onConfirm,
   confirmDisabled,
+  saving = false,
 }) {
   const [creating, setCreating] = useState(false)
+  const busy = saving || creating
   if (!open) return null
 
   const list = Array.isArray(tags) ? tags : []
@@ -28,7 +30,7 @@ export default function SelectionTagsModal({
     <AppModal
       ariaLabel={title}
       className="px-4"
-      closeDisabled={creating}
+      closeDisabled={busy}
       contentClassName="flex max-h-[85vh] flex-col w-full max-w-xs rounded-lg bg-white dark:bg-ui-surface p-4 shadow-xl"
       onClose={onClose}
       zIndex={1600}
@@ -37,7 +39,7 @@ export default function SelectionTagsModal({
         <h2 className="text-base font-semibold">{title}</h2>
         <button
           onClick={onClose}
-          disabled={creating}
+          disabled={busy}
           className="rounded px-2 py-1 text-gray-500 hover:bg-gray-100 dark:text-ui-faint dark:hover:bg-ui-hover"
           aria-label={zh('关闭标签选择', 'Close Tag Picker')}
         >
@@ -50,7 +52,7 @@ export default function SelectionTagsModal({
           onCreateTag={onCreateTag}
           onToggleChoice={onToggleChoice}
           onCreatingChange={setCreating}
-          disabled={creating}
+          disabled={busy}
         />
       )}
       <div className="max-h-64 min-h-0 space-y-1 overflow-y-auto rounded border p-2">
@@ -69,7 +71,7 @@ export default function SelectionTagsModal({
                 <input
                   type="checkbox"
                   checked={checked}
-                  disabled={creating}
+                  disabled={busy}
                   onChange={(e) => onToggleChoice?.(tag.id, e.target.checked)}
                 />
                 <span className="text-sm text-gray-800 dark:text-ui-text">{tag.name}</span>
@@ -79,14 +81,14 @@ export default function SelectionTagsModal({
         )}
       </div>
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="outlined" size="small" disabled={creating} onClick={onClose}>
+        <Button variant="outlined" size="small" disabled={busy} onClick={onClose}>
           {zh('取消', 'Cancel')}
         </Button>
         <Button
           variant="contained"
           size="small"
           onClick={onConfirm}
-          disabled={confirmDisabled || creating}
+          disabled={confirmDisabled || busy}
         >
           {confirmLabel}
         </Button>
