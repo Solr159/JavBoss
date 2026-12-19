@@ -134,3 +134,56 @@ test(
     await waitFor(`!${indicator}`)
   }
 )
+
+test(
+  'Ctrl-click toggles video cards without playing and shows the selection menu for every page',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    const { result } = await command('Browser.getVersion')
+    await command('Emulation.setUserAgentOverride', {
+      userAgent: result.userAgent,
+      acceptLanguage: 'zh-CN,zh',
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor(`window.testStore && document.querySelector('aside') &&
+      window.requests.some(request => request.url.startsWith('/videos?')) &&
+      !window.testStore.getState().loading`)
+    await evaluate(`window.testStore.setState({
+      videos: [1,2].map(location_id=>({id:1,location_id,filename:'clip.mp4',path:'clip.mp4',tags:[]})),total:2
+    })`)
+    const card = "document.querySelector('.video-card')"
+    const menu = "document.querySelector('button[aria-label=多选菜单]')"
+    const hint = "document.querySelector('.filter-topbar__actions kbd')"
+    const toggle = async (selector) => {
+      await evaluate(
+        `${card}.querySelector('${selector}').dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))`
+      )
+    }
+    await waitFor(card)
+    await toggle('.video-card-cover')
+    await waitFor(`${menu}?.textContent.includes('已选 1 项') && ${hint}?.checkVisibility()`)
+    assert.deepEqual(await evaluate(`[...window.testStore.getState().selectedVideoIds]`), ['loc:1'])
+    await evaluate(`${menu}.click()`)
+    await waitFor("document.querySelector('[role=menuitem]')")
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('[role=menuitem]')].map(item=>item.textContent)`
+      ),
+      ['选中本页面', '取消本页面', '选中全部页面', '取消全部页面']
+    )
+    await evaluate("document.querySelector('[role=menuitem]').click()")
+    await waitFor(
+      `!document.querySelector('[role=menu]') && ${menu}?.textContent.includes('已选 2 项')`
+    )
+    await toggle('button[aria-label=播放]')
+    await waitFor(`${menu}?.textContent.includes('已选 1 项')`)
+    assert.deepEqual(await evaluate(`[...window.testStore.getState().selectedVideoIds]`), ['loc:2'])
+    await toggle('[title="clip.mp4"]')
+    await waitFor(`${menu}?.textContent.includes('已选 2 项')`)
+    await toggle('.video-select-check')
+    await waitFor(`${menu}?.textContent.includes('已选 1 项')`)
+    await evaluate("document.querySelectorAll('.video-select-check')[1].click()")
+    await waitFor(`!${hint} && !${menu}`)
+  }
+)

@@ -153,7 +153,7 @@ test(
       await evaluate(
         `getComputedStyle(document.querySelector('button[aria-label="Selection menu"]')).color`
       ),
-      'rgb(59, 130, 246)'
+      'rgb(147, 197, 253)'
     )
     await evaluate(`document.querySelector('button[aria-label="Selection menu"]').click()`)
     await waitFor(`document.querySelector('[role="menu"]')`)

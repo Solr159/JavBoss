@@ -100,6 +100,16 @@ export default function VideoCard({
     })
   }
 
+  // Intercept the shortcut before playback. Other controls keep their native clicks.
+  const handleSelectionShortcut = (event) => {
+    if (!showSelection || !onToggle || !(event.ctrlKey || event.metaKey)) return
+    if (!event.currentTarget.contains(event.target)) return
+    const control = event.target.closest('a, button, input')
+    if (control && !control.hasAttribute('data-video-play')) return
+    event.stopPropagation()
+    onToggle()
+  }
+
   const handleOpenFile = async (event) => {
     event.stopPropagation()
     if (!canOpen) return
@@ -157,6 +167,7 @@ export default function VideoCard({
 
   return (
     <div
+      onClickCapture={handleSelectionShortcut}
       className={`video-card relative flex flex-col overflow-hidden rounded-lg border bg-white shadow transition-all dark:bg-ui-surface ${
         checked
           ? 'border-sky-400 ring-2 ring-sky-200 dark:border-sky-400 dark:ring-sky-800'
@@ -286,6 +297,7 @@ export default function VideoCard({
               e.currentTarget.blur()
             }}
             className="pointer-events-auto rounded-full bg-black/60 p-2.5 hover:bg-black/80"
+            data-video-play
             aria-label={zh('播放', 'Play')}
             title={zh('播放', 'Play')}
           >

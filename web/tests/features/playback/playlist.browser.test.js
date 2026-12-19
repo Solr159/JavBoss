@@ -82,7 +82,7 @@ test(
         await evaluate(
           `[...${selectionMenu}.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)`
         ),
-        ['Select page', 'Deselect page', 'Select all', 'Deselect all']
+        ['Select this page', 'Deselect this page', 'Select all pages', 'Deselect all pages']
       )
       const item = `[...${selectionMenu}.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === '${text}')`
       assert.notEqual(await evaluate(`${item}.getAttribute('aria-disabled')`), 'true')
@@ -95,23 +95,23 @@ test(
         await evaluate(`Boolean(document.querySelector('button[aria-label$="bulk actions"]'))`),
         false
       )
-      for (const action of ['Select page', 'Select all']) {
+      for (const action of ['Select this page', 'Select all pages']) {
         await evaluate(selectFirst)
         await waitFor(`${selection}?.textContent.includes('1 selected')`)
         await runSelectionAction(action)
         await waitFor(`${selection}.textContent.includes('${count} selected')`)
-        if (action === 'Select page') {
-          await runSelectionAction('Deselect page')
+        if (action === 'Select this page') {
+          await runSelectionAction('Deselect this page')
         } else {
           // Deselecting the current page must retain selections from other pages.
           await evaluate(`{
             window.selectionTestItems = window.testStore.getState().${listKey};
             window.testStore.setState({${listKey}: window.selectionTestItems.slice(0, 1)});
           }`)
-          await runSelectionAction('Deselect page')
+          await runSelectionAction('Deselect this page')
           await waitFor(`${selection}.textContent.includes('${count - 1} selected')`)
           await evaluate(`window.testStore.setState({${listKey}: window.selectionTestItems})`)
-          await runSelectionAction('Deselect all')
+          await runSelectionAction('Deselect all pages')
         }
         await waitFor(`!${selection}`)
       }
@@ -119,7 +119,7 @@ test(
       // when matching results span multiple pages.
       await evaluate(selectFirst)
       await waitFor(selection)
-      await runSelectionAction('Select all')
+      await runSelectionAction('Select all pages')
       await waitFor(`${selection}.textContent.includes('${count} selected')`)
       const searchKey = listKey === 'videos' ? 'searchTerm' : 'javSearchTerm'
       const pageSizeKey = listKey === 'videos' ? 'pageSize' : 'javPageSize'
@@ -147,7 +147,7 @@ test(
       await waitFor(
         `window.testStore.getState().${listKey}.length === 1 && !${selection}.querySelector('button[aria-label="Selection menu"]').disabled`
       )
-      await runSelectionAction('Deselect all')
+      await runSelectionAction('Deselect all pages')
       await waitFor(`${selection}.textContent.includes('1 selected')`)
       assert.ok(await evaluate(`window.selectionFilterTest.requests.length >= 2`))
       if (listKey === 'videos') {
