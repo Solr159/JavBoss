@@ -467,9 +467,32 @@ func TestRescanRestoresResetStudios(test *testing.T) {
 	}
 }
 
+// Queue a persisted file at the point where its movie has already been identified.
+func queueMovieFile(test *testing.T, batch *Batch, movie *models.Jav, path string) *models.JavScrapeFileTask {
+	test.Helper()
+	video := models.Video{Fingerprint: path}
+	if err := batch.store.CreateVideo(test.Context(), &video); err != nil {
+		test.Fatal(err)
+	}
+	loc, err := batch.store.UpsertVideoLocation(test.Context(), video.ID, batch.row.DirectoryID, path, time.Now())
+	if err != nil {
+		test.Fatal(err)
+	}
+	row, err := batch.Queue(loc.ID, video.ID)
+	if err != nil {
+		test.Fatal(err)
+	}
+	row.Code, row.JavID = movie.Code, movie.ID
+	return row
+}
+
 func TestRescanImmediatelyRetriesMissingSeries(test *testing.T) {
 	store := taskDB(test)
 	ctx := test.Context()
+	dir, err := store.CreateDirectory(ctx, test.TempDir(), false)
+	if err != nil {
+		test.Fatal(err)
+	}
 	scrape.SetCache(&fakeCache{})
 	defer scrape.SetCache(nil)
 	for index, previous := range []string{"failed", "not_found"} {
@@ -490,12 +513,12 @@ func TestRescanImmediatelyRetriesMissingSeries(test *testing.T) {
 				triggers[0], triggers[1] = triggers[1], triggers[0]
 			}
 			for attempt, trigger := range triggers {
-				batch, err := Start(ctx, 1, trigger, nil)
+				batch, err := Start(ctx, dir.ID, trigger, nil)
 				if err != nil {
 					test.Fatal(err)
 				}
-				row := models.JavScrapeFileTask{Code: movie.Code, JavID: movie.ID}
-				_, err = batch.enrich(ctx, &row)
+				row := queueMovieFile(test, batch, movie, trigger+"/"+movie.Code+".mp4")
+				err = batch.Complete(row)
 				if finishErr := batch.Finish(err); finishErr != nil || err != nil {
 					test.Fatalf("run %v finish %v", err, finishErr)
 				}
@@ -542,18 +565,20 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 			if err := conn.Create(&movie).Error; err != nil {
 				test.Fatal(err)
 			}
-			file := models.JavScrapeFileTask{JavID: movie.ID, Code: movie.Code}
+			if _, err := store.CreateDirectory(test.Context(), test.TempDir(), false); err != nil {
+				test.Fatal(err)
+			}
 			first, second := newBatch(test), newBatch(test)
-			firstMetadata, err := first.prepareCover(first.ctx, &file)
+			firstMetadata, err := first.prepareCover(first.ctx, queueMovieFile(test, first, &movie, "one.mp4"))
 			if err != nil {
 				test.Fatal(err)
 			}
-			secondMetadata, err := second.prepareCover(second.ctx, &file)
+			secondMetadata, err := second.prepareCover(second.ctx, queueMovieFile(test, second, &movie, "two.mp4"))
 			if err != nil {
 				test.Fatal(err)
 			}
 			first.cancel()
-			if _, err := firstMetadata(); !errors.Is(err, context.Canceled) {
+			if err := firstMetadata(); !errors.Is(err, context.Canceled) {
 				test.Fatalf("first batch cancellation = %v", err)
 			}
 			job, err := store.MovieTask(test.Context(), movie.ID)
@@ -571,7 +596,7 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 				}
 				want = "failed"
 			}
-			_, err = secondMetadata()
+			err = secondMetadata()
 			if (err == nil) != (want == "success") || errors.Is(err, context.Canceled) != (want == "canceled") {
 				test.Fatalf("second batch error = %v, want %s", err, want)
 			}

@@ -3410,21 +3410,27 @@ func saveJavInfoTx(tx *gorm.DB, info *metadata.JavInfo, now ...time.Time) (*mode
 		}
 		javRec.StudioID = &studioRec.ID
 	}
-	if series := strings.TrimSpace(info.Series); manualMetadata && !javRec.NoSeries && series != "" {
+	series := strings.TrimSpace(info.Series)
+	explicitSeries := manualMetadata && series != ""
+	if explicitSeries {
 		seriesRec, err := ensureSeriesTx(tx, series)
 		if err != nil {
 			return nil, err
 		}
 		javRec.SeriesID = &seriesRec.ID
+		javRec.NoSeries = false
 	}
 	// Sample images are resolved lazily by the detail API. Metadata scans must
 	// neither import provider sample images nor overwrite a previously resolved
 	// list. Studio and series are enriched in the background; only explicit
 	// manual input may write them during a scrape. Preserve the user-selected
 	// portrait crop position as well.
-	omit := []string{"sample_images", "watched_ms", "cover_crop_position", "no_series"}
+	omit := []string{"sample_images", "watched_ms", "cover_crop_position"}
+	if !explicitSeries {
+		omit = append(omit, "series_id", "no_series")
+	}
 	if !manualMetadata {
-		omit = append(omit, "studio_id", "series_id")
+		omit = append(omit, "studio_id")
 	}
 	if err := tx.Omit(omit...).Save(javRec).Error; err != nil {
 		return nil, fmt.Errorf("save jav: %w", err)

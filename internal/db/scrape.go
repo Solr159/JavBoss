@@ -349,13 +349,6 @@ func (s *Store) ScrapeDetail(ctx context.Context, id int64) (ScrapeListItem, err
 	return d, err
 }
 
-func (s *Store) ScrapeLibrary(ctx context.Context) ([]models.JavScrapeFileTask, error) {
-	var rows []models.JavScrapeFileTask
-	q := s.conn.WithContext(ctx).Table("jav").Where("trim(code)<>''")
-	err := q.Select("id AS jav_id, code").Order("id").Scan(&rows).Error
-	return rows, err
-}
-
 func (s *Store) MovieTask(ctx context.Context, id int64) (models.JavScrapeMovieTask, error) {
 	var job models.JavScrapeMovieTask
 	err := s.conn.WithContext(ctx).Where("jav_id=?", id).First(&job).Error

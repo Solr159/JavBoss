@@ -7,7 +7,7 @@
 //  4. 元数据协程处理厂商、系列、系列厂商关联和演员，最后保存文件结果。
 //  5. 扫描器依次排空关联、封面和元数据队列，再调用 Finish 记录批次结果。
 //
-// 单文件重试通过 Run 串行执行 Link 和 Complete。媒体库补全从已有影片直接进入 enrich。
+// 单文件重试通过 Run 串行执行 Link 和 Complete。
 // 共享查询和取消逻辑见 shared.go，步骤状态记录见 steps.go。
 package task
 
@@ -22,7 +22,7 @@ import (
 	"javboss/internal/db"
 )
 
-// Batch 表示一次扫描、重试或媒体库补全。批次内可复用已经结束的查询结果。
+// Batch 表示一次目录扫描或单文件刮削。批次内可复用已经结束的查询结果。
 type Batch struct {
 	row      db.ScrapeScan
 	ctx      context.Context
