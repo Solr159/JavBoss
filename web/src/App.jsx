@@ -47,6 +47,7 @@ import JavSelectionMetadataModal from '@/features/jav/components/JavSelectionMet
 import JavSelectionOpsModal from '@/features/jav/components/JavSelectionOpsModal'
 import JavSelectionFavoritesModal from '@/features/favorites/components/JavSelectionFavoritesModal'
 import JavSelectionTagsModal from '@/features/tags/components/JavSelectionTagsModal'
+import SelectionScrapeModal from '@/features/video/components/SelectionScrapeModal'
 import SelectionOpsModal from '@/features/video/components/SelectionOpsModal'
 import SelectionTagsModal from '@/features/tags/components/SelectionTagsModal'
 import SelectionJavTagsModal from '@/features/tags/components/SelectionJavTagsModal'
@@ -318,6 +319,9 @@ export default function App() {
   const {
     selectionOpsOpen,
     setSelectionOpsOpen,
+    selectionScrapeOpen,
+    setSelectionScrapeOpen,
+    handleSaveSelectionScrape,
     selectionTagsOpen,
     setSelectionTagsOpen,
     selectionTagAction,
@@ -1032,8 +1036,17 @@ export default function App() {
           setSelectionTagChoices([])
           setSelectionTagsOpen(true)
         }}
+        onOpenScrape={() => setSelectionScrapeOpen(true)}
         onDeleteSelected={handleDeleteSelection}
       />
+
+      {selectionScrapeOpen && selectedCount > 0 && (
+        <SelectionScrapeModal
+          items={selectedList}
+          onClose={() => setSelectionScrapeOpen(false)}
+          onSave={handleSaveSelectionScrape}
+        />
+      )}
 
       <SelectionTagsModal
         open={selectionTagsOpen}

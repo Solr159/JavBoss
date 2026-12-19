@@ -20,7 +20,6 @@ export default function useVideoSelection({
     videos,
     selectedVideoMeta,
     tags,
-    clearSelection,
     loadJavTags,
     randomMode,
     total,
@@ -37,7 +36,6 @@ export default function useVideoSelection({
       videos: state.videos,
       selectedVideoMeta: state.selectedVideoMeta,
       tags: state.tags,
-      clearSelection: state.clearSelection,
       loadJavTags: state.loadJavTags,
       randomMode: state.randomMode,
       total: state.total,
@@ -51,6 +49,8 @@ export default function useVideoSelection({
     }))
   )
   const [selectionOpsOpen, setSelectionOpsOpen] = useState(false)
+
+  const [selectionScrapeOpen, setSelectionScrapeOpen] = useState(false)
 
   const [selectionTagsOpen, setSelectionTagsOpen] = useState(false)
 
@@ -123,6 +123,7 @@ export default function useVideoSelection({
   useEffect(() => {
     if (selectedCount !== 0) return
     setSelectionOpsOpen(false)
+    setSelectionScrapeOpen(false)
     setSelectionTagsOpen(false)
     setSelectionJavTagsOpen(false)
     setSelectionTagAction('add')
@@ -172,6 +173,15 @@ export default function useVideoSelection({
     showCenterToast,
     playVideos,
   ])
+
+  const handleSaveSelectionScrape = async (ids, mode) => {
+    const { updated } = await useStore.getState().saveVideoScrapeSettingsBatch(ids, mode)
+    setSelectionScrapeOpen(false)
+    setSelectionOpsOpen(false)
+    showToast(
+      zh(`已更新 ${updated} 个视频的刮削设置`, `Updated scrape settings for ${updated} videos`)
+    )
+  }
 
   const handleDeleteSelection = useCallback(async () => {
     if (selectionDeleting) return
@@ -310,15 +320,11 @@ export default function useVideoSelection({
           return { videos: next }
         })
       }
+      handleSelectionTagsClose()
+      setSelectionOpsOpen(false)
     } catch (err) {
       console.error(`${selectionTagAction} tags for selection failed`, err)
       showCenterToast(getErrorMessage(err))
-    } finally {
-      setSelectionTagsOpen(false)
-      setSelectionTagAction('add')
-      setSelectionTagChoices([])
-      setSelectionOpsOpen(false)
-      clearSelection()
     }
   }
 
@@ -360,9 +366,8 @@ export default function useVideoSelection({
             )
       )
       setSelectionJavTagsOpen(false)
-      setSelectionJavTagChoices([])
       setSelectionOpsOpen(false)
-      clearSelection()
+      setSelectionJavTagChoices([])
     } catch (err) {
       console.error('add JAV tags for selection failed', err)
       showCenterToast(getErrorMessage(err))
@@ -553,6 +558,9 @@ export default function useVideoSelection({
   return {
     selectionOpsOpen,
     setSelectionOpsOpen,
+    selectionScrapeOpen,
+    setSelectionScrapeOpen,
+    handleSaveSelectionScrape,
     selectionTagsOpen,
     setSelectionTagsOpen,
     selectionTagAction,

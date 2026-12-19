@@ -51,6 +51,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/videos/:id/screenshots", createVideoScreenshot)
 	router.GET("/videos/:id/screenshots/:name", getVideoScreenshot)
 	router.PUT("/videos/:id/screenshots/:name", uploadVideoScreenshot)
+	router.PATCH("/videos/jav-scrape", updateVideoJavScrapeSettingsBatch)
 	router.PATCH("/videos/:id/jav-scrape", updateVideoJavScrapeSettings)
 	router.GET("/videos/:id/jav-scrape/possible-codes", getVideoJavScrapePossibleCodes)
 	router.GET("/videos/:id/jav-scrape/lookup", lookupVideoJavScrape)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"javboss/internal/common"
 	"javboss/internal/common/logging"
@@ -800,6 +801,30 @@ func renameVideoLocation(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, video)
+}
+
+// PATCH /videos/jav-scrape accepts video ids and mode auto (filename) or skip.
+// Saving settings does not enqueue a scrape.
+func updateVideoJavScrapeSettingsBatch(c *gin.Context) {
+	var req struct {
+		IDs  []int64 `json:"ids" binding:"required,min=1,dive,gt=0"`
+		Mode string  `json:"mode" binding:"required,oneof=auto skip"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondLocalizedError(c, http.StatusBadRequest, "批量刮削设置无效", "Invalid bulk scrape settings")
+		return
+	}
+	count, err := dbpkg.Default().UpdateVideoJavScrapeSettingsBatch(c.Request.Context(), req.IDs, req.Mode == "skip")
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		respondLocalizedError(c, http.StatusNotFound, "部分视频已不存在，未保存任何修改", "Some selected videos no longer exist. No changes were saved.")
+		return
+	}
+	if err != nil {
+		logging.Error("update video scrape settings batch: %v", err)
+		respondLocalizedError(c, http.StatusInternalServerError, "批量保存刮削设置失败", "Failed to save bulk scrape settings")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"updated": count})
 }
 
 func updateVideoJavScrapeSettings(c *gin.Context) {

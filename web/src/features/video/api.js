@@ -1,6 +1,16 @@
 import { fetchLibraryMutation } from '@/query/libraryInvalidation'
 import { apiFetch, apiError, jsonHeaders } from '@/api/client'
 
+export async function updateVideoScrapeSettingsBatch(ids, mode) {
+  const res = await fetchLibraryMutation('/videos/jav-scrape', {
+    method: 'PATCH',
+    headers: jsonHeaders,
+    body: JSON.stringify({ ids, mode }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export async function fetchVideos({
   limit = 25,
   offset = 0,

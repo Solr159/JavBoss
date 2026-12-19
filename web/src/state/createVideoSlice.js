@@ -1,9 +1,38 @@
+import { updateVideoScrapeSettingsBatch } from '@/features/video/api'
+import { JAV_SCRAPE_OVERRIDE_SKIP, applyScrapeOverrideToVideo } from '@/features/video/scrapeModel'
 import { VIDEO_PAGE_SIZE, videoSelectionKey, normalizeSeed, generateSeed } from '@/state/model'
 import { normalizeVideoSort } from '@/constants/video'
 import { videoQueryKey } from '@/query/listQueries'
 
 export function createVideoSlice({ set, get, lists }) {
   return {
+    saveVideoScrapeSettingsBatch: async (ids, mode) => {
+      const result = await updateVideoScrapeSettingsBatch(ids, mode)
+      if (mode === 'skip') {
+        // Refreshing the current page alone cannot clear links cached for off-page selections.
+        const affected = new Set(ids)
+        set((state) => {
+          const selectedVideoMeta = { ...state.selectedVideoMeta }
+          for (const [key, meta] of Object.entries(selectedVideoMeta)) {
+            if (affected.has(Number(meta?.video_id))) {
+              selectedVideoMeta[key] = { ...meta, jav_id: null, jav_code: '' }
+            }
+          }
+          return {
+            selectedVideoMeta,
+            videos: state.videos.map((video) =>
+              affected.has(video.id)
+                ? applyScrapeOverrideToVideo(video, JAV_SCRAPE_OVERRIDE_SKIP)
+                : video
+            ),
+          }
+        })
+      }
+      await Promise.all(
+        Object.values(lists).map((list) => list.reconcile(undefined, { silent: true }))
+      )
+      return result
+    },
     removeVideoLocations: (keys) => {
       const deletedKeys = new Set(keys.filter(Boolean))
       if (deletedKeys.size === 0) return

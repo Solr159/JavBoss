@@ -64,6 +64,10 @@ test(
     await click(option('Censored'))
     await click(submit)
     await waitFor(`!${submit} && window.testStore.getState().javItems.length===0`)
+    const ops = `document.querySelector('[aria-label="Selected JAV items"]')`
+    await waitFor(`!document.querySelector('[role=dialog]')`)
+    await click(`document.querySelector('button[aria-label="Selection actions"]')`)
+    await waitFor(`${ops}?.checkVisibility() && ${ops}.querySelectorAll('li').length === 2`)
     assert.deepEqual(await evaluate('window.saves[1]'), {
       ids: [1, 2],
       studio_id: 9,

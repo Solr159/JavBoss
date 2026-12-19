@@ -190,7 +190,6 @@ export default function useJavSelection({
         setTagsOpen(false)
         setOpsOpen(false)
         setTagChoices([])
-        setSelection(new Map())
         showToast(zh(`已给 ${ids.length} 部 JAV 添加标签`, `Added tags to ${ids.length} JAV items`))
       } finally {
         await useStore.getState().loadJavTags({ force: true })
@@ -218,7 +217,6 @@ export default function useJavSelection({
         setFavoritesOpen(false)
         setOpsOpen(false)
         setFavoriteChoices([])
-        setSelection(new Map())
         showToast(
           zh(
             `已将 ${ids.length} 部 JAV 加入 ${groupIds.length} 个收藏夹`,
@@ -272,7 +270,6 @@ export default function useJavSelection({
           const { updated } = await useStore.getState().saveJavMetadataBatch(ids, changes)
           setMetadataOpen(false)
           setOpsOpen(false)
-          setSelection(new Map())
           showToast(zh(`已更新 ${updated} 部 JAV`, `Updated ${updated} JAV items`))
         } catch (error) {
           setMetadataError(getErrorMessage(error))
