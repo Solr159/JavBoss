@@ -505,60 +505,8 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 			}
 			updates["cover_crop_position"] = position
 		}
-		if input.IsUncensored != nil {
-			updates["is_uncensored"] = *input.IsUncensored
-		} else if input.ClearMovieType {
-			updates["is_uncensored"] = nil
-		}
-		// Resolve draft names in the same transaction as the edited associations.
-		if input.StudioID == nil && strings.TrimSpace(input.StudioName) != "" {
-			studio, err := ensureStudioTx(tx, input.StudioName)
-			if err != nil {
-				return err
-			}
-			updates["studio_id"] = studio.ID
-			javRec.StudioID = &studio.ID
-		} else if input.StudioID != nil {
-			studioID := *input.StudioID
-			if studioID <= 0 {
-				updates["studio_id"] = nil
-				javRec.StudioID = nil
-			} else {
-				var studio models.JavStudio
-				if err := tx.Select("id").Where("id = ?", studioID).First(&studio).Error; err != nil {
-					return fmt.Errorf("find jav studio: %w", err)
-				}
-				updates["studio_id"] = studio.ID
-				javRec.StudioID = &studio.ID
-			}
-		}
-		if input.NoSeries != nil {
-			updates["no_series"] = *input.NoSeries
-		}
-		if input.NoSeries != nil && *input.NoSeries {
-			if (input.SeriesID != nil && *input.SeriesID != 0) || strings.TrimSpace(input.SeriesName) != "" {
-				return errors.New("no_series conflicts with a series")
-			}
-			updates["series_id"] = nil
-		} else if input.SeriesID == nil && strings.TrimSpace(input.SeriesName) != "" {
-			series, err := ensureSeriesWithStudioTx(tx, input.SeriesName, javRec.StudioID)
-			if err != nil {
-				return err
-			}
-			updates["series_id"] = series.ID
-			updates["no_series"] = false
-		} else if input.SeriesID != nil {
-			seriesID := *input.SeriesID
-			if seriesID <= 0 {
-				updates["series_id"] = nil
-			} else {
-				var series models.JavSeries
-				if err := tx.Select("id").Where("id = ?", seriesID).First(&series).Error; err != nil {
-					return fmt.Errorf("find jav series: %w", err)
-				}
-				updates["series_id"] = series.ID
-				updates["no_series"] = false
-			}
+		if err := resolveJavMetadataTx(tx, input, javRec.StudioID, updates); err != nil {
+			return err
 		}
 		if len(updates) > 0 {
 			if err := tx.Model(&models.Jav{}).Where("id = ?", javID).Updates(updates).Error; err != nil {

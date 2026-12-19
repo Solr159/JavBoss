@@ -159,6 +159,7 @@ func RegisterRoutes(router gin.IRoutes) {
 	router.POST("/jav/title-translation/items", translateJavTitles)
 	router.GET("/jav/items/:id/sample-images/:index/:variant", getJavSampleImage)
 	router.GET("/jav/items/:id", getJavItem)
+	router.PATCH("/jav/items", updateJavMetadataBatch)
 	router.PUT("/jav/items/:id", updateJavItem)
 	router.DELETE("/jav/items/:id/videos", deleteJavVideos)
 	router.POST("/jav/tags", createJavTag)

@@ -34,6 +34,8 @@ export default function useJavSelection({
     []
   )
   const [opsOpen, setOpsOpen] = useState(false)
+  const [metadataOpen, setMetadataOpen] = useState(false)
+  const [metadataError, setMetadataError] = useState('')
   const [tagsOpen, setTagsOpen] = useState(false)
   const [tagChoices, setTagChoices] = useState([])
   const [favoritesOpen, setFavoritesOpen] = useState(false)
@@ -44,6 +46,7 @@ export default function useJavSelection({
   useEffect(() => {
     if (selection.size > 0) return
     setOpsOpen(false)
+    setMetadataOpen(false)
     setTagsOpen(false)
     setTagChoices([])
     setFavoritesOpen(false)
@@ -249,6 +252,32 @@ export default function useJavSelection({
     closeOps: () => {
       if (!actionRef.current) setOpsOpen(false)
     },
+    metadataOpen: metadataOpen && selectedIds.size > 0,
+    metadataSaving: action === 'metadata',
+    metadataError,
+    openMetadata: () => {
+      if (actionRef.current) return
+      setMetadataError('')
+      setMetadataOpen(true)
+    },
+    closeMetadata: () => {
+      if (!actionRef.current) setMetadataOpen(false)
+    },
+    applyMetadata: (changes) =>
+      runAction('metadata', async () => {
+        const ids = Array.from(selectedIds)
+        if (!ids.length) return
+        setMetadataError('')
+        try {
+          const { updated } = await useStore.getState().saveJavMetadataBatch(ids, changes)
+          setMetadataOpen(false)
+          setOpsOpen(false)
+          setSelection(new Map())
+          showToast(zh(`已更新 ${updated} 部 JAV`, `Updated ${updated} JAV items`))
+        } catch (error) {
+          setMetadataError(getErrorMessage(error))
+        }
+      }),
     openTags: () => {
       if (actionRef.current) return
       useStore.getState().loadJavTags()

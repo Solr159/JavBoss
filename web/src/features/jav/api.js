@@ -2,6 +2,16 @@ import { apiFetch, jsonHeaders, apiError } from '@/api/client'
 import { zh } from '@/utils/i18n'
 import { fetchLibraryMutation } from '@/query/libraryInvalidation'
 
+export async function updateJavMetadataBatch(ids, changes) {
+  const res = await fetchLibraryMutation('/jav/items', {
+    method: 'PATCH',
+    headers: jsonHeaders,
+    body: JSON.stringify({ ...changes, ids }),
+  })
+  if (!res.ok) throw await apiError(res)
+  return res.json()
+}
+
 export function translateJavTitles(ids, options) {
   return translateTexts('/jav/title-translation/items', ids, options)
 }

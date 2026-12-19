@@ -43,6 +43,7 @@ import { buildVideoFullPath } from '@/utils/display'
 import JavFavoriteModal from '@/features/favorites/components/JavFavoriteModal'
 import JavFavoriteManageModal from '@/features/favorites/components/JavFavoriteManageModal'
 import { zh } from '@/utils/i18n'
+import JavSelectionMetadataModal from '@/features/jav/components/JavSelectionMetadataModal'
 import JavSelectionOpsModal from '@/features/jav/components/JavSelectionOpsModal'
 import JavSelectionFavoritesModal from '@/features/favorites/components/JavSelectionFavoritesModal'
 import JavSelectionTagsModal from '@/features/tags/components/JavSelectionTagsModal'
@@ -961,9 +962,20 @@ export default function App() {
         playing={javSelection.playing}
         onRemoveSelected={javSelection.remove}
         onPlaySelected={javSelection.playSelected}
+        onOpenMetadata={javSelection.openMetadata}
         onOpenTags={javSelection.openTags}
         onOpenFavorites={javSelection.openFavorites}
       />
+
+      {javSelection.metadataOpen && (
+        <JavSelectionMetadataModal
+          selectedCount={javSelection.count}
+          saving={javSelection.metadataSaving}
+          error={javSelection.metadataError}
+          onClose={javSelection.closeMetadata}
+          onConfirm={javSelection.applyMetadata}
+        />
+      )}
 
       <JavSelectionFavoritesModal
         open={javSelection.favoritesOpen}
