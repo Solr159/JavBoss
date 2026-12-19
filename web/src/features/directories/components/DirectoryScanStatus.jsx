@@ -39,20 +39,20 @@ function ScanPanel({ directories, onManage, onTasks }) {
   return (
     <section
       aria-label={zh('目录扫描进度', 'Directory scan progress')}
-      className={`fixed bottom-[calc(2rem+2px+env(safe-area-inset-bottom))] right-4 z-50 max-w-[calc(100vw-2rem)] overflow-hidden border border-slate-200/90 bg-white text-slate-800 shadow-[0_6px_24px_-6px_rgba(15,23,42,0.2),0_2px_6px_rgba(15,23,42,0.05)] dark:border-ui-border dark:bg-ui-surface dark:text-ui-text dark:shadow-black/40 ${expanded ? 'w-72 rounded-xl' : 'rounded-full'}`}
+      className={`fixed bottom-[calc(2rem+2px+env(safe-area-inset-bottom))] right-4 z-50 max-w-[calc(100vw-2rem)] overflow-hidden border border-slate-200/90 bg-white text-slate-800 shadow-[0_6px_24px_-6px_rgba(15,23,42,0.2),0_2px_6px_rgba(15,23,42,0.05)] dark:border-ui-border dark:bg-ui-surface dark:text-ui-text dark:shadow-black/40 ${expanded ? 'w-[264px] rounded-[10px]' : 'rounded-full'}`}
     >
       <div className="flex items-center bg-gradient-to-r from-blue-50 to-white dark:from-ui-blue-surface dark:to-ui-surface">
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="flex flex-1 items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-colors hover:text-ui-primary-hover focus-visible:outline-offset-[-3px] dark:hover:text-blue-300"
+          className="flex flex-1 items-center gap-1.5 px-3 py-2 text-[11px] font-medium leading-4 transition-colors hover:text-ui-primary-hover focus-visible:outline-offset-[-3px] dark:hover:text-blue-300"
         >
           <span
             aria-hidden
             className={`flex rounded-full ring-2 ring-inset ${stopping ? 'text-amber-500 ring-amber-500/20' : 'text-ui-primary ring-blue-500/20'}`}
           >
-            <CircularProgress size={14} thickness={5} color="inherit" disableShrink />
+            <CircularProgress size={12} thickness={5} color="inherit" disableShrink />
           </span>
           {title}
           {directories.length > 1 && (
@@ -76,17 +76,17 @@ function ScanPanel({ directories, onManage, onTasks }) {
         )}
       </div>
       {expanded && (
-        <ul className="max-h-[40vh] overflow-y-auto overscroll-contain text-xs">
+        <ul className="max-h-[40vh] overflow-y-auto overscroll-contain text-[11px] leading-4">
           {directories.map((dir) => {
             const path = displayHostPath(dir.path, useHostPaths)
             return (
               <li
                 key={dir.id}
-                className="space-y-1.5 border-t border-slate-100 px-3 py-2 dark:border-ui-border"
+                className="space-y-2 border-t border-slate-100 px-3 py-2.5 dark:border-ui-border"
               >
                 <div className="flex items-center gap-1.5">
                   <FolderOutlined
-                    sx={{ fontSize: 15 }}
+                    sx={{ fontSize: 14 }}
                     className="shrink-0 text-slate-400 dark:text-ui-secondary"
                   />
                   <span className="truncate font-medium" title={path}>
@@ -100,7 +100,7 @@ function ScanPanel({ directories, onManage, onTasks }) {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <dl className="grid flex-1 grid-cols-[auto_auto_auto] justify-between gap-1 text-[11px] leading-[14px]">
+                  <dl className="grid flex-1 grid-cols-[auto_auto_auto] justify-between gap-1 text-[10px] leading-[14px]">
                     {[
                       [zh('已扫描文件', 'Scanned'), dir.scanned_file_count],
                       [zh('已入库视频', 'In library'), dir.scanned_video_count],
@@ -108,14 +108,16 @@ function ScanPanel({ directories, onManage, onTasks }) {
                     ].map(([label, count]) => (
                       <div key={label}>
                         <dt className="text-slate-500 dark:text-ui-secondary">{label}</dt>
-                        <dd className="font-semibold tabular-nums">{Number(count) || 0}</dd>
+                        <dd className="mt-1 text-[11px] font-medium tabular-nums">
+                          {Number(count) || 0}
+                        </dd>
                       </div>
                     ))}
                   </dl>
                   <button
                     type="button"
                     onClick={() => onTasks(dir)}
-                    className="shrink-0 rounded-md bg-blue-50 px-2 py-1 text-[11px] font-medium text-ui-primary-hover transition-colors hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
+                    className="shrink-0 rounded bg-blue-50 px-1 py-0.5 text-[10px] font-normal text-ui-primary-hover transition-colors hover:bg-blue-100 dark:bg-ui-blue-surface dark:text-blue-300 dark:hover:bg-ui-blue-hover"
                   >
                     {zh('刮削任务', 'Scrape tasks')}
                   </button>
