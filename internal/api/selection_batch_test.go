@@ -8,8 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"javboss/internal/models"
 )
@@ -90,7 +92,26 @@ func TestDeleteVideoLocationsBatch(t *testing.T) {
 			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
 		}
 	}
-	rec := post(`{"items":[{"video_id":1,"location_id":1},{"video_id":999,"location_id":2}]}`)
+	// A slow deletion must still return both the deleted and failed locations.
+	if err := conn.Callback().Delete().Before("gorm:delete").Register("test:slow_location_delete", func(tx *gorm.DB) {
+		if tx.Statement.Table == "video_location" {
+			time.Sleep(150 * time.Millisecond)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(router)
+	server.Config.WriteTimeout = 50 * time.Millisecond
+	server.Start()
+	defer server.Close()
+	client := server.Client()
+	client.Timeout = 5 * time.Second
+	body := `{"items":[{"video_id":1,"location_id":1},{"video_id":999,"location_id":2}]}`
+	response, err := client.Post(server.URL+"/videos/locations/delete", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("slow bulk deletion lost its response: %v", err)
+	}
+	defer response.Body.Close()
 	var result struct {
 		Deleted []int64 `json:"deleted_location_ids"`
 		Failed  []struct {
@@ -98,8 +119,11 @@ func TestDeleteVideoLocationsBatch(t *testing.T) {
 			Reason     string `json:"error_en"`
 		} `json:"failed"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || rec.Code != 200 || len(result.Deleted) != 1 || result.Deleted[0] != 1 || len(result.Failed) != 1 || result.Failed[0].LocationID != 2 || result.Failed[0].Reason == "" {
-		t.Fatalf("result: %d %s err=%v", rec.Code, rec.Body, err)
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || len(result.Deleted) != 1 || result.Deleted[0] != 1 || len(result.Failed) != 1 || result.Failed[0].LocationID != 2 || result.Failed[0].Reason == "" {
+		t.Fatalf("result: %d %+v", response.StatusCode, result)
 	}
 	var locations []models.VideoLocation
 	if err := conn.Find(&locations).Error; err != nil || len(locations) != 1 || locations[0].ID != 2 {

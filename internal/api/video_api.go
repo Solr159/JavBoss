@@ -1363,6 +1363,9 @@ func deleteVideoLocationsBatch(c *gin.Context) {
 		}
 		seen[item.LocationID] = true
 	}
+	if !disableCleanupWriteDeadline(c) {
+		return
+	}
 	deleted := make([]int64, 0, len(req.Items))
 	failed := make([]gin.H, 0)
 	ctx := c.Request.Context()
