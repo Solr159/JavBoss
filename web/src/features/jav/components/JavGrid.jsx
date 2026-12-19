@@ -4,10 +4,18 @@ import useJavTitleTranslation, {
   useJavSeriesTranslation,
 } from '@/features/jav/hooks/useJavTitleTranslation'
 import { useState, useMemo } from 'react'
+import { useEventCallback } from '@mui/material/utils'
 import { zh } from '@/utils/i18n'
 import JavCard from '@/features/jav/components/JavCard'
 import { CoverPreviewModal } from '@/features/jav/components/CoverPreviewModal'
 import { JavVideoManagerModal } from '@/features/jav/components/JavVideoManagerModal'
+
+// Grid events need the latest route and selection without invalidating unchanged cards.
+// An absent action also controls whether its button is shown.
+function useCardAction(handler) {
+  const callback = useEventCallback(handler)
+  return handler && callback
+}
 
 export default function JavGrid({
   items,
@@ -33,8 +41,6 @@ export default function JavGrid({
   openFileLabel,
   onOpenScreenshots,
   onManageVideoPlay,
-  onManageVideoPlayAtTime,
-  onManageVideoCoverChanged,
   onManageVideoOpenFile,
   onManageVideoRevealFile,
   onManageVideoOpenTagPicker,
@@ -68,6 +74,26 @@ export default function JavGrid({
     handleIdolPreviewUpdated,
     handleSeriesPreviewUpdated,
   } = useJavPreviews()
+  const cardActions = {
+    onToggleSelect: useCardAction(onToggleSelect),
+    onPlay: useCardAction(onPlay),
+    onIdolClick: useCardAction(onIdolClick),
+    onOpenFavorites: useCardAction(onOpenFavorites),
+    onOpenJavFavorites: useCardAction(onOpenJavFavorites),
+    onOpenStudioFavorites: useCardAction(onOpenStudioFavorites),
+    onOpenSeriesFavorites: useCardAction(onOpenSeriesFavorites),
+    onPrefixClick: useCardAction(onPrefixClick),
+    onStudioClick: useCardAction(onStudioClick),
+    onSeriesClick: useCardAction(onSeriesClick),
+    onTagClick: useCardAction(onTagClick),
+    onOpenFile: useCardAction(onOpenFile),
+    onOpenScreenshots: useCardAction(onOpenScreenshots),
+    loadIdolPreview: useCardAction(loadIdolPreview),
+    loadStudioPreview: useCardAction(loadStudioPreview),
+    loadSeriesPreview: useCardAction(loadSeriesPreview),
+    onIdolPreviewUpdated: useCardAction(handleIdolPreviewUpdated),
+    onSeriesPreviewUpdated: useCardAction(handleSeriesPreviewUpdated),
+  }
   const [coverPreview, setCoverPreview] = useState(null)
   const [videoManagerItem, setVideoManagerItem] = useState(null)
   const activeVideoManagerItem = useMemo(() => {
@@ -122,43 +148,15 @@ export default function JavGrid({
         {displayItems.map((item) => (
           <JavCard
             key={item.id || item.code}
+            {...cardActions}
             portrait={portrait}
             highSaturationTags={highSaturationTags}
             item={item}
             checked={selectedIds?.has(Number(item.id)) || false}
-            onToggleSelect={onToggleSelect}
             selectionDisabled={selectionDisabled}
-            onPlay={onPlay}
             buildJavUrl={buildJavUrl}
-            onIdolClick={onIdolClick}
-            onOpenFavorites={onOpenFavorites}
-            onOpenJavFavorites={onOpenJavFavorites}
-            onOpenStudioFavorites={onOpenStudioFavorites}
-            onOpenSeriesFavorites={onOpenSeriesFavorites}
-            onPrefixClick={onPrefixClick}
-            onStudioClick={onStudioClick}
-            onSeriesClick={onSeriesClick}
-            onTagClick={onTagClick}
-            onOpenFile={onOpenFile}
             openFileLabel={openFileLabel}
-            onOpenScreenshots={onOpenScreenshots}
             onOpenVideoManager={setVideoManagerItem}
-            onManageVideoPlay={onManageVideoPlay}
-            onManageVideoPlayAtTime={onManageVideoPlayAtTime}
-            onManageVideoCoverChanged={onManageVideoCoverChanged}
-            onManageVideoOpenFile={onManageVideoOpenFile}
-            onManageVideoRevealFile={onManageVideoRevealFile}
-            onManageVideoOpenTagPicker={onManageVideoOpenTagPicker}
-            onManageVideoOpenScreenshots={onManageVideoOpenScreenshots}
-            onManageVideoOpenScrapeSettings={onManageVideoOpenScrapeSettings}
-            onManageVideoRename={onManageVideoRename}
-            onManageVideoDelete={onManageVideoDelete}
-            onManageVideoTagClick={onManageVideoTagClick}
-            loadIdolPreview={loadIdolPreview}
-            loadStudioPreview={loadStudioPreview}
-            loadSeriesPreview={loadSeriesPreview}
-            onIdolPreviewUpdated={handleIdolPreviewUpdated}
-            onSeriesPreviewUpdated={handleSeriesPreviewUpdated}
             onOpenCoverPreview={setCoverPreview}
             preferChineseName={preferChineseName}
             titleMaxRows={titleMaxRows}

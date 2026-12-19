@@ -737,3 +737,51 @@ test(
     await waitFor(`document.querySelector('[aria-labelledby="jav-detail-title-1"]')`)
   }
 )
+
+test(
+  'paging skips unchanged JAV cards while the next page is loading',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-jav-card-test',
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    const card = 'document.querySelector(".jav-card")'
+    const next = `document.querySelector('.jav-pagination-toolbar [aria-label="Next page"]')`
+    await waitFor(card)
+    // Count reads of a display field to detect renders even when React reuses the DOM.
+    await evaluate(`{
+      const original = window.fetch
+      window.fetch = async (input, init) => {
+        const url = new URL(input, location.origin)
+        if (url.pathname !== '/jav' || url.searchParams.get('offset') !== '24') return original(input, init)
+        await new Promise(resolve => {window.releasePage = resolve})
+        return Response.json({items:[{id:25, code:'ABC-025',title:'Second page',videos:[],idols:[],tags:[]}],total:25})
+      }
+      window.durationReads = 0
+      window.testStore.setState(state => ({
+        javTotal:25,
+        javItems:state.javItems.map(item=>({...item,get duration_min(){window.durationReads++;return 121}}))
+      }))
+    }`)
+    await waitFor(`window.durationReads > 0 && ${next}.getAttribute('aria-disabled') === 'false'`)
+    await evaluate(`window.durationReads = 0; ${next}.click()`)
+    await waitFor('window.releasePage')
+    assert.equal(await evaluate('window.durationReads'), 0)
+    await evaluate('window.releasePage()')
+    await waitFor(`${card}?.textContent.includes('ABC-025')`)
+    const checkbox = `${card}.querySelector('[role="checkbox"]')`
+    assert.equal(await evaluate(`${checkbox}.title`), 'Select')
+    await evaluate(`${checkbox}.click()`)
+    await waitFor(`${checkbox}.getAttribute('aria-checked') === 'true'`)
+    assert.equal(await evaluate(`${checkbox}.title`), 'Deselect')
+    const point = await evaluate(`(() => {
+      const icon = ${card}.querySelector('[aria-label="Duration"]')
+      icon.scrollIntoView({ block: 'center' })
+      const rect = icon.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })()`)
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+    await waitFor(`document.querySelector('[role="tooltip"]')?.textContent === 'Duration'`)
+  }
+)

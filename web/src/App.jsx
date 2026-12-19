@@ -1,3 +1,4 @@
+import { useEventCallback } from '@mui/material/utils'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore, videoSelectionKey } from '@/store'
 import { useState, useEffect, useCallback } from 'react'
@@ -493,6 +494,7 @@ export default function App() {
   const resetStudioDetailFilters =
     isJavMode && ['idol', 'studio', 'series'].includes(javTab) && !javDetailId
 
+  const navigateToJavDetail = useEventCallback(openJavDetail)
   const javCardActions = {
     onPlay: handleJavPlay,
     onOpenFile: handleJavOpenFile,
@@ -703,7 +705,7 @@ export default function App() {
 
       <main className={`page-main w-full pt-0 ${isJavMode && javTab === 'list' ? 'pb-0' : 'pb-6'}`}>
         <StudioDetailNavigationContext.Provider value={openStudioDetail}>
-          <JavDetailNavigationContext.Provider value={openJavDetail}>
+          <JavDetailNavigationContext.Provider value={navigateToJavDetail}>
             {activeError && (
               <div
                 role="alert"

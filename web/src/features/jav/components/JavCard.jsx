@@ -1,5 +1,5 @@
 import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import Tooltip from '@/shared/ui/Tooltip'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
 import JavCoverCropModal from '@/features/jav/components/JavCoverCropModal'
@@ -29,7 +29,7 @@ import { MovieEdit } from '@mui/icons-material'
 import { JavItemEditors } from '@/features/jav/components/JavItemEditors'
 import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 
-export default function JavCard(props) {
+function JavCard(props) {
   const { portrait = false, highSaturationTags = true } = props
   const [coverCropEditorOpen, setCoverCropEditorOpen] = useState(false)
   const coverButtonSizeClassName = portrait ? 'h-7 w-7' : 'h-8 w-8'
@@ -308,37 +308,32 @@ export default function JavCard(props) {
               </span>
             </Tooltip>
             {selectable ? (
-              <Tooltip
-                title={checked ? zh('取消选择', 'Deselect') : zh('选择', 'Select')}
-                placement="top"
-                arrow
+              <button
+                type="button"
+                title={checked ? zh('取消选中', 'Deselect') : zh('选中', 'Select')}
+                role="checkbox"
+                aria-checked={checked}
+                aria-label={zh(`选择 ${code || item.title}`, `Select ${code || item.title}`)}
+                disabled={selectionDisabled}
+                onKeyDown={(event) => {
+                  if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+                }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onToggleSelect(item)
+                }}
+                className={`jav-card-cover-action card-hover-focus-visible flex ${coverSmallButtonSizeClassName} shrink-0 items-center justify-center rounded-full bg-black/65 shadow-lg shadow-black/40 transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:none)]:opacity-100 ${
+                  checked
+                    ? 'text-sky-300 opacity-100'
+                    : 'text-white opacity-0 group-hover:opacity-100'
+                }`}
               >
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={checked}
-                  aria-label={zh(`选择 ${code || item.title}`, `Select ${code || item.title}`)}
-                  disabled={selectionDisabled}
-                  onKeyDown={(event) => {
-                    if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onToggleSelect(item)
-                  }}
-                  className={`jav-card-cover-action card-hover-focus-visible flex ${coverSmallButtonSizeClassName} shrink-0 items-center justify-center rounded-full bg-black/65 shadow-lg shadow-black/40 transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:none)]:opacity-100 ${
-                    checked
-                      ? 'text-sky-300 opacity-100'
-                      : 'text-white opacity-0 group-hover:opacity-100'
-                  }`}
-                >
-                  {checked ? (
-                    <CheckBoxRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
-                  ) : (
-                    <CheckBoxOutlineBlankRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
-                  )}
-                </button>
-              </Tooltip>
+                {checked ? (
+                  <CheckBoxRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
+                ) : (
+                  <CheckBoxOutlineBlankRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
+                )}
+              </button>
             ) : null}
           </div>
           {externalLinks.length > 0 ? (
@@ -386,16 +381,15 @@ export default function JavCard(props) {
               </div>
             </div>
           ) : null}
-          <Tooltip title={zh('编辑 JAV', 'Edit JAV')}>
-            <button
-              type="button"
-              className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-edit right-[4.5rem]' : 'right-[5.5rem]'}`}
-              aria-label={zh('编辑 JAV', 'Edit JAV')}
-              onClick={handleOpenEditor}
-            >
-              <MovieEdit sx={{ fontSize: portrait ? 16 : 18 }} />
-            </button>
-          </Tooltip>
+          <button
+            title={zh('编辑 JAV 信息', 'Edit JAV info')}
+            type="button"
+            className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-edit right-[4.5rem]' : 'right-[5.5rem]'}`}
+            aria-label={zh('编辑 JAV', 'Edit JAV')}
+            onClick={handleOpenEditor}
+          >
+            <MovieEdit sx={{ fontSize: portrait ? 16 : 18 }} />
+          </button>
           <button
             type="button"
             className={`jav-card-cover-action card-modal-trigger card-hover-focus-visible absolute top-2 z-10 flex ${coverButtonSizeClassName} items-center justify-center rounded-full bg-black/65 text-white opacity-0 shadow-lg shadow-black/40 transition hover:bg-black/80 group-hover:opacity-100 ${portrait ? 'jav-card-portrait-cover-action jav-card-cover-tags right-10' : 'right-12'}`}
@@ -711,3 +705,5 @@ export default function JavCard(props) {
     </>
   )
 }
+
+export default memo(JavCard)
