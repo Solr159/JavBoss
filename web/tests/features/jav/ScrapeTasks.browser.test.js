@@ -76,14 +76,15 @@ test(
  window.EventSource=class {constructor(url){if(url!='/jav/scrape/events')return new Source(url);window.events=this}close(){}};
  window.updated=false;
  window.directoryReads=0;
- const started=Date.now()-5000;
+ const started=Date.now()-5000
+ window.scanFinish=started+7000;
  window.fetch=async (input,init)=>{
  const url=new URL(input,location.origin)
  if(url.pathname==='/directories'){
  window.directoryReads++
  return Response.json([{id:8,path:'/media/test',enabled:true}])
  }
- const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?started+7000:0}
+ const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?window.scanFinish:0}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
  const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
@@ -119,6 +120,8 @@ test(
       "dialog.querySelector('section').textContent.includes('Rescan this directory to retry.')"
     assert.equal(await evaluate(retryHint), false)
     assert.equal(await evaluate(heading), 'Processing')
+    const finishedAt = "dialog.querySelector('section time')"
+    assert.equal(await evaluate(finishedAt), null)
     assert.equal(
       await evaluate(
         'dialog.textContent.includes("/media/test") && !dialog.querySelector(\'[aria-label="Directory"]\') && list.clientHeight>0 && list.scrollTop===420 && topBefore<list.getBoundingClientRect().top'
@@ -147,6 +150,11 @@ test(
       await evaluate("dialog.querySelector('section').textContent.includes('Elapsed 61:07')")
     )
     assert.equal(await evaluate(heading), 'Last scrape')
+    assert.equal(
+      await evaluate(finishedAt + '.dateTime'),
+      await evaluate('new Date(scanFinish).toISOString()')
+    )
+    assert.match(await evaluate(finishedAt + '.innerText'), /^Finished at .+\d{2}:\d{2}:\d{2}$/)
     assert.equal(await evaluate(retryHint), false)
     assert.equal(
       await evaluate(
@@ -491,6 +499,8 @@ test(
     await waitFor(dialog + `?.textContent.includes('No scrape history yet')`)
     await evaluate(button('Scrape now') + '.click()')
     await waitFor(button('Download cover…') + '?.disabled')
+    const finishedAt = dialog + ".querySelector('button[aria-expanded] time')"
+    assert.equal(await evaluate(finishedAt), null)
     await evaluate("window.files[0].status='pending_cover'; window.events.onmessage()")
     await waitFor(button('Awaiting cover download…') + '?.disabled')
     await evaluate("window.files[0].status='pending_enrichment'; window.events.onmessage()")
@@ -504,12 +514,22 @@ test(
     await evaluate("window.finish('failed')")
     await waitFor(button('Scrape again'))
     await waitFor(dialog + ".innerText.includes('Incomplete steps include Download cover')")
+    assert.ok(await evaluate(dialog + ".innerText.includes('Last scrape')"))
+    assert.equal(
+      await evaluate(finishedAt + '.dateTime'),
+      await evaluate('new Date(window.files[0].finished).toISOString()')
+    )
     await command('Emulation.setDeviceMetricsOverride', {
       width: 360,
       height: 720,
       deviceScaleFactor: 1,
       mobile: false,
     })
+    assert.ok(
+      await evaluate(
+        `${finishedAt}.getBoundingClientRect().right <= ${dialog}.getBoundingClientRect().right`
+      )
+    )
     const editor = `document.querySelector('[role="dialog"][aria-label="Scrape Settings"]')`
     assert.equal(await evaluate(dialog + ".querySelector('input')"), null)
     await evaluate(dialog + `.querySelector('[aria-haspopup="dialog"]').click()`)

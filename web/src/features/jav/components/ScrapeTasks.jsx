@@ -131,6 +131,27 @@ function Duration({ started, finished }) {
   return finished ? formatDuration(started, finished) : <LiveDuration started={started} />
 }
 
+const lastScrapeTitle = zh('上次刮削', 'Last scrape')
+const finishedAtFormat = new Intl.DateTimeFormat(zh('zh-CN', 'en-US'), {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+  hourCycle: 'h23',
+})
+
+function FinishedAt({ finished }) {
+  if (!(finished > 0)) return null
+  const date = new Date(finished)
+  if (Number.isNaN(date.getTime())) return null
+  return (
+    <time
+      dateTime={date.toISOString()}
+      className="text-xs tabular-nums text-zinc-500 dark:text-ui-secondary"
+    >
+      {zh('结束于', 'Finished at')} {finishedAtFormat.format(date)}
+    </time>
+  )
+}
+
 const lookupRules = {
   censored: [
     zh('有码规则', 'Censored rule'),
@@ -240,10 +261,13 @@ export function VideoScrapeDetails({ task, expanded, onToggle, current }) {
         aria-expanded={expanded}
         onClick={onToggle}
       >
-        <strong className="shrink-0 text-sm font-semibold">
-          {current ? zh('本次刮削', 'Current scrape') : zh('最近一次刮削', 'Last scrape')}
-        </strong>
-        <span className={tone(task.status)}>{label(task.status)}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <strong className="text-sm font-semibold">
+            {current ? zh('本次刮削', 'Current scrape') : lastScrapeTitle}
+          </strong>
+          <span className={tone(task.status)}>{label(task.status)}</span>
+          {!current && <FinishedAt finished={task.finished} />}
+        </span>
         <span className="ml-auto shrink-0 tabular-nums text-zinc-500 dark:text-ui-secondary">
           <TaskClock active={!!task.started && !task.finished}>
             <Duration started={task.started} finished={task.finished} />
@@ -569,15 +593,18 @@ export default function ScrapeTasks({ directoryId }) {
           <section className="shrink-0 space-y-1.5 rounded-lg border px-2.5 py-2 text-xs dark:border-ui-border">
             <div className="flex min-h-6 items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
-                <strong className="min-w-0 flex-1 truncate">
-                  {active ? (
-                    <span className={tone('running')}>{zh('正在处理', 'Processing')}</span>
-                  ) : (
-                    zh('最近一次刮削', 'Last scrape')
-                  )}
-                  {page.scan.status === 'canceled' && zh(' · 已取消', ' · Canceled')}
-                  {page.scan.status === 'failed' && zh(' · 异常', ' · Failed')}
-                </strong>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <strong>
+                    {active ? (
+                      <span className={tone('running')}>{zh('正在处理', 'Processing')}</span>
+                    ) : (
+                      lastScrapeTitle
+                    )}
+                    {page.scan.status === 'canceled' && zh(' · 已取消', ' · Canceled')}
+                    {page.scan.status === 'failed' && zh(' · 异常', ' · Failed')}
+                  </strong>
+                  {!active && <FinishedAt finished={page.scan.finished} />}
+                </div>
               )}
               {active && (
                 <button
