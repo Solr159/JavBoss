@@ -12,29 +12,10 @@ import { JavVideoManagerModal } from '@/features/jav/components/JavVideoManagerM
 export default function JavGrid({
   items,
   selectedIds,
-  onToggleSelect,
   selectionDisabled = false,
   columns = 0,
-  titleMaxRows = 2,
-  idolTagMaxRows = 2,
-  tagMaxRows = 2,
-  buildJavUrl,
-  onPlay,
-  onIdolClick,
-  onOpenFavorites,
-  onOpenJavFavorites,
-  onOpenStudioFavorites,
-  onOpenSeriesFavorites,
-  onPrefixClick,
-  onStudioClick,
-  onSeriesClick,
-  onTagClick,
-  onOpenFile,
   openFileLabel,
-  onOpenScreenshots,
   onManageVideoPlay,
-  onManageVideoPlayAtTime,
-  onManageVideoCoverChanged,
   onManageVideoOpenFile,
   onManageVideoRevealFile,
   onManageVideoOpenTagPicker,
@@ -43,6 +24,7 @@ export default function JavGrid({
   onManageVideoRename,
   onManageVideoDelete,
   onManageVideoTagClick,
+  ...cardActions
 }) {
   const translation = useJavTitleTranslation(items)
   const seriesItems = useMemo(
@@ -50,24 +32,8 @@ export default function JavGrid({
     [items]
   )
   const seriesTranslation = useJavSeriesTranslation(seriesItems)
-  const {
-    portrait,
-    highSaturationTags,
-    preferChineseName,
-    hideStudio,
-    hideSeries,
-    hideIdols,
-    hideTags,
-    showFullFavoriteRating,
-    displayItems,
-  } = useJavPresentation(items)
-  const {
-    loadIdolPreview,
-    loadStudioPreview,
-    loadSeriesPreview,
-    handleIdolPreviewUpdated,
-    handleSeriesPreviewUpdated,
-  } = useJavPreviews()
+  const presentation = useJavPresentation()
+  const previews = useJavPreviews()
   const [coverPreview, setCoverPreview] = useState(null)
   const [videoManagerItem, setVideoManagerItem] = useState(null)
   const activeVideoManagerItem = useMemo(() => {
@@ -83,14 +49,14 @@ export default function JavGrid({
       }) || videoManagerItem
     )
   }, [items, videoManagerItem])
-  const hasItems = Array.isArray(displayItems) && displayItems.length > 0
+  const hasItems = Array.isArray(items) && items.length > 0
   const columnCount = Number.isFinite(Number(columns)) ? Math.floor(Number(columns)) : 0
   const fixedColumnCount = columnCount > 0 ? Math.min(columnCount, 12) : 0
   const gridClassName = 'grid gap-4'
   const gridStyle = fixedColumnCount
     ? { gridTemplateColumns: `repeat(${fixedColumnCount}, minmax(0, 1fr))` }
     : {
-        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${portrait ? '11rem' : '19rem'}), 1fr))`,
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${presentation.portrait ? '11rem' : '19rem'}), 1fr))`,
       }
 
   if (!hasItems) {
@@ -119,56 +85,18 @@ export default function JavGrid({
           )
       )}
       <div className={gridClassName} style={gridStyle}>
-        {displayItems.map((item) => (
+        {items.map((item) => (
           <JavCard
             key={item.id || item.code}
-            portrait={portrait}
-            highSaturationTags={highSaturationTags}
+            {...cardActions}
+            {...presentation}
+            {...previews}
             item={item}
             checked={selectedIds?.has(Number(item.id)) || false}
-            onToggleSelect={onToggleSelect}
             selectionDisabled={selectionDisabled}
-            onPlay={onPlay}
-            buildJavUrl={buildJavUrl}
-            onIdolClick={onIdolClick}
-            onOpenFavorites={onOpenFavorites}
-            onOpenJavFavorites={onOpenJavFavorites}
-            onOpenStudioFavorites={onOpenStudioFavorites}
-            onOpenSeriesFavorites={onOpenSeriesFavorites}
-            onPrefixClick={onPrefixClick}
-            onStudioClick={onStudioClick}
-            onSeriesClick={onSeriesClick}
-            onTagClick={onTagClick}
-            onOpenFile={onOpenFile}
             openFileLabel={openFileLabel}
-            onOpenScreenshots={onOpenScreenshots}
             onOpenVideoManager={setVideoManagerItem}
-            onManageVideoPlay={onManageVideoPlay}
-            onManageVideoPlayAtTime={onManageVideoPlayAtTime}
-            onManageVideoCoverChanged={onManageVideoCoverChanged}
-            onManageVideoOpenFile={onManageVideoOpenFile}
-            onManageVideoRevealFile={onManageVideoRevealFile}
-            onManageVideoOpenTagPicker={onManageVideoOpenTagPicker}
-            onManageVideoOpenScreenshots={onManageVideoOpenScreenshots}
-            onManageVideoOpenScrapeSettings={onManageVideoOpenScrapeSettings}
-            onManageVideoRename={onManageVideoRename}
-            onManageVideoDelete={onManageVideoDelete}
-            onManageVideoTagClick={onManageVideoTagClick}
-            loadIdolPreview={loadIdolPreview}
-            loadStudioPreview={loadStudioPreview}
-            loadSeriesPreview={loadSeriesPreview}
-            onIdolPreviewUpdated={handleIdolPreviewUpdated}
-            onSeriesPreviewUpdated={handleSeriesPreviewUpdated}
             onOpenCoverPreview={setCoverPreview}
-            preferChineseName={preferChineseName}
-            titleMaxRows={titleMaxRows}
-            idolTagMaxRows={idolTagMaxRows}
-            tagMaxRows={tagMaxRows}
-            hideStudio={hideStudio}
-            hideSeries={hideSeries}
-            hideIdols={hideIdols}
-            hideTags={hideTags}
-            showFullFavoriteRating={showFullFavoriteRating}
           />
         ))}
       </div>

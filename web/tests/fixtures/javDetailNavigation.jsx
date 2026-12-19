@@ -9,7 +9,7 @@ import JavGrid from '@/features/jav/components/JavGrid'
 import JavDetailRoute from '@/features/jav/components/JavDetailRoute'
 import JavStudioDetailModal from '@/features/jav/components/JavStudioDetailModal'
 import { useStore } from '@/store'
-import { buildUrlFromState } from '@/utils/urlState'
+import useLibraryLinks from '@/navigation/useLibraryLinks'
 import { navigationRoute } from '@/navigation/queryState'
 import '@/index.css'
 
@@ -72,9 +72,9 @@ function Fixture() {
     route.navigateFromJavDetail(() =>
       useStore.getState().navigateToRoute({ ...state, jav: { ...state.jav, ...filters } })
     )
+  const { buildRelatedJavUrl } = useLibraryLinks(route.pathname)
   const actions = {
-    buildJavUrl: (options) =>
-      buildUrlFromState({ ...state, jav: { ...state.jav, ...options } }, location.pathname),
+    buildJavUrl: buildRelatedJavUrl,
     onStudioClick: (value) => select({ studioId: value.id }),
     onSeriesClick: (value) => select({ seriesId: value.id }),
     onIdolClick: (value) =>

@@ -22,60 +22,37 @@ function SortText({ option, value, className = '' }) {
 }
 
 export default function JavView({
-  javPage,
-  javLastPage,
-  javTotal,
-  javHasPrev,
-  javHasNext,
-  javLoading,
-  javRandomMode,
+  list,
+  selection,
+  cardActions,
+  buildJavUrl,
+  buildJavListUrl,
   javResolvedSort,
   javSortSource,
-  buildJavUrl,
-  setJavPage,
   setJavTempSort,
-  javItems,
-  selectedJavIds,
-  onToggleSelect,
-  onPlayPage,
-  onPlayAll,
-  bulkActionBusy,
   bulkPlaybackEnabled,
   javGridColumns,
   javTitleMaxRows,
   javIdolTagMaxRows,
   javTagMaxRows,
-  onPlay,
-  onIdolClick,
-  onOpenFavorites,
-  onOpenJavFavorites,
-  onOpenStudioFavorites,
-  onOpenSeriesFavorites,
-  onPrefixClick,
-  onStudioClick,
-  onSeriesClick,
-  onTagClick,
-  onOpenFile,
-  openFileLabel,
-  onRevealFile,
-  onOpenScreenshots,
-  onManageVideoPlay,
-  onManageVideoPlayAtTime,
-  onManageVideoCoverChanged,
-  onManageVideoOpenFile,
-  onManageVideoRevealFile,
-  onManageVideoOpenTagPicker,
-  onManageVideoOpenScreenshots,
-  onManageVideoOpenScrapeSettings,
-  onManageVideoRename,
-  onManageVideoDelete,
-  onManageVideoTagClick,
-  waterfallMode,
   onWaterfallModeChange,
-  onLoadMore,
-  loadingMore,
-  hasMore,
 }) {
+  const {
+    page: javPage,
+    lastPage: javLastPage,
+    totalItems: javTotal,
+    hasPrev: javHasPrev,
+    hasNext: javHasNext,
+    loading: javLoading,
+    randomMode: javRandomMode,
+    items: javItems,
+    setPage: setJavPage,
+    waterfallMode,
+    onLoadMore,
+    loadingMore,
+    hasMore,
+  } = list
+  const { selectedIds, toggle, playPage, playAll, busy } = selection
   const [sortAnchorEl, setSortAnchorEl] = useState(null)
   const effectiveSort = javResolvedSort
   const currentOption = findSortOption(JAV_SORT_OPTIONS, effectiveSort) || JAV_SORT_OPTIONS[0]
@@ -95,7 +72,7 @@ export default function JavView({
 
   return (
     <div className="jav-list-layout">
-      <JavIdolSidebar buildJavUrl={buildJavUrl} />
+      <JavIdolSidebar buildJavUrl={buildJavListUrl} />
       <div className="jav-list-content min-w-0">
         <div className="jav-pagination-toolbar sticky-pagination mb-4">
           <Pagination
@@ -124,10 +101,10 @@ export default function JavView({
                 label={zh('批量播放', 'Bulk playback')}
                 hasItems={Number(javRandomMode ? javItems.length : javTotal) > 0}
                 pageSelectable={javItems.some((item) => Number(item?.id) > 0)}
-                busy={bulkActionBusy || javLoading}
+                busy={busy || javLoading}
                 bulkPlaybackEnabled={bulkPlaybackEnabled}
-                onPlayPage={onPlayPage}
-                onPlayAll={onPlayAll}
+                onPlayPage={playPage}
+                onPlayAll={playAll}
               />
             }
           />
@@ -225,39 +202,14 @@ export default function JavView({
           <div>
             <JavGrid
               items={javItems}
-              selectedIds={selectedJavIds}
-              onToggleSelect={onToggleSelect}
-              selectionDisabled={bulkActionBusy}
+              selectedIds={selectedIds}
+              onToggleSelect={toggle}
+              selectionDisabled={busy}
               columns={javGridColumns}
               titleMaxRows={javTitleMaxRows}
               idolTagMaxRows={javIdolTagMaxRows}
               tagMaxRows={javTagMaxRows}
-              buildJavUrl={buildJavUrl}
-              onPlay={onPlay}
-              onIdolClick={onIdolClick}
-              onOpenFavorites={onOpenFavorites}
-              onOpenJavFavorites={onOpenJavFavorites}
-              onOpenStudioFavorites={onOpenStudioFavorites}
-              onOpenSeriesFavorites={onOpenSeriesFavorites}
-              onPrefixClick={onPrefixClick}
-              onStudioClick={onStudioClick}
-              onSeriesClick={onSeriesClick}
-              onTagClick={onTagClick}
-              onOpenFile={onOpenFile}
-              openFileLabel={openFileLabel}
-              onRevealFile={onRevealFile}
-              onOpenScreenshots={onOpenScreenshots}
-              onManageVideoPlay={onManageVideoPlay}
-              onManageVideoPlayAtTime={onManageVideoPlayAtTime}
-              onManageVideoCoverChanged={onManageVideoCoverChanged}
-              onManageVideoOpenFile={onManageVideoOpenFile}
-              onManageVideoRevealFile={onManageVideoRevealFile}
-              onManageVideoOpenTagPicker={onManageVideoOpenTagPicker}
-              onManageVideoOpenScreenshots={onManageVideoOpenScreenshots}
-              onManageVideoOpenScrapeSettings={onManageVideoOpenScrapeSettings}
-              onManageVideoRename={onManageVideoRename}
-              onManageVideoDelete={onManageVideoDelete}
-              onManageVideoTagClick={onManageVideoTagClick}
+              {...cardActions}
             />
           </div>
         )}

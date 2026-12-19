@@ -172,8 +172,8 @@ test(
           transform(code, id) {
             if (!id.endsWith('/JavCard.jsx')) return
             return code.replace(
-              'export default function JavCard(props) {',
-              'export default function JavCard(props) { window.cardRenders = (window.cardRenders || 0) + 1;'
+              'function JavCard(props) {',
+              'function JavCard(props) { window.cardRenders = (window.cardRenders || 0) + 1;'
             )
           },
         },

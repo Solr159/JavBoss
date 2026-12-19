@@ -98,32 +98,15 @@ export default function JavStudioDetailModal({
     loading ? undefined : seriesItems,
     applySeriesTranslation
   )
-  const searchOptions = {
-    page: 1,
-    search: '',
-    tab: 'list',
-    idolIds: [],
-    tagIds: [],
-    prefix: '',
-    favoriteRatingEnabled: false,
-    tempSort: '',
-    random: false,
-    soloOnly: false,
-    actorCounts: [],
-    movieType: '',
-  }
+  const translateSeries = useStore((state) => preferChineseSeries(state.config))
   const href = buildJavUrl({
-    ...searchOptions,
     studioId,
     studioName: item?.name || '',
-    seriesId: null,
   })
   const buildSeriesUrl = (series) =>
     buildJavUrl({
-      ...searchOptions,
-      studioId: null,
       seriesId: series.id,
-      seriesName: getSeriesDisplayName(series, preferChineseSeries(useStore.getState().config)),
+      seriesName: getSeriesDisplayName(series, translateSeries),
     })
   const handleStudioClick = (event) => {
     event.stopPropagation()

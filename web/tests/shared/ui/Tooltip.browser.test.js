@@ -130,7 +130,7 @@ test(
 )
 
 test(
-  'JAV edit restores focus after Escape without reopening its tooltip',
+  'JAV edit uses a native title and restores focus after Escape',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -146,7 +146,11 @@ test(
     assert.equal(await evaluate(`document.activeElement.getAttribute('aria-label')`), 'Edit JAV')
     await assertNoTooltip(evaluate)
     await pointAt(evaluate, command, '[aria-label="Edit JAV"]')
-    await waitFor(`document.querySelector('[role="tooltip"]')?.textContent === 'Edit JAV'`)
+    assert.equal(
+      await evaluate(`document.querySelector('[aria-label="Edit JAV"]').title`),
+      'Edit JAV info'
+    )
+    await assertNoTooltip(evaluate)
     // The pointer may stay on the trigger while the overlay opens and closes.
     await pointAt(evaluate, command, '[aria-label="Edit JAV"]', true)
     await waitFor(`document.querySelector('[aria-label="Edit JAV info"]')`)

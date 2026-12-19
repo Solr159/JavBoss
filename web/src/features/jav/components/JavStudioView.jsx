@@ -1,5 +1,5 @@
 import { preferChineseSeries, getSeriesDisplayName } from '@/features/jav/titleTranslation'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Popper } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
@@ -171,7 +171,7 @@ function JavStudioGrid({
   )
 }
 
-export function StudioCard({
+export const StudioCard = memo(function StudioCard({
   item,
   href,
   onSelectStudio,
@@ -184,7 +184,7 @@ export function StudioCard({
   previewZIndex = 1499,
 }) {
   const preferChinese = useStore((state) => preferChineseSeries(state.config))
-  const { loadSeriesPreview, handleSeriesPreviewUpdated } = useJavPreviews()
+  const { loadSeriesPreview, onSeriesPreviewUpdated } = useJavPreviews()
   const sampleCode = String(item?.sample_code || '').trim()
   const cover = sampleCode ? `/jav/${encodeURIComponent(sampleCode)}/cover` : null
   const name = item?.name || zh('未知片商', 'Unknown studio')
@@ -492,7 +492,7 @@ export function StudioCard({
             <SeriesCard
               item={previewSeries}
               onUpdated={(updated) => {
-                handleSeriesPreviewUpdated(updated)
+                onSeriesPreviewUpdated(updated)
                 setPreviewSeries((current) => ({ ...current, ...updated }))
               }}
               href={buildSeriesUrl?.(previewSeries)}
@@ -511,7 +511,7 @@ export function StudioCard({
       </Popper>
     </>
   )
-}
+})
 
 function JavStudioEditModal({ open, item, onClose, onSaved, onMerged }) {
   const [form, setForm] = useState(() => buildStudioEditForm(item))

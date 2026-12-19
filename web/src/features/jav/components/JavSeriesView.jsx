@@ -1,5 +1,5 @@
 import Tooltip from '@/shared/ui/Tooltip'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import { useStore } from '@/store'
 import { preferChineseSeries, getSeriesDisplayName } from '@/features/jav/titleTranslation'
@@ -122,7 +122,7 @@ function JavSeriesGrid({ items, onSelectSeries, onSelectStudio, onOpenFavorites,
   )
 }
 
-export function SeriesCard({
+export const SeriesCard = memo(function SeriesCard({
   item,
   href,
   onSelectSeries,
@@ -308,4 +308,4 @@ export function SeriesCard({
       </a>
     </>
   )
-}
+})

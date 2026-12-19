@@ -13,6 +13,8 @@ function fixture({ waterfall = false } = {}) {
     get,
     set,
     fields: {
+      page: 'page',
+      pageSize: 'limit',
       items: 'items',
       total: 'total',
       loading: 'loading',
@@ -204,4 +206,61 @@ test('silent edit refresh keeps the waterfall range and honors a concurrent scro
     f.get().items.map((item) => item.id),
     [2, 3, 4, 5, 6]
   )
+})
+
+test('the committed query hides old rows before loading and a failed new page stays retryable', async () => {
+  const f = fixture()
+  const view = () => f.select(f.get())
+  const first = f.load()
+  f.requests[0].resolve({ items: [{ id: 1 }, { id: 2 }], total: 4 })
+  await first
+  assert.equal(view().hasNext, true)
+  assert.equal(view().lastPage, 2)
+  f.set({ page: 2 })
+  assert.equal(view().loading, true)
+  assert.equal(view().hasMore, false)
+  assert.deepEqual(view().items, [])
+  const second = f.load()
+  f.requests[1].reject(new Error('offline'))
+  await second
+  assert.equal(view().loading, false)
+  assert.equal(view().error, 'offline')
+  assert.deepEqual(view().items, [])
+  const retry = f.load()
+  f.requests[2].resolve({ items: [{ id: 3 }], total: 3 })
+  await retry
+  assert.equal(view().error, null)
+  assert.deepEqual(view().items, [{ id: 3 }])
+  assert.equal(view().hasNext, false)
+  assert.equal(view().hasPrev, true)
+  f.set({ search: 'second' })
+  assert.equal(view().loading, true)
+  f.set({ search: 'first' })
+  assert.equal(view().loading, false)
+  f.set({ scope: 2 })
+  assert.equal(view().loading, true)
+})
+
+test('append and background refresh preserve visible rows and do not block the grid', async () => {
+  const f = fixture({ waterfall: true })
+  const view = () => f.select(f.get())
+  const first = f.load()
+  f.requests[0].resolve({ items: [{ id: 1 }, { id: 2 }], total: 4 })
+  await first
+  const item = view().items[0]
+  const more = f.loadMore()
+  assert.equal(view().loading, false)
+  assert.equal(view().loadingMore, true)
+  f.requests[1].resolve({ items: [{ id: 3 }, { id: 4 }], total: 4 })
+  await more
+  assert.equal(view().items[0], item)
+  assert.equal(view().hasMore, false)
+  const refresh = f.reconcile(undefined, { silent: true })
+  assert.equal(view().loading, false)
+  assert.equal(view().loadingMore, false)
+  assert.equal(view().items.length, 4)
+  f.requests[2].reject(new Error('offline'))
+  await refresh
+  assert.equal(view().items[0], item)
+  assert.equal(view().error, 'offline')
 })

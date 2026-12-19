@@ -20,6 +20,7 @@ export function createListResources({ get, set }) {
       hasNextField: 'hasNext',
       fields: {
         page: 'page',
+        pageSize: 'pageSize',
         items: 'videos',
         total: 'total',
         loading: 'loading',
@@ -46,6 +47,7 @@ export function createListResources({ get, set }) {
         errorMessage: getErrorMessage,
         fields: {
           page: `${name}Page`,
+          pageSize: `${name}PageSize`,
           items: `${name}Items`,
           total: `${name}Total`,
           loading: `${name}Loading`,

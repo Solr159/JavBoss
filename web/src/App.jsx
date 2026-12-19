@@ -1,8 +1,11 @@
+import { useEventCallback } from '@mui/material/utils'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore, videoSelectionKey } from '@/store'
 import { useState, useEffect, useCallback } from 'react'
 import useApplicationData from '@/query/useApplicationData'
 import useLibraryRoute from '@/navigation/useLibraryRoute'
+import { activeListName } from '@/query/listActions'
+import useActiveList from '@/query/useActiveList'
 import useListDisplay from '@/query/useListDisplay'
 import useWebHotkeys from '@/navigation/useWebHotkeys'
 import useLibraryFilters from '@/navigation/useLibraryFilters'
@@ -63,7 +66,6 @@ export default function App() {
     config,
     selectionPageAvailable,
     selectionAllAvailable,
-    selectionLoading,
     tags,
     selectedVideoIds,
     loadTags,
@@ -111,7 +113,6 @@ export default function App() {
               ? s.videos.length
               : s.total
         ) > 0,
-      selectionLoading: s.viewMode === 'jav' ? s.javLoading : s.loading,
       tags: s.tags,
       selectedVideoIds: s.selectedVideoIds,
       loadTags: s.loadTags,
@@ -195,12 +196,22 @@ export default function App() {
     switchLibraryTab,
     buildVideoUrl,
     buildJavUrl,
+    buildJavListUrl,
+    buildRelatedJavUrl,
+    buildResetJavUrl,
   } = useLibraryRoute({ configLoaded })
-  const { waterfallModes, forceReloadVideos, forceReloadJavByTab, setWaterfallMode } =
-    useListDisplay({ configLoaded, hydrated })
+  const { forceReload, setWaterfallMode } = useListDisplay({
+    configLoaded,
+    hydrated,
+  })
 
   const isJavMode = viewMode === 'jav'
-  useWebHotkeys({ isJavMode, waterfallModes, setJavQueryEditorOpen })
+  const listName = activeListName({ viewMode, javTab })
+  const list = useActiveList(
+    listName,
+    hydrated && configLoaded && !migration && !(isJavMode && javTab === 'download')
+  )
+  useWebHotkeys({ isJavMode, list, setJavQueryEditorOpen })
 
   useEffect(() => {
     if (javTab !== 'download') return
@@ -439,12 +450,11 @@ export default function App() {
   )
 
   const { activeError, showDirectorySetupHint } = useContentRestoration({
-    isJavMode,
+    list,
     hydrated,
     configLoaded,
     pendingScrollRestoreRef,
     schedulePendingScrollRestore,
-    waterfallModes,
   })
 
   const openDisplaySettings = useCallback(
@@ -467,9 +477,8 @@ export default function App() {
     setGlobalSettingsOpen,
     isJavMode,
     setJavSearchInput,
-    forceReloadJavByTab,
+    forceReload,
     setSearchInput,
-    forceReloadVideos,
     saveScrollBeforeUrlStateChange,
     applyJavTagFilter,
     switchLibraryTab,
@@ -493,15 +502,15 @@ export default function App() {
   const resetStudioDetailFilters =
     isJavMode && ['idol', 'studio', 'series'].includes(javTab) && !javDetailId
 
+  const navigateToStudioDetail = useEventCallback(openStudioDetail)
+  const navigateToJavDetail = useEventCallback(openJavDetail)
   const javCardActions = {
+    buildJavUrl: buildRelatedJavUrl,
     onPlay: handleJavPlay,
     onOpenFile: handleJavOpenFile,
-    alternatePlayerLabel,
-    onRevealFile: handleJavRevealFile,
+    openFileLabel: alternatePlayerLabel,
     onOpenScreenshots: handleJavOpenScreenshots,
     onManageVideoPlay: handleOpenPlayer,
-    onManageVideoPlayAtTime: playVideoFromTime,
-    onManageVideoCoverChanged: handleVideoCoverChanged,
     onManageVideoOpenFile: handleOpenAlternatePlayer,
     onManageVideoRevealFile: handleRevealVideoFile,
     onManageVideoOpenTagPicker: openTagEditor,
@@ -512,9 +521,9 @@ export default function App() {
     onManageVideoTagClick: handleVideoTagClick,
     onIdolClick: handleJavIdolClick,
     onOpenFavorites: handleOpenIdolFavoriteModal,
-    onOpenJavFavorites: (item) => handleOpenFavoriteModal('jav', item),
-    onOpenStudioFavorites: (studio) => handleOpenFavoriteModal('studio', studio),
-    onOpenSeriesFavorites: (series) => handleOpenFavoriteModal('series', series),
+    onOpenJavFavorites: useEventCallback((item) => handleOpenFavoriteModal('jav', item)),
+    onOpenStudioFavorites: useEventCallback((item) => handleOpenFavoriteModal('studio', item)),
+    onOpenSeriesFavorites: useEventCallback((item) => handleOpenFavoriteModal('series', item)),
     onStudioClick: handleSelectStudio,
     onSeriesClick: handleSelectSeries,
     onPrefixClick: handleSelectJavPrefix,
@@ -549,24 +558,10 @@ export default function App() {
       <SideTabs
         activeTab={isJavMode ? javTab : 'video'}
         buildJavPrefixUrl={(item) =>
-          buildJavUrl({
-            page: 1,
-            tab: 'list',
-            reset: true,
-            search: '',
-            idolIds: [],
-            tagIds: [],
+          buildResetJavUrl({
             studioId: item?.include_studio_filter ? item?.studio_id || 0 : null,
             studioName: item?.include_studio_filter ? item?.studio_name || '' : '',
-            seriesId: null,
             prefix: item?.prefix || '',
-            soloOnly: false,
-            actorCounts: [],
-            movieType: '',
-            favoriteRatingEnabled: false,
-            favoriteGroupId: null,
-            random: false,
-            tempSort: '',
           })
         }
         canGoBack={browserNavigation.canGoBack}
@@ -685,7 +680,7 @@ export default function App() {
         selectionPageAvailable={selectionPageAvailable}
         selectionAllAvailable={selectionAllAvailable}
         selectionBusy={
-          selectionLoading ||
+          list.loading ||
           (isJavMode
             ? javSelection.busy
             : videoBulkActionBusy || selectionPlaying || selectionDeleting)
@@ -702,8 +697,8 @@ export default function App() {
       />
 
       <main className={`page-main w-full pt-0 ${isJavMode && javTab === 'list' ? 'pb-0' : 'pb-6'}`}>
-        <StudioDetailNavigationContext.Provider value={openStudioDetail}>
-          <JavDetailNavigationContext.Provider value={openJavDetail}>
+        <StudioDetailNavigationContext.Provider value={navigateToStudioDetail}>
+          <JavDetailNavigationContext.Provider value={navigateToJavDetail}>
             {activeError && (
               <div
                 role="alert"
@@ -715,25 +710,19 @@ export default function App() {
 
             {isJavMode ? (
               <JavRoute
-                hydrated={hydrated}
-                configLoaded={configLoaded}
+                list={list}
                 buildJavUrl={buildJavUrl}
-                handleSelectStudio={handleSelectStudio}
+                buildJavListUrl={buildJavListUrl}
+                buildResetJavUrl={buildResetJavUrl}
                 handleSelectIdol={handleSelectIdol}
-                handleOpenIdolFavoriteModal={handleOpenIdolFavoriteModal}
-                waterfallModes={waterfallModes}
-                setWaterfallMode={setWaterfallMode}
-                handleSelectSeries={handleSelectSeries}
-                handleSelectJavPrefix={handleSelectJavPrefix}
-                handleOpenFavoriteModal={handleOpenFavoriteModal}
+                onWaterfallModeChange={(enabled) => setWaterfallMode(listName, enabled)}
                 javSelection={javSelection}
                 bulkPlaybackEnabled={bulkPlaybackEnabled}
                 javCardActions={javCardActions}
               />
             ) : (
               <VideoRoute
-                hydrated={hydrated}
-                configLoaded={configLoaded}
+                list={list}
                 buildVideoUrl={buildVideoUrl}
                 handlePlayVideoPage={handlePlayVideoPage}
                 handlePlayAllVideos={handlePlayAllVideos}
@@ -753,20 +742,20 @@ export default function App() {
                 handleRenameVideo={handleRenameVideo}
                 handleDeleteVideo={handleDeleteVideo}
                 handleVideoTagClick={handleVideoTagClick}
-                waterfallModes={waterfallModes}
-                setWaterfallMode={setWaterfallMode}
+                onWaterfallModeChange={(enabled) => setWaterfallMode(listName, enabled)}
               />
             )}
           </JavDetailNavigationContext.Provider>
         </StudioDetailNavigationContext.Provider>
       </main>
       {configLoaded && hydrated && javDetailId ? (
-        <StudioDetailNavigationContext.Provider value={openStudioDetail}>
+        <StudioDetailNavigationContext.Provider value={navigateToStudioDetail}>
           <JavDetailRoute
             key={javDetailId}
             {...javCardActions}
-            openFileLabel={alternatePlayerLabel}
-            buildJavUrl={buildJavUrl}
+            onRevealFile={handleJavRevealFile}
+            onManageVideoCoverChanged={handleVideoCoverChanged}
+            onManageVideoPlayAtTime={playVideoFromTime}
             itemId={javDetailId}
             initialItem={javDetailItem}
             onLoaded={cacheJavDetail}
@@ -807,7 +796,7 @@ export default function App() {
             )
           }
           onOpenSeriesFavorites={(series) => handleOpenFavoriteModal('series', series)}
-          buildJavUrl={(options) => buildJavUrl({ ...options, reset: resetStudioDetailFilters })}
+          buildJavUrl={resetStudioDetailFilters ? buildResetJavUrl : buildRelatedJavUrl}
         />
       ) : null}
 

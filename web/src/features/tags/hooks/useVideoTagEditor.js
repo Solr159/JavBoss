@@ -12,15 +12,12 @@ export default function useVideoTagEditor({ showCenterToast }) {
 
   const [tagPickerSelected, setTagPickerSelected] = useState([])
 
-  const openTagEditor = useCallback(
-    (videoId) => {
-      setTagPickerFor(videoId)
-      const target = videos.find((v) => v.id === videoId)
-      const initial = Array.isArray(target?.tags) ? target.tags.map((t) => String(t.id)) : []
-      setTagPickerSelected(initial)
-    },
-    [videos]
-  )
+  const openTagEditor = useCallback((videoId) => {
+    setTagPickerFor(videoId)
+    const target = useStore.getState().videos.find((v) => v.id === videoId)
+    const initial = Array.isArray(target?.tags) ? target.tags.map((t) => String(t.id)) : []
+    setTagPickerSelected(initial)
+  }, [])
 
   const tagPickerExisting = useMemo(() => {
     if (!tagPickerFor) return []

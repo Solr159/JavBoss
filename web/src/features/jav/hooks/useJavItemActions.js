@@ -13,10 +13,12 @@ import { buildExternalLinks } from '@/features/jav/externalLinks'
 import { openJavDBWithAssist } from '@/utils/javdb'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
+import { withJavTagDisplayName } from '@/utils/javTag'
 import { isUserJavTag } from '@/constants/jav'
 
 export default function useJavItemActions({
-  item,
+  item: sourceItem,
+  showSimplifiedTags,
   detailView,
   checked = false,
   onToggleSelect,
@@ -63,6 +65,10 @@ export default function useJavItemActions({
   hideTags = false,
   showFullFavoriteRating = false,
 }) {
+  const item = useMemo(() => {
+    if (!showSimplifiedTags || !Array.isArray(sourceItem?.tags)) return sourceItem
+    return { ...sourceItem, tags: sourceItem.tags.map((tag) => withJavTagDisplayName(tag, true)) }
+  }, [sourceItem, showSimplifiedTags])
   const primaryVideo = useMemo(() => (item?.videos || [])[0], [item])
   const { coverAspectPercent } = useMemo(() => getIdolCardLayoutProps(), [])
   const code = item?.code?.trim()
@@ -286,105 +292,20 @@ export default function useJavItemActions({
     action?.()
   }
 
-  const buildIdolFilterHref = (idol) => {
-    const id = Number(idol?.id)
+  const buildFilterHref = (value, filters) => {
+    const id = Number(value?.id)
     if (!Number.isFinite(id) || id <= 0) return '#'
-    return (
-      buildJavUrl?.({
-        tab: 'list',
-        page: 1,
-        search: '',
-        idolIds: [id],
-        tagIds: [],
-        studioId: null,
-        studioName: '',
-        seriesId: null,
-        seriesName: '',
-        prefix: '',
-        soloOnly: false,
-        actorCounts: [],
-        movieType: '',
-        favoriteRatingEnabled: false,
-        random: false,
-        tempSort: '',
-      }) || '#'
-    )
+    return buildJavUrl?.(filters(id)) || '#'
   }
-
-  const buildStudioFilterHref = (studio) => {
-    const id = Number(studio?.id)
-    if (!Number.isFinite(id) || id <= 0) return '#'
-    return (
-      buildJavUrl?.({
-        tab: 'list',
-        page: 1,
-        search: '',
-        idolIds: [],
-        tagIds: [],
-        studioId: id,
-        studioName: studio?.name || '',
-        seriesId: null,
-        seriesName: '',
-        prefix: '',
-        soloOnly: false,
-        actorCounts: [],
-        movieType: '',
-        favoriteRatingEnabled: false,
-        random: false,
-        tempSort: '',
-      }) || '#'
-    )
-  }
-
-  const buildSeriesFilterHref = (series) => {
-    const id = Number(series?.id)
-    if (!Number.isFinite(id) || id <= 0) return '#'
-    return (
-      buildJavUrl?.({
-        tab: 'list',
-        page: 1,
-        search: '',
-        idolIds: [],
-        tagIds: [],
-        studioId: null,
-        studioName: '',
-        seriesId: id,
-        seriesName: getSeriesDisplayName(series, translateSeries),
-        prefix: '',
-        soloOnly: false,
-        actorCounts: [],
-        movieType: '',
-        favoriteRatingEnabled: false,
-        random: false,
-        tempSort: '',
-      }) || '#'
-    )
-  }
-
-  const buildTagFilterHref = (tag) => {
-    const id = Number(tag?.id)
-    if (!Number.isFinite(id) || id <= 0) return '#'
-    return (
-      buildJavUrl?.({
-        tab: 'list',
-        page: 1,
-        search: '',
-        idolIds: [],
-        tagIds: [id],
-        studioId: null,
-        studioName: '',
-        seriesId: null,
-        seriesName: '',
-        prefix: '',
-        soloOnly: false,
-        actorCounts: [],
-        movieType: '',
-        favoriteRatingEnabled: false,
-        random: false,
-        tempSort: '',
-      }) || '#'
-    )
-  }
+  const buildIdolFilterHref = (idol) => buildFilterHref(idol, (id) => ({ idolIds: [id] }))
+  const buildStudioFilterHref = (studio) =>
+    buildFilterHref(studio, (id) => ({ studioId: id, studioName: studio.name || '' }))
+  const buildSeriesFilterHref = (series) =>
+    buildFilterHref(series, (id) => ({
+      seriesId: id,
+      seriesName: getSeriesDisplayName(series, translateSeries),
+    }))
+  const buildTagFilterHref = (tag) => buildFilterHref(tag, (id) => ({ tagIds: [id] }))
 
   useEffect(() => {
     return () => {
