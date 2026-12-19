@@ -2,10 +2,12 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"javboss/internal/models"
 
+	"github.com/mattn/go-sqlite3"
 	"gorm.io/gorm"
 )
 
@@ -73,4 +75,19 @@ func (s JavTextTranslationStore) Save(ctx context.Context, item *JavTextTranslat
 // TextTranslations selects the title or series translation store.
 func (s *Store) TextTranslations(series bool) JavTextTranslationStore {
 	return JavTextTranslationStore{store: s, Series: series}
+}
+
+// UpdateJavSeriesNames keeps both names together and rejects concurrent edits.
+func (store *Store) UpdateJavSeriesNames(ctx context.Context, item *JavTextTranslationItem, name, zhName string) (bool, error) {
+	result := store.conn.WithContext(ctx).Model(&models.JavSeries{}).
+		Where("id = ? AND name = ? AND zh_name = ?", item.ID, item.Source, item.Translation).
+		Updates(map[string]any{"name": name, "zh_name": zhName})
+	if result.Error != nil {
+		var sqliteErr sqlite3.Error
+		if errors.As(result.Error, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintUnique {
+			return false, gorm.ErrDuplicatedKey
+		}
+		return false, fmt.Errorf("update series names: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
 }

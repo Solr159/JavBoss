@@ -84,9 +84,9 @@ test(
     })
     await waitFor(`document.querySelector('button')`)
     await evaluate(openStudio)
-    await waitFor(`document.querySelector('[aria-label="Edit series translation"]')`)
-    await evaluate(`document.querySelector('[aria-label="Edit series translation"]').click()`)
-    const editor = `document.querySelector('[role="dialog"][aria-label="Edit series translation"]')`
+    await waitFor(`document.querySelector('[aria-label="Edit series"]')`)
+    await evaluate(`document.querySelector('[aria-label="Edit series"]').click()`)
+    const editor = `document.querySelector('[role="dialog"][aria-label="Edit series"]')`
     await waitFor(editor)
     const click = async (expression) => {
       const point = await evaluate(`(() => {
@@ -106,13 +106,17 @@ test(
         })
       }
     }
-    await click(`${editor}.querySelector('textarea')`)
+    await click(`${editor}.querySelector('#jav-series-name-1')`)
+    await evaluate(`${editor}.querySelector('#jav-series-name-1').select()`)
+    await command('Input.insertText', { text: 'Renamed series' })
+    await click(`${editor}.querySelector('#jav-zh-series-name-1')`)
     await command('Input.insertText', { text: '人工校对系列' })
-    await waitFor(`${editor}.querySelector('textarea').value === '人工校对系列'`)
+    await waitFor(`${editor}.querySelector('#jav-zh-series-name-1').value === '人工校对系列'`)
     await click(
       `[...${editor}.querySelectorAll('button')].find(button => button.textContent === 'Save')`
     )
     await waitFor(`!${editor}`)
+    await waitFor(`window.cachedStudio?.series[0].name === 'Renamed series'`)
     await waitFor(
       `document.querySelector('[aria-label="Studio details"]')?.textContent.includes('人工校对系列')`
     )

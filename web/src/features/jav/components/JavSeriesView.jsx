@@ -146,7 +146,7 @@ export const SeriesCard = memo(function SeriesCard({
   const workCount = Number(item?.work_count)
   const showWorkCount = Number.isFinite(workCount) && workCount > 0
   const favoriteCount = useJavFavoriteCount('series', item)
-  const searchName = String(item?.name || '').trim()
+  const searchName = String(displayItem?.name || '').trim()
   const javDBSearchURL = searchName
     ? `https://javdb.com/search?f=series&q=${encodeURIComponent(searchName)}`
     : ''
@@ -162,7 +162,7 @@ export const SeriesCard = memo(function SeriesCard({
       return
     }
     e.preventDefault()
-    onSelectSeries?.(item)
+    onSelectSeries?.(displayItem)
   }
 
   const handleStudioClick = (e) => {
@@ -208,7 +208,7 @@ export const SeriesCard = memo(function SeriesCard({
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && e.key === ' ') {
             e.preventDefault()
-            onSelectSeries?.(item)
+            onSelectSeries?.(displayItem)
           }
         }}
       >
@@ -216,8 +216,8 @@ export const SeriesCard = memo(function SeriesCard({
           <button
             type="button"
             className="card-hover-focus-visible absolute bottom-2 right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100"
-            title={zh('编辑系列译名', 'Edit series translation')}
-            aria-label={zh('编辑系列译名', 'Edit series translation')}
+            title={zh('编辑系列', 'Edit series')}
+            aria-label={zh('编辑系列', 'Edit series')}
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
@@ -275,7 +275,10 @@ export const SeriesCard = memo(function SeriesCard({
           </button>
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3">
-          <div className="line-clamp-2 text-sm font-semibold leading-tight" title={item.name}>
+          <div
+            className="line-clamp-2 text-sm font-semibold leading-tight"
+            title={displayItem.name}
+          >
             {name}
           </div>
           <div className="flex min-w-0 items-center gap-2 text-xs text-gray-500 dark:text-ui-faint">

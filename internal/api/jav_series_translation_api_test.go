@@ -195,3 +195,68 @@ func TestSeriesTranslationRejectsStaleAutomaticResultsAndInvalidRequests(t *test
 		}
 	}
 }
+
+func TestEditJavSeriesNames(t *testing.T) {
+	deps := newTestDependencies()
+	router := titleTranslationRouter(deps, t, func(w http.ResponseWriter, req *http.Request) {
+		var payload struct{ Messages []struct{ Content string } }
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil || len(payload.Messages) != 2 || payload.Messages[1].Content != "晴れの日" {
+			t.Errorf("unexpected preview request: %+v, %v", payload, err)
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"晴天"}}]}`))
+	})
+	configureGroupedTranslation(deps, t)
+	if err := dbpkg.Default().UpsertConfig(context.Background(), map[string]string{"jav_series_translation_enabled": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	series := models.JavSeries{Name: "雨の日", ZhName: "雨天"}
+	if err := deps.database.Create(&series).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := deps.database.Create(&models.JavSeries{Name: "Taken"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	work := models.Jav{Code: "TEST-101", SeriesID: &series.ID}
+	if err := deps.database.Create(&work).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/jav/series/%d", series.ID)
+	preview := translationAPIRequest(router, "POST", path+"/name-translation", `{"name":"晴れの日"}`)
+	if preview.Code != 200 || !strings.Contains(preview.Body.String(), `"zh_name":"晴天"`) {
+		t.Fatalf("preview: %d %s", preview.Code, preview.Body)
+	}
+
+	for _, test := range []struct {
+		label, original, name string
+		status                int
+	}{
+		{"blank", series.Name, "  ", 400},
+		{"too long", series.Name, strings.Repeat("x", 8193), 400},
+		{"duplicate", series.Name, " Taken ", 409},
+		{"stale", "Old", "New", 409},
+		{"rename", series.Name, " 晴れの日 ", 200},
+	} {
+		t.Run(test.label, func(t *testing.T) {
+			body := fmt.Sprintf(`{"original_name":%q,"name":%q,"zh_name":" 晴天系列 "}`, test.original, test.name)
+			response := translationAPIRequest(router, "PATCH", path, body)
+			if response.Code != test.status {
+				t.Fatalf("save: %d %s", response.Code, response.Body)
+			}
+			wantName, wantTranslation := series.Name, series.ZhName
+			if test.status == 200 {
+				wantName, wantTranslation = "晴れの日", "晴天系列"
+				var updated models.JavSeries
+				if err := json.Unmarshal(response.Body.Bytes(), &updated); err != nil || updated.ID != series.ID || updated.Name != wantName || updated.ZhName != wantTranslation {
+					t.Fatalf("response: %s, %v", response.Body, err)
+				}
+			}
+			var stored models.Jav
+			if err := deps.database.Preload("Series").First(&stored, work.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if stored.Series == nil || stored.Series.ID != series.ID || stored.Series.Name != wantName || stored.Series.ZhName != wantTranslation {
+				t.Fatalf("linked series: %+v", stored.Series)
+			}
+		})
+	}
+}

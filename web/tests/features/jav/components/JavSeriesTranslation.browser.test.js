@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
+const editorButton = 'button[aria-label="Edit series"]'
+const source = "document.querySelector('#jav-series-name-1')"
+const translation = "document.querySelector('#jav-zh-series-name-1')"
+
 test(
   'series automatic translation has its own switch and preserves existing names',
   { skip: browserUnavailable, timeout: 60000 },
@@ -30,43 +34,83 @@ test(
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
     await command('Page.navigate', { url: `${origin}/tests/fixtures/javSeriesTranslation.html` })
-    await waitFor(`document.querySelector('[aria-label="Edit series translation"]')`)
+    await waitFor(`document.querySelector('${editorButton}')`)
     assert.deepEqual(await evaluate('window.translationRequests'), [])
     const clickButton = async (text) =>
       evaluate(
         `[...document.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(text)}).click()`
       )
-    await evaluate(`document.querySelector('[aria-label="Edit series translation"]').click()`)
-    await waitFor(`document.querySelector('textarea')`)
+    await evaluate(`document.querySelector('${editorButton}').click()`)
+    await waitFor(translation)
     await clickButton('Quick retranslation')
-    await waitFor(`document.querySelector('textarea').value === 'AI 系列译名'`)
+    await waitFor(`${translation}.value === 'AI 系列译名'`)
     assert.deepEqual(await evaluate('window.previewPayload'), { name: '雨の日', thinking: false })
     assert.deepEqual(await evaluate('window.savedTranslations'), [])
     await clickButton('Cancel')
-    await waitFor(`!document.querySelector('textarea')`)
+    await waitFor(`!${translation}`)
     assert.equal(await evaluate('window.testStore.getState().seriesItems[0].zh_name'), '')
-    await evaluate(`document.querySelector('[aria-label="Edit series translation"]').click()`)
-    await waitFor(`document.querySelector('textarea')`)
+    await evaluate(`document.querySelector('${editorButton}').click()`)
+    await waitFor(translation)
     await evaluate(`{
-      const input = document.querySelector('textarea');
+      const input = ${translation};
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '人工系列译名');
       input.dispatchEvent(new Event('input', {bubbles:true}));
       window.translationFailure = true;
     }`)
     await clickButton('Quick retranslation')
     await waitFor(`document.querySelector('[role="alert"]')`)
-    assert.equal(await evaluate('document.querySelector("textarea").value'), '人工系列译名')
+    assert.equal(await evaluate(`${translation}.value`), '人工系列译名')
     await clickButton('Save')
-    await waitFor(
-      `!document.querySelector('textarea') && document.body.textContent.includes('人工系列译名')`
-    )
+    await waitFor(`!${translation} && document.body.textContent.includes('人工系列译名')`)
     assert.deepEqual(await evaluate('window.savedTranslations'), [
       { name: '雨の日', zh_name: '人工系列译名' },
     ])
   }
 )
 
-const editorButton = 'button[aria-label="Edit series translation"]'
+test(
+  'series edits translate the draft source, discard stale previews and save both names together',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/javSeriesTranslation.html` })
+    const edit = `document.querySelector('${editorButton}')`
+    const save = "document.querySelector('button[type=submit]')"
+    const reason = `[...document.querySelectorAll('button')].find(button => button.textContent === 'Retranslate with reasoning')`
+    const setValue = (field, value) =>
+      evaluate(`{
+      const input = ${field};
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    }`)
+    await waitFor(edit)
+    await evaluate(`${edit}.click()`)
+    await waitFor(`${source}?.value === '雨の日'`)
+    await setValue(source, '  ')
+    await waitFor(`${save}.disabled && ${reason}.disabled`)
+    await setValue(source, ' 晴れの日 ')
+    await evaluate(`${reason}.click()`)
+    await waitFor(`${translation}.value === 'AI 系列译名'`)
+    assert.deepEqual(await evaluate('window.previewPayload'), { name: '晴れの日', thinking: true })
+    assert.equal(await evaluate('window.testStore.getState().seriesItems[0].name'), '雨の日')
+    await setValue(source, '雪の日')
+    await waitFor(`${translation}.value === ''`)
+    await setValue(translation, '雪天')
+    await setValue(source, '雪の日々')
+    assert.equal(await evaluate(`${translation}.value`), '雪天')
+    await evaluate(`${save}.click()`)
+    await waitFor(`!${source} && document.body.textContent.includes('雪天')`)
+    assert.deepEqual(await evaluate('window.savedTranslations'), [
+      { original_name: '雨の日', name: '雪の日々', zh_name: '雪天' },
+    ])
+    for (const path of ['seriesItems[0]', 'javItems[0].series', 'studioItems[0].series[0]']) {
+      assert.equal(await evaluate(`window.testStore.getState().${path}.name`), '雪の日々')
+    }
+    await evaluate(`${edit}.click()`)
+    await waitFor(`${source}?.value === '雪の日々' && ${translation}.value === '雪天'`)
+  }
+)
+
 async function press(command, key, code, keyCode) {
   for (const type of ['keyDown', 'keyUp'])
     await command('Input.dispatchKeyEvent', {
@@ -91,10 +135,10 @@ test(
     ]) {
       await evaluate(`document.querySelector('${editorButton}').focus()`)
       await press(command, key, code, keyCode)
-      await waitFor(`document.querySelector('textarea')`)
+      await waitFor(translation)
       assert.equal(await evaluate('window.seriesNavigations'), 0)
       await press(command, 'Escape', 'Escape', 27)
-      await waitFor(`!document.querySelector('textarea')`)
+      await waitFor(`!${translation}`)
     }
     await evaluate(`document.querySelector('${editorButton}').closest('a').focus()`)
     await press(command, ' ', 'Space', 32)
@@ -124,16 +168,17 @@ for (const [owner, delayed] of [
       )
       await waitFor(`document.querySelector('${editorButton}') && window.previewRequests === 1`)
       await evaluate(`document.querySelector('${editorButton}').click()`)
-      await waitFor(`document.querySelector('textarea')?.value === '旧译名'`)
+      await waitFor(`${translation}?.value === '旧译名'`)
       if (owner === 'jav')
         assert.equal(await evaluate(`Boolean(document.querySelector('${editorButton}'))`), false)
       await evaluate(`{
-        const input = document.querySelector('textarea');
+        const input = ${translation};
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '校对后的译名');
         input.dispatchEvent(new Event('input', {bubbles:true}));
       }`)
       await evaluate(`document.querySelector('button[type="submit"]').click()`)
-      await waitFor(`!document.querySelector('textarea') && window.savedTranslations.length === 1`)
+      await waitFor(`!${translation} && window.savedTranslations.length === 1`)
+      await waitFor(`window.previewTrigger.textContent.trim() === '校对后的译名'`)
       if (delayed) await evaluate('window.releasePreview()')
       await evaluate(
         `window.previewTrigger.dispatchEvent(new MouseEvent('mouseout', {bubbles:true, relatedTarget:document.body}))`
@@ -144,8 +189,8 @@ for (const [owner, delayed] of [
       )
       await waitFor(`document.querySelector('${editorButton}')`)
       await evaluate(`document.querySelector('${editorButton}').click()`)
-      await waitFor(`document.querySelector('textarea')`)
-      assert.equal(await evaluate(`document.querySelector('textarea').value`), '校对后的译名')
+      await waitFor(translation)
+      assert.equal(await evaluate(`${translation}.value`), '校对后的译名')
       assert.equal(await evaluate('window.previewRequests'), 1)
       // Saving again must not replace the correction with the original cached translation.
       await evaluate(`document.querySelector('button[type="submit"]').click()`)
@@ -186,19 +231,19 @@ test(
       await pointAt(trigger)
       await waitFor(`document.querySelector('${editorButton}')`)
       await pointAt(`document.querySelector('${editorButton}')`, true)
-      await waitFor(`document.querySelector('textarea')`)
+      await waitFor(translation)
       assert.equal(await evaluate(`Boolean(document.querySelector('${editorButton}'))`), false)
-      await pointAt(`document.querySelector('textarea')`)
+      await pointAt(translation)
       // The preview's delayed mouse-leave cleanup must not unmount the editor.
       await evaluate('new Promise(resolve => setTimeout(resolve, 250))')
-      assert.equal(await evaluate(`document.querySelector('textarea')?.value`), '旧译名')
+      assert.equal(await evaluate(`${translation}?.value`), '旧译名')
       if (closeWithEscape) await press(command, 'Escape', 'Escape', 27)
       else
         await pointAt(
           `[...document.querySelectorAll('button')].find(button => button.textContent === 'Cancel')`,
           true
         )
-      await waitFor(`!document.querySelector('textarea')`)
+      await waitFor(`!${translation}`)
       assert.equal(await evaluate(`Boolean(document.querySelector('${editorButton}'))`), false)
     }
     assert.deepEqual(await evaluate('window.savedTranslations'), [])
