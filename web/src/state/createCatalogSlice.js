@@ -33,10 +33,10 @@ export function createCatalogSlice({ set, lists }) {
             ? { ...item, series: { ...item.series, ...updated } }
             : item
         ),
-        studioItems: state.studioItems.map((item) => ({
-          ...item,
-          series: mergeJavItem(item.series, updated),
-        })),
+        studioItems: state.studioItems.map((item) => {
+          const series = mergeJavItem(item.series, updated)
+          return series === item.series ? item : { ...item, series }
+        }),
       })),
     seriesPage: 1,
     seriesPageSize: JAV_SERIES_PAGE_SIZE,

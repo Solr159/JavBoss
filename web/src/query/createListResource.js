@@ -1,3 +1,5 @@
+const emptyItems = []
+
 // One owner for a list's requests. The state adapter keeps this independent of React/Zustand.
 export function createListResource({
   get,
@@ -17,13 +19,13 @@ export function createListResource({
   let generation = 0
   let successfulKey = null
   // Invalidation makes the cache stale without discarding its loaded range.
-  let itemsKey = null
+  const itemsKeyField = fields.items + 'Key'
   let pending = null
   let pendingMore = null
   let exhaustedKey = null
 
   const isCurrent = (request) => request.generation === generation && request.key === key(get())
-  const invalidate = () => {
+  const cancelRequests = () => {
     generation += 1
     pending?.controller.abort()
     pendingMore?.controller.abort()
@@ -31,6 +33,9 @@ export function createListResource({
     pendingMore = null
     successfulKey = null
     exhaustedKey = null
+  }
+  const invalidate = () => {
+    cancelRequests()
     set({ [fields.loading]: false, [fields.loadingMore]: false })
   }
 
@@ -39,9 +44,9 @@ export function createListResource({
     const requestKey = key(state)
     if (!options.force && pending?.key === requestKey) return pending.promise
     if (!options.force && successfulKey === requestKey) return Promise.resolve()
-    invalidate()
+    cancelRequests()
     const params = query(state)
-    const sameQuery = itemsKey === requestKey
+    const sameQuery = state[itemsKeyField] === requestKey
     const background = options.reconcile && (sameQuery || options.background)
     // Revalidate the remaining loaded range without replacing the grid with a spinner.
     if (options.reconcile && sameQuery && waterfall(state) && !random(state)) {
@@ -77,11 +82,19 @@ export function createListResource({
         if (hasNextField)
           patch[hasNextField] = !random(state) && params.offset + params.limit < total
         successfulKey = requestKey
-        itemsKey = requestKey
+        patch[itemsKeyField] = requestKey
         set(patch)
       } catch (error) {
         if (isCurrent(request) && !request.controller.signal.aborted) {
-          set({ [fields.error]: errorMessage(error) })
+          const patch = { [fields.error]: errorMessage(error) }
+          // A failed refresh can keep matching rows. Never attribute another query's rows to this one.
+          if (!sameQuery) {
+            patch[itemsKeyField] = null
+            patch[fields.items] = []
+            patch[fields.total] = 0
+            if (hasNextField) patch[hasNextField] = false
+          }
+          set(patch)
         }
       } finally {
         if (pending === request) {
@@ -112,7 +125,7 @@ export function createListResource({
     if (
       state[fields.loading] ||
       random(state) ||
-      requestKey !== itemsKey ||
+      requestKey !== state[itemsKeyField] ||
       exhaustedKey === requestKey
     )
       return Promise.resolve()
@@ -169,5 +182,31 @@ export function createListResource({
     return Promise.resolve()
   }
 
-  return { load, loadMore, invalidate, reconcile }
+  // Navigation commits before the loading effect runs. Only expose rows belonging
+  // to the committed query, including during that first render.
+  const select = (state) => {
+    const requestKey = key(state)
+    const mismatch = state[itemsKeyField] != null && state[itemsKeyField] !== requestKey
+    const items = mismatch ? emptyItems : state[fields.items]
+    const page = state[fields.page] ?? 1
+    const totalItems = state[fields.total]
+    const pageSize = state[fields.pageSize] ?? query(state).limit
+    const lastPage = Math.max(1, Math.ceil(totalItems / pageSize))
+    return {
+      requestKey,
+      randomMode: random(state),
+      items,
+      page,
+      totalItems,
+      lastPage,
+      hasPrev: page > 1,
+      hasNext: hasNextField ? state[hasNextField] : page < lastPage,
+      hasMore: !mismatch && !random(state) && (page - 1) * pageSize + items.length < totalItems,
+      loading: mismatch || Boolean(state[fields.loading]),
+      loadingMore: !mismatch && Boolean(state[fields.loadingMore]),
+      error: mismatch ? null : state[fields.error],
+    }
+  }
+
+  return { load, loadMore, invalidate, reconcile, select }
 }

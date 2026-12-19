@@ -47,10 +47,9 @@ export default function JavDetailRoute({
         : null,
     [item, favoriteCount, deletedVideoIds]
   )
-  const detailItems = useMemo(() => [detailItem], [detailItem])
-  const { displayItems, ...presentation } = useJavPresentation(detailItems)
+  const presentation = useJavPresentation()
   const translateTitle = useStore((state) => preferChineseTitle(state.config))
-  useDocumentTitle(buildJavDetailPageTitle(displayItems[0], translateTitle), { priority: 10 })
+  useDocumentTitle(buildJavDetailPageTitle(detailItem, translateTitle), { priority: 10 })
   const previews = useJavPreviews()
   useEffect(() => {
     if (detailItem) onLoaded(detailItem)
@@ -93,11 +92,9 @@ export default function JavDetailRoute({
   return (
     <JavDetail
       {...actions}
-      item={displayItems[0]}
+      item={detailItem}
       {...presentation}
       {...previews}
-      onIdolPreviewUpdated={previews.handleIdolPreviewUpdated}
-      onSeriesPreviewUpdated={previews.handleSeriesPreviewUpdated}
       detailView={{
         onClose,
         scrollTop: initialState.scrollTop,

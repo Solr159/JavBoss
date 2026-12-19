@@ -23,6 +23,7 @@ function createBaseAppState(set, get) {
     get().invalidateFavoriteRequests()
   }
   return {
+    listViews: Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, list.select])),
     ...createWatchedTimeSlice({ set }),
     ...createVideoSlice({ set, get, lists }),
     ...createJavSlice({ set, get, lists }),

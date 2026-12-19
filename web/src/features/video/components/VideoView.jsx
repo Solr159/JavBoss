@@ -1,5 +1,6 @@
 import SwapVertIcon from '@mui/icons-material/SwapVert'
 import { Popover } from '@mui/material'
+import { useEventCallback } from '@mui/material/utils'
 import { useState } from 'react'
 import BulkPlaybackMenu from '@/features/playback/components/BulkPlaybackMenu'
 import Pagination from '@/shared/ui/Pagination'
@@ -29,20 +30,13 @@ function SortText({ option, value, className = '' }) {
 }
 
 export default function VideoView({
-  page,
-  lastPage,
-  totalItems,
-  canPrev,
-  canNext,
-  loading,
-  randomMode,
+  list,
   videoTempSort,
   videoGlobalSort,
   buildVideoUrl,
   setPage,
   setVideoTempSort,
   goToLastPage,
-  videos,
   selectedVideoIds,
   toggleSelectVideo,
   onPlayPage,
@@ -59,12 +53,24 @@ export default function VideoView({
   onRenameVideo,
   onDeleteVideo,
   onTagClick,
-  waterfallMode,
   onWaterfallModeChange,
-  onLoadMore,
-  loadingMore,
-  hasMore,
 }) {
+  const {
+    page,
+    lastPage,
+    totalItems,
+    hasPrev: canPrev,
+    hasNext: canNext,
+    loading,
+    randomMode,
+    items: videos,
+    waterfallMode,
+    onLoadMore,
+    loadingMore,
+    hasMore,
+  } = list
+  const onOpenFile = useEventCallback((video) => openAlternatePlayer?.(video))
+  const onRevealFile = useEventCallback((video) => revealFile?.(video))
   const [sortAnchorEl, setSortAnchorEl] = useState(null)
   const showDirectoryBar = useStore((state) =>
     configFlag(state.config?.video_show_directory_bar, true)
@@ -221,11 +227,11 @@ export default function VideoView({
           videos={videos}
           selectedIds={selectedVideoIds}
           onToggleSelect={toggleSelectVideo}
-          onPlay={(video) => openPlayer(video)}
-          onOpenFile={(video) => openAlternatePlayer?.(video)}
-          onRevealFile={(video) => revealFile?.(video)}
+          onPlay={openPlayer}
+          onOpenFile={onOpenFile}
+          onRevealFile={onRevealFile}
           openFileLabel={alternatePlayerLabel}
-          onOpenTagPicker={(vid) => setTagPickerFor(vid)}
+          onOpenTagPicker={setTagPickerFor}
           onOpenScreenshots={onOpenScreenshots}
           onOpenScrapeSettings={onOpenScrapeSettings}
           onRenameVideo={onRenameVideo}

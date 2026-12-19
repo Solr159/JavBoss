@@ -1,5 +1,4 @@
 import { useStore } from '@/store'
-import { useShallow } from 'zustand/react/shallow'
 import { useCallback, useMemo, useEffect } from 'react'
 import {
   parseWebHotkeys,
@@ -8,173 +7,19 @@ import {
   webHotkeyFromKeyboardEvent,
 } from '@/utils/webHotkeys'
 
-export default function useWebHotkeys({ isJavMode, waterfallModes, setJavQueryEditorOpen }) {
-  const {
-    page,
-    hasNext,
-    setPage,
-    javTotal,
-    javPageSize,
-    javPage,
-    idolTotal,
-    idolPageSize,
-    idolPage,
-    studioTotal,
-    studioPageSize,
-    studioPage,
-    seriesTotal,
-    seriesPageSize,
-    seriesPage,
-    config,
-    randomMode,
-    loading,
-    javTab,
-    idolLoading,
-    setIdolPage,
-    studioLoading,
-    setStudioPage,
-    seriesLoading,
-    setSeriesPage,
-    javRandomMode,
-    javLoading,
-    setJavPage,
-    loadJavTags,
-  } = useStore(
-    useShallow((state) => ({
-      page: state.page,
-      hasNext: state.hasNext,
-      setPage: state.setPage,
-      javTotal: state.javTotal,
-      javPageSize: state.javPageSize,
-      javPage: state.javPage,
-      idolTotal: state.idolTotal,
-      idolPageSize: state.idolPageSize,
-      idolPage: state.idolPage,
-      studioTotal: state.studioTotal,
-      studioPageSize: state.studioPageSize,
-      studioPage: state.studioPage,
-      seriesTotal: state.seriesTotal,
-      seriesPageSize: state.seriesPageSize,
-      seriesPage: state.seriesPage,
-      config: state.config,
-      randomMode: state.randomMode,
-      loading: state.loading,
-      javTab: state.javTab,
-      idolLoading: state.idolLoading,
-      setIdolPage: state.setIdolPage,
-      studioLoading: state.studioLoading,
-      setStudioPage: state.setStudioPage,
-      seriesLoading: state.seriesLoading,
-      setSeriesPage: state.setSeriesPage,
-      javRandomMode: state.javRandomMode,
-      javLoading: state.javLoading,
-      setJavPage: state.setJavPage,
-      loadJavTags: state.loadJavTags,
-    }))
-  )
-  const canPrev = page > 1
-
-  const canNext = hasNext
-
-  const navigateVideoPage = useCallback(
-    (targetPage) => {
-      if (!targetPage || targetPage === page) return
-      setPage(targetPage)
-    },
-    [page, setPage]
-  )
-
-  const javLastPage = Math.max(1, Math.ceil((javTotal || 0) / javPageSize))
-
-  const javHasPrev = javPage > 1
-
-  const javHasNext = javPage < javLastPage
-
-  const idolLastPage = Math.max(1, Math.ceil((idolTotal || 0) / idolPageSize))
-
-  const idolHasPrev = idolPage > 1
-
-  const idolHasNext = idolPage < idolLastPage
-
-  const studioLastPage = Math.max(1, Math.ceil((studioTotal || 0) / studioPageSize))
-
-  const studioHasPrev = studioPage > 1
-
-  const studioHasNext = studioPage < studioLastPage
-
-  const seriesLastPage = Math.max(1, Math.ceil((seriesTotal || 0) / seriesPageSize))
-
-  const seriesHasPrev = seriesPage > 1
-
-  const seriesHasNext = seriesPage < seriesLastPage
-
+export default function useWebHotkeys({ isJavMode, list, setJavQueryEditorOpen }) {
+  const config = useStore((state) => state.config)
+  const javTab = useStore((state) => state.javTab)
+  const loadJavTags = useStore((state) => state.loadJavTags)
+  const { page, hasNext, hasPrev, setPage, loading, waterfallMode, randomMode } = list
   const webHotkeys = useMemo(() => parseWebHotkeys(config?.web_hotkeys), [config?.web_hotkeys])
-
   const navigateActivePageBy = useCallback(
     (direction) => {
-      if (!isJavMode) {
-        if (randomMode || waterfallModes.video || loading) return
-        if (direction < 0 && canPrev) {
-          navigateVideoPage(page - 1)
-        } else if (direction > 0 && canNext) {
-          navigateVideoPage(page + 1)
-        }
-        return
-      }
-
-      const waterfallKey = javTab === 'list' ? 'jav' : javTab
-      const activeWaterfallMode = Boolean(waterfallModes[waterfallKey])
-      if (activeWaterfallMode) return
-      if (javTab === 'idol') {
-        if (idolLoading) return
-        if (direction < 0 && idolHasPrev) setIdolPage(idolPage - 1)
-        else if (direction > 0 && idolHasNext) setIdolPage(idolPage + 1)
-      } else if (javTab === 'studio') {
-        if (studioLoading) return
-        if (direction < 0 && studioHasPrev) setStudioPage(studioPage - 1)
-        else if (direction > 0 && studioHasNext) setStudioPage(studioPage + 1)
-      } else if (javTab === 'series') {
-        if (seriesLoading) return
-        if (direction < 0 && seriesHasPrev) setSeriesPage(seriesPage - 1)
-        else if (direction > 0 && seriesHasNext) setSeriesPage(seriesPage + 1)
-      } else {
-        if (javRandomMode || javLoading) return
-        if (direction < 0 && javHasPrev) setJavPage(javPage - 1)
-        else if (direction > 0 && javHasNext) setJavPage(javPage + 1)
-      }
+      if (randomMode || waterfallMode || loading) return
+      if (direction < 0 && hasPrev) setPage(page - 1)
+      if (direction > 0 && hasNext) setPage(page + 1)
     },
-    [
-      canNext,
-      canPrev,
-      idolHasNext,
-      idolHasPrev,
-      idolLoading,
-      idolPage,
-      isJavMode,
-      javHasNext,
-      javHasPrev,
-      javLoading,
-      javPage,
-      javRandomMode,
-      javTab,
-      loading,
-      navigateVideoPage,
-      page,
-      randomMode,
-      seriesHasNext,
-      seriesHasPrev,
-      seriesLoading,
-      seriesPage,
-      setIdolPage,
-      setJavPage,
-      setSeriesPage,
-      setStudioPage,
-      studioHasNext,
-      studioHasPrev,
-      studioLoading,
-      studioPage,
-      waterfallModes,
-    ]
+    [randomMode, waterfallMode, loading, hasPrev, hasNext, setPage, page]
   )
 
   useEffect(() => {

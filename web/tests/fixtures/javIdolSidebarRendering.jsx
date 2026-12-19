@@ -43,14 +43,10 @@ const buildJavUrl = (options) => {
 
 function Parent() {
   const loading = useStore((state) => state.javLoading)
-  const { forceReloadJavByTab } = useListDisplay({ configLoaded: true, hydrated: true })
+  const { forceReload } = useListDisplay({ configLoaded: true, hydrated: true })
   return (
     <section aria-busy={loading} style={{ width: 160 }}>
-      <button
-        className="absolute right-0 top-0"
-        onClick={() => forceReloadJavByTab('list')}
-        aria-label="Refresh library"
-      >
+      <button className="absolute right-0 top-0" onClick={forceReload} aria-label="Refresh library">
         Refresh
       </button>
       <JavIdolSidebar buildJavUrl={buildJavUrl} />

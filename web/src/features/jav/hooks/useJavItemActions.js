@@ -13,10 +13,12 @@ import { buildExternalLinks } from '@/features/jav/externalLinks'
 import { openJavDBWithAssist } from '@/utils/javdb'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
+import { withJavTagDisplayName } from '@/utils/javTag'
 import { isUserJavTag } from '@/constants/jav'
 
 export default function useJavItemActions({
-  item,
+  item: sourceItem,
+  showSimplifiedTags,
   detailView,
   checked = false,
   onToggleSelect,
@@ -63,6 +65,10 @@ export default function useJavItemActions({
   hideTags = false,
   showFullFavoriteRating = false,
 }) {
+  const item = useMemo(() => {
+    if (!showSimplifiedTags || !Array.isArray(sourceItem?.tags)) return sourceItem
+    return { ...sourceItem, tags: sourceItem.tags.map((tag) => withJavTagDisplayName(tag, true)) }
+  }, [sourceItem, showSimplifiedTags])
   const primaryVideo = useMemo(() => (item?.videos || [])[0], [item])
   const { coverAspectPercent } = useMemo(() => getIdolCardLayoutProps(), [])
   const code = item?.code?.trim()

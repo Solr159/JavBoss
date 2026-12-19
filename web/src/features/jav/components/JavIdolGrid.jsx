@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded'
@@ -123,7 +123,7 @@ export default function JavIdolGrid({
   )
 }
 
-export function IdolCard({
+export const IdolCard = memo(function IdolCard({
   item,
   onSelectIdol,
   onOpenFavorites,
@@ -388,7 +388,7 @@ export function IdolCard({
       </div>
     </a>
   )
-}
+})
 
 export function JavIdolEditModal({
   open,
