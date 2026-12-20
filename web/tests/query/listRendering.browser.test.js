@@ -67,20 +67,23 @@ test(
     await waitFor('document.querySelector(".jav-card")')
     const panel = `document.querySelector('[aria-label="Directory scan progress"]')`
     const queries = "window.requests.filter(r => r.url.startsWith('/jav?')).length"
-    await evaluate(`(async () => {
+    await evaluate(`{
       const original = window.fetch
       window.directory = {id:1, path:'/videos', enabled:true, work_status:'scanning', scanned_file_count:17}
       window.fetch = (input, init) => new URL(input, location.origin).pathname === '/directories'
         ? Promise.resolve(Response.json([window.directory]))
         : original(input, init)
-      await window.testStore.getState().loadDirectories()
+      void window.testStore.getState().loadDirectories()
+    }`)
+    await waitFor(`${panel}?.textContent.includes('17')`)
+    await evaluate(`{
       // The grid reads the key even if React.memo skips rendering the card.
       window.keyReads = 0
       window.testStore.setState(state => ({
         javItems: [...state.javItems, { ...state.javItems[0], code:"ABC-002", get id(){ window.keyReads++; return 2 } }]
       }))
-    })()`)
-    await waitFor(`window.keyReads > 0 && ${panel}?.textContent.includes('17')`)
+    }`)
+    await waitFor('window.keyReads > 0')
     const initial = await evaluate(queries)
     await evaluate('window.keyReads = 0; window.directory.scanned_file_count = 1234')
     await waitFor(`${panel}?.textContent.includes('1234')`)
@@ -88,11 +91,11 @@ test(
     assert.equal(await evaluate(queries), initial)
 
     await evaluate(
-      `window.directory.enabled = false; window.testStore.getState().loadDirectories()`
+      `window.directory.enabled = false; void window.testStore.getState().loadDirectories()`
     )
     await waitFor(`${queries} > ${initial}`)
     await evaluate(
-      `window.directory.work_status = 'idle'; window.testStore.getState().loadDirectories()`
+      `window.directory.work_status = 'idle'; void window.testStore.getState().loadDirectories()`
     )
     await waitFor(`!${panel}`)
   }
