@@ -415,7 +415,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
                   height: 30,
                   fontSize: 12,
                   pr: 0.5,
-                  '& input': { px: 1, py: 0.5 },
+                  '& input': { px: 1, py: 0.5, lineHeight: '20px' },
                   '& input::-webkit-search-cancel-button': { display: 'none' },
                 },
                 endAdornment: (
