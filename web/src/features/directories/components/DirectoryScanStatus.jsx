@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { CircularProgress } from '@mui/material'
 import FolderOutlined from '@mui/icons-material/FolderOutlined'
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 import DirectoryScrapeTasksModal from '@/features/directories/components/DirectoryScrapeTasksModal'
+import scanSpinner from '@/features/directories/components/scanSpinner.svg'
 import { useStore } from '@/store'
 import { displayHostPath, hostPathsEnabled } from '@/utils/hostPath'
 import { zh } from '@/utils/i18n'
@@ -48,12 +48,12 @@ function ScanPanel({ directories, onManage, onTasks }) {
           onClick={() => setExpanded(!expanded)}
           className="flex flex-1 items-center gap-1.5 px-3 py-2 text-[11px] font-medium leading-4 transition-colors hover:text-ui-primary-hover focus-visible:outline-offset-[-3px] dark:hover:text-blue-300"
         >
+          {/* Keep the rotation inside the SVG image so it doesn't animate the page's styles. */}
           <span
             aria-hidden
-            className={`flex rounded-full ring-2 ring-inset ${stopping ? 'text-amber-500 ring-amber-500/20' : 'text-ui-primary ring-blue-500/20'}`}
-          >
-            <CircularProgress size={12} thickness={5} color="inherit" disableShrink />
-          </span>
+            className={`h-3 w-3 shrink-0 rounded-full [contain:paint] motion-safe:transform-gpu motion-safe:[mask-image:var(--scan-spinner)] motion-reduce:scale-75 ${stopping ? 'bg-amber-500' : 'bg-ui-primary'}`}
+            style={{ '--scan-spinner': `url("${scanSpinner}")` }}
+          />
           {title}
           {directories.length > 1 && (
             <span className="rounded-full bg-blue-100/80 px-1.5 text-[10px] leading-4 text-ui-primary-hover dark:bg-ui-blue-surface dark:text-blue-300">
