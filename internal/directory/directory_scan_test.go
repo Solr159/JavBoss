@@ -109,7 +109,7 @@ func TestScanDirectoryContinuesAfterUnreadableSubdirectory(t *testing.T) {
 }
 
 func TestScanDirectoryCleanupAfterScanOutcome(t *testing.T) {
-	for _, scenario := range []string{"probe failure", "missing root", "canceled scan"} {
+	for _, scenario := range []string{"probe failure", "missing root", "unreadable root", "canceled scan"} {
 		t.Run(scenario, func(t *testing.T) {
 			deps := newTestDependencies()
 			gdb, err := db.Open(filepath.Join(t.TempDir(), "scan.db"))
@@ -145,6 +145,14 @@ func TestScanDirectoryCleanupAfterScanOutcome(t *testing.T) {
 				if err := os.Remove(dir.Path); err != nil {
 					t.Fatal(err)
 				}
+			case "unreadable root":
+				if err := os.Chmod(dir.Path, 0000); err != nil {
+					t.Skipf("cannot change directory permissions: %v", err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir.Path, 0700) })
+				if _, err := os.ReadDir(dir.Path); !errors.Is(err, os.ErrPermission) {
+					t.Skip("environment does not enforce directory read permissions")
+				}
 			case "canceled scan":
 				cancel()
 			}
@@ -152,6 +160,10 @@ func TestScanDirectoryCleanupAfterScanOutcome(t *testing.T) {
 			if scenario == "canceled scan" {
 				if !errors.Is(err, context.Canceled) {
 					t.Fatalf("scan error = %v, want cancellation", err)
+				}
+			} else if scenario == "unreadable root" {
+				if !errors.Is(err, os.ErrPermission) {
+					t.Fatalf("scan error = %v, want permission denied", err)
 				}
 			} else if err != nil {
 				t.Fatal(err)

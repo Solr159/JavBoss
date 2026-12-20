@@ -234,22 +234,23 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 	// 边遍历文件边做指纹计算和 DB 更新，避免一次性构建全量快照
 	normalizedRoot := filepath.Clean(directory.Path)
 	progress, _ := ctx.Value(directoryScanProgressKey{}).(*directoryScanProgress)
-	return filepath.WalkDir(normalizedRoot, func(candidatePath string, entry fs.DirEntry, walkErr error) error {
+	var rootReadErr error
+	err := filepath.WalkDir(normalizedRoot, func(candidatePath string, entry fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if walkErr != nil {
-			if candidatePath == normalizedRoot {
-				return fmt.Errorf("walk directory entry %s: %w", candidatePath, walkErr)
-			}
 			summary.ReadErrors++
-			logging.Error("skip unreadable directory entry: path=%s err=%v", candidatePath, walkErr)
-			if entry != nil && entry.IsDir() {
-				return fs.SkipDir
+			logging.Info("warning: incomplete directory read: path=%s err=%v", candidatePath, walkErr)
+			if candidatePath == normalizedRoot {
+				rootReadErr = fmt.Errorf("walk directory entry %s: %w", candidatePath, walkErr)
 			}
+			// 返回 nil 让 WalkDir 继续遍历出错前已读到的条目。
 			return nil
 		}
 
+		// 根目录读取失败且没有返回任何条目时，不能把它当成空目录。
+		rootReadErr = nil
 		if entry.IsDir() {
 			return nil
 		}
@@ -325,6 +326,10 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 
 		return upsertVideo(ctx, fileEntry, state, summary)
 	})
+	if err != nil {
+		return err
+	}
+	return rootReadErr
 }
 
 // upsertVideo 根据文件指纹复用或创建视频，并写入当前目录中的文件位置。

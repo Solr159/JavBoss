@@ -163,6 +163,14 @@ export default function DirectoryPickerModal({ initialPath = '', onSelect, onClo
         </form>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" aria-busy={loading}>
+        {!loading && listing?.partial && (
+          <p role="status" className="px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+            {zh(
+              '部分内容无法读取，目录列表可能不完整。',
+              'Some entries could not be read. The list may be incomplete.'
+            )}
+          </p>
+        )}
         {loading ? (
           <div
             role="status"
@@ -185,7 +193,7 @@ export default function DirectoryPickerModal({ initialPath = '', onSelect, onClo
               {zh('重试', 'Retry')}
             </button>
           </div>
-        ) : directories.length === 0 ? (
+        ) : directories.length === 0 && !listing?.partial ? (
           <div
             role="status"
             className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-ui-faint"
