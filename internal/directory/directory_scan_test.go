@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"javboss/internal/db"
 	"javboss/internal/models"
+
+	"gorm.io/gorm"
 )
 
 func TestDeleteUnprocessedVideoLocations(t *testing.T) {
@@ -48,16 +51,17 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			processed := make(map[int64]struct{})
 			for _, name := range []string{"missing.mp4", "unprocessed.mp4", "processed.mp4"} {
 				loc := models.VideoLocation{VideoID: video.ID, DirectoryID: directory.ID, RelativePath: name}
 				if err := gdb.Create(&loc).Error; err != nil {
 					t.Fatal(err)
 				}
-				if name == "processed.mp4" {
-					processed[loc.ID] = struct{}{}
-				}
 			}
+			state, err := loadDirectorySyncState(t.Context(), directory.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			delete(state.pendingFiles, "processed.mp4")
 			if tc.rootAbsent {
 				if err := os.Remove(directory.Path); err != nil {
 					t.Fatal(err)
@@ -71,7 +75,7 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 			if tc.canceled {
 				cancel()
 			}
-			err = deleteUnprocessedVideoLocations(ctx, processed, summary, directory)
+			err = state.deleteUnprocessedVideoLocations(ctx, summary)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("cleanup error = %v, want error=%t", err, tc.wantErr)
 			}
@@ -95,6 +99,85 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(directory.Path, "unprocessed.mp4")); err != nil {
 					t.Fatalf("cleanup must not delete files: %v", err)
 				}
+			}
+		})
+	}
+}
+
+func TestScanCommitsCleanupBeforeVisitingNextDirectory(t *testing.T) {
+	for _, cancelSecond := range []bool{false, true} {
+		t.Run(map[bool]string{false: "complete", true: "cancel during second directory"}[cancelSecond], func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "scan.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := conn.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sqlDB.Close()
+			deps := newTestDependencies()
+			deps.database = conn
+			deps.bindDatabase(t)
+			dir := models.Directory{Path: t.TempDir()}
+			video := models.Video{Fingerprint: "moved", WatchedMS: 1234}
+			for _, row := range []any{&dir, &video} {
+				if err := conn.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, name := range []string{"A", "AA", "B"} {
+				writeTestFile(t, filepath.Join(dir.Path, name, "cover.jpg"), nil)
+			}
+			paths := []string{"A/old.mp4", "A/gone/nested/movie.mp4", "AA/old.mp4", "B/old.mp4", "gone/movie.mp4", "root.mp4"}
+			for _, name := range paths {
+				loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: name}
+				if err := conn.Create(&loc).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			state, err := loadDirectorySyncState(t.Context(), dir.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			progress := &directoryScanProgress{}
+			ctx, cancel := context.WithCancel(context.WithValue(t.Context(), directoryScanProgressKey{}, progress))
+			defer cancel()
+			// Each cover marks entry into a sibling. Interrupt the second transaction
+			// to verify the first one has committed, including the vanished subtree.
+			var filesAtDelete []int64
+			err = conn.Callback().Delete().Before("gorm:delete").Register("test:observe_cleanup", func(tx *gorm.DB) {
+				filesAtDelete = append(filesAtDelete, progress.ScannedFileCount)
+				if cancelSecond && len(filesAtDelete) == 2 {
+					cancel()
+					tx.AddError(ctx.Err())
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			summary := &Summary{}
+			err = walkAndReconcileVideoFiles(ctx, dir, state, summary)
+			wantProgress := []int64{1, 2, 3, 3}
+			wantRemoved := len(paths)
+			if cancelSecond {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("scan error = %v, want cancellation", err)
+				}
+				wantProgress = []int64{1, 2}
+				wantRemoved = 2
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(filesAtDelete, wantProgress) || summary.Removed != wantRemoved {
+				t.Fatalf("cleanup at %v, removed %d, want %v and %d", filesAtDelete, summary.Removed, wantProgress, wantRemoved)
+			}
+			var remaining []string
+			if err := conn.Model(&models.VideoLocation{}).Order("id").Pluck("relative_path", &remaining).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(remaining, paths[wantRemoved:]) {
+				t.Fatalf("remaining paths = %v, want %v", remaining, paths[wantRemoved:])
 			}
 		})
 	}
@@ -334,7 +417,7 @@ func TestScanDirectoryRetainsVideosWithDoubleDotPrefixes(t *testing.T) {
 }
 
 func TestWalkAndReconcileVideoFilesReturnsTraversalError(t *testing.T) {
-	// A missing root deterministically exercises a WalkDir error on every platform.
+	// A missing root deterministically exercises a directory read error on every platform.
 
 	directory := models.Directory{Path: filepath.Join(t.TempDir(), "unavailable")}
 	if err := walkAndReconcileVideoFiles(t.Context(), directory, &syncState{}, &Summary{}); err == nil {
