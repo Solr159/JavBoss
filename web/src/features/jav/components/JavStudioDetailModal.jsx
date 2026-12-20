@@ -1,3 +1,4 @@
+import { mergeJavItem } from '@/features/jav/entityUpdates'
 import { useJavSeriesTranslation } from '@/features/jav/hooks/useJavTitleTranslation'
 import { useStore } from '@/store'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
@@ -252,6 +253,12 @@ export default function JavStudioDetailModal({
                       key={series.id}
                       item={series}
                       href={buildSeriesUrl?.(series)}
+                      onUpdated={(updated) =>
+                        setItem((current) => ({
+                          ...current,
+                          series: mergeJavItem(current.series, updated),
+                        }))
+                      }
                       onSelectSeries={(selectedSeries) => {
                         onSelectSeries?.(selectedSeries)
                       }}

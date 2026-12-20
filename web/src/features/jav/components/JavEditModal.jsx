@@ -1,9 +1,4 @@
-import {
-  preferChineseTitle,
-  preferChineseSeries,
-  getSeriesDisplayName,
-  parseTranslationConfig,
-} from '@/features/jav/titleTranslation'
+import { preferChineseSeries, getSeriesDisplayName } from '@/features/jav/titleTranslation'
 import JavAddPicker from '@/features/jav/components/JavAddPicker'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
@@ -39,7 +34,6 @@ import {
   fetchJavStudioOptions,
   fetchJavSeriesOptions,
   fetchJavIdolOptions,
-  translateJavTitle,
   deleteJavVideos,
 } from '@/features/jav/api'
 import { getErrorMessage } from '@/utils/errors'
@@ -47,7 +41,7 @@ import { zh } from '@/utils/i18n'
 import AppModal from '@/shared/ui/AppModal'
 import { getIdolDisplayName, getIdolDisplayNames } from '@/utils/javIdol'
 import AddIcon from '@mui/icons-material/Add'
-import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
+import JavTranslationFields from '@/features/jav/components/JavTranslationFields'
 
 function addSelection(name, match, setDrafts, setSelected) {
   const option = match || javEditDraft(name)
@@ -71,15 +65,12 @@ function JavEditForm({
 }) {
   // Keep the opening values as the draft baseline across background item updates.
   const [item] = useState(initialItem)
-  const translationCaps = useStore((state) => state.config?.jav_title_translation_capabilities)
-  const reasoning = parseTranslationConfig(translationCaps).reasoning
   const translateSeries = useStore((state) => preferChineseSeries(state.config))
   const tagOptions = useStore((state) => state.javTagOptions || [])
   const loadJavTags = useStore((state) => state.loadJavTags)
   const showSimplifiedTags = useStore((state) => configFlag(state.config?.jav_tag_show_simplified))
-  const [title, setTitle] = useState('')
-  const [zhTitle, setZhTitle] = useState('')
-  const [refreshedTitle, setRefreshedTitle] = useState(null)
+  const [titleDraft, setTitleDraft] = useState({ source: '', translation: '' })
+  const { source: title, translation: zhTitle, refreshedSource: refreshedTitle } = titleDraft
   const originalMovieType = String(item?.is_uncensored ?? '')
   const [movieType, setMovieType] = useState(originalMovieType)
   const [coverUrl, setCoverUrl] = useState('')
@@ -249,9 +240,7 @@ function JavEditForm({
 
   useEffect(() => {
     let cancelled = false
-    setTitle(editableJavTitle(item))
-    setZhTitle(item?.zh_title || '')
-    setRefreshedTitle(null)
+    setTitleDraft({ source: editableJavTitle(item), translation: item?.zh_title || '' })
     setCoverUrl('')
     setSelectedTagIds(
       Array.isArray(item?.tags)
@@ -373,31 +362,10 @@ function JavEditForm({
     setTagSearch('')
   }
 
-  const handleRefreshTitle = async (thinking) => {
-    if (!item?.id || !title.trim() || saving || deleting || translating) return
-    setTranslationMode(thinking ? 'thinking' : 'default')
-    setError('')
-    const sourceTitle = title.trim()
-    try {
-      const result = await translateJavTitle(item.id, {
-        title: sourceTitle,
-        thinking,
-      })
-      setZhTitle(result.zh_title)
-      setRefreshedTitle(sourceTitle)
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setTranslationMode('')
-    }
-  }
-
   const fillFromAssistant = (info) => {
     setError('')
     if (info.title && info.title !== title.trim()) {
-      setTitle(info.title)
-      setZhTitle('')
-      setRefreshedTitle(null)
+      setTitleDraft({ source: info.title, translation: '' })
     }
     if (info.release_date) setReleaseDate(info.release_date)
     if (info.duration_min) setDurationMin(info.duration_min)
@@ -551,17 +519,6 @@ function JavEditForm({
     ...selectedTagIds,
   ].some(isJavEditDraft)
   const busy = saving || deleting || translating
-  const translationEnabled = useStore((state) => preferChineseTitle(state.config))
-  const translationActions = !translationEnabled
-    ? []
-    : [
-        { mode: 'default', label: zh('快速重新翻译', 'Quick retranslation'), thinking: false },
-        {
-          mode: 'thinking',
-          label: zh('重新推理翻译', 'Retranslate with reasoning'),
-          thinking: true,
-        },
-      ]
 
   return (
     <AppModal
@@ -600,96 +557,15 @@ function JavEditForm({
           disabled={busy || optionsLoading || tagOptionsLoading}
           onFill={fillFromAssistant}
         />
-        <div>
-          <label
-            className="block text-[13px] font-semibold text-black dark:text-ui-text"
-            htmlFor={`jav-title-${item?.id || 'new'}`}
-          >
-            {zh('标题', 'Title')}
-          </label>
-          <textarea
-            id={`jav-title-${item?.id || 'new'}`}
-            rows={2}
-            value={title}
-            onChange={(event) => {
-              const nextTitle = event.target.value
-              setTitle(nextTitle)
-              if (refreshedTitle !== null && nextTitle.trim() !== refreshedTitle) {
-                setZhTitle('')
-                setRefreshedTitle(null)
-              }
-              if (error) setError('')
-            }}
-            className="form-field mt-2 w-full resize-y rounded-lg border border-ui-border/80 bg-ui-canvas px-3 py-2 text-sm leading-relaxed text-ui-text outline-none hover:border-ui-faint/50 focus:border-blue-400 focus:bg-ui-surface focus:ring-2 focus:ring-blue-500/10"
-            disabled={saving || translating}
-          />
-        </div>
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label
-              className="block text-[13px] font-semibold text-black dark:text-ui-text"
-              htmlFor={`jav-zh-title-${item?.id || 'new'}`}
-            >
-              {zh('中文标题', 'Chinese title')}
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              {translationActions.map(({ mode, label, thinking }) => {
-                const active = translationMode === mode
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => void handleRefreshTitle(thinking)}
-                    disabled={
-                      !item?.id ||
-                      !title.trim() ||
-                      busy ||
-                      reasoning === 'unknown' ||
-                      (!thinking && reasoning === 'always')
-                    }
-                    title={
-                      !thinking && reasoning === 'always'
-                        ? zh('此模型无法关闭推理', 'This model cannot disable reasoning')
-                        : thinking && reasoning === 'none'
-                          ? zh(
-                              '此模型不支持推理，将使用快速翻译',
-                              'This model does not reason; using quick translation'
-                            )
-                          : undefined
-                    }
-                    className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-ui-border dark:text-ui-secondary dark:hover:bg-ui-hover"
-                  >
-                    <RefreshOutlinedIcon
-                      className={active ? 'animate-spin' : ''}
-                      sx={{ fontSize: 15 }}
-                    />
-                    {active ? zh('翻译中…', 'Translating…') : label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <textarea
-            id={`jav-zh-title-${item?.id || 'new'}`}
-            rows={2}
-            value={zhTitle}
-            onChange={(event) => {
-              setZhTitle(event.target.value)
-              setRefreshedTitle(null)
-              if (error) setError('')
-            }}
-            className="form-field mt-2 w-full resize-y rounded-lg border border-ui-border/80 bg-ui-canvas px-3 py-2 text-sm leading-relaxed text-ui-text outline-none hover:border-ui-faint/50 focus:border-blue-400 focus:bg-ui-surface focus:ring-2 focus:ring-blue-500/10"
-            disabled={saving || translating}
-          />
-          {translationEnabled && (
-            <p className="mt-1 text-xs text-gray-500 dark:text-ui-faint">
-              {zh(
-                '使用当前原标题重新翻译，保存后生效。',
-                'Translate the current original title again; save to apply.'
-              )}
-            </p>
-          )}
-        </div>
+        <JavTranslationFields
+          itemId={item?.id}
+          draft={titleDraft}
+          onChange={setTitleDraft}
+          busy={busy}
+          translationMode={translationMode}
+          onModeChange={setTranslationMode}
+          onError={setError}
+        />
         <div>
           <label
             className="block text-[13px] font-semibold text-black dark:text-ui-text"

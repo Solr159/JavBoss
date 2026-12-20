@@ -1,32 +1,26 @@
 import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useEffect } from 'react'
+import { directoryScopeKey } from '@/query/listQueries'
 import useWatchedTimeSync from '@/query/useWatchedTimeSync'
 import { isDirectoryScanning } from '@/features/directories/scanStatus'
 
 export default function useApplicationData(settingsOpen) {
   useWatchedTimeSync()
-  const { directories, loadConfig, loadDirectories, loadTags, loadJavTags, videoHideJav } =
-    useStore(
-      useShallow((state) => ({
-        directories: state.directories,
-        loadConfig: state.loadConfig,
-        loadDirectories: state.loadDirectories,
-        loadTags: state.loadTags,
-        loadJavTags: state.loadJavTags,
-        videoHideJav: state.videoHideJav,
-      }))
-    )
+  const { loadConfig, loadDirectories, loadTags, loadJavTags, videoHideJav } = useStore(
+    useShallow((state) => ({
+      loadConfig: state.loadConfig,
+      loadDirectories: state.loadDirectories,
+      loadTags: state.loadTags,
+      loadJavTags: state.loadJavTags,
+      videoHideJav: state.videoHideJav,
+    }))
+  )
   const [configLoaded, setConfigLoaded] = useState(false)
 
-  const directoryStateKey = useMemo(
-    () =>
-      directories
-        .filter((directory) => !directory?.is_delete)
-        .map((directory) => `${directory.id}:${directory.enabled !== false ? '1' : '0'}`)
-        .join(','),
-    [directories]
-  )
+  // Only scope changes and transitions between idle and scanning affect the app shell.
+  const directoryStateKey = useStore(directoryScopeKey)
+  const scanning = useStore((state) => state.directories.some(isDirectoryScanning))
 
   useEffect(() => {
     let mounted = true
@@ -42,7 +36,7 @@ export default function useApplicationData(settingsOpen) {
     if (!settingsOpen) loadDirectories()
   }, [loadDirectories, settingsOpen])
 
-  const refreshInterval = directories.some(isDirectoryScanning) ? 1000 : 15000
+  const refreshInterval = scanning ? 1000 : 15000
   useEffect(() => {
     // DirectoryManager handles refreshes while settings are open and pauses
     // them during scrape details. Poll slowly when idle to discover scheduled scans.

@@ -9,13 +9,18 @@ import (
 	"javboss/internal/util"
 )
 
-type codeGroup uint8
+type codeGroup string
 
 const (
-	censoredGroup codeGroup = iota
-	uncensoredGroup
-	fc2Group
+	censoredGroup   codeGroup = "censored"
+	uncensoredGroup codeGroup = "uncensored"
+	fc2Group        codeGroup = "fc2"
 )
+
+// Only the censored rule rejects a result based on the provider's classification.
+func (group codeGroup) rejects(info *JavInfo) bool {
+	return group == censoredGroup && info.IsUncensored != nil && *info.IsUncensored
+}
 
 // ResolveJavByCodes queries the default client using the automatic provider strategy.
 func ResolveJavByCodes(ctx context.Context, candidates util.JavCodeCandidates) (*JavInfo, error) {
@@ -31,7 +36,7 @@ func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, candidates util.
 	var failures []error
 	lookup := func(code string, group codeGroup) (*JavInfo, error) {
 		for _, provider := range providersForCode(code, group) {
-			info, err := c.LookupJavByCode(ctx, code, provider)
+			info, err := c.lookupJavByCode(ctx, code, provider, group)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
 			}
@@ -41,7 +46,7 @@ func (c *MetadataClient) ResolveJavByCodes(ctx context.Context, candidates util.
 				}
 				continue
 			}
-			if info == nil || (group == censoredGroup && info.IsUncensored != nil && *info.IsUncensored) {
+			if info == nil || group.rejects(info) {
 				continue
 			}
 			return info, nil

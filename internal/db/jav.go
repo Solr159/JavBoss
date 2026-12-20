@@ -61,9 +61,8 @@ type JavFilterOptionSearches struct {
 	Series string
 }
 
-// JavFilterOptions contains filter candidates whose counts are scoped to the
-// currently matching JAV works. A candidate count is the result size after
-// adding that candidate to the current filters.
+// JavFilterOptions counts the matches after choosing each candidate.
+// A code prefix, studio or series replaces the current selection in that field.
 type JavFilterOptions struct {
 	Total              int64              `json:"total"`
 	NoSeriesCount      int64              `json:"no_series_count"`
@@ -1282,8 +1281,8 @@ func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs 
 	return q
 }
 
-// ListJavFilterOptions returns faceted filter candidates for the current JAV
-// result set. All counts use the same AND semantics as SearchJav.
+// ListJavFilterOptions keeps the full query for the total and excludes each
+// single-choice filter only when listing replacements for that field.
 func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, tagIDs []int64, search, prefix string, directoryIDs []int64, filters JavSearchFilters, optionSearches JavFilterOptionSearches, limit int) (JavFilterOptions, error) {
 	if limit <= 0 {
 		limit = 120
@@ -1295,10 +1294,15 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 	tagIDs = uniqueInt64s(tagIDs)
 	search = strings.TrimSpace(search)
 	prefix = normalizeJavCodePrefix(prefix)
-	matched := func() *gorm.DB {
-		return store.buildJavFilter(ctx, idolIDs, tagIDs, search, prefix, directoryIDs, filters).
+	matched := func(codePrefix string, scope JavSearchFilters) *gorm.DB {
+		return store.buildJavFilter(ctx, idolIDs, tagIDs, search, codePrefix, directoryIDs, scope).
 			Select("jav.id")
 	}
+
+	withoutStudio := filters
+	withoutStudio.StudioID = -1
+	withoutSeries := filters
+	withoutSeries.SeriesID, withoutSeries.NoSeries = 0, false
 
 	result := JavFilterOptions{
 		Prefixes: []JavPrefixSummary{},
@@ -1309,15 +1313,22 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 	}
 	var counts struct{ Total, NoSeriesCount, UnknownSeriesCount int64 }
 	if err := store.conn.WithContext(ctx).
-		Table("(?) matched", matched().Select("jav.id, jav.series_id, jav.no_series")).
-		Select(`COUNT(*) AS total,
+		Table("(?) matched", matched(prefix, withoutSeries).Select("jav.id, jav.series_id, jav.no_series")).
+		Select(`COUNT(CASE WHEN ? <= 0 OR matched.series_id = ? THEN 1 END) AS total,
             COUNT(CASE WHEN matched.no_series THEN 1 END) AS no_series_count,
-            COUNT(CASE WHEN matched.series_id IS NULL AND NOT matched.no_series THEN 1 END) AS unknown_series_count`).
+            COUNT(CASE WHEN matched.series_id IS NULL AND NOT matched.no_series THEN 1 END) AS unknown_series_count`,
+			filters.SeriesID, filters.SeriesID).
 		Scan(&counts).Error; err != nil {
 		return result, fmt.Errorf("count JAV filter matches: %w", err)
 	}
 	result.Total, result.NoSeriesCount = counts.Total, counts.NoSeriesCount
 	result.UnknownSeriesCount = counts.UnknownSeriesCount
+	switch {
+	case filters.NoSeries:
+		result.Total = counts.NoSeriesCount
+	case filters.SeriesID == UnknownSeriesID:
+		result.Total = counts.UnknownSeriesCount
+	}
 
 	soloJavs := store.conn.WithContext(ctx).
 		Table("jav_idol_map jim_solo_option").
@@ -1326,7 +1337,7 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 		Having("COUNT(DISTINCT jim_solo_option.jav_idol_id) = 1")
 	if !filters.SoloOnly {
 		if err := store.conn.WithContext(ctx).
-			Table("(?) matched", matched()).
+			Table("(?) matched", matched(prefix, filters)).
 			Joins("JOIN (?) solo_jav ON solo_jav.jav_id = matched.id", soloJavs).
 			Count(&result.SoloCount).Error; err != nil {
 			return result, fmt.Errorf("count solo JAV filter option: %w", err)
@@ -1334,7 +1345,7 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 	}
 
 	idolQuery := store.conn.WithContext(ctx).
-		Table("(?) matched", matched()).
+		Table("(?) matched", matched(prefix, filters)).
 		Joins("JOIN jav_idol_map jim_option ON jim_option.jav_id = matched.id").
 		Joins("JOIN jav_idol ji ON ji.id = jim_option.jav_idol_id")
 	idolQuery = applyJavIdolSearch(idolQuery, optionSearches.Idol)
@@ -1352,7 +1363,7 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 
 	visibleProviders := visibleJavTagProviders()
 	tagQuery := store.conn.WithContext(ctx).
-		Table("(?) matched", matched()).
+		Table("(?) matched", matched(prefix, filters)).
 		Joins("JOIN jav_tag_map jtm_option ON jtm_option.jav_id = matched.id AND jtm_option.provider IN ?", visibleProviders).
 		Joins("JOIN jav_tag jt ON jt.id = jtm_option.jav_tag_id")
 	if tagSearch := strings.TrimSpace(optionSearches.Tag); tagSearch != "" {
@@ -1371,7 +1382,7 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 	}
 
 	studioQuery := store.conn.WithContext(ctx).
-		Table("(?) matched", matched()).
+		Table("(?) matched", matched(prefix, withoutStudio)).
 		Joins("JOIN jav j_option_studio ON j_option_studio.id = matched.id").
 		Joins("LEFT JOIN jav_studio js ON js.id = j_option_studio.studio_id")
 	if studioSearch := strings.TrimSpace(optionSearches.Studio); studioSearch != "" {
@@ -1390,7 +1401,7 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 	}
 
 	seriesQuery := store.conn.WithContext(ctx).
-		Table("(?) matched", matched()).
+		Table("(?) matched", matched(prefix, withoutSeries)).
 		Joins("JOIN jav j_option_series ON j_option_series.id = matched.id").
 		Joins("JOIN jav_series js ON js.id = j_option_series.series_id")
 	seriesQuery = applyJavSeriesSearch(seriesQuery, optionSearches.Series)
@@ -1405,7 +1416,7 @@ func (store *Store) ListJavFilterOptions(ctx context.Context, idolIDs []int64, t
 
 	prefixExpr := javCodePrefixSQL("j_option_prefix.code")
 	prefixQuery := store.conn.WithContext(ctx).
-		Table("(?) matched", matched()).
+		Table("(?) matched", matched("", filters)).
 		Joins("JOIN jav j_option_prefix ON j_option_prefix.id = matched.id").
 		Joins("LEFT JOIN jav_studio js ON js.id = j_option_prefix.studio_id").
 		Where(prefixExpr + " <> ''")

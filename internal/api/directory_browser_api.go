@@ -23,6 +23,7 @@ type directoryBrowseResponse struct {
 	Home        string               `json:"home"`
 	Roots       []browsableDirectory `json:"roots"`
 	Directories []browsableDirectory `json:"directories"`
+	Partial     bool                 `json:"partial,omitempty"`
 }
 
 // browseDirectories handles GET /directories/browse. The optional path is an
@@ -53,9 +54,10 @@ func browseDirectories(c *gin.Context) {
 		respondDirectoryBrowseError(c, err)
 		return
 	}
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		respondDirectoryBrowseError(c, err)
+	// ReadDir may return usable entries along with a read error.
+	entries, readErr := os.ReadDir(path)
+	if readErr != nil && len(entries) == 0 {
+		respondDirectoryBrowseError(c, readErr)
 		return
 	}
 	showHidden := c.Query("show_hidden") == "true"
@@ -99,7 +101,9 @@ func browseDirectories(c *gin.Context) {
 	} else {
 		roots = append(roots, browsableDirectory{Name: "/", Path: "/"})
 	}
-	c.JSON(http.StatusOK, directoryBrowseResponse{Path: path, Parent: parent, Home: home, Roots: roots, Directories: dirs})
+	c.JSON(http.StatusOK, directoryBrowseResponse{
+		Path: path, Parent: parent, Home: home, Roots: roots, Directories: dirs, Partial: readErr != nil,
+	})
 }
 
 func respondDirectoryBrowseError(c *gin.Context, err error) {

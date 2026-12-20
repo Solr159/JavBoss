@@ -89,7 +89,15 @@ func (link fileLink) identify(ctx context.Context, forcedCode string, candidates
 		task.Code = video.JavCode
 	}
 	if forcedCode == "" || !reuse {
-		step := models.JavScrapeStep{Name: "identify", Status: "success", Data: map[string]any{"codes": codes}}
+		// 同一番号可以命中多条规则。保留各组原始顺序，同时兼容使用合并列表的客户端。
+		step := models.JavScrapeStep{Name: "identify", Status: "success", Data: map[string]any{
+			"codes": codes,
+			"codes_by_group": map[string][]string{
+				"censored":   candidates.Censored,
+				"uncensored": candidates.Uncensored,
+				"fc2":        candidates.FC2,
+			},
+		}}
 		if err := link.recorder.record(step); err != nil {
 			return err
 		}

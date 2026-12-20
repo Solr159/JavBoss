@@ -8,7 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strconv"
+	"strings"
 	"time"
 
 	"javboss/internal/common/logging"
@@ -45,43 +45,50 @@ type Summary struct {
 	ReadErrors  int
 }
 
-// makePathKey 生成目录内相对路径的唯一索引键。
-func makePathKey(directoryID int64, relativePath string) string {
-	return strconv.FormatInt(directoryID, 10) + ":" + relativePath
-}
-
+// 每层只保留尚未匹配的位置和子目录，已完成的子目录从父级移除。
 type syncState struct {
-	existingByID           map[int64]*models.Video
-	existingLocationByPath map[string]*models.VideoLocation
-	processedLocationIDs   map[int64]struct{}
-	javLinks               *javLinkBatch
+	pendingFiles map[string]*models.VideoLocation
+	subdirs      map[string]*syncState
+	javLinks     *javLinkBatch
 }
 
-// loadDirectorySyncState 加载单个目录已有的视频与文件位置，供本次扫描增量对账使用。
+func (state *syncState) subdirectory(name string) *syncState {
+	if child := state.subdirs[name]; child != nil {
+		return child
+	}
+	if state.subdirs == nil {
+		state.subdirs = make(map[string]*syncState)
+	}
+	child := &syncState{javLinks: state.javLinks}
+	state.subdirs[name] = child
+	return child
+}
+
+// loadDirectorySyncState 按数据库中使用的斜杠相对路径，将已有位置分到所属目录。
 func loadDirectorySyncState(ctx context.Context, directoryID int64, javLinks *javLinkBatch) (*syncState, error) {
-	existingLocations, err := db.Default().VideoLocationsByDirectory(ctx, directoryID)
+	locations, err := db.Default().VideoLocationsByDirectory(ctx, directoryID)
 	if err != nil {
 		return nil, err
 	}
-	existingByID := make(map[int64]*models.Video, len(existingLocations))
-	existingLocationByPath := make(map[string]*models.VideoLocation, len(existingLocations))
-	processedLocationIDs := make(map[int64]struct{}, len(existingLocations))
-	for i := range existingLocations {
-		loc := &existingLocations[i]
-		existingLocationByPath[makePathKey(loc.DirectoryID, loc.RelativePath)] = loc
-		if loc.Video.ID == 0 {
-			continue
+	root := &syncState{javLinks: javLinks}
+	for i := range locations {
+		loc := &locations[i]
+		state := root
+		remaining := loc.RelativePath
+		for {
+			name, rest, found := strings.Cut(remaining, "/")
+			if !found {
+				break
+			}
+			state = state.subdirectory(name)
+			remaining = rest
 		}
-		video := &loc.Video
-		existingByID[video.ID] = video
+		if state.pendingFiles == nil {
+			state.pendingFiles = make(map[string]*models.VideoLocation)
+		}
+		state.pendingFiles[loc.RelativePath] = loc
 	}
-
-	return &syncState{
-		existingByID:           existingByID,
-		existingLocationByPath: existingLocationByPath,
-		processedLocationIDs:   processedLocationIDs,
-		javLinks:               javLinks,
-	}, nil
+	return root, nil
 }
 
 // ScanDirectory 同步扫描一个目录并与数据库对账，同时等待本次 JAV 关联队列处理完成。
@@ -132,9 +139,6 @@ func runDirectoryScanWithSession(scanCtx context.Context, directory models.Direc
 		return nil, err
 	}
 	if scanned {
-		if err := deleteUnprocessedVideoLocations(scanCtx, state.processedLocationIDs, summary, directory); err != nil {
-			return nil, err
-		}
 		summary.Directories = 1
 	}
 
@@ -229,102 +233,122 @@ func reconcileDirectoryContents(ctx context.Context, dir models.Directory, state
 	return true, nil
 }
 
-// walkAndReconcileVideoFiles 遍历单个目录，实时写入视频位置并记录统计、缩略图和 JAV 关联任务。
+// walkAndReconcileVideoFiles 按名称深度优先扫描，仅清理完整读取的目录。
 func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory, state *syncState, summary *Summary) error {
-	// 边遍历文件边做指纹计算和 DB 更新，避免一次性构建全量快照
-	normalizedRoot := filepath.Clean(directory.Path)
+	return walkVideoTree(ctx, directory, state, summary, os.ReadDir)
+}
+
+func walkVideoTree(ctx context.Context, directory models.Directory, state *syncState, summary *Summary, readDir func(string) ([]fs.DirEntry, error)) error {
+	directory.Path = filepath.Clean(directory.Path)
 	progress, _ := ctx.Value(directoryScanProgressKey{}).(*directoryScanProgress)
-	return filepath.WalkDir(normalizedRoot, func(candidatePath string, entry fs.DirEntry, walkErr error) error {
+	var walk func(string, *syncState) error
+	walk = func(dirPath string, current *syncState) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if walkErr != nil {
-			if candidatePath == normalizedRoot {
-				return fmt.Errorf("walk directory entry %s: %w", candidatePath, walkErr)
-			}
+		entries, readErr := readDir(dirPath)
+		if readErr != nil {
 			summary.ReadErrors++
-			logging.Error("skip unreadable directory entry: path=%s err=%v", candidatePath, walkErr)
-			if entry != nil && entry.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-
-		if entry.IsDir() {
-			return nil
-		}
-		// Count every visited file, including non-video files, before video filtering/probing.
-		progress.recordFile()
-		if !util.IsVideoCandidate(candidatePath) {
-			return nil
-		}
-
-		info, err := entry.Info()
-		if err != nil {
-			summary.ReadErrors++
-			logging.Error("skip unreadable video file: path=%s err=%v", candidatePath, err)
-			return nil
-		}
-
-		// 计算相对路径，确保只处理目录内的文件（防止符号链接等越界）
-		normalizedPath := filepath.Clean(candidatePath)
-		relativePath, err := filepath.Rel(normalizedRoot, normalizedPath)
-		if err != nil {
-			return err
-		}
-		if !filepath.IsLocal(relativePath) {
-			return nil
-		}
-
-		relativePath = filepath.ToSlash(cleanRelativePath(relativePath))
-		modTime := info.ModTime().UTC()
-		summary.FilesSeen++
-
-		// If file unchanged (size + mtime), skip probe and DB touches but mark as seen.
-		pathKey := makePathKey(directory.ID, relativePath)
-		if existingLoc, ok := state.existingLocationByPath[pathKey]; ok {
-			existingVideo := state.existingByID[existingLoc.VideoID]
-			if existingVideo != nil && existingVideo.Size == info.Size() && existingLoc.ModifiedAt.Equal(modTime) {
-				state.processedLocationIDs[existingLoc.ID] = struct{}{}
-				if err := state.javLinks.Enqueue(existingLoc); err != nil {
-					return err
-				}
-				if directory.CloudScanMode {
-					screenshot.EnqueueCloudThumbnail(existingVideo, existingLoc)
-				}
-				return nil
+			logging.Info("warning: incomplete directory read, skipping cleanup: path=%s err=%v", dirPath, readErr)
+			if dirPath == directory.Path && len(entries) == 0 {
+				return fmt.Errorf("read directory %s: %w", dirPath, readErr)
 			}
 		}
-
-		logging.Info("scan file: root=%s path=%s size=%d", normalizedRoot, relativePath, info.Size())
-
-		meta, err := util.ProbeVideoContext(ctx, normalizedPath)
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
+		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			logging.Error("probe video metadata error: %v", err)
+			candidatePath := filepath.Join(dirPath, entry.Name())
+			if entry.IsDir() {
+				if err := walk(candidatePath, current.subdirectory(entry.Name())); err != nil {
+					return err
+				}
+				// 子目录自行决定是否清理，父目录不能再次处理它的记录。
+				delete(current.subdirs, entry.Name())
+				continue
+			}
+			progress.recordFile()
+			if err := reconcileVideoFile(ctx, directory, current, summary, candidatePath, entry); err != nil {
+				return err
+			}
+		}
+		// 读取不完整时无法确定未列出的文件或整个子目录是否已被删除。
+		if readErr != nil {
+			return ctx.Err()
+		}
+		return current.deleteUnprocessedVideoLocations(ctx, summary)
+	}
+	return walk(directory.Path, state)
+}
+
+func reconcileVideoFile(ctx context.Context, directory models.Directory, state *syncState, summary *Summary, candidatePath string, entry fs.DirEntry) error {
+	if !util.IsVideoCandidate(candidatePath) {
+		return nil
+	}
+
+	info, err := entry.Info()
+	if err != nil {
+		summary.ReadErrors++
+		logging.Error("skip unreadable video file: path=%s err=%v", candidatePath, err)
+		return nil
+	}
+
+	// 计算相对路径，确保只处理目录内的文件（防止符号链接等越界）
+	relativePath, err := filepath.Rel(directory.Path, candidatePath)
+	if err != nil {
+		return err
+	}
+	if !filepath.IsLocal(relativePath) {
+		return nil
+	}
+
+	relativePath = filepath.ToSlash(relativePath)
+	modTime := info.ModTime().UTC()
+	summary.FilesSeen++
+
+	// If file unchanged (size + mtime), skip probe and DB touches but mark as seen.
+	if existingLoc, ok := state.pendingFiles[relativePath]; ok {
+		existingVideo := &existingLoc.Video
+		if existingVideo.ID != 0 && existingVideo.Size == info.Size() && existingLoc.ModifiedAt.Equal(modTime) {
+			delete(state.pendingFiles, relativePath)
+			if err := state.javLinks.Enqueue(existingLoc); err != nil {
+				return err
+			}
+			if directory.CloudScanMode {
+				screenshot.EnqueueCloudThumbnail(existingVideo, existingLoc)
+			}
 			return nil
 		}
-		fingerprint := meta.FingerprintV2(info.Size())
-		durationSec := int64(math.Round(meta.DurationSeconds))
+	}
 
-		fileEntry := &FileEntry{
-			DirectoryID:   directory.ID,
-			DirectoryPath: normalizedRoot,
-			RelativePath:  relativePath,
-			AbsolutePath:  normalizedPath,
-			Filename:      info.Name(),
-			Size:          info.Size(),
-			ModifiedAt:    modTime,
-			Fingerprint:   fingerprint,
-			DurationSec:   durationSec,
-			MediaInfo:     *meta,
-			CloudScanMode: directory.CloudScanMode,
+	logging.Info("scan file: root=%s path=%s size=%d", directory.Path, relativePath, info.Size())
+
+	meta, err := util.ProbeVideoContext(ctx, candidatePath)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return err
 		}
+		logging.Error("probe video metadata error: %v", err)
+		return nil
+	}
+	fingerprint := meta.FingerprintV2(info.Size())
+	durationSec := int64(math.Round(meta.DurationSeconds))
 
-		return upsertVideo(ctx, fileEntry, state, summary)
-	})
+	fileEntry := &FileEntry{
+		DirectoryID:   directory.ID,
+		DirectoryPath: directory.Path,
+		RelativePath:  relativePath,
+		AbsolutePath:  candidatePath,
+		Filename:      info.Name(),
+		Size:          info.Size(),
+		ModifiedAt:    modTime,
+		Fingerprint:   fingerprint,
+		DurationSec:   durationSec,
+		MediaInfo:     *meta,
+		CloudScanMode: directory.CloudScanMode,
+	}
+
+	return upsertVideo(ctx, fileEntry, state, summary)
 }
 
 // upsertVideo 根据文件指纹复用或创建视频，并写入当前目录中的文件位置。
@@ -341,10 +365,7 @@ func upsertVideo(ctx context.Context, entry *FileEntry, state *syncState, summar
 			logging.Error("lookup video by fingerprint failed, skip: path=%s err=%v", entry.AbsolutePath, err)
 			return nil
 		}
-		if existingVideo != nil {
-			video = existingVideo
-			state.existingByID[video.ID] = video
-		}
+		video = existingVideo
 	}
 
 	if video != nil {
@@ -372,14 +393,12 @@ func upsertVideo(ctx context.Context, entry *FileEntry, state *syncState, summar
 			return nil
 		}
 		video = existingVideo
-		state.existingByID[video.ID] = video
 		if err := upsertLocationForEntry(ctx, video, entry, state); err != nil {
 			logging.Error("save video location after concurrent insert failed, skip: path=%s err=%v", entry.AbsolutePath, err)
 		}
 		return nil
 	}
 	summary.Inserted++
-	state.existingByID[video.ID] = video
 	if err := upsertLocationForEntry(ctx, video, entry, state); err != nil {
 		logging.Error("save video location failed, skip: path=%s err=%v", entry.AbsolutePath, err)
 		return nil
@@ -404,8 +423,7 @@ func upsertLocationForEntry(ctx context.Context, video *models.Video, entry *Fil
 		return err
 	}
 	if loc != nil {
-		state.processedLocationIDs[loc.ID] = struct{}{}
-		state.existingLocationByPath[makePathKey(loc.DirectoryID, loc.RelativePath)] = loc
+		delete(state.pendingFiles, loc.RelativePath)
 		if err := state.javLinks.Enqueue(loc); err != nil {
 			return err
 		}
@@ -413,31 +431,25 @@ func upsertLocationForEntry(ctx context.Context, video *models.Video, entry *Fil
 			screenshot.EnqueueCloudThumbnail(video, loc)
 		}
 	}
-	state.existingByID[video.ID] = video
 	return nil
 }
 
-// deleteUnprocessedVideoLocations removes locations not processed by the scan,
-// without rechecking their paths on the filesystem.
-func deleteUnprocessedVideoLocations(ctx context.Context, processedLocationIDs map[int64]struct{}, summary *Summary, directory models.Directory) error {
+// 已遍历的子目录均已移除，剩余子树对应本次未读到的目录。
+func (state *syncState) appendStaleIDs(ids []int64) []int64 {
+	for _, loc := range state.pendingFiles {
+		ids = append(ids, loc.ID)
+	}
+	for _, child := range state.subdirs {
+		ids = child.appendStaleIDs(ids)
+	}
+	return ids
+}
+
+func (state *syncState) deleteUnprocessedVideoLocations(ctx context.Context, summary *Summary) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	locations, err := db.Default().VideoLocationsByDirectory(ctx, directory.ID)
-	if err != nil {
-		return err
-	}
-	if len(locations) == 0 {
-		return nil
-	}
-	staleIDs := make([]int64, 0, len(locations))
-	for _, loc := range locations {
-		if _, ok := processedLocationIDs[loc.ID]; ok {
-			continue
-		}
-		staleIDs = append(staleIDs, loc.ID)
-	}
-
+	staleIDs := state.appendStaleIDs(nil)
 	if len(staleIDs) == 0 {
 		return nil
 	}
@@ -448,16 +460,4 @@ func deleteUnprocessedVideoLocations(ctx context.Context, processedLocationIDs m
 	}
 	summary.Removed += len(staleIDs)
 	return nil
-}
-
-// cleanRelativePath 规范化用于数据库存储的目录内相对路径。
-func cleanRelativePath(p string) string {
-	if p == "" {
-		return ""
-	}
-	cleaned := filepath.Clean(p)
-	if cleaned == "." {
-		return ""
-	}
-	return filepath.ToSlash(cleaned)
 }

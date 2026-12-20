@@ -28,7 +28,7 @@ useStore.setState({
     jav_title_translation_provider: 'custom',
     jav_title_translation_profiles: JSON.stringify({ custom: { model: 'local' } }),
   },
-  javItems: [jav],
+  javItems: preview === 'detail' ? [] : [jav],
   studioItems: [studio],
   seriesItems: [savedSeries, { id: 2, name: 'Original two', zh_name: '人工译名', work_count: 1 }],
 })
@@ -48,7 +48,7 @@ window.fetch = async (input, init) => {
     window.previewPayload = JSON.parse(init.body)
     if (window.translationFailure)
       return Response.json({ error_en: 'Translation failed' }, { status: 502 })
-    return Response.json({ id: 1, name: '雨の日', zh_name: 'AI 系列译名' })
+    return Response.json({ id: 1, name: window.previewPayload.name, zh_name: 'AI 系列译名' })
   }
   if (path === '/jav/series/1' && init?.method !== 'PATCH') {
     window.previewRequests++
@@ -62,8 +62,11 @@ window.fetch = async (input, init) => {
   if (path === '/jav/series/1' && init?.method === 'PATCH') {
     const payload = JSON.parse(init.body)
     window.savedTranslations.push(payload)
-    savedSeries = { ...savedSeries, ...payload }
-    return Response.json({ id: 1, ...payload })
+    if (window.seriesConflict)
+      return Response.json({ error_en: 'The series changed. Reopen the editor.' }, { status: 409 })
+    const { name, zh_name } = payload
+    savedSeries = { ...savedSeries, name, zh_name }
+    return Response.json({ id: 1, name, zh_name })
   }
   throw new Error(`Unexpected request: ${path}`)
 }

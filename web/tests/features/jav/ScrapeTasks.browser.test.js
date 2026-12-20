@@ -76,14 +76,15 @@ test(
  window.EventSource=class {constructor(url){if(url!='/jav/scrape/events')return new Source(url);window.events=this}close(){}};
  window.updated=false;
  window.directoryReads=0;
- const started=Date.now()-5000;
+ const started=Date.now()-5000
+ window.scanFinish=started+7000;
  window.fetch=async (input,init)=>{
  const url=new URL(input,location.origin)
  if(url.pathname==='/directories'){
  window.directoryReads++
  return Response.json([{id:8,path:'/media/test',enabled:true}])
  }
- const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?started+7000:0}
+ const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?window.scanFinish:0}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
  const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
@@ -119,6 +120,8 @@ test(
       "dialog.querySelector('section').textContent.includes('Rescan this directory to retry.')"
     assert.equal(await evaluate(retryHint), false)
     assert.equal(await evaluate(heading), 'Processing')
+    const finishedAt = "dialog.querySelector('section time')"
+    assert.equal(await evaluate(finishedAt), null)
     assert.equal(
       await evaluate(
         'dialog.textContent.includes("/media/test") && !dialog.querySelector(\'[aria-label="Directory"]\') && list.clientHeight>0 && list.scrollTop===420 && topBefore<list.getBoundingClientRect().top'
@@ -147,6 +150,11 @@ test(
       await evaluate("dialog.querySelector('section').textContent.includes('Elapsed 61:07')")
     )
     assert.equal(await evaluate(heading), 'Last scrape')
+    assert.equal(
+      await evaluate(finishedAt + '.dateTime'),
+      await evaluate('new Date(scanFinish).toISOString()')
+    )
+    assert.match(await evaluate(finishedAt + '.innerText'), /^Finished at .+\d{2}:\d{2}:\d{2}$/)
     assert.equal(await evaluate(retryHint), false)
     assert.equal(
       await evaluate(
@@ -251,7 +259,18 @@ test(
  const path=new URL(input,location.origin).pathname
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  if(path==='/jav/scrape/tasks')return Response.json({scan:batch,tasks:[row],total:1,counts:{partial:1}})
- if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'link_mismatch',status:'success',data:{code:'ABC-002'}},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',data:{code:'ABC-002'}}],file_step_count:3})
+ if(path==='/jav/scrape/tasks/22' && window.lookupFailure)return Response.json({...row,status:'failed',shared:false,steps:[
+ {name:'check',status:'success'},
+ {name:'identify',status:'success',data:{codes:['FUN-2048','FUN2048'],codes_by_group:{uncensored:['FUN2048','FUN-2048'],censored:['FUN-2048'],fc2:null}}},
+ {name:'local',status:'not_found'},
+ {name:'metadata',status:'failed',error:'resolve jav provider=avsox code=FUN2048: request failed',attempts:[
+ {provider:'javbus',code:'FUN-2048',code_group:'censored',status:'not_found',cached:true,duration_ms:0},
+ {provider:'javbus',code:'FUN2048',code_group:'uncensored',status:'not_found',duration_ms:866},
+ {provider:'avsox',code:'FUN2048',code_group:'uncensored',status:'failed',duration_ms:6700},
+ {provider:'javbus',code:'FUN-2048',code_group:'uncensored',status:'not_found',cached:true,duration_ms:0},
+ {provider:'avsox',code:'FUN-2048',code_group:'uncensored',status:'not_found',duration_ms:8440},
+ ]}],file_step_count:4})
+ if(path==='/jav/scrape/tasks/22' && window.unmatched)return Response.json({...row,status:'unmatched',steps:[{name:'identify',status:'success',data:{codes:['ABC-001']}},{name:'link_mismatch',status:'success',data:{code:'ABC-002'}},{name:'metadata',status:'not_found'},{name:'clear_link',status:'success',data:{code:'ABC-002'}}],file_step_count:4})
  if(path==='/jav/scrape/tasks/22')return Response.json({...row,steps:window.rescan ? [{name:'check',status:'success'},{name:'existing_link',status:'success',data:{code:'ABC-001'}},...steps.slice(2,4),{name:'series',status:'success',data:{series:'示例系列'}},{name:'series_studio',status:'success',data:{studio:'示例片商',series:'示例系列'}},steps.at(-1)] : steps,file_step_count:2})
  return original(input,init)
  }
@@ -321,6 +340,35 @@ test(
     await evaluate('window.unmatched=true;' + button('ABC-001.mp4') + '.click()')
     await waitFor(list + '.innerText.includes("已解除此视频与 ABC-002 的关联。")')
     assert.match(await evaluate(list + '.innerText'), /原关联番号 ABC-002 与本次识别的番号不匹配/)
+    assert.match(await evaluate(list + '.innerText'), /候选番号为 ABC-001/)
+    await evaluate(button('ABC-001.mp4') + '.click()')
+    await waitFor('!' + list + '.querySelector("ol")')
+    await evaluate('window.lookupFailure=true;' + button('ABC-001.mp4') + '.click()')
+    await waitFor(list + '.innerText.includes("Avsox 查询失败。其余查询均未匹配。")')
+    const groups = list + `.querySelectorAll('ul[aria-label="候选番号"] > li')`
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(${groups}, item => Array.from(item.children, span => span.textContent))`
+      ),
+      [
+        ['有码规则', 'FUN-2048'],
+        ['无码规则', 'FUN2048、FUN-2048'],
+      ]
+    )
+    assert.doesNotMatch(await evaluate(list + '.innerText'), /候选番号为/)
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(${lookups}, item => Array.from(item.children, span => span.textContent))`
+      ),
+      [
+        ['1', '有码规则', 'JavBus', 'FUN-2048', '未匹配', '来自缓存', '不足 1 毫秒'],
+        ['2', '无码规则', 'JavBus', 'FUN2048', '未匹配', '866 毫秒'],
+        ['3', '无码规则', 'Avsox', 'FUN2048', '查询失败', '6.7 秒'],
+        ['4', '无码规则', 'JavBus', 'FUN-2048', '未匹配', '来自缓存', '不足 1 毫秒'],
+        ['5', '无码规则', 'Avsox', 'FUN-2048', '未匹配', '8.44 秒'],
+      ]
+    )
+    assert.ok(await evaluate(list + '.scrollWidth <= ' + list + '.clientWidth'))
   }
 )
 
@@ -451,6 +499,8 @@ test(
     await waitFor(dialog + `?.textContent.includes('No scrape history yet')`)
     await evaluate(button('Scrape now') + '.click()')
     await waitFor(button('Download cover…') + '?.disabled')
+    const finishedAt = dialog + ".querySelector('button[aria-expanded] time')"
+    assert.equal(await evaluate(finishedAt), null)
     await evaluate("window.files[0].status='pending_cover'; window.events.onmessage()")
     await waitFor(button('Awaiting cover download…') + '?.disabled')
     await evaluate("window.files[0].status='pending_enrichment'; window.events.onmessage()")
@@ -464,12 +514,22 @@ test(
     await evaluate("window.finish('failed')")
     await waitFor(button('Scrape again'))
     await waitFor(dialog + ".innerText.includes('Incomplete steps include Download cover')")
+    assert.ok(await evaluate(dialog + ".innerText.includes('Last scrape')"))
+    assert.equal(
+      await evaluate(finishedAt + '.dateTime'),
+      await evaluate('new Date(window.files[0].finished).toISOString()')
+    )
     await command('Emulation.setDeviceMetricsOverride', {
       width: 360,
       height: 720,
       deviceScaleFactor: 1,
       mobile: false,
     })
+    assert.ok(
+      await evaluate(
+        `${finishedAt}.getBoundingClientRect().right <= ${dialog}.getBoundingClientRect().right`
+      )
+    )
     const editor = `document.querySelector('[role="dialog"][aria-label="Scrape Settings"]')`
     assert.equal(await evaluate(dialog + ".querySelector('input')"), null)
     await evaluate(dialog + `.querySelector('[aria-haspopup="dialog"]').click()`)

@@ -18,7 +18,11 @@ test(
         const path = new URL(input, location.origin).pathname;
         const payload = init.body ? JSON.parse(init.body) : null;
         if (path === '/tools') return Response.json({ ffmpeg: { installed: true } });
-        if (path === '/directories/browse') return Response.json({ path: '/cloud', parent: '/', directories: [], roots: [] });
+        if (path === '/directories/browse') {
+          if (new URL(input, location.origin).searchParams.get('path') === '/cloud')
+            return Response.json({ path: '/cloud', parent: '/', directories: [], roots: [] });
+          return Response.json({ path: '/', parent: '', directories: [{name: 'cloud', path: '/cloud'}], partial: true });
+        }
         if (path === '/directories' && init.method === 'POST') {
           window.cloudRequests.push(payload);
           if (window.failCloudCreate) return Response.json({ error: 'Create failed' }, { status: 400 });
@@ -51,6 +55,11 @@ test(
       false
     )
     await evaluate(`${button('Choose directory')}.click()`)
+    const warning = "document.body.innerText.includes('The list may be incomplete.')"
+    const child = `[...document.querySelectorAll('li button')].find(b => b.textContent === 'cloud')`
+    await waitFor(`${warning} && ${child}`)
+    await evaluate(`${child}.click()`)
+    await waitFor(`!${warning} && document.body.innerText.includes('No subdirectories.')`)
     const selectDirectory = `[...document.querySelectorAll('button')].find(b => b.textContent === 'Select this directory')`
     await waitFor(`${selectDirectory} && !${selectDirectory}.disabled`)
     await evaluate(`${selectDirectory}.click()`)

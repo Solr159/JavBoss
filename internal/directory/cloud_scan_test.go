@@ -194,8 +194,11 @@ printf '%s' "$source_path" > "$output_path"
 		if summary.Inserted != inserted {
 			t.Fatalf("inserted = %d, want %d", summary.Inserted, inserted)
 		}
-		loc := state.existingLocationByPath[makePathKey(cloud.ID, entry.RelativePath)]
-		path := imagePath(*state.existingByID[loc.VideoID])
+		video, err := db.Default().GetVideoByFingerprint(t.Context(), entry.Fingerprint)
+		if err != nil || video == nil {
+			t.Fatalf("find indexed video: video=%v err=%v", video, err)
+		}
+		path := imagePath(*video)
 		waitFor(func() bool { data, _ := os.ReadFile(path); return string(data) == newPath })
 		if inserted == 1 {
 			// Wait for the worker to finish its task before simulating a later retry.

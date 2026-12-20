@@ -95,6 +95,17 @@ export default function JavDetailRoute({
       item={detailItem}
       {...presentation}
       {...previews}
+      onSeriesPreviewUpdated={(updated) => {
+        previews.onSeriesPreviewUpdated(updated)
+        // Direct links can open a detail without a corresponding list item.
+        if (!listedItem) {
+          setItem((current) =>
+            current?.series?.id === updated.id
+              ? { ...current, series: { ...current.series, ...updated } }
+              : current
+          )
+        }
+      }}
       detailView={{
         onClose,
         scrollTop: initialState.scrollTop,

@@ -5,11 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"syscall"
 	"testing"
 
 	"javboss/internal/db"
 	"javboss/internal/models"
+
+	"gorm.io/gorm"
 )
 
 func TestDeleteUnprocessedVideoLocations(t *testing.T) {
@@ -24,7 +29,7 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 	}{
 		{name: "only processed locations remain", wantCount: 1},
 		{name: "no root reprobe after traversal", rootAbsent: true, wantCount: 1},
-		{name: "read errors do not prevent reconciliation", readErrors: 1, wantCount: 1},
+		{name: "errors in other directories do not block cleanup", readErrors: 1, wantCount: 1},
 		{name: "cancellation prevents cleanup", canceled: true, wantErr: true, wantCount: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,16 +53,17 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			processed := make(map[int64]struct{})
 			for _, name := range []string{"missing.mp4", "unprocessed.mp4", "processed.mp4"} {
 				loc := models.VideoLocation{VideoID: video.ID, DirectoryID: directory.ID, RelativePath: name}
 				if err := gdb.Create(&loc).Error; err != nil {
 					t.Fatal(err)
 				}
-				if name == "processed.mp4" {
-					processed[loc.ID] = struct{}{}
-				}
 			}
+			state, err := loadDirectorySyncState(t.Context(), directory.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			delete(state.pendingFiles, "processed.mp4")
 			if tc.rootAbsent {
 				if err := os.Remove(directory.Path); err != nil {
 					t.Fatal(err)
@@ -71,7 +77,7 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 			if tc.canceled {
 				cancel()
 			}
-			err = deleteUnprocessedVideoLocations(ctx, processed, summary, directory)
+			err = state.deleteUnprocessedVideoLocations(ctx, summary)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("cleanup error = %v, want error=%t", err, tc.wantErr)
 			}
@@ -100,6 +106,170 @@ func TestDeleteUnprocessedVideoLocations(t *testing.T) {
 	}
 }
 
+func TestScanCommitsCleanupBeforeVisitingNextDirectory(t *testing.T) {
+	for _, cancelSecond := range []bool{false, true} {
+		t.Run(map[bool]string{false: "complete", true: "cancel during second directory"}[cancelSecond], func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "scan.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := conn.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sqlDB.Close()
+			deps := newTestDependencies()
+			deps.database = conn
+			deps.bindDatabase(t)
+			dir := models.Directory{Path: t.TempDir()}
+			video := models.Video{Fingerprint: "moved", WatchedMS: 1234}
+			for _, row := range []any{&dir, &video} {
+				if err := conn.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, name := range []string{"A", "AA", "B"} {
+				writeTestFile(t, filepath.Join(dir.Path, name, "cover.jpg"), nil)
+			}
+			paths := []string{"A/old.mp4", "A/gone/nested/movie.mp4", "AA/old.mp4", "B/old.mp4", "gone/movie.mp4", "root.mp4"}
+			for _, name := range paths {
+				loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: name}
+				if err := conn.Create(&loc).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			state, err := loadDirectorySyncState(t.Context(), dir.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			progress := &directoryScanProgress{}
+			ctx, cancel := context.WithCancel(context.WithValue(t.Context(), directoryScanProgressKey{}, progress))
+			defer cancel()
+			// Each cover marks entry into a sibling. Interrupt the second transaction
+			// to verify the first one has committed, including the vanished subtree.
+			var filesAtDelete []int64
+			err = conn.Callback().Delete().Before("gorm:delete").Register("test:observe_cleanup", func(tx *gorm.DB) {
+				filesAtDelete = append(filesAtDelete, progress.ScannedFileCount)
+				if cancelSecond && len(filesAtDelete) == 2 {
+					cancel()
+					tx.AddError(ctx.Err())
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			summary := &Summary{}
+			err = walkAndReconcileVideoFiles(ctx, dir, state, summary)
+			wantProgress := []int64{1, 2, 3, 3}
+			wantRemoved := len(paths)
+			if cancelSecond {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("scan error = %v, want cancellation", err)
+				}
+				wantProgress = []int64{1, 2}
+				wantRemoved = 2
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(filesAtDelete, wantProgress) || summary.Removed != wantRemoved {
+				t.Fatalf("cleanup at %v, removed %d, want %v and %d", filesAtDelete, summary.Removed, wantProgress, wantRemoved)
+			}
+			var remaining []string
+			if err := conn.Model(&models.VideoLocation{}).Order("id").Pluck("relative_path", &remaining).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(remaining, paths[wantRemoved:]) {
+				t.Fatalf("remaining paths = %v, want %v", remaining, paths[wantRemoved:])
+			}
+		})
+	}
+}
+
+func TestPartialDirectoryListingPreservesUnseenLocations(t *testing.T) {
+	for _, tc := range []struct{ name, folder string }{
+		{"root", ""},
+		{"subdirectory", "nested"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "scan.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := conn.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sqlDB.Close()
+			deps := newTestDependencies()
+			deps.database = conn
+			deps.bindDatabase(t)
+			dir := models.Directory{Path: t.TempDir()}
+			video := models.Video{Fingerprint: "partial", Size: 1}
+			for _, row := range []any{&dir, &video} {
+				if err := conn.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			partial := filepath.Join(dir.Path, tc.folder)
+			// Only the first two entries are returned. The readable child is empty.
+			writeTestFile(t, filepath.Join(partial, "a.mp4"), []byte{1})
+			if err := os.Mkdir(filepath.Join(partial, "b"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			writeTestFile(t, filepath.Join(partial, "c.mp4"), []byte{1})
+			writeTestFile(t, filepath.Join(partial, "d", "nested.mp4"), []byte{1})
+			info, err := os.Stat(filepath.Join(partial, "a.mp4"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			for _, name := range []string{"a.mp4", "b/stale.mp4", "c.mp4", "d/nested.mp4"} {
+				loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: path.Join(tc.folder, name), ModifiedAt: info.ModTime()}
+				if err := conn.Create(&loc).Error; err != nil {
+					t.Fatal(err)
+				}
+				if name != "b/stale.mp4" {
+					want = append(want, loc.RelativePath)
+				}
+				if name == "d/nested.mp4" {
+					if err := conn.Create(&models.JavScrapeFileTask{DirectoryID: dir.ID, LocationID: loc.ID, Status: "success"}).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			state, err := loadDirectorySyncState(t.Context(), dir.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			readDir := func(name string) ([]os.DirEntry, error) {
+				entries, err := os.ReadDir(name)
+				if name == partial && err == nil {
+					return entries[:2], &os.PathError{Op: "readdir", Path: name, Err: syscall.EIO}
+				}
+				return entries, err
+			}
+			summary := &Summary{}
+			if err := walkVideoTree(t.Context(), dir, state, summary, readDir); err != nil {
+				t.Fatal(err)
+			}
+			if summary.ReadErrors != 1 || summary.FilesSeen != 1 || summary.Removed != 1 {
+				t.Fatalf("partial listing summary = %+v", summary)
+			}
+			var remaining []string
+			if err := conn.Model(&models.VideoLocation{}).Order("id").Pluck("relative_path", &remaining).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(remaining, want) {
+				t.Fatalf("remaining paths = %v, want %v", remaining, want)
+			}
+			var tasks int64
+			if err := conn.Model(&models.JavScrapeFileTask{}).Count(&tasks).Error; err != nil || tasks != 1 {
+				t.Fatalf("remaining scrape tasks = %d, err=%v", tasks, err)
+			}
+		})
+	}
+}
+
 func TestScanDirectoryContinuesAfterUnreadableSubdirectory(t *testing.T) {
 	for _, mode := range []os.FileMode{0100, 0000} {
 		t.Run(fmt.Sprintf("mode_%04o", mode), func(t *testing.T) {
@@ -109,7 +279,7 @@ func TestScanDirectoryContinuesAfterUnreadableSubdirectory(t *testing.T) {
 }
 
 func TestScanDirectoryCleanupAfterScanOutcome(t *testing.T) {
-	for _, scenario := range []string{"probe failure", "missing root", "canceled scan"} {
+	for _, scenario := range []string{"probe failure", "missing root", "unreadable root", "canceled scan"} {
 		t.Run(scenario, func(t *testing.T) {
 			deps := newTestDependencies()
 			gdb, err := db.Open(filepath.Join(t.TempDir(), "scan.db"))
@@ -145,6 +315,14 @@ func TestScanDirectoryCleanupAfterScanOutcome(t *testing.T) {
 				if err := os.Remove(dir.Path); err != nil {
 					t.Fatal(err)
 				}
+			case "unreadable root":
+				if err := os.Chmod(dir.Path, 0000); err != nil {
+					t.Skipf("cannot change directory permissions: %v", err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir.Path, 0700) })
+				if _, err := os.ReadDir(dir.Path); !errors.Is(err, os.ErrPermission) {
+					t.Skip("environment does not enforce directory read permissions")
+				}
 			case "canceled scan":
 				cancel()
 			}
@@ -152,6 +330,10 @@ func TestScanDirectoryCleanupAfterScanOutcome(t *testing.T) {
 			if scenario == "canceled scan" {
 				if !errors.Is(err, context.Canceled) {
 					t.Fatalf("scan error = %v, want cancellation", err)
+				}
+			} else if scenario == "unreadable root" {
+				if !errors.Is(err, os.ErrPermission) {
+					t.Fatalf("scan error = %v, want permission denied", err)
 				}
 			} else if err != nil {
 				t.Fatal(err)
@@ -185,7 +367,7 @@ func testScanDirectoryWithUnreadableSubdirectory(t *testing.T, mode os.FileMode)
 	if err := os.Mkdir(unreadable, 0700); err != nil {
 		t.Fatal(err)
 	}
-	// Cleanup must succeed whether or not individual paths could be checked.
+	// The unreadable subtree must be preserved even when it can be searched.
 	if err := os.Chmod(unreadable, mode); err != nil {
 		t.Fatal(err)
 	}
@@ -232,22 +414,22 @@ func testScanDirectoryWithUnreadableSubdirectory(t *testing.T, mode os.FileMode)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.ReadErrors != 1 || summary.FilesSeen != 1 || summary.Removed != 2 {
+	if summary.ReadErrors != 1 || summary.FilesSeen != 1 || summary.Removed != 1 {
 		t.Fatalf("partial scan summary = %+v", summary)
 	}
 	var completed models.Directory
 	if err := gdb.First(&completed, directory.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if completed.LastScanSummary.FinishedAtUnixMS == 0 || completed.LastScanSummary.Removed != 2 {
+	if completed.LastScanSummary.FinishedAtUnixMS == 0 || completed.LastScanSummary.Removed != 1 {
 		t.Fatalf("scan summary was not saved: %+v", completed.LastScanSummary)
 	}
 	var count int64
-	if err := gdb.Model(&models.VideoLocation{}).Count(&count).Error; err != nil || count != 1 {
+	if err := gdb.Model(&models.VideoLocation{}).Count(&count).Error; err != nil || count != 2 {
 		t.Fatalf("partial scan retained %d locations, err=%v", count, err)
 	}
 
-	// Once the subtree is readable, no stale locations remain to be removed.
+	// The deferred cleanup runs once the subtree can be listed completely.
 	if err := os.Chmod(unreadable, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +437,7 @@ func testScanDirectoryWithUnreadableSubdirectory(t *testing.T, mode os.FileMode)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.ReadErrors != 0 || summary.FilesSeen != 1 || summary.Removed != 0 {
+	if summary.ReadErrors != 0 || summary.FilesSeen != 1 || summary.Removed != 1 {
 		t.Fatalf("recovered scan summary = %+v", summary)
 	}
 	if err := gdb.Model(&models.VideoLocation{}).Count(&count).Error; err != nil || count != 1 {
@@ -322,7 +504,7 @@ func TestScanDirectoryRetainsVideosWithDoubleDotPrefixes(t *testing.T) {
 }
 
 func TestWalkAndReconcileVideoFilesReturnsTraversalError(t *testing.T) {
-	// A missing root deterministically exercises a WalkDir error on every platform.
+	// A missing root deterministically exercises a directory read error on every platform.
 
 	directory := models.Directory{Path: filepath.Join(t.TempDir(), "unavailable")}
 	if err := walkAndReconcileVideoFiles(t.Context(), directory, &syncState{}, &Summary{}); err == nil {

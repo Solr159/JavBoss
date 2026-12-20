@@ -10,6 +10,8 @@ test(
       cacheDir: 'node_modules/.vite-jav-tag-filter-test',
     })
     await command('Page.bringToFront')
+    // Headless Chrome can activate the tab without sending focus events to the page.
+    await command('Emulation.setFocusEmulationEnabled', { enabled: true })
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/app.html?view=jav&search=Test&prefix=ABC&studio_id=7&series_id=8&idol_ids=9&actor_counts=1&movie_type=censored&favorite_group_id=4&favorite_rating_min=2&favorite_rating_max=4`,
     })
@@ -77,6 +79,9 @@ test(
     await evaluate(`document.body.style.minHeight = '200vh'`)
     const pageWidth = await evaluate('document.documentElement.clientWidth')
     await open()
+    await waitFor(
+      `document.querySelector('[role="dialog"][aria-label="Tag filter"]')?.contains(document.activeElement)`
+    )
     assert.equal(await evaluate('document.documentElement.clientWidth'), pageWidth)
     assert.equal(
       await evaluate(
