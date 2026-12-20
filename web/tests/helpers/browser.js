@@ -102,8 +102,13 @@ export async function openBrowser(
     assert.ok(!reply.error && !reply.result?.exceptionDetails, JSON.stringify(reply))
     return reply.result.result.value
   }
+  // The first page can be waiting for Vite's cold dependency build on a busy runner.
+  // Keep the shorter polling budget for interactions once the fixture is ready.
+  let firstWait = true
   const waitFor = async (expression) => {
-    for (let i = 0; i < 100; i++) {
+    const attempts = firstWait ? 300 : 100
+    firstWait = false
+    for (let i = 0; i < attempts; i++) {
       if (await evaluate(`Boolean(${expression})`)) {
         await pause(100)
         return

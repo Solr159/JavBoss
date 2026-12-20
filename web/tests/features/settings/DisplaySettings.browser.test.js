@@ -87,7 +87,9 @@ test(
       ['jav', ['General', 'Videos', 'JAV', 'Idols', 'Studios', 'Series']],
     ]) {
       await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=${view}` })
-      await waitFor(`document.querySelector('aside button[aria-label="Display"]')`)
+      await waitFor(
+        `window.testStore?.getState().navigationReady && document.querySelector('aside button[aria-current="page"][aria-label="${view === 'jav' ? 'JAV' : 'Video'}"]')`
+      )
       await openSettings()
       assert.equal(await evaluate(`document.querySelectorAll('[role="dialog"]').length`), 1)
       assert.deepEqual(
@@ -186,7 +188,7 @@ test(
       cacheDir: 'node_modules/.vite-display-settings-test',
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
-    await waitFor(`document.querySelector('aside button[aria-label="Display"]')`)
+    await waitFor(`document.querySelector('aside button[aria-current="page"][aria-label="JAV"]')`)
     await evaluate(`document.querySelector('aside button[aria-label="Display"]').click()`)
     const dialog = `document.querySelector('[role="dialog"]')`
     const fields = `${dialog}.querySelector('fieldset')`

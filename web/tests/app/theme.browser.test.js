@@ -291,9 +291,10 @@ test(
       source: `localStorage.setItem('javboss.theme', 'dark')`,
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
-    await waitFor(`document.querySelector('.pagination-sort-caret')`)
-    const activeTab = `document.querySelector('.side-tabs__button--active')`
-    await waitFor(`getComputedStyle(${activeTab}).backgroundColor === 'rgb(30, 58, 95)'`)
+    const activeTab = `document.querySelector('aside button[aria-label="JAV"][aria-current="page"]')`
+    await waitFor(
+      `document.querySelector('.pagination-sort-caret') && ${activeTab} && getComputedStyle(${activeTab}).backgroundColor === 'rgb(30, 58, 95)'`
+    )
     assert.equal(
       await evaluate(`getComputedStyle(${activeTab}).backgroundColor`),
       'rgb(30, 58, 95)'
