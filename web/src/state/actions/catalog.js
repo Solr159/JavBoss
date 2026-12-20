@@ -71,8 +71,8 @@ export function createLibraryActions({ set, get, lists }) {
         const ids = new Set(work.idols.map((ref) => (removed.has(ref.id) ? id : ref.id)))
         batch.ingest('jav', { id: work.id, idols: [...ids].map((id) => ({ id })) })
       }
-      if (type === 'studio' && removed.has(work.studio?.id ?? work.studio_id)) {
-        batch.ingest('jav', { id: work.id, studio_id: id, studio: { id } })
+      if (type === 'studio' && removed.has(work.studio_id)) {
+        batch.ingest('jav', { id: work.id, studio_id: id })
       }
     }
     if (type === 'studio') {

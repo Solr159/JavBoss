@@ -14,7 +14,6 @@ import {
 import { getErrorMessage } from '@/utils/errors'
 
 export function createFavoriteSlice({ set, get }) {
-  const lastFavoriteGroupFetchKeys = {}
   const requests = {}
   const pendingCounts = new Map()
   const reconcile = (type, refreshCounts = false) =>
@@ -23,27 +22,7 @@ export function createFavoriteSlice({ set, get }) {
     deletedFavoriteGroups: {},
     createFavoriteGroup: async (type, name) => {
       const group = await createJavFavoriteGroup(type, name)
-      get().invalidateFavoriteRequests(type)
-      set((state) => {
-        const current = Array.isArray(state.favoriteGroupsByType?.[type])
-          ? state.favoriteGroupsByType[type]
-          : []
-        const exists = current.some((item) => Number(item?.id) === Number(group?.id))
-        const next = exists ? current : [...current, { ...group, count: group?.count || 0 }]
-        if (exists) return state
-        next.sort((a, b) => {
-          const orderA = Number(a?.sort_order) || 0
-          const orderB = Number(b?.sort_order) || 0
-          if (orderA !== orderB) return orderA - orderB
-          return String(a?.name || '').localeCompare(String(b?.name || ''))
-        })
-        return {
-          favoriteGroupsByType: {
-            ...(state.favoriteGroupsByType || {}),
-            [type]: next,
-          },
-        }
-      })
+      await get().loadJavFavoriteGroups(type, { force: true })
       return group
     },
     renameFavoriteGroup: async (type, groupId, name) => {
@@ -258,62 +237,41 @@ export function createFavoriteSlice({ set, get }) {
       const next = Number.isFinite(parsed) && parsed > 0 ? parsed : null
       set({ seriesFavoriteGroupId: next, seriesPage: 1 })
     },
-    loadJavFavoriteGroups: async (entityType = 'idol', options = {}) => {
+    loadJavFavoriteGroups: (entityType = 'idol', { force = false } = {}) => {
       const type = ['jav', 'idol', 'studio', 'series'].includes(entityType) ? entityType : 'idol'
-      const key = `${type}-favorite-groups`
-      if (!options.force && key === lastFavoriteGroupFetchKeys[type]) {
-        return get().favoriteGroupsByType?.[type] || []
-      }
-      const request = Symbol()
-      requests[type] = request
-      lastFavoriteGroupFetchKeys[type] = key
-      set((state) => ({
-        favoriteGroupsLoadingByType: {
-          ...(state.favoriteGroupsLoadingByType || {}),
-          [type]: true,
-        },
-        favoriteGroupsErrorByType: {
-          ...(state.favoriteGroupsErrorByType || {}),
-          [type]: null,
-        },
-      }))
-      try {
-        const groups = await fetchJavFavoriteGroups(type)
-        if (requests[type] !== request) return get().favoriteGroupsByType[type]
-        set((state) => ({
-          favoriteGroupsByType: {
-            ...(state.favoriteGroupsByType || {}),
-            [type]: groups || [],
-          },
-        }))
-        return groups || []
-      } catch (e) {
-        if (requests[type] !== request) return get().favoriteGroupsByType[type]
-        delete lastFavoriteGroupFetchKeys[type]
-        const message = getErrorMessage(e)
-        set((state) => ({
-          favoriteGroupsErrorByType: {
-            ...(state.favoriteGroupsErrorByType || {}),
-            [type]: message,
-          },
-        }))
-        return get().favoriteGroupsByType?.[type] || []
-      } finally {
-        if (requests[type] === request)
+      if (!force && requests[type]) return requests[type]
+      const request = fetchJavFavoriteGroups(type)
+        .then((groups) => {
+          if (requests[type] !== request) return get().favoriteGroupsByType[type]
           set((state) => ({
-            favoriteGroupsLoadingByType: {
-              ...(state.favoriteGroupsLoadingByType || {}),
-              [type]: false,
-            },
+            favoriteGroupsByType: { ...state.favoriteGroupsByType, [type]: groups },
+            favoriteGroupsLoadingByType: { ...state.favoriteGroupsLoadingByType, [type]: false },
           }))
-      }
+          return groups
+        })
+        .catch((error) => {
+          if (requests[type] === request) {
+            delete requests[type]
+            set((state) => ({
+              favoriteGroupsErrorByType: {
+                ...state.favoriteGroupsErrorByType,
+                [type]: getErrorMessage(error),
+              },
+              favoriteGroupsLoadingByType: { ...state.favoriteGroupsLoadingByType, [type]: false },
+            }))
+          }
+          return get().favoriteGroupsByType[type]
+        })
+      requests[type] = request
+      set((state) => ({
+        favoriteGroupsLoadingByType: { ...state.favoriteGroupsLoadingByType, [type]: true },
+        favoriteGroupsErrorByType: { ...state.favoriteGroupsErrorByType, [type]: null },
+      }))
+      return request
     },
     invalidateFavoriteRequests: (type) => {
-      const targets = type ? [type] : Object.keys(lastFavoriteGroupFetchKeys)
-      for (const key of targets) {
-        delete lastFavoriteGroupFetchKeys[key]
-        delete requests[key]
-      }
+      const targets = type ? [type] : Object.keys(requests)
+      for (const key of targets) delete requests[key]
       set((state) => ({
         favoriteGroupsLoadingByType: {
           ...state.favoriteGroupsLoadingByType,

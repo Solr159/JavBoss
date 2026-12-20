@@ -113,3 +113,50 @@ test(
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )
+
+test(
+  'a late idol preview leaves the current filter draft intact and reopening starts a fresh draft',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=jav' })
+    const open = `document.querySelector('button[aria-label="Edit filters"]')`
+    const input = 'document.querySelector("#jav-query-keyword")'
+    await waitFor(open + ' && window.testStore.getState().directories.length')
+    await evaluate(`{
+      const original = window.fetch
+      window.fetch = async (input,init) => {
+        const path = new URL(input,location.origin).pathname
+        if(path === '/jav/idols/4'){
+          await new Promise(resolve=>window.finishPreview=resolve)
+          return Response.json({id:4,name:'Idol',chinese_name:'中文',cover_code:'ZZZ'})
+        }
+        return original(input,init)
+      }
+      void (window.preview=window.testStore.getState().details.load('idol',{id:4}))
+    }`)
+    await waitFor('window.finishPreview')
+    await evaluate(open + '.click()')
+    await waitFor(input)
+    await evaluate(input + '.focus()')
+    await command('Input.insertText', { text: 'myDraft' })
+    await waitFor(input + '.value==="myDraft"')
+    await evaluate('window.finishPreview();window.preview')
+    await waitFor('window.testStore.getState().entities.idol[4]?.chinese_name==="中文"')
+    await evaluate(
+      'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'
+    )
+    assert.equal(await evaluate(input + '.value'), 'myDraft')
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+    })
+    await waitFor('!' + input)
+    await evaluate(open + '.click()')
+    await waitFor(input)
+    assert.equal(await evaluate(input + '.value'), '')
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)

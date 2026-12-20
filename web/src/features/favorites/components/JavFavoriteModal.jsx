@@ -43,7 +43,8 @@ export default function JavFavoriteModal({
       setCreating(false)
       return
     }
-    setLocalSelectedIds(cleanIds(selectedIds))
+    // A group created while the initial selection is loading is already checked.
+    setLocalSelectedIds((current) => cleanIds([...current, ...(selectedIds || [])]))
   }, [open, selectedIds])
 
   const groupList = useMemo(() => {

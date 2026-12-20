@@ -35,7 +35,10 @@ test(
         `document.querySelector('.jav-card') && !window.testStore.getState().javLoading`
       )
       await evaluate(
-        `window.testStore.setState(state => ({javItems: state.javItems.map(item => ({...item, idols:[{id:1,name:'Review Idol'}],studio:{id:2,name:'Review Studio'},series:{id:3,name:'Review Series'},tags:[{id:4,name:'Review Tag',provider:3}]}))}))`
+        `window.testStore.getState().patchJavItem({
+          id:1, idols:[{id:1,name:'Review Idol'}], studio:{id:2,name:'Review Studio'},
+          series:{id:3,name:'Review Series'}, tags:[{id:4,name:'Review Tag',provider:3}]
+        })`
       )
       const link = `[...document.querySelectorAll('.jav-card a')].find(a => a.textContent.trim() === ${JSON.stringify(name)})`
       await waitFor(link)

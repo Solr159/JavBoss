@@ -147,7 +147,6 @@ test('shared content changes propagate across file locations and preserve query-
 })
 
 test('skipping a video clears the link from every known location, including off-page selections', async (t) => {
-  const store = await setup(t, () => ({ updated: 1 }))
   const linked = { id: 4, code: 'OLD-004' }
   const copies = [11, 12].map((location_id) => ({
     id: 3,
@@ -157,7 +156,11 @@ test('skipping a video clears the link from every known location, including off-
     filename: String(location_id),
     locations: [{ id: location_id, video_id: 3, jav_id: 4, jav: linked }],
   }))
-  store.setState({ videos: copies, viewMode: 'jav', javTab: 'download' })
+  const store = await setup(t, (url) =>
+    url.pathname === '/videos' ? { items: copies, total: copies.length } : { updated: 1 }
+  )
+  await store.getState().loadVideos()
+  store.setState({ viewMode: 'jav', javTab: 'download' })
   store.getState().toggleSelectVideo(copies[1])
   store.setState({ videos: copies.slice(0, 1) })
   await store.getState().saveVideoScrapeSettingsBatch([3], 'skip')
@@ -172,12 +175,14 @@ test('skipping a video clears the link from every known location, including off-
 
 test('an idol merge rewrites work references, active filters and pins without duplicates', async (t) => {
   const idol = { id: 5, name: 'Canonical' }
-  const store = await setup(t, (url) => (url.pathname.endsWith('/merge') ? idol : []))
+  const store = await setup(t, (url) => {
+    if (url.pathname === '/jav')
+      return { items: [{ id: 9, idols: [{ id: 3, name: 'Other' }, idol] }], total: 1 }
+    return url.pathname.endsWith('/merge') ? idol : []
+  })
   store.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javIdolIds: [3, 5] })
   store.getState().toggleFilterPin('jav-idol-3')
-  store.setState({
-    javItems: [{ id: 9, idols: [{ id: 3, name: 'Other' }, idol] }],
-  })
+  await store.getState().loadJavs()
   store.getState().updateQuery({ javTab: 'download' })
   await store.getState().mergeJavIdols({ canonicalId: 5, mergeIds: [3] })
   const state = store.getState()
@@ -237,6 +242,7 @@ test('a full work response clears omitted relationships while partial updates pr
     idols: [{ id: 8, name: 'A' }],
   }
   store.setState({ javItems: [original] })
+  store.getState().acceptMediaResponse('jav', [original])
   const state = store.getState()
   state.details.remember('jav', original)
   state.patchJavItem({ id: 2, title: 'Edited' })
@@ -254,6 +260,7 @@ test('select all commits fresh links by location, including removals, in one upd
   const store = await setup(t, () => ({ items: rows, total: 2 }))
   const stale = rows.map((row) => ({ ...row, jav_id: 11, jav: { id: 11, code: 'OLD' } }))
   store.setState({ videos: stale, total: 2 })
+  store.getState().acceptMediaResponse('video', stale)
   store.getState().selectVideoPage()
   store.setState({ videos: [] })
   const updates = []
@@ -282,6 +289,7 @@ test('select all rejects a superseded query and respects a newer local link', as
   )
   const row = { id: 2, location_id: 3, jav_id: 4 }
   store.setState({ videos: [row], total: 1 })
+  store.getState().acceptMediaResponse('video', [row])
   const pending = store.getState().selectAllVideos()
   store.getState().updateQuery({ searchTerm: 'new' })
   release({ items: [{ ...row, jav_id: 5 }], total: 1 })
@@ -393,11 +401,14 @@ test('detail eviction releases old profiles but keeps a mounted detail until it 
 })
 
 test('recent filter references keep edited labels for history without retaining every visited idol', async (t) => {
-  const store = await setup(t, () => ({ items: [], total: 0 }))
+  const store = await setup(t, (url) => {
+    const id = Number(url.searchParams.get('idol_ids'))
+    return { items: [{ id, title: 'Work ' + id }], total: 1 }
+  })
   store.setState({ viewMode: 'jav', javTab: 'list' })
   for (let id = 1; id <= 100; id++) {
     store.getState().selectJavSidebarIdol({ id, name: 'Idol ' + id })
-    store.setState({ javItems: [{ id, title: 'Work ' + id }] })
+    await store.getState().loadJavs()
   }
   const { entities } = store.getState()
   assert.equal(entities.idol[1], undefined)
@@ -408,4 +419,116 @@ test('recent filter references keep edited labels for history without retaining 
   store.getState().patchJavIdol({ id: 99, name: 'Edited' })
   store.setState({ javIdolIds: [99], javItems: [] })
   assert.equal(store.getState().entities.idol[99].name, 'Edited')
+})
+
+test('repeated reads cannot split a location link between two works', async (t) => {
+  const video = {
+    id: 5,
+    location_id: 8,
+    jav_id: 11,
+    locations: [{ id: 8, video_id: 5, jav_id: 11 }],
+  }
+  const store = await setup(t, () => ({
+    items: [{ ...video, jav: { id: 11, code: 'OLD' } }],
+    total: 1,
+  }))
+  await store.getState().loadVideos()
+  const { entities, acceptMediaResponse } = store.getState()
+  acceptMediaResponse('jav', [{ id: 11, code: 'OLD', videos: [video] }], entities)
+  assert.equal(store.getState().entities.location, entities.location)
+  acceptMediaResponse(
+    'video',
+    [
+      {
+        ...video,
+        jav_id: 22,
+        jav: { id: 22, code: 'NEW' },
+        locations: [{ id: 8, video_id: 5, jav_id: 22 }],
+      },
+    ],
+    entities
+  )
+  const [row] = store.getState().videos
+  for (const location of [row, row.locations[0]]) {
+    assert.equal(location.jav_id, 22)
+    assert.deepEqual(location.jav, { id: 22, code: 'NEW' })
+  }
+  store.getState().selectVideoPage()
+  assert.equal(store.getState().selectedVideoMeta['loc:8'].jav_code, 'NEW')
+  acceptMediaResponse('video', [{ id: 5, location_id: 8, jav_id: null }])
+  assert.equal(store.getState().videos[0].jav, undefined)
+})
+
+test('changing a favorite count leaves all entities untouched while work detail is in flight', async (t) => {
+  const work = (id) => ({
+    id: 10,
+    title: 'A',
+    series_id: id,
+    series: { id, name: 'Series ' + id },
+    studio_id: id,
+    studio: { id, name: 'Studio ' + id },
+    videos: [{ id: 3, location_id: 4, jav_id: 10 }],
+  })
+  let release
+  const store = await setup(t, (url) => {
+    if (url.pathname === '/jav') return { items: [work(1)], total: 1 }
+    if (url.pathname === '/jav/items/10')
+      return new Promise((resolve) => {
+        release = resolve
+      })
+    return { items: [{ id: 2, name: 'New' }] }
+  })
+  const state = store.getState()
+  await state.loadJavs()
+  const { entities } = store.getState()
+  const pending = state.details.load('jav', { id: 10 })
+  await state.saveFavoriteGroups('jav', 10, [2])
+  assert.equal(store.getState().entities, entities)
+  assert.equal(store.getState().javItems[0].favorite_count, 1)
+  release(work(9))
+  const result = await pending
+  for (const row of [result, store.getState().javItems[0]]) {
+    assert.equal(row.series_id, 9)
+    assert.equal(row.series.id, 9)
+    assert.equal(row.studio_id, 9)
+    assert.equal(row.studio.id, 9)
+  }
+})
+
+test('only full works clear omitted tags from embedded videos', async (t) => {
+  const video = { id: 5, location_id: 8, jav_id: 1 }
+  const tag = { id: 7, name: 'Old' }
+  const work = { id: 1, videos: [video] }
+  const store = await setup(t, (url) =>
+    url.pathname === '/videos'
+      ? { items: [{ ...video, tags: [tag] }], total: 1 }
+      : { items: [work], total: 1 }
+  )
+  const state = store.getState()
+  await state.loadVideos()
+  state.patchJavItem(work)
+  assert.deepEqual(store.getState().videos[0].tags, [tag])
+  await state.loadJavs()
+  assert.equal(store.getState().videos[0].tags, undefined)
+  assert.equal(store.getState().javItems[0].videos[0].tags, undefined)
+})
+
+test('creating a favorite group refreshes the full list and supersedes the initial read', async (t) => {
+  let release
+  const old = { id: 1, name: 'Old' }
+  const created = { id: 2, name: 'New' }
+  const store = await setup(t, (_, init) => {
+    if (init?.method === 'POST') return created
+    if (release) return { items: [old, created] }
+    return new Promise((resolve) => {
+      release = resolve
+    })
+  })
+  const state = store.getState()
+  const initial = state.loadJavFavoriteGroups('jav')
+  assert.deepEqual(await state.createFavoriteGroup('jav', 'New'), created)
+  release({ items: [old] })
+  await initial
+  assert.deepEqual(store.getState().favoriteGroupsByType.jav, [old, created])
+  assert.equal(store.getState().favoriteGroupsLoadingByType.jav, false)
 })

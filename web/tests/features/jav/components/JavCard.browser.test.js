@@ -797,12 +797,10 @@ test(
       url: `${origin}/tests/fixtures/app.html?view=jav&search=Test&favorite_group_id=4`,
     })
     await waitFor('document.querySelector(".jav-card")')
-    await evaluate(`window.testStore.setState(state => ({
-      javItems: state.javItems.map(item => ({
-        ...item, studio:{id:72,name:'Studio'}, series:{id:81,name:'Series'},
-        idols:[{id:44,name:'Idol'}], tags:[{id:7,name:'Tag',provider:1}]
-      }))
-    }))`)
+    await evaluate(`window.testStore.getState().patchJavItem({
+      id:1, studio:{id:72,name:'Studio'}, series:{id:81,name:'Series'},
+      idols:[{id:44,name:'Idol'}], tags:[{id:7,name:'Tag',provider:1}]
+    })`)
     const keys = ['studio_id', 'series_id', 'idol_ids', 'tag_ids']
     const link = (key) => `document.querySelector('.jav-card a[href*="${key}="]')`
     const studio = link('studio_id')

@@ -36,7 +36,9 @@ export function createTagSlice({ get, set }) {
         .then((tags) => {
           if (pending !== request) return null
           lastKey = key
-          set(jav ? { javTagOptions: tags } : { tags })
+          const batch = entityBatch(get().entities)
+          for (const tag of tags) batch.ingest(jav ? 'javTag' : 'tag', tag)
+          set({ [jav ? 'javTagOptions' : 'tags']: tags, entities: batch.entities })
           return tags
         })
         .catch((error) => {
@@ -121,7 +123,9 @@ export function createTagSlice({ get, set }) {
     createTag: async (name) => {
       const tag = await createTag(name)
       videoTags.invalidate()
-      set({ tags: [...get().tags, tag] })
+      const batch = entityBatch(get().entities)
+      batch.ingest('tag', tag)
+      set({ tags: [...get().tags, tag], entities: batch.entities })
       return tag
     },
     deleteTag: async (id) => {
@@ -152,9 +156,10 @@ export function createTagSlice({ get, set }) {
       set(
         (state) => {
           const mutation = { kind: 'video', id, from: oldName, to: name }
-          const rename = (tag) => (tag.id === id ? { ...tag, name } : tag)
+          const batch = entityBatch(state.entities)
+          batch.ingest('tag', { id, name })
           return {
-            tags: state.tags.map(rename),
+            entities: batch.entities,
             pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
             tagFilterMutations: [...state.tagFilterMutations, mutation],
           }

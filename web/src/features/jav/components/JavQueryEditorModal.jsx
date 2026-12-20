@@ -217,8 +217,12 @@ function QueryOptionPicker({
   )
 }
 
-export default function JavQueryEditorModal({
-  open,
+export default function JavQueryEditorModal({ open, ...props }) {
+  return open ? <JavQueryEditor {...props} /> : null
+}
+
+// Each opening owns its draft. Later option updates only affect labels and choices.
+function JavQueryEditor({
   onClose,
   onApply,
   search = '',
@@ -250,93 +254,49 @@ export default function JavQueryEditorModal({
   const idolPickerRef = useRef(null)
   const tagPickerRef = useRef(null)
   const mouseDownTargetRef = useRef(null)
-  const [keyword, setKeyword] = useState('')
-  const [selectedPrefix, setSelectedPrefix] = useState(null)
+  const [keyword, setKeyword] = useState(() => String(search || '').trim())
+  const [selectedPrefix, setSelectedPrefix] = useState(() => {
+    const value = cleanJavPrefix(prefix)
+    return value ? { prefix: value } : null
+  })
   const [prefixSearch, setPrefixSearch] = useState('')
-  const [selectedIdolIds, setSelectedIdolIds] = useState([])
+  const [selectedIdolIds, setSelectedIdolIds] = useState(() => cleanIds(idolIds))
   const [idolSearch, setIdolSearch] = useState('')
   const [idolPickerOpen, setIdolPickerOpen] = useState(false)
   const [knownIdols, setKnownIdols] = useState([])
-  const [selectedTagIds, setSelectedTagIds] = useState([])
+  const [selectedTagIds, setSelectedTagIds] = useState(() => cleanIds(tagIds))
   const [tagSearch, setTagSearch] = useState('')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
-  const [selectedStudio, setSelectedStudio] = useState(null)
+  const [selectedStudio, setSelectedStudio] = useState(() => {
+    const id = Number(studioId)
+    if (studioId == null || !String(studioId).trim() || !Number.isFinite(id) || id < 0) return null
+    return {
+      id,
+      name: String(studioName || '').trim() || (id === 0 ? unknownStudioOption().name : '#' + id),
+    }
+  })
   const [studioSearch, setStudioSearch] = useState('')
-  const [selectedSeries, setSelectedSeries] = useState(null)
-  const [selectedMovieType, setSelectedMovieType] = useState('')
-  const [selectedActorCounts, setSelectedActorCounts] = useState([])
-  const [selectedFavoriteRatingEnabled, setSelectedFavoriteRatingEnabled] = useState(false)
-  const [selectedFavoriteRatingRange, setSelectedFavoriteRatingRange] = useState([0.5, 5])
+  const [selectedSeries, setSelectedSeries] = useState(() =>
+    selectedSeriesOption(seriesId, seriesName)
+  )
+  const [selectedMovieType, setSelectedMovieType] = useState(() => normalizeJavMovieType(movieType))
+  const [selectedActorCounts, setSelectedActorCounts] = useState(() =>
+    normalizeJavActorCounts(actorCounts?.length ? actorCounts : soloOnly ? [1] : [])
+  )
+  const [selectedFavoriteRatingEnabled, setSelectedFavoriteRatingEnabled] = useState(
+    Boolean(favoriteRatingEnabled)
+  )
+  const [selectedFavoriteRatingRange, setSelectedFavoriteRatingRange] = useState(() => {
+    const min = cleanFavoriteRating(favoriteRatingMin, 0.5)
+    const max = cleanFavoriteRating(favoriteRatingMax, 5)
+    return min <= max ? [min, max] : [0.5, 5]
+  })
   const [seriesSearch, setSeriesSearch] = useState('')
   const [filterOptions, setFilterOptions] = useState(EMPTY_FILTER_OPTIONS)
   const [filterOptionsLoading, setFilterOptionsLoading] = useState(false)
   const [filterOptionsError, setFilterOptionsError] = useState('')
 
   useEffect(() => {
-    if (!open) return
-    const trimmedStudioName = String(studioName || '').trim()
-    const parsedStudioId = Number(studioId)
-    const hasStudioFilter =
-      studioId !== null && studioId !== undefined && String(studioId).trim() !== ''
-    const cleanedPrefix = cleanJavPrefix(prefix)
-    setKeyword(String(search || '').trim())
-    setSelectedPrefix(cleanedPrefix ? { prefix: cleanedPrefix } : null)
-    setPrefixSearch('')
-    setSelectedIdolIds(cleanIds(idolIds))
-    setIdolSearch('')
-    setIdolPickerOpen(false)
-    setKnownIdols(Array.isArray(idolOptions) ? idolOptions : [])
-    setSelectedTagIds(cleanIds(tagIds))
-    setTagSearch('')
-    setTagPickerOpen(false)
-    setSelectedStudio(
-      hasStudioFilter && Number.isFinite(parsedStudioId) && parsedStudioId >= 0
-        ? {
-            id: parsedStudioId,
-            name:
-              trimmedStudioName ||
-              (parsedStudioId === 0 ? unknownStudioOption().name : `#${parsedStudioId}`),
-          }
-        : null
-    )
-    setStudioSearch('')
-    setSelectedSeries(selectedSeriesOption(seriesId, seriesName))
-    setSelectedActorCounts(
-      normalizeJavActorCounts(actorCounts?.length ? actorCounts : soloOnly ? [1] : [])
-    )
-    setSelectedMovieType(normalizeJavMovieType(movieType))
-    setSelectedFavoriteRatingEnabled(Boolean(favoriteRatingEnabled))
-    const nextFavoriteRatingMin = cleanFavoriteRating(favoriteRatingMin, 0.5)
-    const nextFavoriteRatingMax = cleanFavoriteRating(favoriteRatingMax, 5)
-    setSelectedFavoriteRatingRange(
-      nextFavoriteRatingMin <= nextFavoriteRatingMax
-        ? [nextFavoriteRatingMin, nextFavoriteRatingMax]
-        : [0.5, 5]
-    )
-    setSeriesSearch('')
-    setFilterOptions(EMPTY_FILTER_OPTIONS)
-    setFilterOptionsError('')
-  }, [
-    favoriteRatingEnabled,
-    favoriteRatingMax,
-    favoriteRatingMin,
-    idolIds,
-    idolOptions,
-    open,
-    prefix,
-    search,
-    seriesId,
-    seriesName,
-    soloOnly,
-    actorCounts,
-    movieType,
-    studioId,
-    studioName,
-    tagIds,
-  ])
-
-  useEffect(() => {
-    if (!open) return undefined
     const controller = new AbortController()
     setFilterOptionsLoading(true)
     setFilterOptionsError('')
@@ -381,7 +341,7 @@ export default function JavQueryEditorModal({
           setFilterOptions(next)
           setKnownIdols((current) => {
             const byId = new Map()
-            ;[...(idolOptions || []), ...(current || []), ...next.idols].forEach((idol) => {
+            ;[...current, ...next.idols].forEach((idol) => {
               const id = Number(idol?.id)
               if (Number.isFinite(id) && id > 0) byId.set(id, idol)
             })
@@ -403,10 +363,8 @@ export default function JavQueryEditorModal({
   }, [
     optionsRevision,
     favoriteGroupId,
-    idolOptions,
     idolSearch,
     keyword,
-    open,
     prefixSearch,
     selectedIdolIds,
     selectedPrefix?.prefix,
@@ -423,8 +381,6 @@ export default function JavQueryEditorModal({
   ])
 
   useEffect(() => {
-    if (!open) return undefined
-
     const pickers = [
       [idolPickerRef, setIdolPickerOpen],
       [tagPickerRef, setTagPickerOpen],
@@ -448,7 +404,7 @@ export default function JavQueryEditorModal({
       document.removeEventListener('mouseup', handleMouseUp, true)
       mouseDownTargetRef.current = null
     }
-  }, [open])
+  }, [])
 
   const tagMap = useMemo(
     () =>
@@ -673,8 +629,6 @@ export default function JavQueryEditorModal({
     if (currentTarget.contains(mouseDownTargetRef.current)) return
     if (!currentTarget.contains(event.relatedTarget)) setPickerOpen(false)
   }
-
-  if (!open) return null
 
   return (
     <AppModal

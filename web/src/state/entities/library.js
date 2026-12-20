@@ -1,3 +1,5 @@
+import { directoryScopeKey } from '@/query/listQueries'
+
 // Query rows own counts, ordering, samples and visibility. Only fields shared
 // across queries belong here. File identity and content identity are distinct.
 const fields = {
@@ -22,8 +24,6 @@ const fields = {
     'code',
     'title',
     'zh_title',
-    'series_id',
-    'studio_id',
     'no_series',
     'favorite_rating',
     'cover_crop_position',
@@ -43,23 +43,28 @@ const fields = {
     'subtitle_settings',
     'play_count',
   ],
-  location: ['video_id', 'filename', 'path', 'directory_id', 'modified_at', 'jav_id'],
+  location: ['video_id', 'filename', 'path', 'directory_id', 'modified_at', 'jav_id', 'jav_code'],
   tag: ['name'],
   // Category and usage belong to the tag options response. The default
   // category is represented by an omitted category_id.
   javTag: ['name', 'simplified_name', 'is_user'],
 }
+// Embedded field, entity type and (for single links) the owning foreign key.
 const relations = {
-  jav: {
-    series: 'series',
-    studio: 'studio',
-    idols: 'idol',
-    tags: 'javTag',
-    videos: 'video',
-  },
-  studio: { series: 'series' },
-  video: { jav: 'jav', tags: 'tag', locations: 'location' },
-  location: { jav: 'jav' },
+  jav: [
+    ['series', 'series', 'series_id'],
+    ['studio', 'studio', 'studio_id'],
+    ['idols', 'idol'],
+    ['tags', 'javTag'],
+    ['videos', 'video'],
+  ],
+  studio: [['series', 'series']],
+  video: [
+    ['jav', 'jav', 'jav_id'],
+    ['tags', 'tag'],
+    ['locations', 'location'],
+  ],
+  location: [['jav', 'jav', 'jav_id']],
 }
 const listTypes = {
   videos: 'video',
@@ -73,18 +78,35 @@ const listTypes = {
 
 export const emptyEntities = () => Object.fromEntries(Object.keys(fields).map((type) => [type, {}]))
 
-// Copy each affected table at most once per response. A read started before a
-// local edit may fill other fields, but cannot replace that edit.
+function sameLinks(a, b) {
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((ref, i) => ref.id === b[i].id && ref.provider === b[i].provider)
+  )
+}
+
+// A single link has one authoritative ID. A summary may only supply the nested
+// object, while full responses omit empty associations.
+function linkId(row, key) {
+  return Object.hasOwn(row, key + '_id') ? row[key + '_id'] : (row[key]?.id ?? null)
+}
+
 export function entityBatch(current, started = current) {
   const next = { ...current }
   function put(type, id, values, keys) {
     if (!(id > 0)) return
     const previous = next[type][id]
     const before = started[type][id]
+    const now = current[type][id]
     let entry = previous
     for (const key of keys) {
       if (!Object.hasOwn(values, key) || previous?.[key] === values[key]) continue
-      if (before?.[key] !== current[type][id]?.[key]) continue
+      // Only overlapping writes need a conflict check. Equal link lists share
+      // their original reference, so a repeated read doesn't count as an edit.
+      if (before !== now && before?.[key] !== now?.[key]) continue
+      if ((key === 'tags' || key === 'idols') && sameLinks(previous?.[key], values[key])) continue
       if (entry === previous) entry = { ...previous, id }
       entry[key] = values[key]
     }
@@ -98,39 +120,34 @@ export function entityBatch(current, started = current) {
     if (type === 'location' || (type === 'video' && item.location_id)) {
       const location = type === 'video' ? { ...item, video_id: item.id } : { ...item }
       if ('jav_id' in item || 'jav' in item) {
-        location.jav_id = 'jav_id' in item ? item.jav_id : (item.jav?.id ?? null)
-        // Some responses carry only a code. Keep it local to the location.
-        location.jav = location.jav_id
-          ? { id: location.jav_id }
-          : item.jav?.id
-            ? null
-            : (item.jav ?? null)
+        location.jav_id = linkId(item, 'jav')
+        // Some responses carry just a code with no linked work.
+        location.jav_code = !location.jav_id && !item.jav?.id ? item.jav?.code : undefined
       }
-      put('location', type === 'video' ? item.location_id : item.id, location, [
-        ...fields.location,
-        'jav',
-      ])
+      put('location', type === 'video' ? item.location_id : item.id, location, fields.location)
     }
-    for (const [field, child] of Object.entries(relations[type] || {})) {
-      const value = item[field]
-      if (Array.isArray(value)) {
-        for (const record of value) ingest(child, record)
-      } else if (value) ingest(child, value)
-    }
-    // A full JAV response omits empty associations. A partial response
-    // (translation, cover, etc.) must leave unspecified associations alone.
     if (type === 'jav' || type === 'video') {
       const links = {}
-      for (const key of type === 'jav' ? ['studio', 'series', 'idols', 'tags'] : ['tags']) {
-        if (!complete && !Object.hasOwn(item, key)) continue
-        const value = item[key] ?? (item[key + '_id'] ? { id: item[key + '_id'] } : null)
-        links[key] = Array.isArray(value)
-          ? value.map(({ id, provider }) => (provider == null ? { id } : { id, provider }))
-          : value
-            ? { id: value.id }
-            : null
+      if (type === 'jav') {
+        for (const key of ['studio', 'series']) {
+          if (complete || key in item || key + '_id' in item) links[key + '_id'] = linkId(item, key)
+        }
+      }
+      for (const key of type === 'jav' ? ['idols', 'tags'] : ['tags']) {
+        if (!complete && !(key in item)) continue
+        links[key] =
+          item[key]?.map(({ id, provider }) => (provider == null ? { id } : { id, provider })) ??
+          null
       }
       put(type, item.id, links, Object.keys(links))
+    }
+    for (const [field, child] of relations[type] || []) {
+      const value = item[field]
+      if (Array.isArray(value)) {
+        // Full works preload video tags. Other nested objects are summaries.
+        for (const record of value)
+          ingest(child, record, complete && type === 'jav' && field === 'videos')
+      } else if (value) ingest(child, value)
     }
   }
   return { ingest, entities: next }
@@ -163,7 +180,14 @@ export function resolveEntity(entities, type, item, previous) {
   function applyFields(source, prior) {
     if (!source || source === prior) return
     for (const key of Object.keys(source)) {
-      if (key === 'id' || key === 'video_id' || relations[type]?.[key]) continue
+      if (
+        key === 'id' ||
+        key === 'video_id' ||
+        key === 'jav_code' ||
+        key === 'tags' ||
+        key === 'idols'
+      )
+        continue
       assign(key, source[key])
     }
   }
@@ -171,26 +195,25 @@ export function resolveEntity(entities, type, item, previous) {
   if (location) applyFields(location, previous?.location[item.location_id])
   if (type === 'series' && result.studio_id && entities.studio[result.studio_id]?.name)
     assign('studio_name', entities.studio[result.studio_id].name)
-  for (const [key, child] of Object.entries(relations[type] || {})) {
+  for (const [key, child, idKey] of relations[type] || []) {
     const source = type === 'video' && key === 'jav' ? location : entity
     const original = item[key]
-    const value = source && Object.hasOwn(source, key) ? source[key] : original
+    const id = idKey && source?.[idKey]
+    let value = source && Object.hasOwn(source, key) ? source[key] : original
+    if (id !== undefined) {
+      value = id ? (original?.id === id ? original : { id }) : null
+      if (!id && key === 'jav' && source.jav_code)
+        value =
+          original?.code === source.jav_code && !original.id ? original : { code: source.jav_code }
+    }
     if (Array.isArray(value)) {
-      const same =
-        Array.isArray(original) &&
-        original.length === value.length &&
-        value.every(
-          (ref, index) => ref.id === original[index].id && ref.provider === original[index].provider
-        )
+      const same = original === value || sameLinks(original, value)
       assign(
         key,
         mapShared(same ? original : value, (row) => resolveEntity(entities, child, row))
       )
     } else if (value) {
-      assign(
-        key,
-        resolveEntity(entities, child, value.id && original?.id === value.id ? original : value)
-      )
+      assign(key, resolveEntity(entities, child, value))
     } else if (original) assign(key, undefined)
   }
   return result
@@ -212,18 +235,18 @@ function visitFilterIds(query, visit) {
 // visible files). Selections and details can outlive the page they came from.
 function pruneEntities(state, recentFilters) {
   const { entities, navigation, details } = state
-  const live = Object.fromEntries(Object.keys(fields).map((type) => [type, new Set()]))
+  const retained = emptyEntities()
   function keep(type, id) {
-    id = Number(id)
-    if (!(id > 0) || live[type].has(id)) return
-    live[type].add(id)
     const entity = entities[type][id]
-    if (entity) walk(type, entity)
+    if (!entity || retained[type][id]) return
+    retained[type][id] = entity
+    walk(type, entity)
   }
   function walk(type, row) {
     if (type === 'video') keep('location', row.location_id)
     if (type === 'series') keep('studio', row.studio_id)
-    for (const [key, child] of Object.entries(relations[type] || {})) {
+    for (const [key, child, idKey] of relations[type] || []) {
+      if (idKey) keep(child, row[idKey])
       const value = row[key]
       if (Array.isArray(value)) {
         for (const item of value) visit(child, item)
@@ -254,12 +277,9 @@ function pruneEntities(state, recentFilters) {
 
   let result = entities
   for (const [type, table] of Object.entries(entities)) {
-    const ids = Object.keys(table)
-    if (ids.every((id) => live[type].has(Number(id)))) continue
+    if (Object.keys(table).length === Object.keys(retained[type]).length) continue
     if (result === entities) result = { ...entities }
-    const retained = {}
-    for (const id of ids) if (live[type].has(Number(id))) retained[id] = table[id]
-    result[type] = retained
+    result[type] = retained[type]
   }
   return result
 }
@@ -280,11 +300,8 @@ export const withLibraryEntities = (createState) => (set, get, api) => {
   const write = (patch, replace) => {
     const state = get()
     if (!state || !patch) return set(patch, replace)
-    let entities = patch.entities || state.entities
-    const inputs = Object.keys(listTypes).filter(
-      (key) => Array.isArray(patch[key]) && patch[key] !== state[key]
-    )
-    const scopeReset = patch.directories && inputs.length > 0
+    const entities = patch.entities || state.entities
+    const scopeReset = patch.directories && directoryScopeKey(patch) !== directoryScopeKey(state)
     const previousQuery = state.navigation.pages['jav-list']
     if (scopeReset) recentFilters.clear()
     else if (patch.navigation && patch.navigation.pages['jav-list'] !== previousQuery)
@@ -295,29 +312,36 @@ export const withLibraryEntities = (createState) => (set, get, api) => {
       state.details.needsPruning ||
       patch.selectedJavItems?.size < state.selectedJavItems.size ||
       patch.selectedVideoIds?.size < state.selectedVideoIds.size ||
-      inputs.some(
-        (key) =>
-          state[key].length &&
-          (patch[key].length <= state[key].length ||
-            !state[key].every((row, i) => patch[key][i] === row))
-      )
-    if (!inputs.length && entities === state.entities && !collect) return set(patch, replace)
-    if (inputs.length && !patch.entities) {
-      const batch = entityBatch(entities)
-      for (const key of inputs) {
-        const existing = new Set(state[key])
-        for (const row of patch[key]) if (!existing.has(row)) batch.ingest(listTypes[key], row)
-      }
-      entities = batch.entities
-    }
+      Object.keys(listTypes).some((key) => {
+        const rows = patch[key]
+        if (!rows || rows === state[key] || !state[key].length) return false
+        // A page load publishes its query key. Appending a waterfall page doesn't.
+        return (
+          rows.length < state[key].length ||
+          Object.hasOwn(patch, key + 'Key') ||
+          (patch.entities && rows.length <= state[key].length)
+        )
+      })
+    // List order, totals and favorite counts are query data. Only explicit
+    // entity writes can change other views of the same record.
+    if (entities === state.entities && !collect) return set(patch, replace)
     const update = { ...patch, entities }
-    for (const [key, type] of Object.entries(listTypes)) {
-      const rows = patch[key] ?? state[key]
-      const previous = state[key]
-      const projected = mapShared(rows, (item, index) =>
-        resolveEntity(entities, type, item, previous[index] === item ? state.entities : undefined)
-      )
-      if (projected !== rows) update[key] = projected
+    if (entities !== state.entities) {
+      for (const [key, type] of Object.entries(listTypes)) {
+        const rows = patch[key] ?? state[key]
+        const previous = state[key]
+        if (
+          rows === previous &&
+          !relations[type] &&
+          type !== 'series' &&
+          entities[type] === state.entities[type]
+        )
+          continue
+        const projected = mapShared(rows, (item, index) =>
+          resolveEntity(entities, type, item, previous[index] === item ? state.entities : undefined)
+        )
+        if (projected !== rows) update[key] = projected
+      }
     }
     if (collect) update.entities = pruneEntities({ ...state, ...update }, recentFilters)
     set(update, replace)

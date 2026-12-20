@@ -60,3 +60,48 @@ test(
     }
   }
 )
+
+test(
+  'an invalidated work reloads its files even when a stale list row is still visible',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=jav' })
+    await waitFor(
+      'document.querySelector(".jav-card button") && window.testStore.getState().directories.length'
+    )
+    await evaluate(`{
+      const original = window.fetch
+      window.detailReads = 0
+      window.fetch = async (input,init) => {
+        const path = new URL(input,location.origin).pathname
+        if(path === '/jav') {
+          await new Promise(resolve=>window.finishList = resolve)
+          return Response.json({items:[],total:0})
+        }
+        if(path === '/jav/items/1') {
+          window.detailReads++
+          return Response.json({id:1,code:'ABC-001',title:'Updated work',videos:[]})
+        }
+        return original(input,init)
+      }
+      window.testStore.setState(state=>({javItems:[{...state.javItems[0],
+        videos:[{id:5,location_id:8,jav_id:1,filename:'deleted.mp4',path:'/dir/deleted.mp4'}]
+      }]}))
+    }`)
+    await evaluate("document.querySelector('.jav-card button').click()")
+    const dialog = 'document.querySelector("[role=dialog]")'
+    await waitFor(dialog + '?.innerText.includes("deleted.mp4")')
+    assert.equal(await evaluate('window.detailReads'), 0)
+    await evaluate(
+      'void (window.refresh = window.testStore.getState().removeVideoLocations(["loc:8"]))'
+    )
+    await waitFor('window.finishList && ' + dialog + '?.innerText.includes("Updated work")')
+    assert.equal(await evaluate('window.testStore.getState().javItems.length'), 1)
+    await evaluate('window.finishList(); window.refresh')
+    await waitFor('window.testStore.getState().javItems.length === 0')
+    assert.equal(await evaluate('window.detailReads'), 1)
+    assert.equal(await evaluate(dialog + '.innerText.includes("deleted.mp4")'), false)
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)
