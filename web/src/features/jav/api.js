@@ -877,11 +877,14 @@ export async function translateJavSeriesName(id, { name, thinking } = {}) {
   return res.json()
 }
 
-export async function updateJavSeriesTranslation(id, { original_name, name, zh_name }) {
+export async function updateJavSeriesTranslation(
+  id,
+  { original_name, original_zh_name, name, zh_name }
+) {
   const res = await apiFetch(`/jav/series/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: jsonHeaders,
-    body: JSON.stringify({ original_name, name, zh_name }),
+    body: JSON.stringify({ original_name, original_zh_name, name, zh_name }),
   })
   if (!res.ok) throw await apiError(res)
   return res.json()

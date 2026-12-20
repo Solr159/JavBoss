@@ -63,7 +63,7 @@ test(
     await clickButton('Save')
     await waitFor(`!${translation} && document.body.textContent.includes('人工系列译名')`)
     assert.deepEqual(await evaluate('window.savedTranslations'), [
-      { name: '雨の日', zh_name: '人工系列译名' },
+      { original_name: '雨の日', original_zh_name: '', name: '雨の日', zh_name: '人工系列译名' },
     ])
   }
 )
@@ -101,13 +101,42 @@ test(
     await evaluate(`${save}.click()`)
     await waitFor(`!${source} && document.body.textContent.includes('雪天')`)
     assert.deepEqual(await evaluate('window.savedTranslations'), [
-      { original_name: '雨の日', name: '雪の日々', zh_name: '雪天' },
+      { original_name: '雨の日', original_zh_name: '', name: '雪の日々', zh_name: '雪天' },
     ])
     for (const path of ['seriesItems[0]', 'javItems[0].series', 'studioItems[0].series[0]']) {
       assert.equal(await evaluate(`window.testStore.getState().${path}.name`), '雪の日々')
     }
     await evaluate(`${edit}.click()`)
     await waitFor(`${source}?.value === '雪の日々' && ${translation}.value === '雪天'`)
+  }
+)
+
+test(
+  'a conflicting series save keeps the opening snapshot and leaves the draft available',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/javSeriesTranslation.html` })
+    await waitFor(`document.querySelector('${editorButton}')`)
+    await evaluate(`document.querySelector('${editorButton}').click()`)
+    await waitFor(source)
+    await evaluate(`${source}.select()`)
+    await command('Input.insertText', { text: 'Rain' })
+    await waitFor(`${source}.value === 'Rain'`)
+    await evaluate(`{
+      window.testStore.getState().patchJavSeries({id: 1, zh_name: '新译名'})
+      window.seriesConflict = true
+    }`)
+    await waitFor(`document.body.textContent.includes('新译名')`)
+    await evaluate(`document.querySelector('button[type=submit]').click()`)
+    await waitFor(
+      `document.querySelector('[role=alert]')?.textContent.includes('Reopen the editor')`
+    )
+    assert.deepEqual(await evaluate('window.savedTranslations'), [
+      { original_name: '雨の日', original_zh_name: '', name: 'Rain', zh_name: '' },
+    ])
+    assert.equal(await evaluate(`${source}.value`), 'Rain')
+    assert.equal(await evaluate('window.testStore.getState().seriesItems[0].zh_name'), '新译名')
   }
 )
 
@@ -178,6 +207,7 @@ for (const [owner, delayed] of [
       }`)
       await evaluate(`document.querySelector('button[type="submit"]').click()`)
       await waitFor(`!${translation} && window.savedTranslations.length === 1`)
+      assert.equal(await evaluate('window.savedTranslations[0].original_zh_name'), '旧译名')
       await waitFor(`window.previewTrigger.textContent.trim() === '校对后的译名'`)
       if (delayed) await evaluate('window.releasePreview()')
       await evaluate(
@@ -195,6 +225,7 @@ for (const [owner, delayed] of [
       // Saving again must not replace the correction with the original cached translation.
       await evaluate(`document.querySelector('button[type="submit"]').click()`)
       await waitFor(`window.savedTranslations.length === 2`)
+      assert.equal(await evaluate('window.savedTranslations[1].original_zh_name'), '校对后的译名')
       assert.equal(await evaluate('window.savedTranslations[1].zh_name'), '校对后的译名')
     }
   )

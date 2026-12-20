@@ -23,7 +23,8 @@ export default function JavSeriesTranslationModal({ item: initialItem, onClose, 
     setError('')
     try {
       const updated = await updateJavSeriesTranslation(item.id, {
-        ...(name !== item.name ? { original_name: item.name } : {}),
+        original_name: item.name,
+        original_zh_name: item.zh_name ?? '',
         name,
         zh_name: draft.translation.trim(),
       })

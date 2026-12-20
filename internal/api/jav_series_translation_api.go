@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// PATCH /jav/series/:id saves name and zh_name. Renames require original_name.
-// For translation-only clients, name remains a check on the stored source.
+// PATCH /jav/series/:id saves both names against the editor's original_name and
+// original_zh_name. Legacy translation-only clients may omit the snapshot.
 func updateJavSeriesTranslation(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -21,9 +21,10 @@ func updateJavSeriesTranslation(c *gin.Context) {
 		return
 	}
 	var req struct {
-		OriginalName *string `json:"original_name"`
-		Name         *string `json:"name"`
-		ZhName       *string `json:"zh_name"`
+		OriginalName   *string `json:"original_name"`
+		OriginalZhName *string `json:"original_zh_name"`
+		Name           *string `json:"name"`
+		ZhName         *string `json:"zh_name"`
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 65536)
 	if err := c.ShouldBindJSON(&req); err != nil || req.ZhName == nil || len(*req.ZhName) > 8192 {
@@ -36,6 +37,9 @@ func updateJavSeriesTranslation(c *gin.Context) {
 	} else if req.Name == nil || strings.TrimSpace(*req.Name) == "" || len(*req.Name) > 8192 {
 		respondLocalizedError(c, 400, "系列原名不能为空或过长", "The original series name is required and must not be too long")
 		return
+	} else if req.OriginalZhName == nil {
+		respondLocalizedError(c, 400, "缺少编辑前的系列译名，请刷新页面后重试", "Missing original series translation. Refresh the page and try again.")
+		return
 	}
 	ctx := c.Request.Context()
 	item, err := javSeriesDomain.Get(ctx, id)
@@ -47,8 +51,11 @@ func updateJavSeriesTranslation(c *gin.Context) {
 		respondLocalizedError(c, 500, "读取系列失败", "Failed to load series")
 		return
 	}
-	if expectedName != nil && *expectedName != item.Source {
-		respondLocalizedError(c, 409, "系列名称已更改，请重新打开编辑窗口", "The series name changed; reopen the editor")
+	// Check the editor snapshot here. The conditional UPDATE also guards the
+	// interval between reading this row and writing it.
+	if (expectedName != nil && *expectedName != item.Source) ||
+		(req.OriginalZhName != nil && *req.OriginalZhName != item.Translation) {
+		respondLocalizedError(c, 409, "系列已更改，请重新打开编辑窗口", "The series changed; reopen the editor")
 		return
 	}
 	name := item.Source

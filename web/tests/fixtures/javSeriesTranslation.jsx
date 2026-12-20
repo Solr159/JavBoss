@@ -62,6 +62,8 @@ window.fetch = async (input, init) => {
   if (path === '/jav/series/1' && init?.method === 'PATCH') {
     const payload = JSON.parse(init.body)
     window.savedTranslations.push(payload)
+    if (window.seriesConflict)
+      return Response.json({ error_en: 'The series changed. Reopen the editor.' }, { status: 409 })
     const { name, zh_name } = payload
     savedSeries = { ...savedSeries, name, zh_name }
     return Response.json({ id: 1, name, zh_name })

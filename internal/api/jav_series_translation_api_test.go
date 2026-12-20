@@ -237,7 +237,7 @@ func TestEditJavSeriesNames(t *testing.T) {
 		{"rename", series.Name, " 晴れの日 ", 200},
 	} {
 		t.Run(test.label, func(t *testing.T) {
-			body := fmt.Sprintf(`{"original_name":%q,"name":%q,"zh_name":" 晴天系列 "}`, test.original, test.name)
+			body := fmt.Sprintf(`{"original_name":%q,"original_zh_name":%q,"name":%q,"zh_name":" 晴天系列 "}`, test.original, series.ZhName, test.name)
 			response := translationAPIRequest(router, "PATCH", path, body)
 			if response.Code != test.status {
 				t.Fatalf("save: %d %s", response.Code, response.Body)
@@ -256,6 +256,45 @@ func TestEditJavSeriesNames(t *testing.T) {
 			}
 			if stored.Series == nil || stored.Series.ID != series.ID || stored.Series.Name != wantName || stored.Series.ZhName != wantTranslation {
 				t.Fatalf("linked series: %+v", stored.Series)
+			}
+		})
+	}
+}
+
+func TestSeriesEditorRejectsStaleTranslation(t *testing.T) {
+	deps := newTestDependencies()
+	router := titleTranslationRouter(deps, t, func(http.ResponseWriter, *http.Request) {
+		t.Error("saving an edit should not call the translation provider")
+	})
+	series := models.JavSeries{Name: "Rain"}
+	if err := deps.database.Create(&series).Error; err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/jav/series/%d", series.ID)
+	// Two editors open the same untranslated series. The first saves a correction.
+	response := translationAPIRequest(router, "PATCH", path, `{"original_name":"Rain","original_zh_name":"","name":"Rain","zh_name":"雨天"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("first save: %d %s", response.Code, response.Body)
+	}
+	for _, test := range []struct {
+		label, body string
+		status      int
+	}{
+		{"rename with stale empty translation", `{"original_name":"Rain","original_zh_name":"","name":"Rainy day","zh_name":""}`, http.StatusConflict},
+		{"replace stale translation", `{"original_name":"Rain","original_zh_name":"旧译名","name":"Rain","zh_name":"过期校对"}`, http.StatusConflict},
+		{"rename without translation snapshot", `{"original_name":"Rain","name":"Rainy day","zh_name":""}`, http.StatusBadRequest},
+	} {
+		t.Run(test.label, func(t *testing.T) {
+			response := translationAPIRequest(router, "PATCH", path, test.body)
+			if response.Code != test.status {
+				t.Fatalf("save: %d %s, want %d", response.Code, response.Body, test.status)
+			}
+			var stored models.JavSeries
+			if err := deps.database.First(&stored, series.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if stored.Name != "Rain" || stored.ZhName != "雨天" {
+				t.Fatalf("overwrote first edit: %+v", stored)
 			}
 		})
 	}
