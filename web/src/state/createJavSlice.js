@@ -1,7 +1,12 @@
-import { javFilterParams, updateJavItem, updateJavMetadataBatch } from '@/features/jav/api'
-import { javQuery, javQueryKey } from '@/query/listQueries'
+import { entityBatch, withoutLocations } from '@/state/entities/library'
+import {
+  javFilterParams,
+  deleteJavVideos,
+  updateJavItem,
+  updateJavMetadataBatch,
+} from '@/features/jav/api'
+import { directoryScopeKey, javQuery, javQueryKey } from '@/query/listQueries'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
-import { mergeJavItem, mergeJavIdol } from '@/features/jav/entityUpdates'
 import {
   JAV_PAGE_SIZE,
   JAV_GRID_COLUMNS_AUTO,
@@ -15,12 +20,40 @@ import { defaultJavListFields } from '@/navigation/queryState'
 import { normalizeJavSort } from '@/constants/jav'
 
 export function createJavSlice({ set, get, lists }) {
+  function selectJavs(items, entities = get().entities) {
+    const selectedJavItems = new Map(get().selectedJavItems)
+    for (const item of items) if (Number(item?.id) > 0) selectedJavItems.set(Number(item.id), item)
+    set({ selectedJavItems, entities })
+    return items.length
+  }
+  function deselectJavs(items) {
+    const selectedJavItems = new Map(get().selectedJavItems)
+    for (const item of items) selectedJavItems.delete(Number(item.id))
+    set({ selectedJavItems })
+  }
   return {
+    selectedJavItems: new Map(),
+    selectJavs,
+    deselectJavs,
+    clearJavSelection: () => set({ selectedJavItems: new Map() }),
+    toggleSelectJav: (item) => {
+      if (get().selectedJavItems.has(Number(item.id))) deselectJavs([item])
+      else selectJavs([item])
+    },
+    selectAllJavs: () => lists.jav.readAll(selectJavs, { index: true }),
+    deselectAllJavs: () => lists.jav.readAll(deselectJavs),
+    playAllJavs: (play) => lists.jav.readAll(play),
     javVideoDeletions: {},
+    deleteJavVideos: async (id) => {
+      const result = await deleteJavVideos(id)
+      void get().removeJavVideos(id, result.video_ids || [])
+      return result
+    },
     removeJavVideos: (id, videoIds) => {
       const removedVideos = new Set(videoIds.map(Number))
-      get().invalidateFavoriteRequests()
       set((state) => {
+        const selectedJavItems = new Map(state.selectedJavItems)
+        selectedJavItems.delete(Number(id))
         const selectedVideoIds = new Set(state.selectedVideoIds)
         const selectedVideoMeta = { ...state.selectedVideoMeta }
         for (const [key, meta] of Object.entries(selectedVideoMeta)) {
@@ -30,33 +63,27 @@ export function createJavSlice({ set, get, lists }) {
           }
         }
         return {
+          selectedJavItems,
           javVideoDeletions: {
             ...state.javVideoDeletions,
             [id]: [...(state.javVideoDeletions[id] || []), ...removedVideos],
           },
+          entities: withoutLocations(state.entities, (loc) => removedVideos.has(loc.video_id)),
           selectedVideoIds,
           selectedVideoMeta,
         }
       })
-      const refreshed = Object.entries(lists).map(([name, list]) =>
-        list.reconcile(
-          name === 'jav'
-            ? (item) => Number(item.id) === Number(id)
-            : name === 'video'
-              ? (video) => removedVideos.has(Number(video.id))
-              : undefined
-        )
-      )
-      void get().loadJavTags({ force: true })
-      void get().loadTags({ force: true })
-      void get().loadJavFavoriteGroups('jav', { force: true })
-      return Promise.all(refreshed)
+      return get().reconcileMedia('library', {
+        silent: false,
+        remove: {
+          jav: (item) => Number(item.id) === Number(id),
+          video: (video) => removedVideos.has(Number(video.id)),
+        },
+      })
     },
     saveJavMetadataBatch: async (ids, changes) => {
       const result = await updateJavMetadataBatch(ids, changes)
-      await Promise.all(
-        Object.values(lists).map((list) => list.reconcile(undefined, { silent: true }))
-      )
+      await get().reconcileMedia('library')
       return result
     },
     saveJavItem: async (id, payload) => {
@@ -66,29 +93,30 @@ export function createJavSlice({ set, get, lists }) {
       const current = get()
       const sameList = javQueryKey(state) === javQueryKey(current)
       const remove = sameList && matches === false
-      if (sameList && (!filters || matches === true)) {
-        // The save response is a complete record. Cleared associations may be omitted.
-        set({ javItems: current.javItems.map((item) => (item.id === updated.id ? updated : item)) })
+      const sameScope = directoryScopeKey(state) === directoryScopeKey(current)
+      if (sameScope) {
+        // The save owns the work, not the file list or concurrent edits to related records.
+        const started = { ...state.entities, jav: current.entities.jav }
+        current.acceptMediaResponse('jav', [{ ...updated, videos: undefined }], started)
       }
-      void lists.jav.reconcile(remove ? (item) => item.id === updated.id : undefined, {
-        silent: true,
-        // Refill the original waterfall range even if the edit removed a card.
-        range: current.javItems.length,
+      const changedRelations = [
+        'idol_ids',
+        'studio_name',
+        'series_name',
+        'studio_id',
+        'series_id',
+        'no_series',
+        'is_uncensored',
+        'code',
+      ].some((key) => Object.hasOwn(payload, key))
+      if (Object.hasOwn(payload, 'tag_ids') || Object.hasOwn(payload, 'scraped_tag_ids'))
+        void get().loadJavTags({ force: true })
+      void current.reconcileMedia(changedRelations || !sameScope ? 'metadata' : 'jav', {
+        remove: { jav: remove ? (item) => item.id === updated.id : undefined },
+        ranges: { jav: current.javItems.length },
       })
       return updated
     },
-    patchJavItem: (updated) =>
-      set((state) => ({ javItems: mergeJavItem(state.javItems, updated) })),
-    patchJavIdol: (updated) =>
-      set((state) => ({
-        javItems: mergeJavIdol(state.javItems, updated),
-        javResolvedIdols: state.javResolvedIdols[updated?.id]
-          ? {
-              ...state.javResolvedIdols,
-              [updated.id]: { ...state.javResolvedIdols[updated.id], ...updated },
-            }
-          : state.javResolvedIdols,
-      })),
     setJavError: (message) => set({ javError: message }),
     videoHideJav: false,
     javSort: 'recent',
@@ -133,13 +161,12 @@ export function createJavSlice({ set, get, lists }) {
     javLoading: false,
     javLoadingMore: false,
     javError: null,
-    javResolvedIdols: {},
-    selectJavSidebarIdol: ({ id, name, chinese_name }) =>
-      set((state) => ({
-        javResolvedIdols: { ...state.javResolvedIdols, [id]: { id, name, chinese_name } },
-        ...defaultJavListFields,
-        javIdolIds: [id],
-      })),
+    selectJavSidebarIdol: (idol) =>
+      set((state) => {
+        const batch = entityBatch(state.entities)
+        if (!state.entities.idol[idol.id]?.name) batch.ingest('idol', idol)
+        return { entities: batch.entities, ...defaultJavListFields, javIdolIds: [idol.id] }
+      }),
     selectJavIdol: (id) =>
       set({
         viewMode: 'jav',

@@ -42,7 +42,6 @@ export default function JavDetail(props) {
     handleOpenIdolEditor,
     onManageVideoPlay,
     onManageVideoPlayAtTime,
-    onManageVideoCoverChanged,
     onManageVideoOpenFile,
     onManageVideoRevealFile,
     openFileLabel,
@@ -85,7 +84,6 @@ export default function JavDetail(props) {
         loadIdolPreview={loadIdolPreview}
         loadStudioPreview={loadStudioPreview}
         loadSeriesPreview={loadSeriesPreview}
-        onSeriesPreviewUpdated={props.onSeriesPreviewUpdated}
         buildIdolUrl={buildIdolFilterHref}
         buildStudioUrl={buildStudioFilterHref}
         buildSeriesUrl={buildSeriesFilterHref}
@@ -97,7 +95,6 @@ export default function JavDetail(props) {
         onOpenIdolEditor={handleOpenIdolEditor}
         onVideoPlay={onManageVideoPlay}
         onVideoPlayAtTime={onManageVideoPlayAtTime}
-        onVideoCoverChanged={onManageVideoCoverChanged}
         onVideoOpenFile={onManageVideoOpenFile}
         onVideoRevealFile={onManageVideoRevealFile}
         openFileLabel={openFileLabel}

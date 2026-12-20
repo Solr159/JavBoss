@@ -4,7 +4,8 @@ import {
   JAV_DETAIL_HISTORY_KEY,
   normalizeJavDetailState,
 } from '@/utils/javDetailHistory'
-import { useRef, useCallback } from 'react'
+import { useStore } from '@/store'
+import { useCallback } from 'react'
 import {
   withStudioDetail,
   getStudioDetailId,
@@ -33,18 +34,13 @@ export default function useDetailNavigation({
 }) {
   const javDetailId = getJavDetailId(location.search)
 
-  const javDetailCacheRef = useRef(new Map())
+  const details = useStore((state) => state.details)
 
   const studioBackgroundRoute = withStudioDetail(currentRoute, null)
 
   const studioDetailId = getStudioDetailId(location.search)
 
-  const studioDetailCacheRef = useRef(new Map())
-
-  const cacheStudioDetail = useCallback((item) => {
-    const id = Number(item?.id)
-    if (Number.isSafeInteger(id) && id > 0) studioDetailCacheRef.current.set(id, item)
-  }, [])
+  const cacheStudioDetail = useCallback((item) => details.remember('studio', item), [details])
 
   const openStudioDetail = useCallback(
     (item) => {
@@ -108,16 +104,12 @@ export default function useDetailNavigation({
     [currentRoute, studioDetailId]
   )
 
-  const cacheJavDetail = useCallback((item) => {
-    const id = Number(item?.id)
-    if (Number.isSafeInteger(id) && id > 0) javDetailCacheRef.current.set(id, item)
-  }, [])
+  const cacheJavDetail = useCallback((item) => details.remember('jav', item), [details])
 
   const openJavDetail = useCallback(
     (item) => {
       const id = Number(item?.id)
       if (!Number.isSafeInteger(id) || id <= 0 || id === javDetailId) return
-      cacheJavDetail(item)
       saveCurrentScrollPosition()
       const nextIndex = browserHistoryIndexRef.current + 1
       navigate(withJavDetail(pageRoute, id), {
@@ -135,7 +127,6 @@ export default function useDetailNavigation({
     },
     [
       browserHistoryIndexRef,
-      cacheJavDetail,
       javDetailId,
       navigate,
       pageRoute,
@@ -174,9 +165,8 @@ export default function useDetailNavigation({
   )
   return {
     javDetailId,
-    javDetailCacheRef,
+    details,
     studioDetailId,
-    studioDetailCacheRef,
     cacheStudioDetail,
     openStudioDetail,
     closeStudioDetail,

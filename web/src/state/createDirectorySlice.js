@@ -1,3 +1,4 @@
+import { directoryScopeKey } from '@/query/listQueries'
 import {
   fetchDirectories,
   createDirectory,
@@ -8,8 +9,25 @@ import { zh } from '@/utils/i18n'
 import { directoryScopeResetState } from '@/state/model'
 import { directoryLibraryChanged, invalidateLibrary } from '@/query/libraryInvalidation'
 
-export function createDirectorySlice({ set, get, invalidateDirectoryScopedRequests }) {
+export function createDirectorySlice({ set, get, lists }) {
   let directoryRequest = 0
+  function publishDirectories(directories, { resetQuery = false } = {}) {
+    const state = get()
+    const patch = { directories }
+    const scopeChanged = directoryScopeKey(state) !== directoryScopeKey(patch)
+    if (scopeChanged) {
+      state.details.invalidate()
+      for (const list of Object.values(lists)) Object.assign(patch, list.resetScope())
+    }
+    if (resetQuery) {
+      state.invalidateTagRequests()
+      state.invalidateFavoriteRequests()
+      Object.assign(patch, directoryScopeResetState())
+    }
+    set(patch)
+    return scopeChanged
+  }
+
   return {
     directories: [],
     loadDirectories: async () => {
@@ -18,9 +36,13 @@ export function createDirectorySlice({ set, get, invalidateDirectoryScopedReques
         const directories = await fetchDirectories()
         if (request !== directoryRequest) return
         const active = directories.filter((d) => !d.is_delete)
-        const changed = directoryLibraryChanged(get().directories, active)
-        set({ directories: active })
-        if (changed) invalidateLibrary()
+        const previous = get()
+        const changed = directoryLibraryChanged(previous.directories, active)
+        const scopeChanged = publishDirectories(active)
+        if (changed) {
+          invalidateLibrary()
+          if (previous.navigationReady && !scopeChanged) void get().reconcileMedia('library')
+        }
       } catch (e) {
         console.error(zh('加载目录失败', 'Failed to load directories'), e)
       }
@@ -28,8 +50,7 @@ export function createDirectorySlice({ set, get, invalidateDirectoryScopedReques
     createDirectory: async (payload) => {
       const dir = await createDirectory(payload)
       const next = dir && !dir.is_delete ? [...get().directories, dir] : get().directories
-      invalidateDirectoryScopedRequests()
-      set({ directories: next, ...directoryScopeResetState() })
+      publishDirectories(next, { resetQuery: true })
       return dir
     },
     updateDirectory: async (id, payload) => {
@@ -49,10 +70,9 @@ export function createDirectorySlice({ set, get, invalidateDirectoryScopedReques
             : d
         )
         .filter((d) => d && !d.is_delete)
-      const scopeChanged =
+      const resetQuery =
         Object.prototype.hasOwnProperty.call(payload || {}, 'enabled') || Boolean(dir?.is_delete)
-      if (scopeChanged) invalidateDirectoryScopedRequests()
-      set({ directories: next, ...(scopeChanged ? directoryScopeResetState() : {}) })
+      publishDirectories(next, { resetQuery })
       return dir
     },
     deleteDirectory: async (id) => {
@@ -61,8 +81,7 @@ export function createDirectorySlice({ set, get, invalidateDirectoryScopedReques
       const next = state.directories
         .map((d) => (d.id === id ? dir : d))
         .filter((d) => d && !d.is_delete)
-      invalidateDirectoryScopedRequests()
-      set({ directories: next, ...directoryScopeResetState() })
+      publishDirectories(next, { resetQuery: true })
       return dir
     },
   }

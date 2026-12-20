@@ -2,10 +2,8 @@ import { useStore, videoSelectionKey } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { zh } from '@/utils/i18n'
-import { deleteVideoLocationsBatch, fetchVideos } from '@/features/video/api'
 import { getErrorMessage } from '@/utils/errors'
-import { removeTagsFromVideos, addTagsToVideos } from '@/features/tags/api'
-import { addJavTagsToJavs } from '@/features/jav/api'
+import { resolveEntity } from '@/state/entities/library'
 
 export default function useVideoSelection({
   bulkPlaybackEnabled,
@@ -14,37 +12,12 @@ export default function useVideoSelection({
   showToast,
   playVideos,
 }) {
-  const {
-    selectedVideoIds,
-    videos,
-    selectedVideoMeta,
-    tags,
-    loadJavTags,
-    randomMode,
-    total,
-    videoTempSort,
-    sortOrder,
-    videoTagIds,
-    searchTerm,
-    videoHideJav,
-    videoDirectoryId,
-    videoSubdirectory,
-  } = useStore(
+  const { selectedVideoIds, videos, selectedVideoMeta, entities } = useStore(
     useShallow((state) => ({
       selectedVideoIds: state.selectedVideoIds,
       videos: state.videos,
       selectedVideoMeta: state.selectedVideoMeta,
-      tags: state.tags,
-      loadJavTags: state.loadJavTags,
-      randomMode: state.randomMode,
-      total: state.total,
-      videoTempSort: state.videoTempSort,
-      sortOrder: state.sortOrder,
-      videoTagIds: state.videoTagIds,
-      searchTerm: state.searchTerm,
-      videoHideJav: state.videoHideJav,
-      videoDirectoryId: state.videoDirectoryId,
-      videoSubdirectory: state.videoSubdirectory,
+      entities: state.entities,
     }))
   )
   const [selectionOpsOpen, setSelectionOpsOpen] = useState(false)
@@ -76,25 +49,25 @@ export default function useVideoSelection({
   const selectedList = useMemo(() => {
     const keys = Array.from(selectedVideoIds)
     return keys.map((key) => {
-      const v = videos.find((item) => videoSelectionKey(item) === String(key))
+      const current = videos.find((item) => videoSelectionKey(item) === String(key))
       const meta = selectedVideoMeta?.[key]
       const labelFromMeta = meta && typeof meta === 'object' ? meta.label : meta
-      const videoId = Number(meta && typeof meta === 'object' ? meta.video_id : v?.id)
+      const videoId = Number(meta && typeof meta === 'object' ? meta.video_id : current?.id)
       const locationId = Number(
-        meta && typeof meta === 'object' ? meta.location_id : v?.location_id
+        meta && typeof meta === 'object' ? meta.location_id : current?.location_id
       )
-      const javId = Number(
-        meta && typeof meta === 'object' ? (meta.jav_id ?? v?.jav_id) : v?.jav_id
-      )
+      const v =
+        current || resolveEntity(entities, 'video', { id: videoId, location_id: locationId })
+      const javId = Number('jav_id' in v ? v.jav_id : meta?.jav_id)
       const javCode = String(
-        (meta && typeof meta === 'object' ? meta.jav_code : '') ||
-          v?.jav?.code ||
-          v?.locations?.[0]?.jav?.code ||
+        v.jav?.code ||
+          (javId === Number(meta?.jav_id) ? meta?.jav_code : '') ||
+          v.locations?.[0]?.jav?.code ||
           ''
       ).trim()
       return {
         id: key,
-        label: labelFromMeta || v?.filename || v?.path || `#${key}`,
+        label: v?.filename || v?.path || labelFromMeta || `#${key}`,
         video: v,
         video_id: Number.isFinite(videoId) && videoId > 0 ? videoId : null,
         location_id: Number.isFinite(locationId) && locationId > 0 ? locationId : null,
@@ -102,7 +75,7 @@ export default function useVideoSelection({
         jav_code: javCode,
       }
     })
-  }, [selectedVideoIds, videos, selectedVideoMeta])
+  }, [selectedVideoIds, videos, selectedVideoMeta, entities])
 
   const selectedJavIds = useMemo(
     () =>
@@ -227,16 +200,7 @@ export default function useVideoSelection({
 
     setSelectionDeleting(true)
     try {
-      const { deleted_location_ids, failed } = await deleteVideoLocationsBatch(
-        targets.map(({ videoId, locationId }) => ({ video_id: videoId, location_id: locationId }))
-      )
-      const deleted = new Set(deleted_location_ids)
-      const deletedKeys = targets
-        .filter((target) => deleted.has(target.locationId))
-        .map((target) => target.key)
-      if (deletedKeys.length > 0) {
-        useStore.getState().removeVideoLocations(deletedKeys)
-      }
+      const { deletedKeys, failed } = await useStore.getState().deleteVideos(targets)
       if (failed.length > 0) {
         showCenterToast(zh(failed[0].error_zh, failed[0].error_en))
       } else if (skipped > 0) {
@@ -289,35 +253,8 @@ export default function useVideoSelection({
     )
     if (!ids.length || !vidIds.length || selectionTagSaving) return
     setSelectionTagSaving(true)
-    const affected = new Set(vidIds)
     try {
-      if (selectionTagAction === 'remove') {
-        await removeTagsFromVideos(ids, vidIds)
-        const removedIds = new Set(ids)
-        useStore.setState(({ videos }) => {
-          const next = videos.map((v) => {
-            if (!affected.has(v.id)) return v
-            const existing = Array.isArray(v.tags) ? v.tags : []
-            const nextTags = existing.filter((tag) => !removedIds.has(tag.id))
-            return nextTags.length === existing.length ? v : { ...v, tags: nextTags }
-          })
-          return { videos: next }
-        })
-      } else {
-        await addTagsToVideos(ids, vidIds)
-        const addedTags = tags.filter((t) => ids.includes(t.id))
-        useStore.setState(({ videos }) => {
-          const next = videos.map((v) => {
-            if (!affected.has(v.id)) return v
-            const existing = Array.isArray(v.tags) ? v.tags : []
-            const mergedById = new Map()
-            for (const tag of existing) mergedById.set(tag.id, tag)
-            for (const tag of addedTags) mergedById.set(tag.id, tag)
-            return { ...v, tags: Array.from(mergedById.values()) }
-          })
-          return { videos: next }
-        })
-      }
+      await useStore.getState().saveVideoTags(vidIds, ids, selectionTagAction)
       handleSelectionTagsClose()
       setSelectionOpsOpen(false)
     } catch (err) {
@@ -351,8 +288,7 @@ export default function useVideoSelection({
 
     setSelectionJavTagSaving(true)
     try {
-      await addJavTagsToJavs(tagIds, selectedJavIds)
-      await loadJavTags({ force: true })
+      await useStore.getState().addJavTags(selectedJavIds, tagIds)
       const skipped = Math.max(0, selectedCount - selectedJavVideoCount)
       showToast(
         skipped > 0
@@ -376,127 +312,31 @@ export default function useVideoSelection({
     }
   }
 
-  const addVideosToSelection = useCallback((items) => {
-    const entries = (Array.isArray(items) ? items : [])
-      .map((video) => {
-        const key = videoSelectionKey(video)
-        const videoId = Number(video?.id)
-        if (!key || !Number.isFinite(videoId) || videoId <= 0) return null
-        return {
-          key,
-          meta: {
-            label: video.filename || video.path || `#${videoId}`,
-            video_id: videoId,
-            location_id: video.location_id || null,
-            jav_id: video.jav_id || null,
-            jav_code: video.jav?.code || video.locations?.[0]?.jav?.code || '',
-          },
-        }
-      })
-      .filter(Boolean)
-
-    if (entries.length === 0) return 0
-    useStore.setState((state) => {
-      const nextIds = new Set(state.selectedVideoIds)
-      const nextMeta = { ...state.selectedVideoMeta }
-      entries.forEach(({ key, meta }) => {
-        nextIds.add(key)
-        nextMeta[key] = meta
-      })
-      return { selectedVideoIds: nextIds, selectedVideoMeta: nextMeta }
-    })
-    return entries.length
-  }, [])
-
-  const fetchAllMatchingVideos = useCallback(async () => {
-    if (randomMode) {
-      return Array.isArray(videos) ? videos : []
-    }
-
-    const batchSize = 500
-    let expectedTotal = Math.max(0, Number(total) || 0)
-    let offset = 0
-    const items = []
-    const effectiveSort = videoTempSort || sortOrder
-
-    while (offset < expectedTotal) {
-      const limit = Math.min(batchSize, expectedTotal - offset)
-      const response = await fetchVideos({
-        limit,
-        offset,
-        tagIds: videoTagIds,
-        search: searchTerm || '',
-        sort: effectiveSort,
-        hideJav: videoHideJav,
-        directoryId: videoDirectoryId,
-        subdirectory: videoSubdirectory,
-      })
-      const batch = Array.isArray(response?.items) ? response.items : []
-      items.push(...batch)
-      const responseTotal = Number(response?.total)
-      if (Number.isFinite(responseTotal) && responseTotal >= 0) {
-        expectedTotal = responseTotal
-      }
-      if (batch.length === 0) break
-      offset += limit
-    }
-
-    return items
-  }, [
-    randomMode,
-    searchTerm,
-    videoTagIds,
-    sortOrder,
-    total,
-    videoHideJav,
-    videoDirectoryId,
-    videoSubdirectory,
-    videoTempSort,
-    videos,
-  ])
-
   const handleSelectVideoPage = useCallback(() => {
-    const count = addVideosToSelection(videos)
+    const count = useStore.getState().selectVideoPage()
     if (count > 0) {
       showToast(zh(`已选择本页 ${count} 个视频`, `Selected ${count} videos on this page`))
     }
-  }, [addVideosToSelection, showToast, videos])
-
-  const removeVideosFromSelection = useCallback((items) => {
-    const keys = items.map(videoSelectionKey).filter(Boolean)
-    useStore.setState((state) => {
-      const selectedVideoIds = new Set(state.selectedVideoIds)
-      const selectedVideoMeta = { ...state.selectedVideoMeta }
-      for (const key of keys) {
-        selectedVideoIds.delete(key)
-        delete selectedVideoMeta[key]
-      }
-      return { selectedVideoIds, selectedVideoMeta }
-    })
-  }, [])
-
-  const handleDeselectVideoPage = useCallback(() => {
-    removeVideosFromSelection(videos)
-  }, [removeVideosFromSelection, videos])
+  }, [showToast])
+  const handleDeselectVideoPage = useStore((state) => state.deselectVideoPage)
 
   const handleDeselectAllVideos = useCallback(async () => {
     if (videoBulkActionBusy) return
     setVideoBulkActionBusy(true)
     try {
-      removeVideosFromSelection(await fetchAllMatchingVideos())
+      await useStore.getState().deselectAllVideos()
     } catch (err) {
       showCenterToast(getErrorMessage(err))
     } finally {
       setVideoBulkActionBusy(false)
     }
-  }, [fetchAllMatchingVideos, removeVideosFromSelection, showCenterToast, videoBulkActionBusy])
+  }, [showCenterToast, videoBulkActionBusy])
 
   const handleSelectAllVideos = useCallback(async () => {
     if (videoBulkActionBusy) return
     setVideoBulkActionBusy(true)
     try {
-      const items = await fetchAllMatchingVideos()
-      const count = addVideosToSelection(items)
+      const count = await useStore.getState().selectAllVideos()
       if (count > 0) {
         showToast(zh(`已选择全部 ${count} 个视频`, `Selected all ${count} videos`))
       }
@@ -505,13 +345,7 @@ export default function useVideoSelection({
     } finally {
       setVideoBulkActionBusy(false)
     }
-  }, [
-    addVideosToSelection,
-    fetchAllMatchingVideos,
-    showCenterToast,
-    showToast,
-    videoBulkActionBusy,
-  ])
+  }, [showCenterToast, showToast, videoBulkActionBusy])
 
   const handlePlayVideoPage = useCallback(async () => {
     if (selectionPlaying || videoBulkActionBusy || !bulkPlaybackEnabled) return
@@ -538,8 +372,7 @@ export default function useVideoSelection({
     setSelectionPlaying(true)
     setVideoBulkActionBusy(true)
     try {
-      const items = await fetchAllMatchingVideos()
-      await playVideos(items)
+      await useStore.getState().playAllVideos(playVideos)
     } catch (err) {
       showCenterToast(getErrorMessage(err))
     } finally {
@@ -548,7 +381,6 @@ export default function useVideoSelection({
     }
   }, [
     ensurePlaylistAvailable,
-    fetchAllMatchingVideos,
     bulkPlaybackEnabled,
     playVideos,
     selectionPlaying,

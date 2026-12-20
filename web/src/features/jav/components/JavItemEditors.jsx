@@ -6,16 +6,12 @@ import JavSeriesTranslationModal from '@/features/jav/components/JavSeriesTransl
 
 export function JavItemEditors({
   idolCoverEditorItem,
-
   preferChineseName,
   setIdolCoverEditorItem,
-  handleIdolCoverSaved,
   idolEditorItem,
   setIdolEditorItem,
-  handleIdolSaved,
   seriesEditorItem,
   setSeriesEditorItem,
-  handleSeriesSaved,
   setPreviewIdol,
   editorOpen,
   item,
@@ -32,7 +28,6 @@ export function JavItemEditors({
         <JavSeriesTranslationModal
           item={seriesEditorItem}
           onClose={() => setSeriesEditorItem(null)}
-          onSaved={handleSeriesSaved}
         />
       )}
       <JavIdolCoverModal
@@ -41,7 +36,6 @@ export function JavItemEditors({
         item={idolCoverEditorItem}
         preferChineseName={preferChineseName}
         onClose={() => setIdolCoverEditorItem(null)}
-        onSaved={handleIdolCoverSaved}
       />
       <JavIdolEditModal
         key={`idol-editor-${idolEditorItem?.id || 'closed'}`}
@@ -49,7 +43,6 @@ export function JavItemEditors({
         item={idolEditorItem}
         preferChineseName={preferChineseName}
         onClose={() => setIdolEditorItem(null)}
-        onSaved={handleIdolSaved}
         onMerged={() => {
           setIdolEditorItem(null)
           setPreviewIdol(null)

@@ -1,3 +1,5 @@
+import { withLibraryEntities } from '@/state/entities/library'
+import { createLibraryActions } from '@/state/actions/catalog'
 import { normalizePinnedFilters } from '@/state/pinnedFilters'
 import { createListResources } from '@/query/createListResources'
 import { createVideoSlice } from '@/state/createVideoSlice'
@@ -17,13 +19,9 @@ export { videoSelectionKey } from '@/state/model'
 
 function createBaseAppState(set, get) {
   const lists = createListResources({ set, get })
-  const invalidateDirectoryScopedRequests = () => {
-    Object.values(lists).forEach((list) => list.invalidate())
-    get().invalidateTagRequests()
-    get().invalidateFavoriteRequests()
-  }
   return {
     listViews: Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, list.select])),
+    ...createLibraryActions({ set, get, lists }),
     ...createWatchedTimeSlice({ set }),
     ...createVideoSlice({ set, get, lists }),
     ...createJavSlice({ set, get, lists }),
@@ -32,10 +30,10 @@ function createBaseAppState(set, get) {
     ...createCatalogSlice({ set, lists }),
     ...createConfigSlice({ get, set }),
     ...createTagSlice({ get, set }),
-    ...createDirectorySlice({ set, get, invalidateDirectoryScopedRequests }),
+    ...createDirectorySlice({ set, get, lists }),
   }
 }
-export const createAppState = withNavigation(createBaseAppState)
+export const createAppState = withLibraryEntities(withNavigation(createBaseAppState))
 export const useStore = create(
   typeof window === 'undefined'
     ? createAppState

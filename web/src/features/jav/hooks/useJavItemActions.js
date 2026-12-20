@@ -1,3 +1,4 @@
+import { useMediaItem } from '@/state/entities/useMediaItem'
 import {
   preferChineseTitle,
   preferChineseSeries,
@@ -40,7 +41,6 @@ export default function useJavItemActions({
   onOpenVideoManager,
   onManageVideoPlay,
   onManageVideoPlayAtTime,
-  onManageVideoCoverChanged,
   onManageVideoOpenFile,
   onManageVideoRevealFile,
   onManageVideoOpenTagPicker,
@@ -52,8 +52,6 @@ export default function useJavItemActions({
   loadIdolPreview,
   loadStudioPreview,
   loadSeriesPreview,
-  onIdolPreviewUpdated,
-  onSeriesPreviewUpdated,
   onOpenCoverPreview,
   preferChineseName = false,
   titleMaxRows,
@@ -67,7 +65,10 @@ export default function useJavItemActions({
 }) {
   const item = useMemo(() => {
     if (!showSimplifiedTags || !Array.isArray(sourceItem?.tags)) return sourceItem
-    return { ...sourceItem, tags: sourceItem.tags.map((tag) => withJavTagDisplayName(tag, true)) }
+    return {
+      ...sourceItem,
+      tags: sourceItem.tags.map((tag) => withJavTagDisplayName(tag, true)),
+    }
   }, [sourceItem, showSimplifiedTags])
   const primaryVideo = useMemo(() => (item?.videos || [])[0], [item])
   const { coverAspectPercent } = useMemo(() => getIdolCardLayoutProps(), [])
@@ -224,7 +225,6 @@ export default function useJavItemActions({
     setFavoriteRatingError('')
     try {
       const updated = await useStore.getState().saveJavItem(javID, { favorite_rating: nextRating })
-      detailView?.onItemUpdated?.(updated)
       const savedRating = Number(updated?.favorite_rating) || nextRating
       setFavoriteRating(savedRating)
     } catch (error) {
@@ -237,22 +237,19 @@ export default function useJavItemActions({
     }
   }
 
-  const handleEditorSaved = (updated, coverUpdated) => {
+  const handleEditorSaved = (_, coverUpdated) => {
     setEditorOpen(false)
-    detailView?.onItemUpdated?.(updated)
     if (coverUpdated) {
       setCoverVersion(Date.now())
     }
   }
 
-  const handleEditorDeleted = (id, videoIds) => {
+  const handleEditorDeleted = () => {
     setEditorOpen(false)
     detailView?.onClose?.()
-    useStore.getState().removeJavVideos(id, videoIds)
   }
 
-  const handleCustomTagsSaved = (updated) => {
-    detailView?.onItemUpdated?.(updated)
+  const handleCustomTagsSaved = () => {
     setCustomTagEditorOpen(false)
   }
 
@@ -268,11 +265,14 @@ export default function useJavItemActions({
     const scrapedTags = rawTags.filter((tag) => !isUserJavTag(tag))
     return [...userTags, ...scrapedTags]
   }, [item?.tags])
-  const [previewIdol, setPreviewIdol] = useState(null)
+  const [idolSeed, setPreviewIdol] = useState(null)
+  const previewIdol = useMediaItem('idol', idolSeed)
   const [idolHoverAnchorEl, setIdolHoverAnchorEl] = useState(null)
-  const [previewStudio, setPreviewStudio] = useState(null)
+  const [studioSeed, setPreviewStudio] = useState(null)
+  const previewStudio = useMediaItem('studio', studioSeed)
   const [studioHoverAnchorEl, setStudioHoverAnchorEl] = useState(null)
-  const [previewSeries, setPreviewSeries] = useState(null)
+  const [seriesSeed, setPreviewSeries] = useState(null)
+  const previewSeries = useMediaItem('series', seriesSeed)
   const [seriesHoverAnchorEl, setSeriesHoverAnchorEl] = useState(null)
   const [idolCoverEditorItem, setIdolCoverEditorItem] = useState(null)
   const [idolEditorItem, setIdolEditorItem] = useState(null)
@@ -299,7 +299,10 @@ export default function useJavItemActions({
   }
   const buildIdolFilterHref = (idol) => buildFilterHref(idol, (id) => ({ idolIds: [id] }))
   const buildStudioFilterHref = (studio) =>
-    buildFilterHref(studio, (id) => ({ studioId: id, studioName: studio.name || '' }))
+    buildFilterHref(studio, (id) => ({
+      studioId: id,
+      studioName: studio.name || '',
+    }))
   const buildSeriesFilterHref = (series) =>
     buildFilterHref(series, (id) => ({
       seriesId: id,
@@ -373,12 +376,6 @@ export default function useJavItemActions({
     setIdolCoverEditorItem(idol)
   }
 
-  const updateStoredIdol = (updated) => {
-    const updatedId = Number(updated?.id)
-    if (!Number.isFinite(updatedId) || updatedId <= 0) return
-    useStore.getState().patchJavIdol(updated)
-  }
-
   const handleOpenIdolEditor = (idol) => {
     clearHoverCloseTimer()
     setIdolEditorItem(idol)
@@ -388,32 +385,6 @@ export default function useJavItemActions({
     clearHoverCloseTimer()
     clearHoverPreview()
     setSeriesEditorItem(series)
-  }
-
-  const handleSeriesSaved = (updated) => {
-    onSeriesPreviewUpdated?.(updated)
-    setSeriesEditorItem(null)
-  }
-
-  const handleIdolSaved = (updated) => {
-    const updatedId = Number(updated?.id)
-    if (!Number.isFinite(updatedId) || updatedId <= 0) return
-    updateStoredIdol(updated)
-    onIdolPreviewUpdated?.(updated)
-    setPreviewIdol((current) =>
-      current && Number(current.id) === updatedId ? { ...current, ...updated } : current
-    )
-    setIdolEditorItem(null)
-  }
-
-  const handleIdolCoverSaved = (updated) => {
-    const updatedId = Number(updated?.id)
-    if (!Number.isFinite(updatedId) || updatedId <= 0) return
-    updateStoredIdol(updated)
-    onIdolPreviewUpdated?.(updated)
-    setPreviewIdol((current) =>
-      current && Number(current.id) === updatedId ? { ...current, ...updated } : current
-    )
   }
 
   const handleStudioHoverStart = (studio, event) => {
@@ -563,7 +534,6 @@ export default function useJavItemActions({
     loadSeriesPreview,
     onManageVideoPlay,
     onManageVideoPlayAtTime,
-    onManageVideoCoverChanged,
     onManageVideoOpenFile,
     onManageVideoRevealFile,
     onManageVideoOpenTagPicker,
@@ -574,13 +544,10 @@ export default function useJavItemActions({
     onManageVideoTagClick,
     idolCoverEditorItem,
     setIdolCoverEditorItem,
-    handleIdolCoverSaved,
     idolEditorItem,
     seriesEditorItem,
     setSeriesEditorItem,
-    handleSeriesSaved,
     setIdolEditorItem,
-    handleIdolSaved,
     setPreviewIdol,
     editorOpen,
     handleEditorSaved,

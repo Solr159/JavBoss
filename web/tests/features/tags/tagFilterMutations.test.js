@@ -17,6 +17,7 @@ test('tag mutations atomically reconcile filters, pins and cached items only aft
     videos: [{ id: 1, tags: [{ id: 11, name: 'Old' }] }],
     searchTerm: 'Keep',
   })
+  store.getState().acceptMediaResponse('video', store.getState().videos)
   store.getState().toggleFilterPin('video-tag-11')
   store.getState().toggleFilterPin('video-search')
   const savedPins = store.getState().pinnedFilters
@@ -45,6 +46,7 @@ test('tag mutations atomically reconcile filters, pins and cached items only aft
     javTagOptions: [{ id: 21, name: 'JAV tag' }],
     javItems: [{ id: 1, tags: [{ id: 21 }] }],
   })
+  store.getState().acceptMediaResponse('jav', store.getState().javItems)
   store.getState().toggleFilterPin('jav-tag-21')
   await store.getState().deleteTag(11)
   assert.deepEqual(store.getState().videoTagIds, [])

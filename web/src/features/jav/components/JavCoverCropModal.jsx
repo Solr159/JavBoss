@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import AppModal from '@/shared/ui/AppModal'
-import { updateJavItem } from '@/features/jav/api'
 import { getCoverCropRect, normalizeCoverCropPosition } from '@/features/jav/coverCrop'
 import { useStore } from '@/store'
 import { zh } from '@/utils/i18n'
@@ -27,8 +26,7 @@ export default function JavCoverCropModal({ item, src, onClose }) {
     setSaving(true)
     setError('')
     try {
-      const updated = await updateJavItem(item.id, { cover_crop_position: position })
-      useStore.getState().patchJavItem(updated)
+      await useStore.getState().saveJavItem(item.id, { cover_crop_position: position })
       onClose()
     } catch (err) {
       setError(err?.message || zh('保存失败', 'Save failed'))

@@ -1,11 +1,14 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import useJavFavoriteCount from '@/features/favorites/hooks/useJavFavoriteCount'
+import { useMediaItem } from '@/state/entities/useMediaItem'
+import { useStore } from '@/store'
+import { memo, useEffect, useRef, useState } from 'react'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import StarRoundedIcon from '@mui/icons-material/StarRounded'
-import { fetchJavIdolOptions, mergeJavIdols, updateJavIdol } from '@/features/jav/api'
+import { fetchJavIdolOptions } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import JavIdolCoverModal, {
   IDOL_COVER_DEFAULT_CROP_LEFT,
@@ -38,21 +41,11 @@ export default function JavIdolGrid({
   onOpenFavorites,
   buildIdolUrl,
   preferChineseName = false,
-  onMerged,
 }) {
   const { coverAspectPercent } = getIdolCardLayoutProps()
   const [coverEditorItem, setCoverEditorItem] = useState(null)
   const [editItem, setEditItem] = useState(null)
-  const [coverOverrides, setCoverOverrides] = useState(() => new Map())
-  const displayItems = useMemo(() => {
-    if (!Array.isArray(items)) return []
-    return items.map((item) => {
-      const id = Number(item?.id)
-      const override = Number.isFinite(id) ? coverOverrides.get(id) : null
-      return override ? { ...item, ...override } : item
-    })
-  }, [coverOverrides, items])
-
+  const displayItems = items || []
   const hasItems = displayItems.length > 0
   if (!hasItems) {
     return (
@@ -88,15 +81,6 @@ export default function JavIdolGrid({
         item={coverEditorItem}
         preferChineseName={preferChineseName}
         onClose={() => setCoverEditorItem(null)}
-        onSaved={(updated) => {
-          const id = Number(updated?.id)
-          if (!Number.isFinite(id) || id <= 0) return
-          setCoverOverrides((current) => {
-            const next = new Map(current)
-            next.set(id, updated)
-            return next
-          })
-        }}
       />
       <JavIdolEditModal
         key={`edit-${editItem?.id || 'closed'}`}
@@ -104,27 +88,14 @@ export default function JavIdolGrid({
         item={editItem}
         preferChineseName={preferChineseName}
         onClose={() => setEditItem(null)}
-        onSaved={(updated) => {
-          const id = Number(updated?.id)
-          if (!Number.isFinite(id) || id <= 0) return
-          setCoverOverrides((current) => {
-            const next = new Map(current)
-            next.set(id, updated)
-            return next
-          })
-          setEditItem(updated)
-        }}
-        onMerged={(updated) => {
-          setEditItem(null)
-          onMerged?.(updated)
-        }}
+        onMerged={() => setEditItem(null)}
       />
     </>
   )
 }
 
 export const IdolCard = memo(function IdolCard({
-  item,
+  item: seed,
   onSelectIdol,
   onOpenFavorites,
   onOpenCoverEditor,
@@ -134,6 +105,7 @@ export const IdolCard = memo(function IdolCard({
   showWorkCount = true,
   preferChineseName = false,
 }) {
+  const item = useMediaItem('idol', seed)
   const coverCode = String(item?.cover_code || '').trim()
   const cover = coverCode ? `/jav/${encodeURIComponent(coverCode)}/cover` : null
   const coverCropLeft = normalizeIdolCoverCropLeft(
@@ -143,7 +115,7 @@ export const IdolCard = memo(function IdolCard({
   const [coverFrame, setCoverFrame] = useState({ width: 0, height: 0 })
   const [coverImageSize, setCoverImageSize] = useState(null)
   const workCount = item?.work_count || 0
-  const favoriteCount = Number(item?.favorite_count) || 0
+  const favoriteCount = useJavFavoriteCount('idol', item)
   const aliases = Array.isArray(item?.aliases) ? item.aliases : []
   const birthDate = formatBirthDateWithAge(item?.birth_date)
   const height = typeof item?.height_cm === 'number' ? `${item.height_cm}cm` : ''
@@ -155,7 +127,14 @@ export const IdolCard = memo(function IdolCard({
     ? `https://javdb.com/search?f=actor&q=${encodeURIComponent(javDBSearchName)}`
     : ''
   const { primaryName, secondaryName } = getIdolDisplayNames(item, preferChineseName)
-  const metaRows = buildMetaRows({ birthDate, height, bwh, bwhDisplay, cup, aliases })
+  const metaRows = buildMetaRows({
+    birthDate,
+    height,
+    bwh,
+    bwhDisplay,
+    cup,
+    aliases,
+  })
   const canOpenJavDB = Boolean(javDBSearchURL)
   const hasCoverImageSize =
     coverImageSize?.src === cover &&
@@ -182,7 +161,11 @@ export const IdolCard = memo(function IdolCard({
     const img = new Image()
     img.onload = () => {
       if (cancelled) return
-      setCoverImageSize({ src: cover, width: img.naturalWidth, height: img.naturalHeight })
+      setCoverImageSize({
+        src: cover,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+      })
     }
     img.onerror = () => {
       if (cancelled) return
@@ -390,14 +373,7 @@ export const IdolCard = memo(function IdolCard({
   )
 })
 
-export function JavIdolEditModal({
-  open,
-  item,
-  preferChineseName = false,
-  onClose,
-  onSaved,
-  onMerged,
-}) {
+export function JavIdolEditModal({ open, item, preferChineseName = false, onClose, onMerged }) {
   const [form, setForm] = useState(() => buildIdolEditForm(item))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -443,13 +419,7 @@ export function JavIdolEditModal({
     setError('')
     try {
       const payload = buildIdolEditPayload(form)
-      const updated = await updateJavIdol(idolId, payload)
-      const normalizedUpdated = {
-        ...updated,
-        aliases: Array.isArray(updated?.aliases) ? updated.aliases : [],
-      }
-      setForm(buildIdolEditForm(normalizedUpdated))
-      onSaved?.(normalizedUpdated)
+      await useStore.getState().saveJavIdol(idolId, payload)
       onClose?.()
     } catch (err) {
       setError(getErrorMessage(err))
@@ -743,7 +713,7 @@ function JavIdolMergeModal({ open, item, preferChineseName = false, onClose, onM
     setSaving(true)
     setError('')
     try {
-      const updated = await mergeJavIdols({
+      const updated = await useStore.getState().mergeJavIdols({
         canonicalId: selectedId,
         mergeIds: [sourceId],
       })
@@ -1060,7 +1030,10 @@ function buildMetaRows({ birthDate, height, bwh, bwhDisplay, cup, aliases = [] }
     })
   }
   if (birthDate) {
-    rows.push({ key: 'row-2', items: [{ key: `birth-${birthDate}`, label: birthDate }] })
+    rows.push({
+      key: 'row-2',
+      items: [{ key: `birth-${birthDate}`, label: birthDate }],
+    })
   }
 
   const rowTwo = []

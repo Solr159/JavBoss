@@ -1,14 +1,12 @@
-import { mergeJavItem } from '@/features/jav/entityUpdates'
+import { useMediaDetail } from '@/query/useMediaDetail'
 import { useJavSeriesTranslation } from '@/features/jav/hooks/useJavTitleTranslation'
 import { useStore } from '@/store'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import SortRoundedIcon from '@mui/icons-material/SortRounded'
-import { fetchJavStudioPreview } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
-import { getErrorMessage } from '@/utils/errors'
 import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
 import { getStudioCodePrefixes, getStudioSeries } from '@/utils/javStudio'
 import { zh } from '@/utils/i18n'
@@ -28,54 +26,15 @@ export default function JavStudioDetailModal({
   onOpenSeriesFavorites,
   buildJavUrl,
 }) {
-  const seedItem = Number(initialItem?.id) === studioId ? initialItem : null
-  const [item, setItem] = useState(seedItem)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { item, loading, error } = useMediaDetail('studio', studioId, initialItem)
   const [prefixSort, setPrefixSort] = useState(initialState.prefixSort)
   const [seriesSort, setSeriesSort] = useState(initialState.seriesSort)
   const initialScrollRef = useRef(initialState.scrollTop)
   const scrollRestoredRef = useRef(false)
 
   useEffect(() => {
-    let cancelled = false
-    fetchJavStudioPreview(studioId)
-      .then((loaded) => {
-        if (!cancelled) {
-          setItem(loaded)
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setError(getErrorMessage(err))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [studioId])
-
-  useEffect(() => {
     if (item) onLoaded?.(item)
   }, [item, onLoaded])
-
-  const applySeriesTranslation = useCallback((translated) => {
-    setItem((current) =>
-      current
-        ? {
-            ...current,
-            series: (current.series || []).map((series) =>
-              Number(series.id) === Number(translated.id) &&
-              series.name === translated.name &&
-              !series.zh_name?.trim()
-                ? { ...series, ...translated }
-                : series
-            ),
-          }
-        : current
-    )
-  }, [])
 
   const restoreScroll = useCallback(
     (node) => {
@@ -95,10 +54,7 @@ export default function JavStudioDetailModal({
   const showWorkCount = workCount > 0
   const codePrefixes = getStudioCodePrefixes(item)
   const seriesItems = useMemo(() => getStudioSeries(item), [item])
-  const translation = useJavSeriesTranslation(
-    loading ? undefined : seriesItems,
-    applySeriesTranslation
-  )
+  const translation = useJavSeriesTranslation(loading ? undefined : seriesItems)
   const translateSeries = useStore((state) => preferChineseSeries(state.config))
   const href = buildJavUrl({
     studioId,
@@ -253,12 +209,6 @@ export default function JavStudioDetailModal({
                       key={series.id}
                       item={series}
                       href={buildSeriesUrl?.(series)}
-                      onUpdated={(updated) =>
-                        setItem((current) => ({
-                          ...current,
-                          series: mergeJavItem(current.series, updated),
-                        }))
-                      }
                       onSelectSeries={(selectedSeries) => {
                         onSelectSeries?.(selectedSeries)
                       }}

@@ -9,7 +9,9 @@ test(
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
     await command('Page.navigate', { url: `${origin}/tests/fixtures/playerWindow.html` })
     await waitFor(`document.querySelector('#root > button')`)
-    await evaluate(`(async () => {
+    // Keep fixture setup synchronous. Chrome can collect the evaluation
+    // promise while a detached canvas is encoding a JPEG with toBlob().
+    await evaluate(`(() => {
       const wav = new Uint8Array(44 + 8000 * 60).fill(128);
       const header = new DataView(wav.buffer);
       const text = (at, value) => [...value].forEach((letter, i) => wav[at + i] = letter.charCodeAt(0));
@@ -21,7 +23,8 @@ test(
       const mediaURL = URL.createObjectURL(new Blob([wav], {type:'audio/wav'}));
       const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
       const ctx = canvas.getContext('2d'); ctx.fillStyle = '#abcdef'; ctx.fillRect(0, 0, 320, 180);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'));
+      const encoded = canvas.toDataURL('image/jpeg').split(',')[1];
+      const jpeg = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
       window.previewRequests = [];
       window.fetch = async (input, options = {}) => {
         const url = new URL(input, location.origin);
@@ -32,7 +35,7 @@ test(
           options.signal.addEventListener('abort', () => { request.aborted = true; });
           if (window.holdPreview) await new Promise(resolve => { window.finishPreview = resolve; });
           if (window.failPreview) return Response.json({error_en:'Unavailable'}, {status:503});
-          return new Response(blob, {headers:{'Content-Type':'image/jpeg'}});
+          return new Response(jpeg, {headers:{'Content-Type':'image/jpeg'}});
         }
         return Response.json({session_id:'test'});
       };

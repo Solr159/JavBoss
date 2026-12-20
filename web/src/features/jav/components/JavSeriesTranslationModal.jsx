@@ -1,18 +1,17 @@
 import { useState } from 'react'
 import AppModal from '@/shared/ui/AppModal'
 import { useStore } from '@/store'
-import { updateJavSeriesTranslation } from '@/features/jav/api'
 import JavTranslationFields from '@/features/jav/components/JavTranslationFields'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 
-export default function JavSeriesTranslationModal({ item: initialItem, onClose, onSaved }) {
+export default function JavSeriesTranslationModal({ item: initialItem, onClose }) {
   const [item] = useState(initialItem)
   const [draft, setDraft] = useState({ source: item.name, translation: item.zh_name || '' })
   const [translationMode, setTranslationMode] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const patchSeries = useStore((state) => state.patchJavSeries)
+  const saveSeries = useStore((state) => state.saveJavSeries)
   const busy = saving || Boolean(translationMode)
   const name = draft.source.trim()
 
@@ -22,14 +21,7 @@ export default function JavSeriesTranslationModal({ item: initialItem, onClose, 
     setSaving(true)
     setError('')
     try {
-      const updated = await updateJavSeriesTranslation(item.id, {
-        original_name: item.name,
-        original_zh_name: item.zh_name ?? '',
-        name,
-        zh_name: draft.translation.trim(),
-      })
-      patchSeries(updated)
-      onSaved?.(updated)
+      await saveSeries(item, draft)
       onClose()
     } catch (err) {
       setError(getErrorMessage(err))

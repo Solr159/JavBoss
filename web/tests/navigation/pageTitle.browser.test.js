@@ -41,10 +41,12 @@ test(
     await waitFor(`document.title === 'ABC-001 Test JAV'`)
 
     // Background data updates must not overwrite the visible detail's title.
-    await evaluate(`window.testStore.setState(state => ({
-      favoriteGroupsByType: {...state.favoriteGroupsByType, jav: [{id: 7, name: 'Renamed', count: 1}]},
-      javItems: state.javItems.map(item => ({...item, title: 'Updated title'}))
-    }))`)
+    await evaluate(`{
+      window.testStore.setState(state => ({
+        favoriteGroupsByType: {...state.favoriteGroupsByType, jav: [{id: 7, name: 'Renamed', count: 1}]}
+      }))
+      window.testStore.getState().patchJavItem({ id: 1, title: 'Updated title' })
+    }`)
     await waitFor(`document.title === 'ABC-001 Updated title'`)
     await evaluate('history.back()')
     await waitFor(`document.title === 'Renamed - JAV'`)

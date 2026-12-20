@@ -1,3 +1,4 @@
+import { javBulkQuery } from '@/utils/javSelection'
 import { normalizeIdolProfileFilters, resolveJavSort } from '@/constants/jav'
 
 export const directoryScopeKey = (state) =>
@@ -27,20 +28,7 @@ export function javQuery(state) {
   return {
     limit: state.javPageSize,
     offset: state.javRandomMode ? 0 : (state.javPage - 1) * state.javPageSize,
-    search: state.navigation?.pages['jav-list'].search ?? state.javSearchTerm ?? '',
-    idolIds: state.javIdolIds || [],
-    tagIds: state.javTags || [],
-    studioId: state.javStudioId,
-    seriesId: state.javSeriesId,
-    prefix: state.javPrefix,
-    soloOnly: state.javSoloOnly,
-    actorCounts: state.javActorCounts,
-    movieType: state.javMovieType,
-    favoriteRatingEnabled: state.javFavoriteRatingEnabled,
-    favoriteRatingMin: state.javFavoriteRatingMin,
-    favoriteRatingMax: state.javFavoriteRatingMax,
-    favoriteGroupId: state.javFavoriteGroupId,
-    sort: resolveJavSort(state).sort,
+    ...javBulkQuery(state, resolveJavSort(state).sort),
     seed: state.javRandomMode ? state.javRandomSeed : null,
   }
 }

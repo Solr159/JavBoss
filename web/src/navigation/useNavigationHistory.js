@@ -88,9 +88,8 @@ export default function useNavigationHistory({ configLoaded, initialViewMode }) 
   } = useBrowserHistory({ currentRoute, onSaveScroll: rememberTabPage })
   const {
     javDetailId,
-    javDetailCacheRef,
+    details,
     studioDetailId,
-    studioDetailCacheRef,
     cacheStudioDetail,
     openStudioDetail,
     closeStudioDetail,
@@ -317,7 +316,7 @@ export default function useNavigationHistory({ configLoaded, initialViewMode }) 
     retryMigration,
     switchLibraryTab,
     javDetailId,
-    javDetailItem: javDetailCacheRef.current.get(javDetailId) || null,
+    javDetailItem: details.peek('jav', javDetailId) || null,
     javDetailState: normalizeJavDetailState(
       getHistoryAppStateValue(window.history.state, JAV_DETAIL_HISTORY_KEY)
     ),
@@ -328,7 +327,7 @@ export default function useNavigationHistory({ configLoaded, initialViewMode }) 
     navigateFromJavDetail: navigateFromStudioDetail,
     studioDetailId,
     studioDetailKey: location.key,
-    studioDetailItem: studioDetailCacheRef.current.get(studioDetailId) || null,
+    studioDetailItem: details.peek('studio', studioDetailId) || null,
     cacheStudioDetail,
     studioDetailState: normalizeStudioDetailState(
       getHistoryAppStateValue(window.history.state, STUDIO_DETAIL_HISTORY_KEY)

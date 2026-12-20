@@ -1,6 +1,7 @@
+import { fetchAllRows } from '../src/query/createListResource.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { collectJavVideos, fetchAllJavItems, javBulkQuery } from '../src/utils/javSelection.js'
+import { collectJavVideos, javBulkQuery } from '../src/utils/javSelection.js'
 
 test('bulk selection retains every JAV filter and the resolved sort', () => {
   assert.deepEqual(
@@ -44,7 +45,7 @@ test('bulk selection retains every JAV filter and the resolved sort', () => {
 test('fetches all pages in order even when the server caps the requested page size', async () => {
   const calls = []
   const query = { tagIds: [3], sort: 'code_asc' }
-  const result = await fetchAllJavItems(
+  const result = await fetchAllRows(
     async (params) => {
       calls.push(params)
       return {
@@ -70,7 +71,7 @@ test('fetches all pages in order even when the server caps the requested page si
 test('random bulk actions only use the displayed random sample', async () => {
   const items = [{ id: 4 }, { id: 2 }]
   assert.equal(
-    await fetchAllJavItems(() => assert.fail('unexpected request'), {
+    await fetchAllRows(() => assert.fail('unexpected request'), {
       items,
       total: 100,
       random: true,
@@ -81,7 +82,7 @@ test('random bulk actions only use the displayed random sample', async () => {
 
 test('stops on an empty page and deduplicates JAV items across pages', async () => {
   const batches = [[{ id: 1 }, { id: 2 }], [{ id: 2 }, { id: 3 }], []]
-  const result = await fetchAllJavItems(async () => ({ items: batches.shift(), total: 10 }), {
+  const result = await fetchAllRows(async () => ({ items: batches.shift(), total: 10 }), {
     total: 10,
   })
   assert.deepEqual(
@@ -93,7 +94,7 @@ test('stops on an empty page and deduplicates JAV items across pages', async () 
 
 test('does not return a partial selection when a later page fails', async () => {
   await assert.rejects(
-    fetchAllJavItems(
+    fetchAllRows(
       async ({ offset }) => {
         if (offset) throw new Error('network failure')
         return { items: [{ id: 1 }], total: 2 }

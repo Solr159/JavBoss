@@ -45,7 +45,6 @@ export default function JavIdolView({
   items,
   onSelectIdol,
   onOpenFavorites,
-  onMerged,
   waterfallMode,
   onWaterfallModeChange,
   setIdolTempSort,
@@ -193,7 +192,6 @@ export default function JavIdolView({
           items={items}
           onSelectIdol={onSelectIdol}
           onOpenFavorites={onOpenFavorites}
-          onMerged={onMerged}
           buildIdolUrl={buildIdolUrl}
           preferChineseName={preferChineseName}
         />

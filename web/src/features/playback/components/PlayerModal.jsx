@@ -1,3 +1,4 @@
+import { useStore } from '@/store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QueuePlayNextRoundedIcon from '@mui/icons-material/QueuePlayNextRounded'
@@ -35,7 +36,6 @@ import {
   reportPlaybackSession,
   resolveVideoSubtitle,
   fetchVideoSubtitleSettings,
-  updateVideoSubtitleSelection,
 } from '@/features/playback/api'
 import { fetchTools } from '@/features/settings/api'
 
@@ -413,14 +413,20 @@ export default function PlayerModal({
   useEffect(() => {
     if (!player || player.isDisposed() || loadingPlayback || !video || !selectedSource?.src) return
 
-    const playback = { video, locationId: playbackInfo.location_id || video.location_id }
+    const playback = {
+      video,
+      locationId: playbackInfo.location_id || video.location_id,
+    }
     activePlaybackRef.current = playback
     const previewDisplay = player
       .getChild('controlBar')
       .getChild('progressControl')
       .getChild('seekBar')
       .getChild('mouseTimeDisplay')
-    previewDisplay?.setSource({ id: video.id, locationId: playback.locationId })
+    previewDisplay?.setSource({
+      id: video.id,
+      locationId: playback.locationId,
+    })
     setStartupFinishedVideo(null)
     const finishStartup = () => {
       if (activePlaybackRef.current === playback) setStartupFinishedVideo(video)
@@ -510,7 +516,7 @@ export default function PlayerModal({
     const stopLoading = startSubtitleLoading(player, {
       autoDownload: subtitleEnabled,
       getSettings: (signal) => fetchVideoSubtitleSettings(video.id, signal),
-      saveSelection: (track) => updateVideoSubtitleSelection(video.id, track),
+      saveSelection: (track) => useStore.getState().saveSubtitleSettings(video.id, { track }),
       // Always ask for existing subtitles; the server gates online downloads.
       resolve: (signal, manual, options) =>
         resolveVideoSubtitle(video.id, playback.locationId, signal, manual, options),

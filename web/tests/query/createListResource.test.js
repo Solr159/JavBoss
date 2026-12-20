@@ -249,6 +249,7 @@ test('append and background refresh preserve visible rows and do not block the g
   await first
   const item = view().items[0]
   const more = f.loadMore()
+  assert.equal(view().fresh, true)
   assert.equal(view().loading, false)
   assert.equal(view().loadingMore, true)
   f.requests[1].resolve({ items: [{ id: 3 }, { id: 4 }], total: 4 })
@@ -256,11 +257,13 @@ test('append and background refresh preserve visible rows and do not block the g
   assert.equal(view().items[0], item)
   assert.equal(view().hasMore, false)
   const refresh = f.reconcile(undefined, { silent: true })
+  assert.equal(view().fresh, false)
   assert.equal(view().loading, false)
   assert.equal(view().loadingMore, false)
   assert.equal(view().items.length, 4)
   f.requests[2].reject(new Error('offline'))
   await refresh
   assert.equal(view().items[0], item)
+  assert.equal(view().fresh, false)
   assert.equal(view().error, 'offline')
 })

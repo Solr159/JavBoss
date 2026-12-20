@@ -10,12 +10,8 @@ import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import RestoreIcon from '@mui/icons-material/Restore'
 import { IconButton } from '@mui/material'
-import {
-  deleteVideoScreenshot,
-  fetchVideoScreenshots,
-  resetVideoCover,
-  updateVideoCover,
-} from '@/features/video/api'
+import { fetchVideoScreenshots } from '@/features/video/api'
+import { useStore } from '@/store'
 import { getVideoDisplayName } from '@/utils/display'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
@@ -46,7 +42,6 @@ export default function VideoScreenshotsModal({
   playerHotkeys,
   onClose,
   onPlayAtTime,
-  onCoverChanged,
   allowSetCover = true,
 }) {
   const [items, setItems] = useState([])
@@ -123,10 +118,9 @@ export default function VideoScreenshotsModal({
     setDeletingName(item.name)
     setError('')
     try {
-      await deleteVideoScreenshot(video.id, item.name)
+      await useStore.getState().deleteVideoScreenshot(video.id, item)
       setItems((current) => current.filter((candidate) => candidate.name !== item.name))
       setPreviewItem((current) => (current?.name === item.name ? null : current))
-      if (item.is_cover) onCoverChanged?.()
     } catch (err) {
       console.error(zh('删除截图失败', 'Failed to delete screenshot'), err)
       setError(getErrorMessage(err))
@@ -140,11 +134,13 @@ export default function VideoScreenshotsModal({
     setSettingCoverName(item.name)
     setError('')
     try {
-      const updated = await updateVideoCover(video.id, item.name)
+      await useStore.getState().saveVideoCover(video.id, item.name)
       setItems((current) =>
-        current.map((candidate) => ({ ...candidate, is_cover: candidate.name === item.name }))
+        current.map((candidate) => ({
+          ...candidate,
+          is_cover: candidate.name === item.name,
+        }))
       )
-      onCoverChanged?.(updated)
     } catch (err) {
       console.error(zh('保存视频封面失败', 'Failed to save video cover'), err)
       setError(getErrorMessage(err))
@@ -158,9 +154,8 @@ export default function VideoScreenshotsModal({
     setSettingCoverName(currentCoverName)
     setError('')
     try {
-      const updated = await resetVideoCover(video.id)
+      await useStore.getState().saveVideoCover(video.id)
       setItems((current) => current.map((candidate) => ({ ...candidate, is_cover: false })))
-      onCoverChanged?.(updated)
     } catch (err) {
       console.error(zh('恢复默认封面失败', 'Failed to restore default cover'), err)
       setError(getErrorMessage(err))
@@ -443,7 +438,10 @@ export function ScreenshotPreviewModal({ item, items, onClose, onSelect }) {
       goBy(event.deltaY > 0 ? 1 : -1)
     }
 
-    window.addEventListener('wheel', handleWheel, { passive: false, capture: true })
+    window.addEventListener('wheel', handleWheel, {
+      passive: false,
+      capture: true,
+    })
 
     return () => {
       window.removeEventListener('wheel', handleWheel, true)

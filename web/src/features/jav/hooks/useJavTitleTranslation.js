@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/store'
 import { configFlag } from '@/utils/config'
 import { getErrorMessage } from '@/utils/errors'
-import { translateJavTitles, translateJavSeriesNames } from '@/features/jav/api'
 import { parseTranslationConfig } from '@/features/jav/titleTranslation'
 
 // Paid requests finish once started; share them across rerenders, StrictMode and list remounts.
@@ -14,15 +13,13 @@ const domains = {
     source: 'title',
     translated: 'zh_title',
     enabled: 'jav_title_translation_enabled',
-    patch: 'patchJavItem',
-    translate: translateJavTitles,
+    type: 'jav',
   },
   series: {
     source: 'name',
     translated: 'zh_name',
     enabled: 'jav_series_translation_enabled',
-    patch: 'patchJavSeries',
-    translate: translateJavSeriesNames,
+    type: 'series',
   },
 }
 
@@ -39,14 +36,14 @@ async function requestTranslations(entries, onResult, domain) {
       })
       inFlight.set(entry.key, { promise, group })
     }
-    group.done = domain
-      .translate(
+    group.done = useStore
+      .getState()
+      .translateMedia(
+        domain.type,
         selected.map(({ item }) => item.id),
-        {
-          onItem: (item) => {
-            pending.get(Number(item.id))?.resolve(item)
-            pending.delete(Number(item.id))
-          },
+        (item) => {
+          pending.get(Number(item.id))?.resolve(item)
+          pending.delete(Number(item.id))
         }
       )
       .then(({ error }) => {
@@ -79,14 +76,13 @@ export default function useJavTitleTranslation(items) {
   return useJavTextTranslation(items, 'title')
 }
 
-export function useJavSeriesTranslation(items, onTranslated) {
-  return useJavTextTranslation(items, 'series', onTranslated)
+export function useJavSeriesTranslation(items) {
+  return useJavTextTranslation(items, 'series')
 }
 
-function useJavTextTranslation(items, target, onTranslated) {
+function useJavTextTranslation(items, target) {
   const domain = domains[target]
   const config = useStore((state) => state.config)
-  const patchItem = useStore((state) => state[domain.patch])
   const attempted = useRef(new Set())
   const stopped = useRef(false)
   const [error, setError] = useState('')
@@ -145,9 +141,6 @@ function useJavTextTranslation(items, target, onTranslated) {
               // Stop before a store update can trigger another group.
               stopped.current = true
               setError(getErrorMessage(result.error))
-            } else if (result.value) {
-              patchItem(result.value)
-              onTranslated?.(result.value)
             }
           },
           domain
@@ -158,7 +151,7 @@ function useJavTextTranslation(items, target, onTranslated) {
     return () => {
       cancelled = true
     }
-  }, [items, config, revision, patchItem, domain, target, onTranslated])
+  }, [items, config, revision, domain, target])
 
   return {
     error,

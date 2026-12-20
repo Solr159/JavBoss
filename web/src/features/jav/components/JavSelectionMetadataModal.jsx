@@ -14,6 +14,7 @@ import {
 
 function MetadataPicker({ series = false, value, onChange, disabled }) {
   const translate = useStore((state) => preferChineseSeries(state.config))
+  const revision = useStore((state) => state.optionsRevision)
   const [items, setItems] = useState(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -28,7 +29,7 @@ function MetadataPicker({ series = false, value, onChange, disabled }) {
     return () => {
       active = false
     }
-  }, [series])
+  }, [series, revision])
 
   const optionLabel = (option) => (series ? getSeriesDisplayName(option, translate) : option.name)
   const special = series
