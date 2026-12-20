@@ -337,6 +337,7 @@ test('uncategorized JAV tag options do not inherit a previous category from embe
 
 test('ordinary paging releases previous files and sample images while retaining selection, detail and filter references', async (t) => {
   const store = await setup(t, (url) => {
+    if (url.pathname === '/directories') return [{ id: 4, enabled: true }]
     const id = 1 + Number(url.searchParams.get('offset'))
     const item =
       url.pathname === '/videos'
@@ -365,7 +366,10 @@ test('ordinary paging releases previous files and sample images while retaining 
   assert.deepEqual(Object.keys(state.entities.idol), ['1', '2', '3', '4', '100'])
   state.clearSelection()
   state.clearJavSelection()
-  store.setState({ videos: [], javItems: [], directories: [{ id: 4, enabled: true }] })
+  await state.loadDirectories()
+  assert.deepEqual(store.getState().videos, [])
+  assert.deepEqual(store.getState().javItems, [])
+  assert.equal(state.details.peek('jav', 3), undefined)
   assert.deepEqual(Object.keys(store.getState().entities.location), [])
   assert.deepEqual(Object.keys(store.getState().entities.jav), [])
   assert.deepEqual(Object.keys(store.getState().entities.idol), ['4'])
@@ -386,4 +390,22 @@ test('detail eviction releases old profiles but keeps a mounted detail until it 
   await details.load('idol', { id: 133 })
   assert.equal(store.getState().entities.idol[1], undefined)
   assert.equal(Object.keys(store.getState().entities.idol).length, 128)
+})
+
+test('recent filter references keep edited labels for history without retaining every visited idol', async (t) => {
+  const store = await setup(t, () => ({ items: [], total: 0 }))
+  store.setState({ viewMode: 'jav', javTab: 'list' })
+  for (let id = 1; id <= 100; id++) {
+    store.getState().selectJavSidebarIdol({ id, name: 'Idol ' + id })
+    store.setState({ javItems: [{ id, title: 'Work ' + id }] })
+  }
+  const { entities } = store.getState()
+  assert.equal(entities.idol[1], undefined)
+  assert.equal(entities.idol[99].name, 'Idol 99')
+  assert.equal(entities.idol[100].name, 'Idol 100')
+  assert.equal(Object.keys(entities.idol).length, 65)
+  assert.deepEqual(Object.keys(entities.jav), ['100'])
+  store.getState().patchJavIdol({ id: 99, name: 'Edited' })
+  store.setState({ javIdolIds: [99], javItems: [] })
+  assert.equal(store.getState().entities.idol[99].name, 'Edited')
 })

@@ -42,6 +42,21 @@ export function createListResource({
     set({ [fields.loading]: false, [fields.loadingMore]: false })
   }
 
+  // Drop the previous scope's rows in the same store update as the directories.
+  // Ordinary invalidation still preserves the loaded waterfall range.
+  function resetScope() {
+    cancelRequests()
+    return {
+      [itemsKeyField]: null,
+      [fields.items]: [],
+      [fields.total]: 0,
+      [fields.error]: null,
+      [fields.loading]: false,
+      [fields.loadingMore]: false,
+      ...(hasNextField ? { [hasNextField]: false } : {}),
+    }
+  }
+
   const load = (options = {}) => {
     const state = get()
     const requestKey = key(state)
@@ -230,7 +245,7 @@ export function createListResource({
     const indexed = index && !random(started) ? indexRows(items, started) : undefined
     return consume(items, indexed?.entities)
   }
-  return { load, loadMore, invalidate, reconcile, select, readAll }
+  return { load, loadMore, invalidate, resetScope, reconcile, select, readAll }
 }
 
 export async function fetchAllRows(

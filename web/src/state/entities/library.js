@@ -1,5 +1,3 @@
-import { directoryScopeKey } from '@/query/listQueries'
-
 // Query rows own counts, ordering, samples and visibility. Only fields shared
 // across queries belong here. File identity and content identity are distinct.
 const fields = {
@@ -204,9 +202,15 @@ export function withoutLocations(entities, remove) {
   return { ...entities, location }
 }
 
+function visitFilterIds(query, visit) {
+  for (const id of query.idolIds) visit('idol', id)
+  visit('studio', query.studioId)
+  visit('series', query.seriesId)
+}
+
 // Follow canonical links as well as embedded query-only rows (e.g. a work's
 // visible files). Selections and details can outlive the page they came from.
-function pruneEntities(state) {
+function pruneEntities(state, recentFilters) {
   const { entities, navigation, details } = state
   const live = Object.fromEntries(Object.keys(fields).map((type) => [type, new Set()]))
   function keep(type, id) {
@@ -240,10 +244,8 @@ function pruneEntities(state) {
     keep('location', meta?.location_id)
   }
   details.visitReferences(visit)
-  const query = navigation.pages['jav-list']
-  for (const id of query.idolIds) keep('idol', id)
-  keep('studio', query.studioId)
-  keep('series', query.seriesId)
+  visitFilterIds(navigation.pages['jav-list'], keep)
+  for (const [type, id] of recentFilters.values()) keep(type, id)
   for (const pin of Object.values(navigation.pins['jav-list'] || {})) {
     for (const id of pin.javIdolIds || []) keep('idol', id)
     keep('studio', pin.javStudioId)
@@ -265,6 +267,16 @@ function pruneEntities(state) {
 // Keep the public list shape used by the existing query/navigation adapters.
 // All data-bearing writes publish the entity index and its projections together.
 export const withLibraryEntities = (createState) => (set, get, api) => {
+  // History restores filter IDs. Keep recent labels available synchronously
+  // without retaining the pages or storing a second copy of the names.
+  const recentFilters = new Map()
+  function rememberFilter(type, id) {
+    if (!(id > 0)) return
+    const key = type + ':' + id
+    recentFilters.delete(key)
+    recentFilters.set(key, [type, id])
+    if (recentFilters.size > 64) recentFilters.delete(recentFilters.keys().next().value)
+  }
   const write = (patch, replace) => {
     const state = get()
     if (!state || !patch) return set(patch, replace)
@@ -272,11 +284,14 @@ export const withLibraryEntities = (createState) => (set, get, api) => {
     const inputs = Object.keys(listTypes).filter(
       (key) => Array.isArray(patch[key]) && patch[key] !== state[key]
     )
-    const scopeChanged = patch.directories && directoryScopeKey(patch) !== directoryScopeKey(state)
-    if (scopeChanged) state.details.invalidate()
+    const scopeReset = patch.directories && inputs.length > 0
+    const previousQuery = state.navigation.pages['jav-list']
+    if (scopeReset) recentFilters.clear()
+    else if (patch.navigation && patch.navigation.pages['jav-list'] !== previousQuery)
+      visitFilterIds(previousQuery, rememberFilter)
     // Avoid a full reachability pass for individual edits and streaming translations.
     const collect =
-      scopeChanged ||
+      scopeReset ||
       state.details.needsPruning ||
       patch.selectedJavItems?.size < state.selectedJavItems.size ||
       patch.selectedVideoIds?.size < state.selectedVideoIds.size ||
@@ -304,7 +319,7 @@ export const withLibraryEntities = (createState) => (set, get, api) => {
       )
       if (projected !== rows) update[key] = projected
     }
-    if (collect) update.entities = pruneEntities({ ...state, ...update })
+    if (collect) update.entities = pruneEntities({ ...state, ...update }, recentFilters)
     set(update, replace)
   }
   return createState(write, get, api)
