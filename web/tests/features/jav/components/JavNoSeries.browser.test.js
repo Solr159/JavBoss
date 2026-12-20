@@ -46,7 +46,7 @@ for (const [label, id] of [
       const open = `document.querySelector('button[aria-label="Edit filters"]')`
       const input = `document.querySelector('input[placeholder="Search and choose a series"]')`
       const apply = `[...document.querySelectorAll('.jav-query-editor-modal button')].find(b=>b.textContent==='Apply Query')`
-      await waitFor(open)
+      await waitFor(`document.querySelector('.jav-card') && ${open}`)
       await evaluate(`${open}.click()`)
       await waitFor(input)
       await waitFor("window.requests.some(r=>r.url.startsWith('/jav/filter-options?'))")

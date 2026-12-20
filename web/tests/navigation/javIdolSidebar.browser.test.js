@@ -11,12 +11,13 @@ test(
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t, {
       cacheDir: 'node_modules/.vite-idol-sidebar-test',
+      chromeArgs: ['--force-device-scale-factor=1.5'],
     })
     await command('Page.bringToFront')
     await command('Emulation.setDeviceMetricsOverride', {
       width: 1440,
       height: 900,
-      deviceScaleFactor: 1,
+      deviceScaleFactor: 1.5,
       mobile: false,
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
@@ -117,6 +118,8 @@ test(
       'the long idol list must not create page overflow when JAV content fits the viewport'
     )
     const sidebarTop = await evaluate(`${sidebar}.getBoundingClientRect().top`)
+    const searchTop = `${sidebar}.querySelector('input').getBoundingClientRect().top`
+    const initialSearchTop = await evaluate(searchTop)
     await evaluate(`(() => {
       window.sidebarOriginalItems = window.testStore.getState().javItems;
       window.testStore.setState({ javItems: Array.from({ length: 40 }, (_, i) => ({
@@ -124,6 +127,11 @@ test(
       })) });
     })()`)
     await waitFor(`document.querySelectorAll('.jav-card').length === 40`)
+    assert.equal(
+      await evaluate(searchTop),
+      initialSearchTop,
+      'the idol search stays in place when JAV results make the page scrollable'
+    )
     await evaluate('window.scrollTo(0, 500)')
     await waitFor('window.scrollY === 500')
     assert.equal(await evaluate(`${list}.scrollTop`), 0)

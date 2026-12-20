@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
 import { chromePath, startChrome } from './chrome.js'
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export const browserUnavailable = !existsSync(chromePath) || typeof WebSocket === 'undefined'
 
-export async function openBrowser(
-  t,
-  { cacheDir = 'node_modules/.vite-app-test', plugins = [], chromeArgs = [] } = {}
-) {
+async function startFixtureServer(cacheDir, plugins = []) {
+  const { createServer } = await import('vite')
   const root = fileURLToPath(new URL('../../', import.meta.url))
   const server = await createServer({
     root,
@@ -40,8 +37,33 @@ export async function openBrowser(
     server: { port: 0, host: '127.0.0.1' },
   })
   await server.listen()
-  t.after(() => server.close())
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+  return { origin, close: () => server.close() }
+}
+
+// Node's test runner owns the shard server. Each test file runs in a child process.
+let sharedServer
+
+export async function globalSetup() {
+  sharedServer = await startFixtureServer('node_modules/.vite-browser-shard')
+  process.env.JAVBOSS_TEST_ORIGIN = sharedServer.origin
+}
+
+export async function globalTeardown() {
+  await sharedServer.close()
+}
+
+export async function openBrowser(
+  t,
+  { cacheDir = 'node_modules/.vite-app-test', plugins = [], chromeArgs = [] } = {}
+) {
+  let origin = process.env.JAVBOSS_TEST_ORIGIN
+  // Custom transforms and middleware belong to the individual test.
+  if (!origin || plugins.length) {
+    const server = await startFixtureServer(cacheDir, plugins)
+    t.after(server.close)
+    origin = server.origin
+  }
   const { port } = await startChrome(t, { args: chromeArgs })
   const target = await (
     await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })
@@ -80,8 +102,13 @@ export async function openBrowser(
     assert.ok(!reply.error && !reply.result?.exceptionDetails, JSON.stringify(reply))
     return reply.result.result.value
   }
+  // The first page can be waiting for Vite's cold dependency build on a busy runner.
+  // Keep the shorter polling budget for interactions once the fixture is ready.
+  let firstWait = true
   const waitFor = async (expression) => {
-    for (let i = 0; i < 100; i++) {
+    const attempts = firstWait ? 300 : 100
+    firstWait = false
+    for (let i = 0; i < attempts; i++) {
       if (await evaluate(`Boolean(${expression})`)) {
         await pause(100)
         return

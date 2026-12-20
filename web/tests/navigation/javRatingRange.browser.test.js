@@ -11,7 +11,9 @@ test(
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
     const openEditor = async () => {
-      await waitFor(`document.querySelector('button[aria-label="Edit filters"]')`)
+      await waitFor(
+        `document.querySelector('.jav-card') && document.querySelector('button[aria-label="Edit filters"]')`
+      )
       await evaluate(`document.querySelector('button[aria-label="Edit filters"]').click()`)
       await waitFor(
         `document.querySelector('.jav-query-editor-modal input[aria-label="Minimum favorite rating"]')`
