@@ -426,7 +426,8 @@ export default function TopBar({
   useEffect(() => {
     const updateHeight = () => {
       const height = headerRef.current?.getBoundingClientRect().height || 0
-      document.documentElement.style.setProperty('--topbar-height', `${Math.round(height)}px`)
+      // Keep sticky elements aligned with the header at fractional display scales.
+      document.documentElement.style.setProperty('--topbar-height', `${height}px`)
     }
     updateHeight()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateHeight) : null
