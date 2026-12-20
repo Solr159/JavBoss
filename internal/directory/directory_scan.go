@@ -233,8 +233,12 @@ func reconcileDirectoryContents(ctx context.Context, dir models.Directory, state
 	return true, nil
 }
 
-// walkAndReconcileVideoFiles 按名称深度优先扫描，每个目录遍历完成后立即清理失效位置。
+// walkAndReconcileVideoFiles 按名称深度优先扫描，仅清理完整读取的目录。
 func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory, state *syncState, summary *Summary) error {
+	return walkVideoTree(ctx, directory, state, summary, os.ReadDir)
+}
+
+func walkVideoTree(ctx context.Context, directory models.Directory, state *syncState, summary *Summary, readDir func(string) ([]fs.DirEntry, error)) error {
 	directory.Path = filepath.Clean(directory.Path)
 	progress, _ := ctx.Value(directoryScanProgressKey{}).(*directoryScanProgress)
 	var walk func(string, *syncState) error
@@ -242,13 +246,12 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entries, err := os.ReadDir(dirPath)
-		if err != nil {
+		entries, readErr := readDir(dirPath)
+		if readErr != nil {
 			summary.ReadErrors++
-			logging.Info("warning: incomplete directory read: path=%s err=%v", dirPath, err)
-			// 根目录完全不可读时终止。其他读取错误仍按实际返回的条目对账。
+			logging.Info("warning: incomplete directory read, skipping cleanup: path=%s err=%v", dirPath, readErr)
 			if dirPath == directory.Path && len(entries) == 0 {
-				return fmt.Errorf("read directory %s: %w", dirPath, err)
+				return fmt.Errorf("read directory %s: %w", dirPath, readErr)
 			}
 		}
 		for _, entry := range entries {
@@ -260,6 +263,7 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 				if err := walk(candidatePath, current.subdirectory(entry.Name())); err != nil {
 					return err
 				}
+				// 子目录自行决定是否清理，父目录不能再次处理它的记录。
 				delete(current.subdirs, entry.Name())
 				continue
 			}
@@ -267,6 +271,10 @@ func walkAndReconcileVideoFiles(ctx context.Context, directory models.Directory,
 			if err := reconcileVideoFile(ctx, directory, current, summary, candidatePath, entry); err != nil {
 				return err
 			}
+		}
+		// 读取不完整时无法确定未列出的文件或整个子目录是否已被删除。
+		if readErr != nil {
+			return ctx.Err()
 		}
 		return current.deleteUnprocessedVideoLocations(ctx, summary)
 	}
