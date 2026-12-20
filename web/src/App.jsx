@@ -323,7 +323,6 @@ export default function App() {
     handleJavOpenScreenshots,
     handleSelectJavVideo,
     handleSelectVideoLocation,
-    handleVideoCoverChanged,
     javVideoPickerTitle,
     javVideoPickerEmptyText,
   } = usePlayback({ showCenterToast, showToast })
@@ -431,7 +430,11 @@ export default function App() {
     activeFavoriteGroupsLoading,
     activeFavoriteGroupsError,
     activeSelectedFavoriteGroupId,
-  } = useFavoriteGroups({ isJavMode, saveScrollBeforeUrlStateChange, setJavSearchInput })
+  } = useFavoriteGroups({
+    isJavMode,
+    saveScrollBeforeUrlStateChange,
+    setJavSearchInput,
+  })
 
   useDocumentTitle(
     buildLibraryPageTitle({
@@ -754,7 +757,6 @@ export default function App() {
             key={javDetailId}
             {...javCardActions}
             onRevealFile={handleJavRevealFile}
-            onManageVideoCoverChanged={handleVideoCoverChanged}
             onManageVideoPlayAtTime={playVideoFromTime}
             itemId={javDetailId}
             initialItem={javDetailItem}
@@ -792,7 +794,9 @@ export default function App() {
           }
           onSelectPrefix={(prefix) =>
             navigateFromStudioDetail(() =>
-              handleSelectJavPrefix(prefix, { reset: resetStudioDetailFilters })
+              handleSelectJavPrefix(prefix, {
+                reset: resetStudioDetailFilters,
+              })
             )
           }
           onOpenSeriesFavorites={(series) => handleOpenFavoriteModal('series', series)}
@@ -837,7 +841,6 @@ export default function App() {
         allowSetCover={screenshotsAllowSetCover}
         onClose={() => setScreenshotsVideo(null)}
         onPlayAtTime={playVideoFromTime}
-        onCoverChanged={handleVideoCoverChanged}
       />
 
       <PlayerModal

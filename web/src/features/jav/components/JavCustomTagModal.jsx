@@ -7,7 +7,6 @@ import {
   optionsByIds,
   SelectedChip,
 } from '@/features/jav/components/JavEditorFields'
-import { createJavTag } from '@/features/jav/api'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 import AppModal from '@/shared/ui/AppModal'
@@ -79,12 +78,11 @@ export function JavCustomTagModal({ open, item, onClose, onSaved }) {
     setCreating(true)
     setError('')
     try {
-      const created = await createJavTag(name)
+      const created = await useStore.getState().createJavTag(name)
       if (!created?.id) throw new Error(zh('创建自定义标签失败', 'Failed to create custom tag'))
       setCreatedTags((current) => mergeOptionsById(current, [created]))
       setSelectedTagIds((current) => [...new Set([...current, String(created.id)])])
       setSearch('')
-      void loadJavTags?.({ force: true })
     } catch (createError) {
       setError(getErrorMessage(createError))
     } finally {
@@ -105,7 +103,6 @@ export function JavCustomTagModal({ open, item, onClose, onSaved }) {
       const updated = await useStore.getState().saveJavItem(javID, {
         tag_ids: selectedTagIds.map((id) => Number(id)).filter((id) => id > 0),
       })
-      void loadJavTags?.({ force: true })
       onSaved?.(updated)
     } catch (saveError) {
       setError(getErrorMessage(saveError))

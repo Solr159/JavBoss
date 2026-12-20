@@ -1,30 +1,13 @@
 import { useStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { useState, useCallback } from 'react'
-import {
-  fetchJavFavoriteSelection,
-  createJavFavoriteGroup,
-  replaceJavFavoriteGroups,
-  reorderJavFavoriteGroups,
-  renameJavFavoriteGroup,
-  fetchJavFavoriteGroupItems,
-  reorderJavFavoriteGroupItems,
-  removeJavFavoriteGroupItems,
-} from '@/features/favorites/api'
+import { useState, useCallback, useRef } from 'react'
+import { fetchJavFavoriteSelection, fetchJavFavoriteGroupItems } from '@/features/favorites/api'
 import { getErrorMessage } from '@/utils/errors'
 import { createDefaultIdolProfileFilters } from '@/constants/jav'
 
-export default function useFavoriteGroups({
-  isJavMode,
-  saveScrollBeforeUrlStateChange,
-  setJavSearchInput,
-}) {
+export default function useFavoriteGroups({ saveScrollBeforeUrlStateChange, setJavSearchInput }) {
   const {
     loadJavFavoriteGroups,
-    loadJavs,
-    loadJavIdols,
-    loadJavStudios,
-    loadJavSeries,
     javTab,
     javFavoriteGroupId,
     studioFavoriteGroupId,
@@ -40,10 +23,6 @@ export default function useFavoriteGroups({
   } = useStore(
     useShallow((state) => ({
       loadJavFavoriteGroups: state.loadJavFavoriteGroups,
-      loadJavs: state.loadJavs,
-      loadJavIdols: state.loadJavIdols,
-      loadJavStudios: state.loadJavStudios,
-      loadJavSeries: state.loadJavSeries,
       javTab: state.javTab,
       javFavoriteGroupId: state.javFavoriteGroupId,
       studioFavoriteGroupId: state.studioFavoriteGroupId,
@@ -78,11 +57,13 @@ export default function useFavoriteGroups({
 
   const [favoriteManageEntityType, setFavoriteManageEntityType] = useState('idol')
 
+  const selectionRequest = useRef(0)
   const handleOpenFavoriteModal = useCallback(
     async (entityType, item) => {
       const type = ['jav', 'idol', 'studio', 'series'].includes(entityType) ? entityType : 'idol'
       const id = Number(item?.id)
       if (!Number.isFinite(id) || id <= 0) return
+      const request = ++selectionRequest.current
       setFavoriteModalEntityType(type)
       setIdolFavoriteModalItem(item)
       setIdolFavoriteSelectedIds([])
@@ -94,13 +75,14 @@ export default function useFavoriteGroups({
           fetchJavFavoriteSelection(type, id),
           loadJavFavoriteGroups(type, { force: true }),
         ])
+        if (request !== selectionRequest.current) return
         setIdolFavoriteSelectedIds(
           (selectedIds || []).map((value) => Number(value)).filter((value) => value > 0)
         )
       } catch (err) {
-        setIdolFavoriteModalError(getErrorMessage(err))
+        if (request === selectionRequest.current) setIdolFavoriteModalError(getErrorMessage(err))
       } finally {
-        setIdolFavoriteModalLoading(false)
+        if (request === selectionRequest.current) setIdolFavoriteModalLoading(false)
       }
     },
     [loadJavFavoriteGroups]
@@ -113,6 +95,7 @@ export default function useFavoriteGroups({
 
   const handleCloseIdolFavoriteModal = useCallback(() => {
     if (idolFavoriteModalSaving) return
+    selectionRequest.current++
     setIdolFavoriteModalOpen(false)
     setIdolFavoriteModalItem(null)
     setFavoriteModalEntityType('idol')
@@ -120,35 +103,6 @@ export default function useFavoriteGroups({
     setIdolFavoriteModalError('')
     setIdolFavoriteModalLoading(false)
   }, [idolFavoriteModalSaving])
-
-  const reloadFavoriteData = useCallback(
-    async (entityType) => {
-      const type = ['jav', 'idol', 'studio', 'series'].includes(entityType) ? entityType : 'idol'
-      useStore.getState().invalidateJavFavoriteCounts(type)
-      const tabByType = { jav: 'list', idol: 'idol', studio: 'studio', series: 'series' }
-      const reloadByType = {
-        jav: loadJavs,
-        idol: loadJavIdols,
-        studio: loadJavStudios,
-        series: loadJavSeries,
-      }
-      const shouldReloadCurrentList = isJavMode && javTab === tabByType[type]
-      const reloadCurrentList = shouldReloadCurrentList ? reloadByType[type] : null
-      await Promise.all([
-        loadJavFavoriteGroups(type, { force: true }),
-        reloadCurrentList ? reloadCurrentList({ force: true }) : Promise.resolve(),
-      ])
-    },
-    [
-      isJavMode,
-      javTab,
-      loadJavFavoriteGroups,
-      loadJavIdols,
-      loadJavSeries,
-      loadJavStudios,
-      loadJavs,
-    ]
-  )
 
   const activeFavoriteGroupId = useCallback(
     (entityType) => {
@@ -238,37 +192,10 @@ export default function useFavoriteGroups({
     ]
   )
 
-  const patchFavoriteCountInCurrentList = useCallback(
-    (entityType, entityID, groupIds) => {
-      const type = ['jav', 'idol', 'studio', 'series'].includes(entityType) ? entityType : 'idol'
-      useStore
-        .getState()
-        .patchJavFavoriteCount(type, entityID, groupIds, activeFavoriteGroupId(type))
-    },
-    [activeFavoriteGroupId]
-  )
-
   const handleCreateFavoriteGroup = useCallback(
     async (name, entityType = favoriteModalEntityType) => {
       const type = ['jav', 'idol', 'studio', 'series'].includes(entityType) ? entityType : 'idol'
-      const group = await createJavFavoriteGroup(type, name)
-      useStore.setState((state) => {
-        const current = Array.isArray(state.favoriteGroupsByType?.[type])
-          ? state.favoriteGroupsByType[type]
-          : []
-        const exists = current.some((item) => Number(item?.id) === Number(group?.id))
-        const next = exists ? current : [...current, { ...group, count: group?.count || 0 }]
-        next.sort((a, b) => {
-          const orderA = Number(a?.sort_order) || 0
-          const orderB = Number(b?.sort_order) || 0
-          if (orderA !== orderB) return orderA - orderB
-          return String(a?.name || '').localeCompare(String(b?.name || ''))
-        })
-        return {
-          favoriteGroupsByType: { ...(state.favoriteGroupsByType || {}), [type]: next },
-        }
-      })
-      return group
+      return useStore.getState().createFavoriteGroup(type, name)
     },
     [favoriteModalEntityType]
   )
@@ -281,25 +208,18 @@ export default function useFavoriteGroups({
       setIdolFavoriteModalSaving(true)
       setIdolFavoriteModalError('')
       try {
-        await replaceJavFavoriteGroups(type, entityID, groupIds)
-        patchFavoriteCountInCurrentList(type, entityID, groupIds)
+        await useStore.getState().saveFavoriteGroups(type, entityID, groupIds)
         setIdolFavoriteModalOpen(false)
         setIdolFavoriteModalItem(null)
         setFavoriteModalEntityType('idol')
         setIdolFavoriteSelectedIds([])
-        await loadJavFavoriteGroups(type, { force: true })
       } catch (err) {
         setIdolFavoriteModalError(getErrorMessage(err))
       } finally {
         setIdolFavoriteModalSaving(false)
       }
     },
-    [
-      favoriteModalEntityType,
-      idolFavoriteModalItem,
-      loadJavFavoriteGroups,
-      patchFavoriteCountInCurrentList,
-    ]
+    [favoriteModalEntityType, idolFavoriteModalItem]
   )
 
   const handleSaveIdolFavoriteGroups = handleSaveFavoriteGroups
@@ -307,36 +227,25 @@ export default function useFavoriteGroups({
   const handleReorderIdolFavoriteGroups = useCallback(
     async (groupIds) => {
       const type = favoriteManageEntityType || 'idol'
-      await reorderJavFavoriteGroups(type, groupIds)
-      await loadJavFavoriteGroups(type, { force: true })
+      await useStore.getState().reorderFavoriteGroups(type, groupIds)
     },
-    [favoriteManageEntityType, loadJavFavoriteGroups]
+    [favoriteManageEntityType]
   )
 
   const handleRenameIdolFavoriteGroup = useCallback(
     async (groupId, name) => {
       const type = favoriteManageEntityType || 'idol'
-      await renameJavFavoriteGroup(type, groupId, name)
-      useStore.setState((state) => ({
-        favoriteGroupsByType: {
-          ...(state.favoriteGroupsByType || {}),
-          [type]: (state.favoriteGroupsByType?.[type] || []).map((group) =>
-            Number(group.id) === Number(groupId) ? { ...group, name } : group
-          ),
-        },
-      }))
-      await loadJavFavoriteGroups(type, { force: true })
+      await useStore.getState().renameFavoriteGroup(type, groupId, name)
     },
-    [favoriteManageEntityType, loadJavFavoriteGroups]
+    [favoriteManageEntityType]
   )
 
   const handleDeleteIdolFavoriteGroup = useCallback(
     async (groupId) => {
       const type = favoriteManageEntityType || 'idol'
       await useStore.getState().deleteFavoriteGroup(type, groupId)
-      await reloadFavoriteData(type)
     },
-    [favoriteManageEntityType, reloadFavoriteData]
+    [favoriteManageEntityType]
   )
 
   const handleLoadIdolFavoriteGroupIdols = useCallback(
@@ -350,19 +259,17 @@ export default function useFavoriteGroups({
   const handleReorderIdolFavoriteGroupIdols = useCallback(
     async (groupId, idolIds) => {
       const type = favoriteManageEntityType || 'idol'
-      await reorderJavFavoriteGroupItems(type, groupId, idolIds)
-      if (Number(activeFavoriteGroupId(type)) === Number(groupId)) await reloadFavoriteData(type)
+      await useStore.getState().reorderFavoriteItems(type, groupId, idolIds)
     },
-    [favoriteManageEntityType, activeFavoriteGroupId, reloadFavoriteData]
+    [favoriteManageEntityType]
   )
 
   const handleRemoveIdolFavoriteGroupIdols = useCallback(
     async (groupId, idolIds) => {
       const type = favoriteManageEntityType || 'idol'
-      await removeJavFavoriteGroupItems(type, groupId, idolIds)
-      await reloadFavoriteData(type)
+      await useStore.getState().removeFavoriteItems(type, groupId, idolIds)
     },
-    [favoriteManageEntityType, reloadFavoriteData]
+    [favoriteManageEntityType]
   )
 
   const activeFavoriteEntityType =

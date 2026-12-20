@@ -1,108 +1,141 @@
+import { createTagCategories } from '@/state/actions/tagCategories'
+import { entityBatch } from '@/state/entities/library'
 import {
   fetchTags,
   createTag,
   deleteTag,
   renameTag,
-  addTagToVideos,
-  removeTagFromVideos,
+  addTagsToVideos,
+  removeTagsFromVideos,
+  replaceTagsForVideos,
 } from '@/features/tags/api'
-import { fetchJavTags, deleteJavTag as deleteJavTagRequest } from '@/features/jav/api'
+import {
+  fetchJavTags,
+  deleteJavTag as deleteJavTagRequest,
+  createJavTag,
+  renameJavTag,
+  addJavTagsToJavs,
+} from '@/features/jav/api'
 import { reconcileTagPins } from '@/features/tags/tagFilterMutations'
 import { getErrorMessage } from '@/utils/errors'
 import { selectedVideoContentIds } from '@/state/model'
 
 export function createTagSlice({ get, set }) {
-  let lastTagFetchKey = null
-  let lastJavTagFetchKey = null
-  let tagFetchInFlight = null
-  let tagFetchInFlightKey = null
-  let javTagFetchInFlight = null
-  let javTagFetchInFlightKey = null
+  function tagResource(jav) {
+    let lastKey, pending
+    function invalidate() {
+      lastKey = pending = undefined
+    }
+    function load({ force, skipUnchanged } = {}) {
+      const key = jav ? 'jav' : Boolean(get().videoHideJav)
+      if (!force && pending?.key === key) return pending.promise
+      if (!force && skipUnchanged && lastKey === key && !pending) return Promise.resolve(null)
+      const request = { key }
+      pending = request
+      request.promise = (jav ? fetchJavTags() : fetchTags({ hideJav: key }))
+        .then((tags) => {
+          if (pending !== request) return null
+          lastKey = key
+          set(jav ? { javTagOptions: tags } : { tags })
+          return tags
+        })
+        .catch((error) => {
+          if (pending === request) set({ [jav ? 'javError' : 'error']: getErrorMessage(error) })
+          return null
+        })
+        .finally(() => {
+          if (pending === request) pending = undefined
+        })
+      return request.promise
+    }
+    return { load, invalidate }
+  }
+  const videoTags = tagResource(false)
+  const javTags = tagResource(true)
+  function removeTag(entities, type, id) {
+    const field = type === 'jav' ? 'javTag' : 'tag'
+    const tags = { ...entities[field] }
+    delete tags[id]
+    const batch = entityBatch({ ...entities, [field]: tags })
+    for (const item of Object.values(entities[type])) {
+      if (item.tags?.some((tag) => tag.id === id))
+        batch.ingest(type, { id: item.id, tags: item.tags.filter((tag) => tag.id !== id) })
+    }
+    return batch.entities
+  }
   return {
+    tagCategories: [],
+    javTagCategories: [],
+    videoTagManager: createTagCategories({ get, set }, 'video'),
+    javTagManager: createTagCategories({ get, set }, 'jav'),
+    saveVideoTags: async (ids, tagIds, mode) => {
+      if (mode === 'replace') await replaceTagsForVideos(ids, tagIds)
+      else if (mode === 'remove') await removeTagsFromVideos(tagIds, ids)
+      else await addTagsToVideos(tagIds, ids)
+      const state = get()
+      const chosen = new Set(tagIds)
+      const additions = state.tags.filter((tag) => chosen.has(tag.id))
+      const items = ids.map((id) => {
+        const previous = state.entities.video[id]?.tags || []
+        const tags =
+          mode === 'replace'
+            ? additions
+            : mode === 'remove'
+              ? previous.filter((tag) => !chosen.has(tag.id))
+              : [...new Map([...previous, ...additions].map((tag) => [tag.id, tag])).values()]
+        return { id, tags }
+      })
+      state.acceptMediaResponse('video', items, undefined, false)
+      await state.reconcileMedia('videoTags')
+    },
+    addJavTags: async (ids, tagIds) => {
+      await addJavTagsToJavs(tagIds, ids)
+      const state = get()
+      const additions = state.javTagOptions.filter((tag) => tagIds.includes(Number(tag.id)))
+      const items = ids.map((id) => {
+        const previous = state.entities.jav[id]?.tags || []
+        const existing = new Set(previous.map((tag) => tag.id))
+        return { id, tags: [...previous, ...additions.filter((tag) => !existing.has(tag.id))] }
+      })
+      state.acceptMediaResponse('jav', items, undefined, false)
+      await state.reconcileMedia('javTags')
+    },
+    createJavTag: async (name) => {
+      const tag = await createJavTag(name)
+      void get().loadJavTags({ force: true })
+      return tag
+    },
+    renameJavTag: async (id, name) => {
+      await renameJavTag(id, name)
+      javTags.invalidate()
+      const state = get()
+      const batch = entityBatch(state.entities)
+      batch.ingest('javTag', { id, name })
+      set({ entities: batch.entities, optionsRevision: state.optionsRevision + 1 })
+    },
     tags: [],
     javTagOptions: [],
     tagFilterMutations: [],
-    loadTags: async (options = {}) => {
-      const { videoHideJav } = get()
-      const key = `tags|${videoHideJav ? 'hide-jav' : 'show-jav'}`
-      if (tagFetchInFlight && tagFetchInFlightKey === key) {
-        return tagFetchInFlight
-      }
-      if (!options.force && options.skipUnchanged && key === lastTagFetchKey) {
-        return null
-      }
-      tagFetchInFlightKey = key
-      tagFetchInFlight = (async () => {
-        try {
-          const tags = await fetchTags({ hideJav: videoHideJav })
-          set({ tags })
-          lastTagFetchKey = key
-          return tags
-        } catch (e) {
-          set({ error: e.message })
-          return null
-        } finally {
-          if (tagFetchInFlightKey === key) {
-            tagFetchInFlight = null
-            tagFetchInFlightKey = null
-          }
-        }
-      })()
-      return tagFetchInFlight
-    },
-    loadJavTags: async (options = {}) => {
-      const key = 'jav-tags'
-      if (javTagFetchInFlight && javTagFetchInFlightKey === key) {
-        const pending = javTagFetchInFlight
-        if (!options.force) return pending
-
-        // A forced refresh must observe mutations completed before this call. The
-        // existing request may already contain a pre-mutation snapshot, so wait
-        // for it and then ensure a newer request is used.
-        await pending
-        if (javTagFetchInFlight && javTagFetchInFlightKey === key) {
-          return javTagFetchInFlight
-        }
-      }
-      if (!options.force && options.skipUnchanged && key === lastJavTagFetchKey) {
-        return null
-      }
-      javTagFetchInFlightKey = key
-      javTagFetchInFlight = (async () => {
-        try {
-          const tags = await fetchJavTags()
-          set({ javTagOptions: tags })
-          lastJavTagFetchKey = key
-          return tags
-        } catch (e) {
-          set({ javError: getErrorMessage(e) })
-          return null
-        } finally {
-          if (javTagFetchInFlightKey === key) {
-            javTagFetchInFlight = null
-            javTagFetchInFlightKey = null
-          }
-        }
-      })()
-      return javTagFetchInFlight
-    },
+    loadTags: videoTags.load,
+    loadJavTags: javTags.load,
     createTag: async (name) => {
       const tag = await createTag(name)
+      videoTags.invalidate()
       set({ tags: [...get().tags, tag] })
       return tag
     },
     deleteTag: async (id) => {
       const oldName = get().tags.find((tag) => tag.id === id)?.name
       await deleteTag(id)
+      // Filter IDs, pins and relations change in one commit. A changed query
+      // key already triggers its own list load through the navigation adapter.
+      videoTags.invalidate()
       set(
         (state) => {
           const mutation = { kind: 'video', id, from: oldName, to: null }
           return {
             tags: state.tags.filter((tag) => tag.id !== id),
-            videos: state.videos.map((video) => ({
-              ...video,
-              tags: (video.tags || []).filter((tag) => tag.id !== id),
-            })),
+            entities: removeTag(state.entities, 'video', id),
             videoTagIds: state.videoTagIds.filter((tagId) => tagId !== id),
             pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
             tagFilterMutations: [...state.tagFilterMutations, mutation],
@@ -115,16 +148,13 @@ export function createTagSlice({ get, set }) {
     renameTag: async (id, name) => {
       const oldName = get().tags.find((tag) => tag.id === id)?.name
       await renameTag(id, name)
+      videoTags.invalidate()
       set(
         (state) => {
           const mutation = { kind: 'video', id, from: oldName, to: name }
           const rename = (tag) => (tag.id === id ? { ...tag, name } : tag)
           return {
             tags: state.tags.map(rename),
-            videos: state.videos.map((video) => ({
-              ...video,
-              tags: (video.tags || []).map(rename),
-            })),
             pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
             tagFilterMutations: [...state.tagFilterMutations, mutation],
           }
@@ -135,15 +165,14 @@ export function createTagSlice({ get, set }) {
     },
     deleteJavTag: async (id) => {
       await deleteJavTagRequest(id)
+      javTags.invalidate()
       set(
         (state) => {
           const mutation = { kind: 'jav', id, to: null }
           return {
+            optionsRevision: state.optionsRevision + 1,
             javTagOptions: state.javTagOptions.filter((tag) => tag.id !== id),
-            javItems: state.javItems.map((item) => ({
-              ...item,
-              tags: (item.tags || []).filter((tag) => tag.id !== id),
-            })),
+            entities: removeTag(state.entities, 'jav', id),
             javTags: state.javTags.filter((tagId) => tagId !== id),
             pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
             tagFilterMutations: [...state.tagFilterMutations, mutation],
@@ -156,18 +185,16 @@ export function createTagSlice({ get, set }) {
     addTagToSelection: async (tagId) => {
       const ids = selectedVideoContentIds(get())
       if (ids.length === 0) return
-      await addTagToVideos(tagId, ids)
-      await get().loadVideos({ force: true })
+      await get().saveVideoTags(ids, [tagId], 'add')
     },
     removeTagFromSelection: async (tagId) => {
       const ids = selectedVideoContentIds(get())
       if (ids.length === 0) return
-      await removeTagFromVideos(tagId, ids)
-      await get().loadVideos({ force: true })
+      await get().saveVideoTags(ids, [tagId], 'remove')
     },
     invalidateTagRequests: () => {
-      lastTagFetchKey = null
-      lastJavTagFetchKey = null
+      videoTags.invalidate()
+      javTags.invalidate()
     },
   }
 }

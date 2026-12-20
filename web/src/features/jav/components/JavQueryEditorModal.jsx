@@ -241,6 +241,7 @@ export default function JavQueryEditorModal({
   favoriteRatingMin = 0.5,
   favoriteRatingMax = 5,
 }) {
+  const optionsRevision = useStore((state) => state.optionsRevision)
   const pins = useStore((state) => state.pinnedFilters['jav-list'])
   const pinnedValues = useMemo(() => mergePinnedFilterValues({}, pins), [pins])
   const preferChinese = useStore((state) => preferChineseSeries(state.config))
@@ -400,6 +401,7 @@ export default function JavQueryEditorModal({
       controller.abort()
     }
   }, [
+    optionsRevision,
     favoriteGroupId,
     idolOptions,
     idolSearch,

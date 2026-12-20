@@ -1,14 +1,8 @@
-import { useStore, videoSelectionKey } from '@/store'
+import { useStore } from '@/store'
 import { useState, useCallback } from 'react'
 import { zh } from '@/utils/i18n'
-import { renameVideoLocation, deleteVideoLocation } from '@/features/video/api'
 import { getErrorMessage } from '@/utils/errors'
-import {
-  updateVideoJavScrapeSettings,
-  fetchVideoJavScrapePossibleCodes,
-  manualVideoJavScrape,
-} from '@/features/jav/api'
-import { JAV_SCRAPE_OVERRIDE_SKIP, applyScrapeOverrideToVideo } from '@/features/video/scrapeModel'
+import { fetchVideoJavScrapePossibleCodes } from '@/features/jav/api'
 
 export default function useVideoOperations({ showCenterToast, showToast }) {
   const [scrapeSettingsVideo, setScrapeSettingsVideo] = useState(null)
@@ -35,23 +29,7 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
       const filename = nextName.trim()
       if (!filename || filename === currentName) return
       try {
-        const updated = await renameVideoLocation(video.id, locationId, filename)
-        useStore.setState((state) => {
-          const targetKey = videoSelectionKey(video)
-          const nextVideos = Array.isArray(state.videos)
-            ? state.videos.map((item) =>
-                videoSelectionKey(item) === targetKey ? { ...item, ...updated } : item
-              )
-            : state.videos
-          const nextMeta = { ...(state.selectedVideoMeta || {}) }
-          if (targetKey && nextMeta[targetKey]) {
-            nextMeta[targetKey] = {
-              ...nextMeta[targetKey],
-              label: updated.filename || updated.path || nextMeta[targetKey].label,
-            }
-          }
-          return { videos: nextVideos, selectedVideoMeta: nextMeta }
-        })
+        await useStore.getState().renameVideo(video, filename)
       } catch (err) {
         console.error(zh('重命名视频失败', 'Failed to rename video'), err)
         showCenterToast(getErrorMessage(err))
@@ -72,8 +50,7 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
         return
       }
       try {
-        await deleteVideoLocation(video.id, locationId)
-        useStore.getState().removeVideoLocations([videoSelectionKey(video)])
+        await useStore.getState().deleteVideo(video)
       } catch (err) {
         console.error(zh('删除视频失败', 'Failed to delete video'), err)
         showCenterToast(getErrorMessage(err))
@@ -92,25 +69,9 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
       if (!video?.id) return
       setScrapeSettingsSaving(true)
       try {
-        const updated = await updateVideoJavScrapeSettings(video.id, { mode, code })
-        let override = ''
-        if (typeof updated?.jav_scrape_override === 'string') {
-          override = updated.jav_scrape_override
-        } else if (mode === 'skip') {
-          override = JAV_SCRAPE_OVERRIDE_SKIP
-        } else if (mode === 'code') {
-          override = String(code || '')
-            .trim()
-            .toUpperCase()
-        }
-        useStore.setState((state) => ({
-          videos: Array.isArray(state.videos)
-            ? state.videos.map((item) =>
-                item?.id === video.id ? applyScrapeOverrideToVideo(item, override) : item
-              )
-            : state.videos,
-        }))
-        setScrapeSettingsVideo({ ...video, jav_scrape_override: override })
+        setScrapeSettingsVideo(
+          await useStore.getState().saveVideoScrapeSettings(video, { mode, code })
+        )
         showToast(
           mode === 'auto' || mode === 'code'
             ? zh(
@@ -135,23 +96,6 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
     [scrapeSettingsVideo]
   )
 
-  const applyManualResult = useCallback((video, locationId, updated, code) => {
-    const fields = {
-      jav_scrape_override: updated.jav_scrape_override || `:manual:${code}`,
-      manual_scraped_at: updated.manual_scraped_at,
-      jav_id: updated.jav_id,
-      jav: updated.jav,
-    }
-    const targetKey = videoSelectionKey({ ...video, location_id: locationId })
-    useStore.setState((state) => ({
-      videos: state.videos.map((item) => {
-        if (item.id !== video.id) return item
-        return { ...(videoSelectionKey(item) === targetKey ? updated : item), ...fields }
-      }),
-    }))
-    setScrapeSettingsVideo({ ...video, ...fields })
-  }, [])
-
   const handleManualScrape = useCallback(
     async (info) => {
       const video = scrapeSettingsVideo
@@ -162,14 +106,13 @@ export default function useVideoOperations({ showCenterToast, showToast }) {
       }
       setScrapeSettingsSaving(true)
       try {
-        const updated = await manualVideoJavScrape(video.id, locationId, info)
-        applyManualResult(video, locationId, updated, info?.code || '')
+        setScrapeSettingsVideo(await useStore.getState().saveManualScrape(video, locationId, info))
         showToast(zh('手动刮削已保存', 'Manual scrape saved'))
       } finally {
         setScrapeSettingsSaving(false)
       }
     },
-    [applyManualResult, scrapeSettingsVideo, showToast]
+    [scrapeSettingsVideo, showToast]
   )
 
   return {

@@ -1,3 +1,4 @@
+import { useMediaItem } from '@/state/entities/useMediaItem'
 import Tooltip from '@/shared/ui/Tooltip'
 import { memo, useState } from 'react'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
@@ -128,19 +129,16 @@ export const SeriesCard = memo(function SeriesCard({
   onSelectSeries,
   onSelectStudio,
   onOpenFavorites,
-  onUpdated,
   onOpenEditor,
 }) {
   const [editing, setEditing] = useState(false)
-  const [savedTranslation, setSavedTranslation] = useState(null)
-  const displayItem =
-    savedTranslation?.item === item ? { ...item, ...savedTranslation.updated } : item
+  const displayItem = useMediaItem('series', item)
   const preferChinese = useStore((state) => preferChineseSeries(state.config))
   const sampleCode = String(item?.sample_code || '').trim()
   const cover = sampleCode ? `/jav/${encodeURIComponent(sampleCode)}/cover` : null
   const name = getSeriesDisplayName(displayItem, preferChinese) || zh('未知系列', 'Unknown series')
-  const studioName = String(item?.studio_name || '').trim()
-  const studioId = Number(item?.studio_id)
+  const studioName = String(displayItem?.studio_name || '').trim()
+  const studioId = Number(displayItem?.studio_id)
   const canFilterStudio =
     studioName && Number.isFinite(studioId) && studioId > 0 && typeof onSelectStudio === 'function'
   const workCount = Number(item?.work_count)
@@ -192,14 +190,7 @@ export const SeriesCard = memo(function SeriesCard({
   return (
     <>
       {editing && (
-        <JavSeriesTranslationModal
-          item={displayItem}
-          onClose={() => setEditing(false)}
-          onSaved={(updated) => {
-            setSavedTranslation({ item, updated })
-            onUpdated?.(updated)
-          }}
-        />
+        <JavSeriesTranslationModal item={displayItem} onClose={() => setEditing(false)} />
       )}
       <a
         href={href || '#'}

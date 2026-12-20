@@ -1,3 +1,4 @@
+import { directoryScopeKey } from '@/query/listQueries'
 import {
   fetchDirectories,
   createDirectory,
@@ -18,9 +19,14 @@ export function createDirectorySlice({ set, get, invalidateDirectoryScopedReques
         const directories = await fetchDirectories()
         if (request !== directoryRequest) return
         const active = directories.filter((d) => !d.is_delete)
-        const changed = directoryLibraryChanged(get().directories, active)
+        const previous = get()
+        const changed = directoryLibraryChanged(previous.directories, active)
         set({ directories: active })
-        if (changed) invalidateLibrary()
+        if (changed) {
+          invalidateLibrary()
+          if (previous.navigationReady && directoryScopeKey(previous) === directoryScopeKey(get()))
+            void get().reconcileMedia('library')
+        }
       } catch (e) {
         console.error(zh('加载目录失败', 'Failed to load directories'), e)
       }

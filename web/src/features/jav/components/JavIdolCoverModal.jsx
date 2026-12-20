@@ -4,7 +4,7 @@ import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import ImageRoundedIcon from '@mui/icons-material/ImageRounded'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded'
-import { fetchJavIdolCoverOptions, updateJavIdolCover } from '@/features/jav/api'
+import { fetchJavIdolCoverOptions } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import { getJavDisplayTitle } from '@/utils/jav'
 import { useStore } from '@/store'
@@ -50,13 +50,7 @@ function getIdolCoverCode(item) {
   return String(item?.cover_code || '').trim()
 }
 
-export default function JavIdolCoverModal({
-  open,
-  item,
-  preferChineseName = false,
-  onClose,
-  onSaved,
-}) {
+export default function JavIdolCoverModal({ open, item, preferChineseName = false, onClose }) {
   const previewRef = useRef(null)
   const [options, setOptions] = useState([])
   const [loading, setLoading] = useState(false)
@@ -155,11 +149,10 @@ export default function JavIdolCoverModal({
     setSaving(true)
     setError('')
     try {
-      const updated = await updateJavIdolCover(idolId, {
+      await useStore.getState().saveJavIdolCover(idolId, {
         javId: Number(selectedJavId) || 0,
         cropLeft: displayCropLeft,
       })
-      onSaved?.(updated)
       onClose?.()
     } catch (err) {
       setError(getErrorMessage(err))

@@ -1,8 +1,8 @@
 import { getJavDisplayTitle } from '@/utils/jav'
 import { preferChineseTitle } from '@/features/jav/titleTranslation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { addJavTagsToJavs, fetchJavs } from '@/features/jav/api'
-import { addJavsToFavoriteGroups } from '@/features/favorites/api'
+import { fetchJavs } from '@/features/jav/api'
+import { resolveEntity } from '@/state/entities/library'
 import { resolveJavSort } from '@/constants/jav'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
@@ -54,10 +54,14 @@ export default function useJavSelection({
     setFavoriteError('')
   }, [selection.size])
   const selectedIds = useMemo(() => new Set(selection.keys()), [selection])
+  const entities = useStore((state) => state.entities)
   const selectedItems = useMemo(() => {
     const currentItems = new Map((items || []).map((item) => [Number(item.id), item]))
-    return Array.from(selection, ([id, item]) => currentItems.get(id) || item)
-  }, [items, selection])
+    return Array.from(
+      selection,
+      ([id, item]) => currentItems.get(id) || resolveEntity(entities, 'jav', item)
+    )
+  }, [items, selection, entities])
   const translateTitle = useStore((state) => preferChineseTitle(state.config))
   const selectedList = selectedItems.map((item) => ({
     id: Number(item.id),
@@ -169,28 +173,11 @@ export default function useJavSelection({
     runAction('tags', async () => {
       const ids = Array.from(selectedIds)
       if (ids.length === 0 || tagChoices.length === 0) return
-      try {
-        const tagIds = new Set(tagChoices.map(Number))
-        await addJavTagsToJavs([...tagIds], ids)
-        const added = useStore.getState().javTagOptions.filter((tag) => tagIds.has(Number(tag.id)))
-        const updateItem = (item) => {
-          if (!selectedIds.has(Number(item.id))) return item
-          const tags = item.tags || []
-          const existing = new Set(tags.map((tag) => Number(tag.id)))
-          const extra = added.filter((tag) => !existing.has(Number(tag.id)))
-          return extra.length ? { ...item, tags: [...tags, ...extra] } : item
-        }
-        useStore.setState((state) => ({ javItems: state.javItems.map(updateItem) }))
-        setSelection(
-          (current) => new Map(Array.from(current, ([id, item]) => [id, updateItem(item)]))
-        )
-        setTagsOpen(false)
-        setOpsOpen(false)
-        setTagChoices([])
-        showToast(zh(`已给 ${ids.length} 部 JAV 添加标签`, `Added tags to ${ids.length} JAV items`))
-      } finally {
-        await useStore.getState().loadJavTags({ force: true })
-      }
+      await useStore.getState().addJavTags(ids, [...new Set(tagChoices.map(Number))])
+      setTagsOpen(false)
+      setOpsOpen(false)
+      setTagChoices([])
+      showToast(zh(`已给 ${ids.length} 部 JAV 添加标签`, `Added tags to ${ids.length} JAV items`))
     })
 
   const applyFavorites = () =>
@@ -200,17 +187,7 @@ export default function useJavSelection({
       if (ids.length === 0 || groupIds.length === 0) return
       setFavoriteError('')
       try {
-        const result = await addJavsToFavoriteGroups(ids, groupIds)
-        const counts = new Map(
-          (result.items || []).map((item) => [Number(item.id), item.favorite_count])
-        )
-        useStore.setState((state) => ({
-          javItems: state.javItems.map((item) =>
-            counts.has(Number(item.id))
-              ? { ...item, favorite_count: counts.get(Number(item.id)) }
-              : item
-          ),
-        }))
+        await useStore.getState().addJavFavorites(ids, groupIds)
         setFavoritesOpen(false)
         setOpsOpen(false)
         setFavoriteChoices([])
@@ -220,7 +197,6 @@ export default function useJavSelection({
             `Added ${ids.length} JAV items to ${groupIds.length} favorite groups`
           )
         )
-        await useStore.getState().loadJavFavoriteGroups('jav', { force: true })
       } catch (error) {
         setFavoriteError(getErrorMessage(error))
       }

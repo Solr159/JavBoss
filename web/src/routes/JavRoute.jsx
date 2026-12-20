@@ -19,7 +19,7 @@ function JavCatalog({
   javCardActions,
   onWaterfallModeChange,
 }) {
-  const { page, lastPage, hasPrev, hasNext, setPage, load } = list
+  const { page, lastPage, hasPrev, hasNext, setPage } = list
   const {
     onStudioClick,
     onSeriesClick,
@@ -51,12 +51,6 @@ function JavCatalog({
     onLast: () => setPage(lastPage),
     onWaterfallModeChange,
   }
-  const onMerged = () => {
-    load({ force: true })
-    const state = useStore.getState()
-    if (tab === 'studio') state.loadJavSeries({ force: true })
-    state.loadJavFavoriteGroups(tab, { force: true })
-  }
   if (tab === 'idol') {
     return (
       <IdolList
@@ -64,7 +58,6 @@ function JavCatalog({
         onSelectIdol={onSelectIdol}
         onOpenFavorites={onOpenFavorites}
         buildIdolUrl={(idol) => buildResetJavUrl({ idolIds: [idol.id] })}
-        onMerged={onMerged}
       />
     )
   }
@@ -77,7 +70,6 @@ function JavCatalog({
         onSelectPrefix={onSelectPrefix}
         onOpenFavorites={onOpenStudioFavorites}
         onOpenSeriesFavorites={onOpenSeriesFavorites}
-        onMerged={onMerged}
         buildStudioUrl={(studio) =>
           buildResetJavUrl({ studioId: studio.id, studioName: studio.name })
         }

@@ -1,7 +1,7 @@
 import { preferChineseTitle } from '@/features/jav/titleTranslation'
 import useJavFavoriteCount from '@/features/favorites/hooks/useJavFavoriteCount'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { fetchJavItem } from '@/features/jav/api'
+import { useMediaItem } from '@/state/entities/useMediaItem'
 import AppModal from '@/shared/ui/AppModal'
 import JavDetail from '@/features/jav/components/JavDetail'
 import useJavPreviews from '@/features/jav/hooks/useJavPreviews'
@@ -22,7 +22,11 @@ export default function JavDetailRoute({
   onClose,
   ...actions
 }) {
-  const [item, setItem] = useState(initialItem)
+  const [snapshot, setItem] = useState(initialItem)
+  const item = useMediaItem('jav', snapshot)
+  const details = useStore((state) => state.details)
+  const revision = useStore((state) => state.detailRevisions.jav)
+  const [openingRevision] = useState(revision)
   const [error, setError] = useState('')
   const deletedVideoIds = useStore((state) => state.javVideoDeletions[itemId])
   const listedItem = useStore((state) =>
@@ -61,9 +65,10 @@ export default function JavDetailRoute({
 
   useEffect(() => {
     // The card already contains full details. Only direct links/reloads need a request.
-    if (initialItem || listedItem) return undefined
+    if (listedItem || (initialItem && revision === openingRevision)) return undefined
     let cancelled = false
-    fetchJavItem(itemId)
+    details
+      .load('jav', { id: itemId })
       .then((loaded) => {
         if (!cancelled) updateItem(loaded)
       })
@@ -73,7 +78,7 @@ export default function JavDetailRoute({
     return () => {
       cancelled = true
     }
-  }, [initialItem, itemId, listedItem, updateItem])
+  }, [initialItem, itemId, listedItem, updateItem, details, revision, openingRevision])
 
   if (!item)
     return (
@@ -95,22 +100,10 @@ export default function JavDetailRoute({
       item={detailItem}
       {...presentation}
       {...previews}
-      onSeriesPreviewUpdated={(updated) => {
-        previews.onSeriesPreviewUpdated(updated)
-        // Direct links can open a detail without a corresponding list item.
-        if (!listedItem) {
-          setItem((current) =>
-            current?.series?.id === updated.id
-              ? { ...current, series: { ...current.series, ...updated } }
-              : current
-          )
-        }
-      }}
       detailView={{
         onClose,
         scrollTop: initialState.scrollTop,
         onScrollChange: (scrollTop) => onStateChange({ scrollTop }),
-        onItemUpdated: updateItem,
       }}
     />
   )

@@ -1,3 +1,4 @@
+import { entityBatch } from '@/state/entities/library'
 import { createListResource } from '@/query/createListResource'
 import {
   videoQuery,
@@ -44,6 +45,11 @@ export function createListResources({ get, set }) {
       createListResource({
         get,
         set,
+        indexRows: (items, started) => {
+          const batch = entityBatch(get().entities, started.entities)
+          for (const item of items) batch.ingest(name, item, true)
+          return { entities: batch.entities }
+        },
         errorMessage: getErrorMessage,
         fields: {
           page: `${name}Page`,

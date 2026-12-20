@@ -8,6 +8,7 @@ export function createListResource({
   query,
   key,
   fetcher,
+  indexRows,
   random = () => false,
   errorMessage = (error) => error.message,
   hasNextField,
@@ -83,7 +84,7 @@ export function createListResource({
           patch[hasNextField] = !random(state) && params.offset + params.limit < total
         successfulKey = requestKey
         patch[itemsKeyField] = requestKey
-        set(patch)
+        set(indexRows ? { ...patch, ...indexRows(items, state) } : patch)
       } catch (error) {
         if (isCurrent(request) && !request.controller.signal.aborted) {
           const patch = { [fields.error]: errorMessage(error) }
@@ -152,7 +153,7 @@ export function createListResource({
           patch[hasNextField] =
             items.length > 0 &&
             (nextTotal > 0 ? offset + items.length < nextTotal : items.length >= params.limit)
-        set(patch)
+        set(indexRows ? { ...patch, ...indexRows(items, state) } : patch)
       } catch (error) {
         if (isCurrent(request) && !request.controller.signal.aborted) {
           set({ [fields.error]: errorMessage(error) })

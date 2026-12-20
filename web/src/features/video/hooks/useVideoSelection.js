@@ -2,10 +2,9 @@ import { useStore, videoSelectionKey } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { zh } from '@/utils/i18n'
-import { deleteVideoLocationsBatch, fetchVideos } from '@/features/video/api'
+import { fetchVideos } from '@/features/video/api'
 import { getErrorMessage } from '@/utils/errors'
-import { removeTagsFromVideos, addTagsToVideos } from '@/features/tags/api'
-import { addJavTagsToJavs } from '@/features/jav/api'
+import { resolveEntity } from '@/state/entities/library'
 
 export default function useVideoSelection({
   bulkPlaybackEnabled,
@@ -18,8 +17,7 @@ export default function useVideoSelection({
     selectedVideoIds,
     videos,
     selectedVideoMeta,
-    tags,
-    loadJavTags,
+    entities,
     randomMode,
     total,
     videoTempSort,
@@ -34,8 +32,7 @@ export default function useVideoSelection({
       selectedVideoIds: state.selectedVideoIds,
       videos: state.videos,
       selectedVideoMeta: state.selectedVideoMeta,
-      tags: state.tags,
-      loadJavTags: state.loadJavTags,
+      entities: state.entities,
       randomMode: state.randomMode,
       total: state.total,
       videoTempSort: state.videoTempSort,
@@ -76,25 +73,25 @@ export default function useVideoSelection({
   const selectedList = useMemo(() => {
     const keys = Array.from(selectedVideoIds)
     return keys.map((key) => {
-      const v = videos.find((item) => videoSelectionKey(item) === String(key))
+      const current = videos.find((item) => videoSelectionKey(item) === String(key))
       const meta = selectedVideoMeta?.[key]
       const labelFromMeta = meta && typeof meta === 'object' ? meta.label : meta
-      const videoId = Number(meta && typeof meta === 'object' ? meta.video_id : v?.id)
+      const videoId = Number(meta && typeof meta === 'object' ? meta.video_id : current?.id)
       const locationId = Number(
-        meta && typeof meta === 'object' ? meta.location_id : v?.location_id
+        meta && typeof meta === 'object' ? meta.location_id : current?.location_id
       )
-      const javId = Number(
-        meta && typeof meta === 'object' ? (meta.jav_id ?? v?.jav_id) : v?.jav_id
-      )
+      const v =
+        current || resolveEntity(entities, 'video', { id: videoId, location_id: locationId })
+      const javId = Number('jav_id' in v ? v.jav_id : meta?.jav_id)
       const javCode = String(
-        (meta && typeof meta === 'object' ? meta.jav_code : '') ||
-          v?.jav?.code ||
-          v?.locations?.[0]?.jav?.code ||
+        v.jav?.code ||
+          (javId === Number(meta?.jav_id) ? meta?.jav_code : '') ||
+          v.locations?.[0]?.jav?.code ||
           ''
       ).trim()
       return {
         id: key,
-        label: labelFromMeta || v?.filename || v?.path || `#${key}`,
+        label: v?.filename || v?.path || labelFromMeta || `#${key}`,
         video: v,
         video_id: Number.isFinite(videoId) && videoId > 0 ? videoId : null,
         location_id: Number.isFinite(locationId) && locationId > 0 ? locationId : null,
@@ -102,7 +99,7 @@ export default function useVideoSelection({
         jav_code: javCode,
       }
     })
-  }, [selectedVideoIds, videos, selectedVideoMeta])
+  }, [selectedVideoIds, videos, selectedVideoMeta, entities])
 
   const selectedJavIds = useMemo(
     () =>
@@ -227,16 +224,7 @@ export default function useVideoSelection({
 
     setSelectionDeleting(true)
     try {
-      const { deleted_location_ids, failed } = await deleteVideoLocationsBatch(
-        targets.map(({ videoId, locationId }) => ({ video_id: videoId, location_id: locationId }))
-      )
-      const deleted = new Set(deleted_location_ids)
-      const deletedKeys = targets
-        .filter((target) => deleted.has(target.locationId))
-        .map((target) => target.key)
-      if (deletedKeys.length > 0) {
-        useStore.getState().removeVideoLocations(deletedKeys)
-      }
+      const { deletedKeys, failed } = await useStore.getState().deleteVideos(targets)
       if (failed.length > 0) {
         showCenterToast(zh(failed[0].error_zh, failed[0].error_en))
       } else if (skipped > 0) {
@@ -289,35 +277,8 @@ export default function useVideoSelection({
     )
     if (!ids.length || !vidIds.length || selectionTagSaving) return
     setSelectionTagSaving(true)
-    const affected = new Set(vidIds)
     try {
-      if (selectionTagAction === 'remove') {
-        await removeTagsFromVideos(ids, vidIds)
-        const removedIds = new Set(ids)
-        useStore.setState(({ videos }) => {
-          const next = videos.map((v) => {
-            if (!affected.has(v.id)) return v
-            const existing = Array.isArray(v.tags) ? v.tags : []
-            const nextTags = existing.filter((tag) => !removedIds.has(tag.id))
-            return nextTags.length === existing.length ? v : { ...v, tags: nextTags }
-          })
-          return { videos: next }
-        })
-      } else {
-        await addTagsToVideos(ids, vidIds)
-        const addedTags = tags.filter((t) => ids.includes(t.id))
-        useStore.setState(({ videos }) => {
-          const next = videos.map((v) => {
-            if (!affected.has(v.id)) return v
-            const existing = Array.isArray(v.tags) ? v.tags : []
-            const mergedById = new Map()
-            for (const tag of existing) mergedById.set(tag.id, tag)
-            for (const tag of addedTags) mergedById.set(tag.id, tag)
-            return { ...v, tags: Array.from(mergedById.values()) }
-          })
-          return { videos: next }
-        })
-      }
+      await useStore.getState().saveVideoTags(vidIds, ids, selectionTagAction)
       handleSelectionTagsClose()
       setSelectionOpsOpen(false)
     } catch (err) {
@@ -351,8 +312,7 @@ export default function useVideoSelection({
 
     setSelectionJavTagSaving(true)
     try {
-      await addJavTagsToJavs(tagIds, selectedJavIds)
-      await loadJavTags({ force: true })
+      await useStore.getState().addJavTags(selectedJavIds, tagIds)
       const skipped = Math.max(0, selectedCount - selectedJavVideoCount)
       showToast(
         skipped > 0

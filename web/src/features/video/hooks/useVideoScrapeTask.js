@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { activeScrapeStatuses } from '@/features/jav/scrapePresentation'
 import { scrapeRequest } from '@/features/jav/api'
-import { invalidateLibrary } from '@/query/libraryInvalidation'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
@@ -53,8 +52,7 @@ export default function useVideoScrapeTask(videoId, locationId) {
         }
         if (!signal.aborted && finished.length) {
           setPending((jobs) => jobs.filter((job) => !finished.includes(job)))
-          invalidateLibrary()
-          useStore.getState().loadVideos({ force: true, reconcile: true, silent: true })
+          void useStore.getState().refreshLibrary()
         }
       } catch (err) {
         if (!signal.aborted) setError(getErrorMessage(err))

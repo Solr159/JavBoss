@@ -1,11 +1,96 @@
 import { favoriteGroupFilters, reconcileFavoriteGroupPins } from '@/features/favorites/filterState'
-import { fetchJavFavoriteGroups, deleteJavFavoriteGroup } from '@/features/favorites/api'
+import {
+  fetchJavFavoriteSelection,
+  fetchJavFavoriteGroups,
+  deleteJavFavoriteGroup,
+  createJavFavoriteGroup,
+  renameJavFavoriteGroup,
+  reorderJavFavoriteGroups,
+  reorderJavFavoriteGroupItems,
+  removeJavFavoriteGroupItems,
+  replaceJavFavoriteGroups,
+  addJavsToFavoriteGroups,
+} from '@/features/favorites/api'
 import { getErrorMessage } from '@/utils/errors'
 
 export function createFavoriteSlice({ set, get }) {
   const lastFavoriteGroupFetchKeys = {}
+  const requests = {}
+  const pendingCounts = new Map()
+  const reconcile = (type, refreshCounts = false) =>
+    get().reconcileMedia('favorites', { favoriteType: type, refreshCounts })
   return {
     deletedFavoriteGroups: {},
+    createFavoriteGroup: async (type, name) => {
+      const group = await createJavFavoriteGroup(type, name)
+      get().invalidateFavoriteRequests(type)
+      set((state) => {
+        const current = Array.isArray(state.favoriteGroupsByType?.[type])
+          ? state.favoriteGroupsByType[type]
+          : []
+        const exists = current.some((item) => Number(item?.id) === Number(group?.id))
+        const next = exists ? current : [...current, { ...group, count: group?.count || 0 }]
+        if (exists) return state
+        next.sort((a, b) => {
+          const orderA = Number(a?.sort_order) || 0
+          const orderB = Number(b?.sort_order) || 0
+          if (orderA !== orderB) return orderA - orderB
+          return String(a?.name || '').localeCompare(String(b?.name || ''))
+        })
+        return {
+          favoriteGroupsByType: {
+            ...(state.favoriteGroupsByType || {}),
+            [type]: next,
+          },
+        }
+      })
+      return group
+    },
+    renameFavoriteGroup: async (type, groupId, name) => {
+      await renameJavFavoriteGroup(type, groupId, name)
+      set((state) => ({
+        favoriteGroupsByType: {
+          ...(state.favoriteGroupsByType || {}),
+          [type]: (state.favoriteGroupsByType?.[type] || []).map((group) =>
+            Number(group.id) === Number(groupId) ? { ...group, name } : group
+          ),
+        },
+      }))
+      await get().loadJavFavoriteGroups(type, { force: true })
+    },
+    reorderFavoriteGroups: async (type, groupIds) => {
+      await reorderJavFavoriteGroups(type, groupIds)
+      await get().loadJavFavoriteGroups(type, { force: true })
+    },
+    saveFavoriteGroups: async (type, id, groupIds) => {
+      await replaceJavFavoriteGroups(type, id, groupIds)
+      get().patchJavFavoriteCount(type, id, groupIds, get()[type + 'FavoriteGroupId'])
+      await reconcile(type)
+    },
+    addJavFavorites: async (ids, groupIds) => {
+      const result = await addJavsToFavoriteGroups(ids, groupIds)
+      const counts = Object.fromEntries(
+        (result.items || []).map((item) => [item.id, item.favorite_count])
+      )
+      set((state) => ({
+        favoriteCountsByType: {
+          ...state.favoriteCountsByType,
+          jav: { ...state.favoriteCountsByType.jav, ...counts },
+        },
+        javItems: state.javItems.map((item) =>
+          Object.hasOwn(counts, item.id) ? { ...item, favorite_count: counts[item.id] } : item
+        ),
+      }))
+      await reconcile('jav')
+    },
+    reorderFavoriteItems: async (type, id, items) => {
+      await reorderJavFavoriteGroupItems(type, id, items)
+      await reconcile(type)
+    },
+    removeFavoriteItems: async (type, id, items) => {
+      await removeJavFavoriteGroupItems(type, id, items)
+      await reconcile(type, true)
+    },
     deleteFavoriteGroup: async (type, groupId) => {
       const entry = Object.values(favoriteGroupFilters).find((filter) => filter.type === type)
       const id = Number(groupId)
@@ -30,6 +115,7 @@ export function createFavoriteSlice({ set, get }) {
         false,
         { history: 'replace' }
       )
+      await reconcile(type, true)
     },
     javFavoriteRatingEnabled: false,
     javFavoriteRatingMin: 0.5,
@@ -81,7 +167,10 @@ export function createFavoriteSlice({ set, get }) {
         const sharedCounts = {
           favoriteCountsByType: {
             ...state.favoriteCountsByType,
-            [type]: { ...state.favoriteCountsByType[type], [id]: nextGroupIds.length },
+            [type]: {
+              ...state.favoriteCountsByType[type],
+              [id]: nextGroupIds.length,
+            },
           },
         }
         const items = Array.isArray(state[listKey]) ? state[listKey] : []
@@ -108,6 +197,33 @@ export function createFavoriteSlice({ set, get }) {
       })
     },
     favoriteCountsByType: {},
+    loadFavoriteCount: (type, id) => {
+      const revision = get().favoriteCountsRevision[type]
+      const key = [type, id, revision].join(':')
+      if (pendingCounts.has(key)) return pendingCounts.get(key)
+      const pending = fetchJavFavoriteSelection(type, id)
+        .then((groups) => {
+          const state = get()
+          if (
+            state.favoriteCountsRevision[type] !== revision ||
+            state.favoriteCountsByType[type]?.[id] !== undefined
+          )
+            return
+          set({
+            favoriteCountsByType: {
+              ...state.favoriteCountsByType,
+              [type]: {
+                ...state.favoriteCountsByType[type],
+                [id]: groups.length,
+              },
+            },
+          })
+        })
+        .catch((error) => console.warn('refresh favorite count failed', error))
+        .finally(() => pendingCounts.delete(key))
+      pendingCounts.set(key, pending)
+      return pending
+    },
     favoriteCountsRevision: {},
     invalidateJavFavoriteCounts: (type) =>
       set((state) => ({
@@ -125,7 +241,12 @@ export function createFavoriteSlice({ set, get }) {
     setJavFavoriteGroupId: (id) => {
       const parsed = Number(id)
       const next = Number.isFinite(parsed) && parsed > 0 ? parsed : null
-      set({ javFavoriteGroupId: next, javPage: 1, javRandomMode: false, javRandomSeed: null })
+      set({
+        javFavoriteGroupId: next,
+        javPage: 1,
+        javRandomMode: false,
+        javRandomSeed: null,
+      })
     },
     setStudioFavoriteGroupId: (id) => {
       const parsed = Number(id)
@@ -143,18 +264,31 @@ export function createFavoriteSlice({ set, get }) {
       if (!options.force && key === lastFavoriteGroupFetchKeys[type]) {
         return get().favoriteGroupsByType?.[type] || []
       }
+      const request = Symbol()
+      requests[type] = request
       lastFavoriteGroupFetchKeys[type] = key
       set((state) => ({
-        favoriteGroupsLoadingByType: { ...(state.favoriteGroupsLoadingByType || {}), [type]: true },
-        favoriteGroupsErrorByType: { ...(state.favoriteGroupsErrorByType || {}), [type]: null },
+        favoriteGroupsLoadingByType: {
+          ...(state.favoriteGroupsLoadingByType || {}),
+          [type]: true,
+        },
+        favoriteGroupsErrorByType: {
+          ...(state.favoriteGroupsErrorByType || {}),
+          [type]: null,
+        },
       }))
       try {
         const groups = await fetchJavFavoriteGroups(type)
+        if (requests[type] !== request) return get().favoriteGroupsByType[type]
         set((state) => ({
-          favoriteGroupsByType: { ...(state.favoriteGroupsByType || {}), [type]: groups || [] },
+          favoriteGroupsByType: {
+            ...(state.favoriteGroupsByType || {}),
+            [type]: groups || [],
+          },
         }))
         return groups || []
       } catch (e) {
+        if (requests[type] !== request) return get().favoriteGroupsByType[type]
         delete lastFavoriteGroupFetchKeys[type]
         const message = getErrorMessage(e)
         set((state) => ({
@@ -165,17 +299,27 @@ export function createFavoriteSlice({ set, get }) {
         }))
         return get().favoriteGroupsByType?.[type] || []
       } finally {
-        set((state) => ({
-          favoriteGroupsLoadingByType: {
-            ...(state.favoriteGroupsLoadingByType || {}),
-            [type]: false,
-          },
-        }))
+        if (requests[type] === request)
+          set((state) => ({
+            favoriteGroupsLoadingByType: {
+              ...(state.favoriteGroupsLoadingByType || {}),
+              [type]: false,
+            },
+          }))
       }
     },
-    invalidateFavoriteRequests: () => {
-      for (const key of Object.keys(lastFavoriteGroupFetchKeys))
+    invalidateFavoriteRequests: (type) => {
+      const targets = type ? [type] : Object.keys(lastFavoriteGroupFetchKeys)
+      for (const key of targets) {
         delete lastFavoriteGroupFetchKeys[key]
+        delete requests[key]
+      }
+      set((state) => ({
+        favoriteGroupsLoadingByType: {
+          ...state.favoriteGroupsLoadingByType,
+          ...Object.fromEntries(targets.map((key) => [key, false])),
+        },
+      }))
     },
   }
 }

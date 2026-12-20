@@ -36,9 +36,6 @@ export default function useLibraryFilters({
     javSearchTerm,
     javTagOptions,
     config,
-    idolItems,
-    seriesItems,
-    javItems,
     javTab,
     javIdolIds,
     videoTagIds,
@@ -62,9 +59,6 @@ export default function useLibraryFilters({
       javSearchTerm: state.javSearchTerm,
       javTagOptions: state.javTagOptions,
       config: state.config,
-      idolItems: state.idolItems,
-      seriesItems: state.seriesItems,
-      javItems: state.javItems,
       javTab: state.javTab,
       javIdolIds: state.javIdolIds,
       videoTagIds: state.videoTagIds,
@@ -98,7 +92,9 @@ export default function useLibraryFilters({
     })
   )
   const videoTags = useStore((state) => state.tags)
-  const javResolvedIdols = useStore((state) => state.javResolvedIdols)
+  const idols = useStore((state) => state.entities.idol)
+  const studio = useStore((state) => state.entities.studio[javStudioId])
+  const series = useStore((state) => state.entities.series[javSeriesId])
   const pinnedFilters = useStore((state) => state.pinnedFilters[filterPinScope(state)])
   const toggleFilterPin = useStore((state) => state.toggleFilterPin)
 
@@ -184,51 +180,21 @@ export default function useLibraryFilters({
     [displayJavTagOptions]
   )
 
-  const javIdolOptionMap = useMemo(() => {
-    const map = new Map()
-    const addIdol = (idol) => {
-      const id = Number(idol?.id)
-      if (!Number.isFinite(id) || id <= 0 || map.has(id)) return
-      map.set(id, idol)
-    }
-    Object.values(javResolvedIdols || {}).forEach(addIdol)
-    ;(idolItems || []).forEach(addIdol)
-    ;(javItems || []).forEach((item) => {
-      ;(item?.idols || []).forEach(addIdol)
-    })
-    return map
-  }, [idolItems, javItems, javResolvedIdols])
-
-  const javIdolFilterOptions = useMemo(
-    () => Array.from(javIdolOptionMap.values()),
-    [javIdolOptionMap]
-  )
-
-  useEffect(() => {
-    useStore.setState({ javResolvedIdols: {} })
-  }, [directoryStateKey])
+  const javIdolFilterOptions = useMemo(() => Object.values(idols), [idols])
 
   useEffect(() => {
     if (!isJavMode || javTab !== 'list' || javIdolIds.length === 0) return undefined
     const missingIds = javIdolIds
       .map((id) => Number(id))
-      .filter((id) => Number.isFinite(id) && id > 0 && !javIdolOptionMap.has(id))
+      .filter((id) => Number.isFinite(id) && id > 0 && !idols[id]?.name)
     if (missingIds.length === 0) return undefined
 
     let cancelled = false
+    const started = useStore.getState().entities
     resolveJavIdols(missingIds)
       .then((items) => {
         if (cancelled) return
-        const loaded = {}
-        for (const idol of items || []) {
-          const id = Number(idol?.id)
-          if (Number.isFinite(id) && id > 0) loaded[id] = idol
-        }
-        if (Object.keys(loaded).length > 0) {
-          useStore.setState((state) => ({
-            javResolvedIdols: { ...loaded, ...state.javResolvedIdols },
-          }))
-        }
+        if (items?.length) useStore.getState().acceptMediaResponse('idol', items, started)
       })
       .catch((err) => {
         console.warn('resolve jav idol names failed', err)
@@ -237,7 +203,7 @@ export default function useLibraryFilters({
     return () => {
       cancelled = true
     }
-  }, [isJavMode, javTab, javIdolIds, javIdolOptionMap, directoryStateKey])
+  }, [isJavMode, javTab, javIdolIds, idols, directoryStateKey])
 
   const searchHref = buildVideoUrl({
     search: searchInput,
@@ -391,7 +357,7 @@ export default function useLibraryFilters({
     }
 
     javIdolIds.forEach((id) => {
-      const idol = javIdolOptionMap.get(Number(id))
+      const idol = idols[id]
       const name = idol
         ? getIdolDisplayName(idol, configFlag(config?.jav_idol_prefer_chinese_name))
         : `#${id}`
@@ -415,7 +381,9 @@ export default function useLibraryFilters({
     })
     if (javStudioId !== null) {
       const name =
-        javStudioName || (javStudioId === 0 ? zh('未知片商', 'Unknown studio') : `#${javStudioId}`)
+        studio?.name ||
+        javStudioName ||
+        (javStudioId === 0 ? zh('未知片商', 'Unknown studio') : `#${javStudioId}`)
       items.push({
         key: 'jav-studio',
         label: zh(`片商: ${name}`, `Studio: ${name}`),
@@ -423,9 +391,6 @@ export default function useLibraryFilters({
       })
     }
     if (javSeriesId != null) {
-      const series =
-        seriesItems.find((item) => Number(item.id) === Number(javSeriesId)) ||
-        javItems.find((item) => Number(item.series?.id) === Number(javSeriesId))?.series
       const name =
         javSeriesId === UNKNOWN_SERIES_ID
           ? zh('未知系列', 'Unknown series')
@@ -500,14 +465,14 @@ export default function useLibraryFilters({
     favoriteGroupId,
     favoriteGroupName,
     config,
-    seriesItems,
-    javItems,
+    series,
+    studio,
     isJavMode,
     javFavoriteRatingEnabled,
     javFavoriteRatingMax,
     javFavoriteRatingMin,
     javIdolIds,
-    javIdolOptionMap,
+    idols,
     javPrefix,
     javRandomMode,
     javSearchTerm,

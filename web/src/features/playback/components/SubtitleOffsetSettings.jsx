@@ -1,7 +1,8 @@
+import { useStore } from '@/store'
 import { useEffect, useId, useRef, useState } from 'react'
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded'
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded'
-import { fetchVideoSubtitleSettings, updateVideoSubtitleSettings } from '@/features/playback/api'
+import { fetchVideoSubtitleSettings } from '@/features/playback/api'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 
@@ -50,7 +51,9 @@ export default function SubtitleOffsetSettings({ video, onSaved, onClose }) {
     setSaving(true)
     setError('')
     try {
-      await updateVideoSubtitleSettings(video.id, Math.round(Number(seconds) * 1000))
+      await useStore.getState().saveSubtitleSettings(video.id, {
+        offset_ms: Math.round(Number(seconds) * 1000),
+      })
       onSaved?.()
       if (!mountedRef.current) return
       onClose?.()

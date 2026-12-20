@@ -15,7 +15,7 @@ import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import { IconButton, Popper, Rating } from '@mui/material'
 
-import { deleteVideoScreenshot, fetchVideoScreenshotsByIds } from '@/features/video/api'
+import { fetchVideoScreenshotsByIds } from '@/features/video/api'
 import { resolveJavSampleImages } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import { IdolCard, getIdolCardLayoutProps } from '@/features/jav/components/JavIdolGrid'
@@ -296,7 +296,7 @@ function JavSampleImageGrid({ images, itemId }) {
 }
 /* eslint-enable jsx-a11y/no-noninteractive-element-to-interactive-role */
 
-function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
+function JavScreenshotGrid({ videos, onPlayAtTime }) {
   const playerHotkeys = useStore((state) => state.config?.player_hotkeys)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
@@ -369,7 +369,7 @@ function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
     setDeletingKey(actionKey)
     setError('')
     try {
-      await deleteVideoScreenshot(video.id, screenshot.name)
+      await useStore.getState().deleteVideoScreenshot(video.id, screenshot)
       setItems((current) =>
         current.filter(
           (candidate) =>
@@ -379,13 +379,6 @@ function JavScreenshotGrid({ videos, onPlayAtTime, onCoverChanged }) {
             )
         )
       )
-      if (screenshot.is_cover) {
-        onCoverChanged?.({
-          id: video.id,
-          cover_screenshot_name: '',
-          updated_at: new Date().toISOString(),
-        })
-      }
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -552,7 +545,6 @@ export default function JavDetailModal({
   loadIdolPreview,
   loadStudioPreview,
   loadSeriesPreview,
-  onSeriesPreviewUpdated,
   buildIdolUrl,
   buildStudioUrl,
   buildSeriesUrl,
@@ -564,7 +556,6 @@ export default function JavDetailModal({
   onOpenIdolEditor,
   onVideoPlay,
   onVideoPlayAtTime,
-  onVideoCoverChanged,
   onVideoOpenFile,
   onVideoRevealFile,
   openFileLabel,
@@ -685,7 +676,10 @@ export default function JavDetailModal({
       ),
     },
     { label: zh('发行日期', 'Release date'), content: releaseText },
-    { label: zh('时长', 'Runtime'), content: durationText || zh('未知', 'Unknown') },
+    {
+      label: zh('时长', 'Runtime'),
+      content: durationText || zh('未知', 'Unknown'),
+    },
     {
       label: zh('片商', 'Studio'),
       content: studioName ? (
@@ -931,11 +925,7 @@ export default function JavDetailModal({
             >
               {zh('视频截图', 'Video screenshots')}
             </h3>
-            <JavScreenshotGrid
-              videos={videos}
-              onPlayAtTime={onVideoPlayAtTime}
-              onCoverChanged={onVideoCoverChanged}
-            />
+            <JavScreenshotGrid videos={videos} onPlayAtTime={onVideoPlayAtTime} />
           </section>
 
           <section
@@ -1011,7 +1001,6 @@ export default function JavDetailModal({
           {hoverPreview?.type === 'series' ? (
             <SeriesCard
               item={hoverPreview.item}
-              onUpdated={onSeriesPreviewUpdated}
               href={buildSeriesUrl?.(hoverPreview.item)}
               onSelectSeries={onSelectSeries}
               onSelectStudio={onSelectStudio}

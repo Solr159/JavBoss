@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { fetchJavFavoriteSelection } from '@/features/favorites/api'
 import { useStore } from '@/store'
 
 // Invalidations also reach mounted previews and details outside the active list.
@@ -9,29 +8,11 @@ export default function useJavFavoriteCount(type, item) {
   const revision = useStore((state) => state.favoriteCountsRevision[type] || 0)
   useEffect(() => {
     if (!id || !revision || saved !== undefined) return undefined
-    let cancelled = false
-    fetchJavFavoriteSelection(type, id)
-      .then((groups) => {
-        if (cancelled) return
-        useStore.setState((state) => {
-          // A later mutation/save takes precedence over an older request.
-          if (
-            state.favoriteCountsRevision[type] !== revision ||
-            state.favoriteCountsByType[type]?.[id] !== undefined
-          )
-            return state
-          return {
-            favoriteCountsByType: {
-              ...state.favoriteCountsByType,
-              [type]: { ...state.favoriteCountsByType[type], [id]: groups.length },
-            },
-          }
-        })
-      })
-      .catch((error) => console.warn('refresh favorite count failed', error))
-    return () => {
-      cancelled = true
+    const state = useStore.getState()
+    // The list resource already refreshes all visible rows in one request.
+    if (!state[type + 'Items'].includes(item)) {
+      void state.loadFavoriteCount(type, id)
     }
-  }, [id, revision, saved, type])
+  }, [id, item, revision, saved, type])
   return saved ?? (Number(item?.favorite_count) || 0)
 }
