@@ -1,66 +1,83 @@
 # Repository Guidelines
 
+## General Principles
+
+- Choose the simplest design that meets current requirements. Reuse existing mechanisms before introducing new abstractions.
+- Fix a problem in the smallest part of the application that can fully address it. Move logic into shared infrastructure only when it serves a concrete shared responsibility.
+- Account for JavBoss's primarily local, single-user usage when evaluating concurrency and caching. Weigh likelihood, impact, and maintenance cost. Protect user files and data against loss, accidental deletion, and incorrect writes.
+- Prefer invalidation and refetching when inexpensive. Before adding version tracking or general synchronization mechanisms, explain which concrete problem the existing mechanisms cannot solve.
+- Do not modify README files unless the user explicitly requests it.
+- Keep generated files and runtime data out of commits unless a release workflow explicitly requires them. Examples include `data/`, `web/dist/`, `scripts/cli/build/`, `release/`, `screenshot/`, `temp/`, and `.gocache/`.
+
 ## Project Structure
 
-### Backend (Go)
+- **Backend** — `cmd/server` starts the Go server and background jobs. `cmd/javprovider` exercises provider lookups. Keep application logic in the relevant domain under `internal/`, HTTP handlers in `internal/api`, persistence in `internal/db`, and models in `internal/models`.
+- **Frontend** — `web/` contains the React application built with Vite, Tailwind, and Zustand.
+- **Browser extension** — `browser-extension/` contains the unpacked extension and its tests.
+- **Tooling** — `scripts/cli.sh` wraps the Node CLI in `scripts/cli/`. The directories `bin/`, `internal/bin/`, and `modernz/` contain bundled runtime assets.
 
-- `cmd/server`: Go entrypoint that loads config, opens the DB, starts background scanners, and serves the Gin API plus optional static frontend.
-- `cmd/javprovider`: small Go utility for exercising JAV provider lookups outside the main server.
-- `internal/`: application packages; key folders include `common` (shared path and runtime config/version/logging), `db` (GORM setup, stores, and the application-wide default Store), `models` (domain structs), `api` (Gin router and handlers), `directory` (directory scanning, file organization, and JAV linking), `jav` (`jav/scrape` metadata lookup, providers, and cover downloads; `jav/translation` title translation; `jav/enrichment` background jobs), `download` (download task scheduling, `download/downloader` provider adapters, and `download/clouddrive` clients/protocol), `video/screenshot` and `video/stream` (video image generation and streaming), `ffmpeg` (FFmpeg installation), `mpv` (player integration), and `util` (filesystem, locale, proxy, playback, and platform helpers).
+## Backend Guidelines
 
-### Frontend (React + Tailwind, Vite)
+### Go and API Design
 
-The frontend lives in `web/`; paths below are relative to that directory.
+- Use short, descriptive names for variables, parameters, and receivers in production code and tests. Avoid ambiguous single-letter names such as `m` or `j`.
+- Keep package names lowercase and files focused on their package's responsibilities. Run `gofmt -w` on changed Go files and keep imports and module dependencies tidy.
+- Pass context as the first argument. Wrap errors with lowercase messages and log through `internal/common/logging`.
+- Follow existing REST resource conventions such as `/videos`, `/tags`, and `/directories`. Document query parameters for new endpoints.
 
-- `src/features/<domain>/`: business components in `components/`, business hooks in `hooks/`, and API helpers in `api.js`. Place code by business ownership, including components reused across domains.
-- `src/shared/ui` and `src/shared/hooks`: domain-independent UI and hooks only. They must not import feature modules, application state, or API clients; pass business data and callbacks through props or hook arguments.
-- `src/app/layout`: application layout. `src/routes`: route composition.
-- `src/navigation`: navigation, history, scroll restoration, and page navigation shortcuts. Keep navigation contexts beside their navigation hooks. `src/query`: data loading coordination.
-- `src/store.js` and `src/state`: shared state composition and modules. `src/api.js` remains a compatibility barrel for feature API helpers.
-- `src/constants` and `src/utils`: constants and utilities. `public/ico`: static icons.
-- `tests/`: frontend tests, mirroring source organization where practical.
-- Do not recreate top-level `src/components` or `src/hooks` directories; use the ownership boundaries above.
+### Database Migrations
 
-### Tooling, Assets, and Generated Files
+- Never modify existing migration files. Add a new file under `internal/db/migrations/` for every schema or data migration, including corrections to column order.
+- After each migration, verify the actual database schema against the structs and GORM tags in `internal/models`. Check tables, columns, types, nullability, defaults, indexes, unique constraints, foreign keys, and join tables.
+- Treat any drift as a migration bug. Correct the new migration or model definitions and verify an exact match before considering the change complete.
 
-- `scripts/`: development/release helpers. `scripts/cli.sh` wraps common workflows, while `scripts/cli/` contains the Node CLI source and generated `scripts/cli/build/` output.
-- `bin/`, `internal/bin/`, and `modernz/`: bundled runtime player/tool assets used by releases and mpv integration.
-- `data/`, `web/dist/`, `release/`, `screenshot/`, `temp/`, `.gocache/`, and other scratch/build output directories are generated or runtime artifacts; keep them out of commits unless a release workflow explicitly requires them.
+## Frontend Guidelines
 
-## Build, Test, and Development Commands
-- Backend: `go run ./cmd/server` to serve API on port 17654 (and `web/dist` when present).
-- Dev helper: `scripts/cli.sh dev backend|frontend` (flags: `SKIP_NPM_INSTALL=1`, etc.).
-- Tests: `GOCACHE=$(pwd)/.gocache go test ./...` (no Go tests yet—keep it green).
-- Frontend (in `web/`): `npm install`; `npm run dev` for Vite, `npm run lint`, `npm run build` for prod bundle.
-- CLI build: `cd scripts/cli && npm install && npm run build` (outputs `scripts/cli/build/javboss-cli.cjs`).
-- Release: `scripts/cli.sh release linux-x86_64 v0.1.0` builds backend + `web/dist` and archives to `release/`.
+### Module Boundaries
 
-## Coding Style & Naming Conventions
-- Go: Use short, descriptive names for variables, parameters, and method receivers in both production code and tests. Avoid ambiguous single-letter names like `m` or `j`.
-- Go: run `gofmt -w` and keep imports/go mod tidy; use context as first arg, return wrapped errors with lower-case messages, and log via `internal/common/logging`. Keep package names lowercase and files scoped to their package.
-- Frontend: functional React components in PascalCase (`VideoGrid.jsx`), hooks/helpers camelCase. Keep styles in Tailwind/`index.css`; prefer colocated component styles. Format with `npm run format` / `npm run format:check`; lint with `npm run lint`.
-- Naming: API routes are RESTful (`/videos`, `/tags`, `/directories`); keep new endpoints consistent and document query params.
-- Do not modify README files unless the user explicitly requests it.
+Paths in this section are relative to `web/`.
 
-## Frontend Implementation Guidelines
+- Place business code in `src/features/<domain>/` under its owning domain, even when other domains reuse it. Use `components/`, `hooks/`, and `api.js` for components, hooks, and API helpers. Keep `src/api.js` as a compatibility barrel.
+- Reserve `src/shared/ui` and `src/shared/hooks` for domain-independent code. They must not import feature modules, application state, or API clients. Pass business data and callbacks through props or hook arguments.
+- Place application layout in `src/app/layout` and route composition in `src/routes`. Do not recreate top-level `src/components` or `src/hooks` directories.
+- Keep navigation, history, scroll restoration, and page shortcuts in `src/navigation`. Colocate navigation contexts with their hooks.
+- Coordinate data loading in `src/query`. Compose shared state in `src/store.js` and `src/state`.
 
 ### Components and Interactions
 
-- Prefer built-in capabilities of React, the existing component libraries (such as MUI), and the browser/platform. Check existing props, hooks, native HTML behavior, and CSS before implementing custom behavior.
-- Prefer configuration and composition over reimplementing framework or platform behavior. Avoid custom event tracking, focus management, timers, or state machines when existing capabilities meet the requirement.
-- When custom logic is necessary, keep it minimal and local, explain the specific gap it addresses, and preserve built-in accessibility and interaction behavior. Do not turn a local UI fix into a general-purpose mechanism without a concrete need.
+- Use functional React components in PascalCase and camelCase for hooks and helpers. Prefer colocated Tailwind styles and use `src/index.css` for shared styles.
+- Check React, existing component libraries such as MUI, native HTML, and CSS before implementing custom behavior. Prefer configuration and composition over custom event tracking, focus management, timers, or state machines.
+- When custom behavior is necessary, explain the gap it fills and preserve built-in accessibility and interactions.
+- Keep drafts local to the editing session. Preserve user input across unrelated data refreshes. Close or reset the editor when its target or relevant navigation context changes. Prefer React component identity and lifecycle for local state.
 
-### Query State and Navigation Architecture
+### Server Data and State Ownership
 
-- Keep one source of truth for committed queries; separate drafts and server data, and derive URLs, requests, and filter counts consistently.
-- Enforce one-way data flow: user commands atomically commit query state and update history; history navigation restores state without write-back loops. Use stable IDs and reject stale responses.
-- Fix shared rules instead of accumulating special cases; verify navigation consistency and browser API compatibility on plain HTTP LAN deployments.
+- Normalize only entity fields that require consistency across views. Keep collection membership, ordering, pagination, aggregates, and scope-dependent associations with the queries that own them.
+- Propagate shared field changes through the entity layer. Refresh or invalidate affected lists and details when a mutation changes results that field updates alone cannot capture.
+- Update only fields for which a response is authoritative. Interpret omissions according to the endpoint's contract and respect the request's query and directory scope.
+- Use stable IDs and existing request lifecycle mechanisms to prevent stale responses from overwriting current state.
+- Invalidated snapshots may remain visible during a refresh, but must not satisfy a fresh read. Bound cache retention to the useful lifetime of the data.
 
-## Database Migration Guidance
-- Do not modify existing DB migration files. Add a new migration for every schema or data migration change, and use that new migration to reconcile schema details such as column order when needed.
-- After every DB migration, verify that the actual database schema exactly matches the structs and GORM tags in `internal/models`, including tables, columns, column types, nullability/defaults, indexes, unique constraints, foreign keys, and join tables.
-- Treat any drift between migrated schema and model definitions as a migration bug. Update the migration or model definitions until they are fully aligned before considering the change complete.
+### Query State and Navigation
 
-## Testing Guidelines
-- Go: add table-driven `_test.go` files near the code under test; prefer integration tests around `internal/db` and handler tests via `httptest`. Use the repo-local `GOCACHE` path.
-- Frontend: keep all frontend tests under `web/tests/`; Mirror the source organization and names under `web/tests/` when practical (for example, `web/src/utils/javEdit.js` should be tested by `web/tests/utils/javEdit.test.js`). Run `npm test`, `npm run lint`, `npm run format:check`, and `npm run build` before PRs.
+- Keep one source of truth for committed queries, separate from drafts and server data. Derive URLs, requests, and filter counts consistently from the committed query.
+- User commands atomically commit query state and update history. History navigation restores state without write-back loops.
+- Verify navigation consistency and browser API compatibility on plain HTTP LAN deployments.
+
+## Testing and Validation
+
+- Test observable behavior and business rules. Add regression coverage for reproducible bugs and important workflows. Avoid coupling tests to implementation details or building elaborate test infrastructure for speculative edge cases.
+- Place table-driven Go tests in nearby `_test.go` files. Prefer integration tests for `internal/db` and `httptest` for handlers.
+- Keep frontend tests under `web/tests/`, mirroring source paths and names where practical.
+- Run focused checks during development. Before a PR, run the checks for each affected area. For Go commands, set `export GOCACHE="$(pwd)/.gocache"` from the repository root.
+
+| Area | Working directory | Checks |
+| --- | --- | --- |
+| Backend | Repository root | `go vet ./...`, `go test ./...`, `go build ./cmd/...` |
+| Frontend | `web/` | `npm test`, `npm run lint`, `npm run format:check`, `npm run build` |
+| CLI | `scripts/cli/` | `npm test`, `npm run build` |
+| Browser extension | Repository root | `node --test browser-extension/tests/*.test.js` |
+
+Use `npm run format` in `web/` to apply frontend formatting. For browser tests, check for skipped cases and set `CHROME_BIN` to Chrome for Testing when needed.
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for setup, local development, and release commands. See [PR checks](.github/workflows/pr-checks.yml) for CI prerequisites and platform-specific checks.
