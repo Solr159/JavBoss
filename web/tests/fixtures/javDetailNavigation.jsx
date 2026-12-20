@@ -30,7 +30,6 @@ const item = {
   videos: [],
   sample_images: ['not_found'],
 }
-useStore.setState({ javItems: location.search.includes('jav_detail=') ? [] : [item] })
 window.testStore = useStore
 window.favoriteSelections = { jav: [], series: [] }
 window.holdSampleImages = true
@@ -42,6 +41,8 @@ const sampleImages = Array.from({ length: 60 }, (_, i) => ({
 window.javDetailRequests = 0
 window.fixtureLoadId = Math.random()
 window.fetch = async (url) => {
+  if (new URL(url, location.origin).pathname === '/jav')
+    return Response.json({ items: [item], total: 1 })
   if (String(url).endsWith('/favorite-groups')) {
     const type = String(url).includes('/series/') ? 'series' : 'jav'
     return Response.json({ selected_group_ids: window.favoriteSelections[type] })
@@ -63,6 +64,8 @@ window.fetch = async (url) => {
   }
   return new Response('Not found', { status: 404 })
 }
+if (!location.search.includes('jav_detail=')) await useStore.getState().loadJavs()
+
 function Fixture() {
   const snapshot = useStore((state) => state.navigation)
   const state = navigationRoute(snapshot)

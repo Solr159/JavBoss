@@ -212,6 +212,7 @@ export function createListResource({
     const lastPage = Math.max(1, Math.ceil(totalItems / pageSize))
     return {
       requestKey,
+      fresh: successfulKey === requestKey,
       randomMode: random(state),
       items,
       page,

@@ -115,7 +115,7 @@ test(
 )
 
 test(
-  'a late idol preview leaves the current filter draft intact and reopening starts a fresh draft',
+  'filter drafts survive preview updates and close on history navigation',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -157,6 +157,18 @@ test(
     await evaluate(open + '.click()')
     await waitFor(input)
     assert.equal(await evaluate(input + '.value'), '')
+    await evaluate(
+      'window.testStore.getState().updateQuery({javSearchTerm:"second",javFavoriteGroupId:2})'
+    )
+    await waitFor('location.search.includes("second") && !' + input)
+    await evaluate(open + '.click()')
+    await waitFor(input + '?.value === "second"')
+    await evaluate('history.back()')
+    await waitFor('window.testStore.getState().javSearchTerm === "" && !' + input)
+    await evaluate(open + '.click()')
+    await waitFor(input + '?.value === ""')
+    await evaluate('history.forward()')
+    await waitFor('window.testStore.getState().javFavoriteGroupId === 2 && !' + input)
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

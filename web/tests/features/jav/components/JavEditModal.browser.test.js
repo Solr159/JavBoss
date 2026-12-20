@@ -66,6 +66,7 @@ test(
           return new Promise(resolve => { window.finishDelete = () => resolve(Response.json({status:'ok', video_ids:[7]})); });
         }
         const path = new URL(input, location.origin).pathname;
+        if (path === '/jav') return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/videos') return Promise.resolve(Response.json({items:[{id:8}], total:1}));
         if (['/jav/studios/options','/jav/series/options','/jav/idols/options'].includes(path)) return Promise.resolve(Response.json({items:[],total:0}));
         if (path === '/jav/tags') return Promise.resolve(Response.json([]));

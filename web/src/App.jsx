@@ -168,6 +168,7 @@ export default function App() {
 
   const {
     hydrated,
+    currentRoute,
     migration,
     retryMigration,
     javDetailId,
@@ -200,6 +201,10 @@ export default function App() {
     buildRelatedJavUrl,
     buildResetJavUrl,
   } = useLibraryRoute({ configLoaded })
+  useEffect(() => {
+    setJavQueryEditorOpen(false)
+  }, [currentRoute])
+
   const { forceReload, setWaterfallMode } = useListDisplay({
     configLoaded,
     hydrated,

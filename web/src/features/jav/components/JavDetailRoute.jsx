@@ -21,7 +21,7 @@ export default function JavDetailRoute({
   onClose,
   ...actions
 }) {
-  const { item, error } = useMediaDetail('jav', itemId, initialItem)
+  const { item, loading, error } = useMediaDetail('jav', itemId, initialItem)
   const deletedVideoIds = useStore((state) => state.javVideoDeletions[itemId])
   const favoriteCount = useJavFavoriteCount('jav', item)
   const detailItem = useMemo(
@@ -42,8 +42,8 @@ export default function JavDetailRoute({
   useDocumentTitle(buildJavDetailPageTitle(detailItem, translateTitle), { priority: 10 })
   const previews = useJavPreviews()
   useEffect(() => {
-    if (detailItem) onLoaded(detailItem)
-  }, [detailItem, onLoaded])
+    if (detailItem && !loading) onLoaded(detailItem)
+  }, [detailItem, loading, onLoaded])
 
   if (!item)
     return (

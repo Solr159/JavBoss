@@ -14,8 +14,11 @@ import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
 import { getIdolDisplayName } from '@/utils/javIdol'
 
-export default function JavFavoriteModal({
-  open,
+export default function JavFavoriteModal({ open, ...props }) {
+  return open ? <FavoritePicker key={`${props.entityType}-${props.idol?.id}`} {...props} /> : null
+}
+
+function FavoritePicker({
   idol,
   entityType = 'idol',
   groups,
@@ -36,24 +39,15 @@ export default function JavFavoriteModal({
   const [creating, setCreating] = useState(false)
 
   useEffect(() => {
-    if (!open) {
-      setLocalSelectedIds([])
-      setNewGroupName('')
-      setCreateError('')
-      setCreating(false)
-      return
-    }
     // A group created while the initial selection is loading is already checked.
     setLocalSelectedIds((current) => cleanIds([...current, ...(selectedIds || [])]))
-  }, [open, selectedIds])
+  }, [selectedIds])
 
   const groupList = useMemo(() => {
     return [...(Array.isArray(groups) ? groups : [])].sort((a, b) =>
       String(a?.name || '').localeCompare(String(b?.name || ''))
     )
   }, [groups])
-
-  if (!open) return null
 
   const selectedSet = new Set(localSelectedIds)
   const entityLabel = favoriteEntityLabel(entityType)

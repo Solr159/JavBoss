@@ -12,7 +12,7 @@ const effects = {
   studio: { lists: ['studio'], options: true },
   idol: { lists: ['idol'], options: true },
   jav: { lists: ['jav'], options: true },
-  metadata: { lists: all, details: ['studio', 'series', 'idol'], options: true },
+  metadata: { lists: all, details: catalog, options: true },
   video: { lists: ['video'] },
   videoTags: { lists: ['video'], tags: ['video'] },
   javTags: { lists: ['jav'], tags: ['jav'], options: true },

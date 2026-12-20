@@ -229,9 +229,7 @@ test(
     await evaluate('history.back()')
     await waitFor(`!${section}`)
     await evaluate(`
-      window.testStore.setState(({ javItems }) => ({
-        javItems: javItems.map(item => ({...item, sample_images: [{detail_url:'card.jpg'}]}))
-      }))
+      window.testStore.getState().patchJavItem({id:1, sample_images: [{detail_url:'card.jpg'}]})
       const previousFetch = window.fetch
       window.stillRequests = 0
       window.fetch = (url, options) => {

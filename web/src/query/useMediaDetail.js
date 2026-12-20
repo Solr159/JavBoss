@@ -12,8 +12,8 @@ export function useMediaDetail(type, id, initialItem) {
   // load. After invalidation the detail endpoint owns the visible file list.
   const [result, setResult] = useState(() => {
     const state = useStore.getState()
-    const card =
-      type === 'jav' && state.listViews.jav(state).items.find((row) => Number(row.id) === id)
+    const list = type === 'jav' ? state.listViews.jav(state) : null
+    const card = list?.fresh && list.items.find((row) => Number(row.id) === id)
     const seed = card || (Number(initialItem?.id) === id ? initialItem : null)
     return { scope, item: seed, revision: type === 'jav' && seed ? revision : null }
   })

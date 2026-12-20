@@ -110,7 +110,6 @@ export default function useDetailNavigation({
     (item) => {
       const id = Number(item?.id)
       if (!Number.isSafeInteger(id) || id <= 0 || id === javDetailId) return
-      cacheJavDetail(item)
       saveCurrentScrollPosition()
       const nextIndex = browserHistoryIndexRef.current + 1
       navigate(withJavDetail(pageRoute, id), {
@@ -128,7 +127,6 @@ export default function useDetailNavigation({
     },
     [
       browserHistoryIndexRef,
-      cacheJavDetail,
       javDetailId,
       navigate,
       pageRoute,

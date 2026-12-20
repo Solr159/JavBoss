@@ -146,6 +146,69 @@ test('shared content changes propagate across file locations and preserve query-
   assert.deepEqual(seriesItems[0], { ...saved, work_count: 9 })
 })
 
+test('a renamed location keeps its new path through a late work rating response', async (t) => {
+  const video = {
+    id: 5,
+    location_id: 8,
+    filename: 'old.mp4',
+    path: 'dir/old.mp4',
+    locations: [
+      { id: 8, video_id: 5, relative_path: 'dir/old.mp4' },
+      { id: 9, video_id: 5, relative_path: 'dir/copy.mp4' },
+    ],
+  }
+  const work = { id: 1, videos: [video], favorite_rating: 0, series }
+  let release
+  const store = await setup(t, (_, init) => {
+    if (init?.method === 'PUT')
+      return new Promise((resolve) => {
+        release = resolve
+      })
+    if (init?.method === 'PATCH') return { filename: 'new.mp4', path: 'dir/new.mp4' }
+    return { items: [work], total: 1 }
+  })
+  const state = store.getState()
+  state.updateQuery({ viewMode: 'jav', javTab: 'list' })
+  await state.loadJavs()
+  state.details.remember('jav', work)
+  const pending = state.saveJavItem(1, { favorite_rating: 5 })
+  await state.renameVideo(video, 'new.mp4')
+  state.patchJavSeries(saved)
+  function checkPaths(row) {
+    assert.equal(row.path, 'dir/new.mp4')
+    assert.equal(row.locations[0].relative_path, row.path)
+    assert.equal(row.locations[1].relative_path, 'dir/copy.mp4')
+  }
+  checkPaths(store.getState().javItems[0].videos[0])
+  state.updateQuery({ javTab: 'download' })
+  release({ ...work, favorite_rating: 5 })
+  await pending
+  for (const row of [store.getState().javItems[0], state.details.peek('jav', 1)]) {
+    checkPaths(row.videos[0])
+    assert.equal(row.series.name, saved.name)
+    assert.equal(row.favorite_rating, 5)
+  }
+})
+
+test('a work save cannot populate a different directory scope with the previous files', async (t) => {
+  let release
+  const store = await setup(t, (url, init) => {
+    if (init?.method === 'PUT')
+      return new Promise((resolve) => {
+        release = resolve
+      })
+    if (url.pathname === '/directories') return [{ id: 2, enabled: true }]
+    return { items: [], total: 0 }
+  })
+  const state = store.getState()
+  const pending = state.saveJavItem(1, { favorite_rating: 5 })
+  await state.loadDirectories()
+  release({ id: 1, favorite_rating: 5, videos: [{ id: 5, location_id: 8 }] })
+  await pending
+  assert.equal(state.details.peek('jav', 1), undefined)
+  assert.equal(store.getState().entities.location[8], undefined)
+})
+
 test('skipping a video clears the link from every known location, including off-page selections', async (t) => {
   const linked = { id: 4, code: 'OLD-004' }
   const copies = [11, 12].map((location_id) => ({

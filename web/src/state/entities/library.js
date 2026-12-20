@@ -119,6 +119,8 @@ export function entityBatch(current, started = current) {
     if (type !== 'location') put(type, item.id, item, fields[type])
     if (type === 'location' || (type === 'video' && item.location_id)) {
       const location = type === 'video' ? { ...item, video_id: item.id } : { ...item }
+      // A video and its nested location expose the same relative path under different keys.
+      if (type === 'location' && 'relative_path' in item) location.path = item.relative_path
       if ('jav_id' in item || 'jav' in item) {
         location.jav_id = linkId(item, 'jav')
         // Some responses carry just a code with no linked work.
@@ -188,7 +190,7 @@ export function resolveEntity(entities, type, item, previous) {
         key === 'idols'
       )
         continue
-      assign(key, source[key])
+      assign(type === 'location' && key === 'path' ? 'relative_path' : key, source[key])
     }
   }
   applyFields(entity, previous?.[type][item.id])

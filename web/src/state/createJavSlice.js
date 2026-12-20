@@ -5,7 +5,7 @@ import {
   updateJavItem,
   updateJavMetadataBatch,
 } from '@/features/jav/api'
-import { javQuery, javQueryKey } from '@/query/listQueries'
+import { directoryScopeKey, javQuery, javQueryKey } from '@/query/listQueries'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
 import {
   JAV_PAGE_SIZE,
@@ -93,8 +93,12 @@ export function createJavSlice({ set, get, lists }) {
       const current = get()
       const sameList = javQueryKey(state) === javQueryKey(current)
       const remove = sameList && matches === false
-      current.acceptMediaResponse('jav', [updated], undefined, true)
-      current.details.remember('jav', updated, true)
+      const sameScope = directoryScopeKey(state) === directoryScopeKey(current)
+      if (sameScope) {
+        // The save owns the work, not the file list or concurrent edits to related records.
+        const started = { ...state.entities, jav: current.entities.jav }
+        current.acceptMediaResponse('jav', [{ ...updated, videos: undefined }], started)
+      }
       const changedRelations = [
         'idol_ids',
         'studio_name',
@@ -107,7 +111,7 @@ export function createJavSlice({ set, get, lists }) {
       ].some((key) => Object.hasOwn(payload, key))
       if (Object.hasOwn(payload, 'tag_ids') || Object.hasOwn(payload, 'scraped_tag_ids'))
         void get().loadJavTags({ force: true })
-      void current.reconcileMedia(changedRelations ? 'metadata' : 'jav', {
+      void current.reconcileMedia(changedRelations || !sameScope ? 'metadata' : 'jav', {
         remove: { jav: remove ? (item) => item.id === updated.id : undefined },
         ranges: { jav: current.javItems.length },
       })
