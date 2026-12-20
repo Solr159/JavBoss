@@ -1,4 +1,4 @@
-import { useMediaItem } from '@/state/entities/useMediaItem'
+import { useMediaDetail } from '@/query/useMediaDetail'
 import { useJavSeriesTranslation } from '@/features/jav/hooks/useJavTitleTranslation'
 import { useStore } from '@/store'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
@@ -7,7 +7,6 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import SortRoundedIcon from '@mui/icons-material/SortRounded'
 import AppModal from '@/shared/ui/AppModal'
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
-import { getErrorMessage } from '@/utils/errors'
 import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
 import { getStudioCodePrefixes, getStudioSeries } from '@/utils/javStudio'
 import { zh } from '@/utils/i18n'
@@ -27,37 +26,11 @@ export default function JavStudioDetailModal({
   onOpenSeriesFavorites,
   buildJavUrl,
 }) {
-  const seedItem = Number(initialItem?.id) === studioId ? initialItem : null
-  const [snapshot, setItem] = useState(seedItem)
-  const item = useMediaItem('studio', snapshot)
-  const details = useStore((state) => state.details)
-  const revision = useStore((state) => state.detailRevisions.studio)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { item, loading, error } = useMediaDetail('studio', studioId, initialItem)
   const [prefixSort, setPrefixSort] = useState(initialState.prefixSort)
   const [seriesSort, setSeriesSort] = useState(initialState.seriesSort)
   const initialScrollRef = useRef(initialState.scrollTop)
   const scrollRestoredRef = useRef(false)
-
-  useEffect(() => {
-    let cancelled = false
-    details
-      .load('studio', { id: studioId }, { force: true })
-      .then((loaded) => {
-        if (!cancelled && loaded) {
-          setItem(loaded)
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setError(getErrorMessage(err))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [studioId, details, revision])
 
   useEffect(() => {
     if (item) onLoaded?.(item)

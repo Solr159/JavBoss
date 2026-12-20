@@ -1,3 +1,4 @@
+import { videoSelectionKey } from '@/state/model'
 import { entityBatch } from '@/state/entities/library'
 import { createListResource } from '@/query/createListResource'
 import {
@@ -16,6 +17,8 @@ export function createListResources({ get, set }) {
   const definitions = {
     video: {
       query: videoQuery,
+      keyOf: videoSelectionKey,
+      batchLimit: (remaining) => Math.min(500, remaining),
       fetcher: fetchVideos,
       random: (state) => state.randomMode,
       hasNextField: 'hasNext',

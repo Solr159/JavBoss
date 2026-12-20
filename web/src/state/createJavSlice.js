@@ -20,7 +20,29 @@ import { defaultJavListFields } from '@/navigation/queryState'
 import { normalizeJavSort } from '@/constants/jav'
 
 export function createJavSlice({ set, get, lists }) {
+  function selectJavs(items, entities = get().entities) {
+    const selectedJavItems = new Map(get().selectedJavItems)
+    for (const item of items) if (Number(item?.id) > 0) selectedJavItems.set(Number(item.id), item)
+    set({ selectedJavItems, entities })
+    return items.length
+  }
+  function deselectJavs(items) {
+    const selectedJavItems = new Map(get().selectedJavItems)
+    for (const item of items) selectedJavItems.delete(Number(item.id))
+    set({ selectedJavItems })
+  }
   return {
+    selectedJavItems: new Map(),
+    selectJavs,
+    deselectJavs,
+    clearJavSelection: () => set({ selectedJavItems: new Map() }),
+    toggleSelectJav: (item) => {
+      if (get().selectedJavItems.has(Number(item.id))) deselectJavs([item])
+      else selectJavs([item])
+    },
+    selectAllJavs: () => lists.jav.readAll(selectJavs, { index: true }),
+    deselectAllJavs: () => lists.jav.readAll(deselectJavs),
+    playAllJavs: (play) => lists.jav.readAll(play),
     javVideoDeletions: {},
     deleteJavVideos: async (id) => {
       const result = await deleteJavVideos(id)
@@ -30,6 +52,8 @@ export function createJavSlice({ set, get, lists }) {
     removeJavVideos: (id, videoIds) => {
       const removedVideos = new Set(videoIds.map(Number))
       set((state) => {
+        const selectedJavItems = new Map(state.selectedJavItems)
+        selectedJavItems.delete(Number(id))
         const selectedVideoIds = new Set(state.selectedVideoIds)
         const selectedVideoMeta = { ...state.selectedVideoMeta }
         for (const [key, meta] of Object.entries(selectedVideoMeta)) {
@@ -39,6 +63,7 @@ export function createJavSlice({ set, get, lists }) {
           }
         }
         return {
+          selectedJavItems,
           javVideoDeletions: {
             ...state.javVideoDeletions,
             [id]: [...(state.javVideoDeletions[id] || []), ...removedVideos],

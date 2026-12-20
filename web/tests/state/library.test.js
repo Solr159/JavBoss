@@ -245,3 +245,145 @@ test('a full work response clears omitted relationships while partial updates pr
   assert.equal(state.details.peek('jav', 2).series, undefined)
   assert.equal(store.getState().javItems[0].idols, undefined)
 })
+
+test('select all commits fresh links by location, including removals, in one update', async (t) => {
+  const rows = [
+    { id: 8, location_id: 88, jav_id: 22, jav: { id: 22, code: 'NEW' } },
+    { id: 8, location_id: 89, jav_id: null },
+  ]
+  const store = await setup(t, () => ({ items: rows, total: 2 }))
+  const stale = rows.map((row) => ({ ...row, jav_id: 11, jav: { id: 11, code: 'OLD' } }))
+  store.setState({ videos: stale, total: 2 })
+  store.getState().selectVideoPage()
+  store.setState({ videos: [] })
+  const updates = []
+  const stop = store.subscribe((state) =>
+    updates.push([
+      state.entities.location[88].jav_id,
+      state.selectedVideoMeta['loc:88'].jav_id,
+      state.entities.location[89].jav_id,
+      state.selectedVideoMeta['loc:89'].jav_id,
+    ])
+  )
+  await store.getState().selectAllVideos()
+  stop()
+  assert.deepEqual(updates, [[22, 22, null, null]])
+  assert.equal(store.getState().selectedVideoMeta['loc:88'].jav_code, 'NEW')
+})
+
+test('select all rejects a superseded query and respects a newer local link', async (t) => {
+  let release
+  const store = await setup(
+    t,
+    () =>
+      new Promise((resolve) => {
+        release = resolve
+      })
+  )
+  const row = { id: 2, location_id: 3, jav_id: 4 }
+  store.setState({ videos: [row], total: 1 })
+  const pending = store.getState().selectAllVideos()
+  store.getState().updateQuery({ searchTerm: 'new' })
+  release({ items: [{ ...row, jav_id: 5 }], total: 1 })
+  await pending
+  assert.equal(store.getState().selectedVideoIds.size, 0)
+  assert.equal(store.getState().entities.location[3].jav_id, 4)
+  const next = store.getState().selectAllVideos()
+  store.getState().acceptMediaResponse('video', [{ ...row, jav_id: 6 }])
+  release({ items: [{ ...row, jav_id: 5 }], total: 1 })
+  await next
+  assert.equal(store.getState().selectedVideoMeta['loc:3'].jav_id, 6)
+})
+
+test('idol label responses cannot claim unqueried profile or cover fields before the list arrives', async (t) => {
+  const [{ resolveJavIdols }] = await loadModules(t, ['features/jav/api.js'])
+  let release
+  const label = { id: 4, name: 'Name', aliases: ['Alias'] }
+  const store = await setup(t, (url) =>
+    url.pathname.endsWith('/resolve')
+      ? { items: [{ ...label, chinese_name: '', roman_name: '', height_cm: null, cover_code: '' }] }
+      : new Promise((resolve) => {
+          release = resolve
+        })
+  )
+  store.getState().updateQuery({ viewMode: 'jav', javTab: 'list', javIdolIds: [4] })
+  const state = store.getState()
+  const pending = state.loadJavs()
+  const labels = await resolveJavIdols([4])
+  state.acceptMediaResponse('idol', labels, state.entities)
+  assert.deepEqual(store.getState().entities.idol[4], label)
+  const profile = {
+    ...label,
+    chinese_name: '中文',
+    roman_name: 'Real',
+    height_cm: 168,
+    cover_code: 'ABC-001',
+  }
+  release({ items: [{ id: 1, idols: [profile] }], total: 1 })
+  await pending
+  assert.deepEqual(store.getState().javItems[0].idols[0], profile)
+})
+
+test('uncategorized JAV tag options do not inherit a previous category from embedded tags', async (t) => {
+  const tag = { id: 5, name: 'Tag' }
+  const store = await setup(t, () => [tag])
+  const categorized = { ...tag, category_id: 10 }
+  store.setState({ javTagOptions: [categorized], javItems: [{ id: 1, tags: [categorized] }] })
+  await store.getState().loadJavTags({ force: true })
+  assert.deepEqual(store.getState().javTagOptions, [tag])
+  store.setState({ javItems: [{ id: 2, tags: [categorized] }] })
+  assert.deepEqual(store.getState().javTagOptions, [tag])
+})
+
+test('ordinary paging releases previous files and sample images while retaining selection, detail and filter references', async (t) => {
+  const store = await setup(t, (url) => {
+    const id = 1 + Number(url.searchParams.get('offset'))
+    const item =
+      url.pathname === '/videos'
+        ? { id, location_id: id, filename: 'f' + id, jav_id: id }
+        : {
+            id,
+            title: 'w' + id,
+            sample_images: [{ thumbnail_url: 'url' + id }],
+            idols: [{ id, name: 'idol' + id }],
+          }
+    return { items: [item], total: 100 }
+  })
+  store.setState({ pageSize: 1, javPageSize: 1, javIdolIds: [4] })
+  for (let page = 1; page <= 100; page++) {
+    store.setState({ page, javPage: page })
+    const state = store.getState()
+    await state.loadJavs()
+    await state.loadVideos()
+    if (page === 1) state.selectVideoPage()
+    if (page === 2) state.selectJavs(store.getState().javItems)
+    if (page === 3) state.details.remember('jav', store.getState().javItems[0])
+  }
+  const state = store.getState()
+  assert.deepEqual(Object.keys(state.entities.location), ['1', '100'])
+  assert.deepEqual(Object.keys(state.entities.jav), ['1', '2', '3', '100'])
+  assert.deepEqual(Object.keys(state.entities.idol), ['1', '2', '3', '4', '100'])
+  state.clearSelection()
+  state.clearJavSelection()
+  store.setState({ videos: [], javItems: [], directories: [{ id: 4, enabled: true }] })
+  assert.deepEqual(Object.keys(store.getState().entities.location), [])
+  assert.deepEqual(Object.keys(store.getState().entities.jav), [])
+  assert.deepEqual(Object.keys(store.getState().entities.idol), ['4'])
+})
+
+test('detail eviction releases old profiles but keeps a mounted detail until it closes', async (t) => {
+  const store = await setup(t, (url) => ({
+    id: Number(url.pathname.split('/').pop()),
+    name: 'Name',
+  }))
+  const { details } = store.getState()
+  const close = details.retain('idol', { id: 1 })
+  for (let id = 1; id <= 132; id++) await details.load('idol', { id })
+  assert.equal(details.peek('idol', 1), undefined)
+  assert.equal(store.getState().entities.idol[1].name, 'Name')
+  assert.equal(store.getState().entities.idol[2], undefined)
+  close()
+  await details.load('idol', { id: 133 })
+  assert.equal(store.getState().entities.idol[1], undefined)
+  assert.equal(Object.keys(store.getState().entities.idol).length, 128)
+})

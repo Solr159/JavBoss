@@ -21,7 +21,6 @@ function createBaseAppState(set, get) {
   const lists = createListResources({ set, get })
   const invalidateDirectoryScopedRequests = () => {
     Object.values(lists).forEach((list) => list.invalidate())
-    get().details.invalidate()
     get().invalidateTagRequests()
     get().invalidateFavoriteRequests()
   }

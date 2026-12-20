@@ -9,6 +9,8 @@ export function createListResource({
   key,
   fetcher,
   indexRows,
+  keyOf,
+  batchLimit,
   random = () => false,
   errorMessage = (error) => error.message,
   hasNextField,
@@ -209,5 +211,57 @@ export function createListResource({
     }
   }
 
-  return { load, loadMore, invalidate, reconcile, select }
+  // Publish the whole selection and its entity snapshot together. A refresh,
+  // scope change or superseding query retires the entire multi-page read.
+  async function readAll(consume, { index = false } = {}) {
+    const started = get()
+    const request = { generation, key: key(started) }
+    const valid = () => isCurrent(request) && active(get()) === active(started)
+    const items = await fetchAllRows(fetcher, {
+      items: started[fields.items],
+      total: started[fields.total],
+      random: random(started),
+      query: query(started),
+      keyOf,
+      batchLimit,
+      isCurrent: valid,
+    })
+    if (!items || !valid()) return
+    const indexed = index && !random(started) ? indexRows(items, started) : undefined
+    return consume(items, indexed?.entities)
+  }
+  return { load, loadMore, invalidate, reconcile, select, readAll }
+}
+
+export async function fetchAllRows(
+  fetcher,
+  {
+    items,
+    total,
+    random,
+    query,
+    keyOf = (item) => item.id,
+    isCurrent = () => true,
+    batchLimit = () => 500,
+  }
+) {
+  if (random) return items || []
+
+  const result = new Map()
+  let expectedTotal = Math.max(0, Number(total) || 0)
+  let offset = 0
+  while (offset < expectedTotal) {
+    const response = await fetcher({ ...query, limit: batchLimit(expectedTotal - offset), offset })
+    if (!isCurrent()) return null
+    const batch = Array.isArray(response?.items) ? response.items : []
+    for (const item of batch) {
+      if (Number(item?.id) > 0) result.set(keyOf(item), item)
+    }
+    if (Number.isFinite(Number(response?.total))) {
+      expectedTotal = Math.max(0, Number(response.total))
+    }
+    if (batch.length === 0) break
+    offset += batch.length
+  }
+  return Array.from(result.values())
 }

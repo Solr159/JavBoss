@@ -16,6 +16,38 @@ import { normalizeVideoSort } from '@/constants/video'
 import { videoQueryKey } from '@/query/listQueries'
 
 export function createVideoSlice({ set, get, lists }) {
+  function selectVideos(items, entities = get().entities) {
+    const selectedVideoIds = new Set(get().selectedVideoIds)
+    const selectedVideoMeta = { ...get().selectedVideoMeta }
+    let count = 0
+    for (const row of items) {
+      const key = videoSelectionKey(row)
+      if (!key || !(row.id > 0)) continue
+      const video = resolveEntity(entities, 'video', row)
+      selectedVideoIds.add(key)
+      selectedVideoMeta[key] = {
+        label: video.filename || video.path || '#' + video.id,
+        video_id: video.id,
+        location_id: video.location_id || null,
+        jav_id: video.jav_id || null,
+        jav_code: video.jav?.code || video.locations?.[0]?.jav?.code || '',
+      }
+      count++
+    }
+    if (count) set({ entities, selectedVideoIds, selectedVideoMeta })
+    return count
+  }
+  function deselectVideos(items) {
+    const selectedVideoIds = new Set(get().selectedVideoIds)
+    const selectedVideoMeta = { ...get().selectedVideoMeta }
+    for (const row of items) {
+      const key = videoSelectionKey(row)
+      selectedVideoIds.delete(key)
+      delete selectedVideoMeta[key]
+    }
+    set({ selectedVideoIds, selectedVideoMeta })
+  }
+
   // Scrape settings belong to the content, even for copies on other pages.
   function publishScrape(ids, override, manual) {
     const state = get()
@@ -258,26 +290,14 @@ export function createVideoSlice({ set, get, lists }) {
         page: 1,
       }),
     toggleSelectVideo: (video) => {
-      const key = videoSelectionKey(video)
-      if (!video || !video.id || !key) return
-      const label = video.filename || video.path || `#${video.id}`
-      const setIds = new Set(get().selectedVideoIds)
-      const meta = { ...get().selectedVideoMeta }
-      if (setIds.has(key)) {
-        setIds.delete(key)
-        delete meta[key]
-      } else {
-        setIds.add(key)
-        meta[key] = {
-          label,
-          video_id: video.id,
-          location_id: video.location_id || null,
-          jav_id: video.jav_id || null,
-          jav_code: video.jav?.code || video.locations?.[0]?.jav?.code || '',
-        }
-      }
-      set({ selectedVideoIds: setIds, selectedVideoMeta: meta })
+      if (get().selectedVideoIds.has(videoSelectionKey(video))) deselectVideos([video])
+      else selectVideos([video])
     },
+    selectVideoPage: () => selectVideos(get().videos),
+    deselectVideoPage: () => deselectVideos(get().videos),
+    selectAllVideos: () => lists.video.readAll(selectVideos, { index: true }),
+    deselectAllVideos: () => lists.video.readAll(deselectVideos),
+    playAllVideos: (play) => lists.video.readAll(play),
     clearSelection: () => set({ selectedVideoIds: new Set(), selectedVideoMeta: {} }),
     setSortOrder: (order) => {
       const normalized = normalizeVideoSort(order)

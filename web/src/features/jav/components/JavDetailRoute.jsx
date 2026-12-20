@@ -1,13 +1,12 @@
 import { preferChineseTitle } from '@/features/jav/titleTranslation'
 import useJavFavoriteCount from '@/features/favorites/hooks/useJavFavoriteCount'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useMediaItem } from '@/state/entities/useMediaItem'
+import { useEffect, useMemo } from 'react'
+import { useMediaDetail } from '@/query/useMediaDetail'
 import AppModal from '@/shared/ui/AppModal'
 import JavDetail from '@/features/jav/components/JavDetail'
 import useJavPreviews from '@/features/jav/hooks/useJavPreviews'
 import useJavPresentation from '@/features/jav/hooks/useJavPresentation'
 import { useStore } from '@/store'
-import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 import useDocumentTitle from '@/shared/hooks/useDocumentTitle'
 import { buildJavDetailPageTitle } from '@/navigation/pageTitle'
@@ -22,21 +21,8 @@ export default function JavDetailRoute({
   onClose,
   ...actions
 }) {
-  const [snapshot, setItem] = useState(initialItem)
-  const item = useMediaItem('jav', snapshot)
-  const details = useStore((state) => state.details)
-  const revision = useStore((state) => state.detailRevisions.jav)
-  const [openingRevision] = useState(revision)
-  const [error, setError] = useState('')
+  const { item, error } = useMediaDetail('jav', itemId, initialItem)
   const deletedVideoIds = useStore((state) => state.javVideoDeletions[itemId])
-  const listedItem = useStore((state) =>
-    state.javItems?.find((entry) => Number(entry.id) === itemId)
-  )
-  const updateItem = useCallback((updated) => {
-    if (!updated?.id) return
-    setItem(updated)
-  }, [])
-
   const favoriteCount = useJavFavoriteCount('jav', item)
   const detailItem = useMemo(
     () =>
@@ -58,27 +44,6 @@ export default function JavDetailRoute({
   useEffect(() => {
     if (detailItem) onLoaded(detailItem)
   }, [detailItem, onLoaded])
-
-  useEffect(() => {
-    if (listedItem) updateItem(listedItem)
-  }, [listedItem, updateItem])
-
-  useEffect(() => {
-    // The card already contains full details. Only direct links/reloads need a request.
-    if (listedItem || (initialItem && revision === openingRevision)) return undefined
-    let cancelled = false
-    details
-      .load('jav', { id: itemId })
-      .then((loaded) => {
-        if (!cancelled) updateItem(loaded)
-      })
-      .catch((err) => {
-        if (!cancelled) setError(getErrorMessage(err))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [initialItem, itemId, listedItem, updateItem, details, revision, openingRevision])
 
   if (!item)
     return (

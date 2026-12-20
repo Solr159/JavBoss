@@ -858,7 +858,13 @@ export async function resolveJavIdols(ids = []) {
         throw await apiError(res)
       }
       const data = await res.json()
-      return Array.isArray(data?.items) ? data.items : []
+      // The label endpoint serializes a summary, but only queries names and aliases.
+      // Other fields contain zero values that must never replace a profile.
+      return (Array.isArray(data?.items) ? data.items : []).map(({ id, name, aliases }) => ({
+        id,
+        name,
+        aliases: aliases ?? [],
+      }))
     })
     .finally(() => {
       javIdolResolveInFlight.delete(key)

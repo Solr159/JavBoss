@@ -1,3 +1,5 @@
+import { directoryScopeKey } from '@/query/listQueries'
+
 // Query rows own counts, ordering, samples and visibility. Only fields shared
 // across queries belong here. File identity and content identity are distinct.
 const fields = {
@@ -45,7 +47,9 @@ const fields = {
   ],
   location: ['video_id', 'filename', 'path', 'directory_id', 'modified_at', 'jav_id'],
   tag: ['name'],
-  javTag: ['name', 'simplified_name', 'category_id', 'is_user'],
+  // Category and usage belong to the tag options response. The default
+  // category is represented by an omitted category_id.
+  javTag: ['name', 'simplified_name', 'is_user'],
 }
 const relations = {
   jav: {
@@ -200,6 +204,64 @@ export function withoutLocations(entities, remove) {
   return { ...entities, location }
 }
 
+// Follow canonical links as well as embedded query-only rows (e.g. a work's
+// visible files). Selections and details can outlive the page they came from.
+function pruneEntities(state) {
+  const { entities, navigation, details } = state
+  const live = Object.fromEntries(Object.keys(fields).map((type) => [type, new Set()]))
+  function keep(type, id) {
+    id = Number(id)
+    if (!(id > 0) || live[type].has(id)) return
+    live[type].add(id)
+    const entity = entities[type][id]
+    if (entity) walk(type, entity)
+  }
+  function walk(type, row) {
+    if (type === 'video') keep('location', row.location_id)
+    if (type === 'series') keep('studio', row.studio_id)
+    for (const [key, child] of Object.entries(relations[type] || {})) {
+      const value = row[key]
+      if (Array.isArray(value)) {
+        for (const item of value) visit(child, item)
+      } else if (value) visit(child, value)
+    }
+  }
+  function visit(type, item) {
+    if (!item?.id) return
+    keep(type, item.id)
+    walk(type, item)
+  }
+  for (const [key, type] of Object.entries(listTypes)) {
+    for (const row of state[key]) visit(type, row)
+  }
+  for (const row of state.selectedJavItems.values()) visit('jav', row)
+  for (const meta of Object.values(state.selectedVideoMeta)) {
+    keep('video', meta?.video_id)
+    keep('location', meta?.location_id)
+  }
+  details.visitReferences(visit)
+  const query = navigation.pages['jav-list']
+  for (const id of query.idolIds) keep('idol', id)
+  keep('studio', query.studioId)
+  keep('series', query.seriesId)
+  for (const pin of Object.values(navigation.pins['jav-list'] || {})) {
+    for (const id of pin.javIdolIds || []) keep('idol', id)
+    keep('studio', pin.javStudioId)
+    keep('series', pin.javSeriesId)
+  }
+
+  let result = entities
+  for (const [type, table] of Object.entries(entities)) {
+    const ids = Object.keys(table)
+    if (ids.every((id) => live[type].has(Number(id)))) continue
+    if (result === entities) result = { ...entities }
+    const retained = {}
+    for (const id of ids) if (live[type].has(Number(id))) retained[id] = table[id]
+    result[type] = retained
+  }
+  return result
+}
+
 // Keep the public list shape used by the existing query/navigation adapters.
 // All data-bearing writes publish the entity index and its projections together.
 export const withLibraryEntities = (createState) => (set, get, api) => {
@@ -210,7 +272,21 @@ export const withLibraryEntities = (createState) => (set, get, api) => {
     const inputs = Object.keys(listTypes).filter(
       (key) => Array.isArray(patch[key]) && patch[key] !== state[key]
     )
-    if (!inputs.length && entities === state.entities) return set(patch, replace)
+    const scopeChanged = patch.directories && directoryScopeKey(patch) !== directoryScopeKey(state)
+    if (scopeChanged) state.details.invalidate()
+    // Avoid a full reachability pass for individual edits and streaming translations.
+    const collect =
+      scopeChanged ||
+      state.details.needsPruning ||
+      patch.selectedJavItems?.size < state.selectedJavItems.size ||
+      patch.selectedVideoIds?.size < state.selectedVideoIds.size ||
+      inputs.some(
+        (key) =>
+          state[key].length &&
+          (patch[key].length <= state[key].length ||
+            !state[key].every((row, i) => patch[key][i] === row))
+      )
+    if (!inputs.length && entities === state.entities && !collect) return set(patch, replace)
     if (inputs.length && !patch.entities) {
       const batch = entityBatch(entities)
       for (const key of inputs) {
@@ -228,6 +304,7 @@ export const withLibraryEntities = (createState) => (set, get, api) => {
       )
       if (projected !== rows) update[key] = projected
     }
+    if (collect) update.entities = pruneEntities({ ...state, ...update })
     set(update, replace)
   }
   return createState(write, get, api)

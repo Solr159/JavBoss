@@ -1,13 +1,11 @@
 import { getJavDisplayTitle } from '@/utils/jav'
 import { preferChineseTitle } from '@/features/jav/titleTranslation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchJavs } from '@/features/jav/api'
 import { resolveEntity } from '@/state/entities/library'
-import { resolveJavSort } from '@/constants/jav'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
-import { collectJavVideos, fetchAllJavItems, javBulkQuery } from '@/utils/javSelection'
+import { collectJavVideos } from '@/utils/javSelection'
 
 export default function useJavSelection({
   items,
@@ -17,22 +15,7 @@ export default function useJavSelection({
   showToast,
   showError,
 }) {
-  const [selection, setSelection] = useState(() => new Map())
-  useEffect(
-    () =>
-      useStore.subscribe((state, previous) => {
-        if (state.javVideoDeletions === previous.javVideoDeletions) return
-        setSelection(
-          (current) =>
-            new Map(
-              [...current].filter(
-                ([id]) => state.javVideoDeletions[id] === previous.javVideoDeletions[id]
-              )
-            )
-        )
-      }),
-    []
-  )
+  const selection = useStore((state) => state.selectedJavItems)
   const [opsOpen, setOpsOpen] = useState(false)
   const [metadataOpen, setMetadataOpen] = useState(false)
   const [metadataError, setMetadataError] = useState('')
@@ -86,7 +69,7 @@ export default function useJavSelection({
 
   const clear = () => {
     if (actionRef.current) return
-    setSelection(new Map())
+    useStore.getState().clearJavSelection()
     setOpsOpen(false)
     setTagsOpen(false)
     setTagChoices([])
@@ -94,55 +77,13 @@ export default function useJavSelection({
 
   const remove = (id) => {
     if (actionRef.current) return
-    setSelection((current) => {
-      const next = new Map(current)
-      next.delete(Number(id))
-      return next
-    })
+    useStore.getState().deselectJavs([{ id }])
   }
 
   const toggle = useCallback((item) => {
-    const id = Number(item?.id)
-    if (actionRef.current || !Number.isFinite(id) || id <= 0) return
-    setSelection((current) => {
-      const next = new Map(current)
-      if (next.has(id)) next.delete(id)
-      else next.set(id, item)
-      return next
-    })
+    if (actionRef.current || !(Number(item?.id) > 0)) return
+    useStore.getState().toggleSelectJav(item)
   }, [])
-
-  const selectItems = (list) => {
-    const entries = new Map(
-      (list || []).filter((item) => Number(item?.id) > 0).map((item) => [Number(item.id), item])
-    )
-    setSelection((current) => {
-      const next = new Map(current)
-      for (const [id, item] of entries) {
-        next.set(id, item)
-      }
-      return next
-    })
-    return entries.size
-  }
-
-  const deselectItems = (list) => {
-    setSelection((current) => {
-      const next = new Map(current)
-      for (const item of list) next.delete(Number(item?.id))
-      return next
-    })
-  }
-
-  const fetchAll = () => {
-    const state = useStore.getState()
-    return fetchAllJavItems(fetchJavs, {
-      items: state.javItems,
-      total: state.javTotal,
-      random: state.javRandomMode,
-      query: javBulkQuery(state, resolveJavSort(state).sort),
-    })
-  }
 
   const playItems = async (list) => {
     const { videos, skipped } = collectJavVideos(list)
@@ -163,10 +104,10 @@ export default function useJavSelection({
     }
   }
 
-  const play = (getItems) => {
+  const play = (start) => {
     if (!bulkPlaybackEnabled) return
     if (!ensurePlayAvailable()) return
-    return runAction('play', async () => playItems(await getItems()))
+    return runAction('play', start)
   }
 
   const applyTags = () =>
@@ -290,25 +231,25 @@ export default function useJavSelection({
     applyFavorites,
     selectPage: () =>
       runAction('select', () => {
-        const count = selectItems(items)
+        const count = useStore.getState().selectJavs(items)
         if (count > 0) {
           showToast(zh(`已选择本页 ${count} 部 JAV`, `Selected ${count} JAV items on this page`))
         }
       }),
     deselectPage: () => {
       if (actionRef.current) return
-      deselectItems(items)
+      useStore.getState().deselectJavs(items)
     },
     selectAll: () =>
       runAction('select', async () => {
-        const count = selectItems(await fetchAll())
+        const count = await useStore.getState().selectAllJavs()
         if (count > 0) {
           showToast(zh(`已选择全部 ${count} 部 JAV`, `Selected all ${count} JAV items`))
         }
       }),
-    deselectAll: () => runAction('select', async () => deselectItems(await fetchAll())),
-    playPage: () => play(() => items),
-    playAll: () => play(fetchAll),
-    playSelected: () => play(() => selectedItems),
+    deselectAll: () => runAction('select', () => useStore.getState().deselectAllJavs()),
+    playPage: () => play(() => playItems(items)),
+    playAll: () => play(() => useStore.getState().playAllJavs(playItems)),
+    playSelected: () => play(() => playItems(selectedItems)),
   }
 }
