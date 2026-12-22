@@ -1,4 +1,5 @@
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import ReplayOutlinedIcon from '@mui/icons-material/ReplayOutlined'
 import { Pagination, useMediaQuery } from '@mui/material'
 import {
   createContext,
@@ -74,20 +75,16 @@ const names = {
   canceled: ['已取消', 'Canceled'],
   not_found: ['未找到', 'Not found'],
   manual: ['手动扫描', 'Manual scan'],
-  automatic: ['自动扫描', 'Automatic scan'],
   scan: ['目录扫描', 'Scan'],
   retry: ['重试', 'Retry'],
 }
 const label = (k) => (Object.hasOwn(names, k) ? zh(...names[k]) : k)
-const filters = [
-  '',
-  ...activeScrapeStatuses,
-  'success',
-  'partial',
-  'unmatched',
-  'failed',
-  'skipped',
-  'canceled',
+const filterGroups = [
+  { title: zh('处理中', 'In progress'), statuses: activeScrapeStatuses },
+  {
+    title: zh('已处理', 'Processed'),
+    statuses: ['success', 'partial', 'failed', 'unmatched', 'skipped', 'canceled'],
+  },
 ]
 const button =
   'rounded-md border px-2 py-0.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-40 dark:border-ui-border dark:hover:bg-ui-hover'
@@ -372,6 +369,11 @@ function TaskSteps({ task, steps, shared }) {
               </span>
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-medium">
                 <span>{stepTitle(s.name)}</span>
+                {s.reused && (
+                  <span className="text-[11px] text-zinc-500 dark:text-ui-secondary">
+                    {zh('上次结果', 'Previous result')}
+                  </span>
+                )}
                 {isShared && (
                   <span className="rounded bg-blue-100 px-1 text-[11px] text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">
                     {zh('共享', 'Shared')}
@@ -460,7 +462,7 @@ const TaskRow = memo(function TaskRow({
   )
 })
 
-export default function ScrapeTasks({ directoryId }) {
+export default function ScrapeTasks({ directoryId, directoryMissing }) {
   const scan = useRef()
   const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')
@@ -573,6 +575,25 @@ export default function ScrapeTasks({ directoryId }) {
   const unfinished = activeScrapeStatuses.reduce((sum, key) => sum + (counts[key] || 0), 0)
   const done = total - unfinished - (counts.canceled || 0)
   const active = page?.scan?.status === 'running'
+  const filterButton = (key) => {
+    const count = key ? counts[key] || 0 : total
+    return (
+      <button
+        type="button"
+        key={key}
+        aria-pressed={status === key}
+        className="inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-zinc-100 px-2 text-[11px] font-medium hover:bg-zinc-200 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:bg-ui-hover dark:hover:border-zinc-500 dark:aria-pressed:border-blue-400 dark:aria-pressed:bg-ui-blue-hover dark:aria-pressed:text-blue-300"
+        onClick={() => filter(key)}
+      >
+        {key ? label(key) : zh('全部', 'All')}{' '}
+        <span
+          className={'font-semibold tabular-nums ' + (status === key ? '' : tone(count ? key : ''))}
+        >
+          {count}
+        </span>
+      </button>
+    )
+  }
   const notices = (
     <>
       {offline && (
@@ -590,8 +611,8 @@ export default function ScrapeTasks({ directoryId }) {
       {notices}
       {page && (
         <TaskClock active={active || page.tasks?.some((t) => t.started && !t.finished)}>
-          <section className="shrink-0 space-y-1.5 rounded-lg border px-2.5 py-2 text-xs dark:border-ui-border">
-            <div className="flex min-h-6 items-center gap-2 sm:gap-3">
+          <section className="flex shrink-0 flex-wrap items-end gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2 text-xs dark:border-ui-border">
+            <div className="flex min-h-[22px] w-full items-center gap-2 sm:gap-3">
               {page.scan?.id > 0 && (
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
                   <strong>
@@ -627,37 +648,56 @@ export default function ScrapeTasks({ directoryId }) {
               )}
             </div>
             <progress
-              className="block h-1.5 w-full appearance-none overflow-hidden rounded-full border-0 bg-zinc-200 text-blue-700 dark:bg-zinc-700 dark:text-sky-400 [&::-moz-progress-bar]:bg-current [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-current"
+              className="block h-1 w-full appearance-none overflow-hidden rounded-full border-0 bg-zinc-200 text-blue-700 dark:bg-zinc-700 dark:text-sky-400 [&::-moz-progress-bar]:bg-current [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-current"
               value={done}
               max={total || 1}
               aria-label={zh('进度', 'Progress')}
             />
             {page.scan?.status === 'failed' && page.scan.error && (
-              <p className="break-all text-red-500">{page.scan.error}</p>
+              <p className="w-full break-all text-red-500">{page.scan.error}</p>
             )}
+            <div className="hidden items-center gap-3 lg:flex [@media(max-height:550px)]:hidden">
+              {filterButton('')}
+              <div className="min-w-0 space-y-1.5 border-l pl-3 dark:border-ui-border">
+                {filterGroups.map(({ title, statuses }) => (
+                  <div
+                    key={title}
+                    role="group"
+                    aria-label={title}
+                    className="flex items-center gap-2"
+                  >
+                    <span className="w-16 shrink-0 whitespace-nowrap text-[11px] font-medium text-zinc-500 dark:text-ui-secondary">
+                      {title}
+                    </span>
+                    <div className="flex flex-wrap gap-2">{statuses.map(filterButton)}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
             {page.scan?.id > 0 && !active && (counts.failed > 0 || counts.partial > 0) && (
-              <p role="status" className={tone('partial')}>
-                {zh(
-                  '上次扫描有任务失败或仅部分成功，可重新扫描此目录以重试。',
-                  'Some tasks failed or only partially succeeded. Rescan this directory to retry.'
-                )}
-              </p>
-            )}
-            <div className="hidden flex-wrap gap-1 lg:flex [@media(max-height:550px)]:hidden">
-              {filters.map((k) => (
+              <div className="ml-auto flex items-center gap-2 text-[11px]">
+                <p role="status" className={tone('partial')}>
+                  {zh(
+                    `${counts.partial || 0} 个任务部分成功，${counts.failed || 0} 个失败`,
+                    `${counts.partial || 0} partial, ${counts.failed || 0} failed`
+                  )}
+                </p>
                 <button
                   type="button"
-                  key={k}
-                  aria-pressed={status === k}
-                  className={
-                    button + ' !text-[11px] aria-pressed:border-blue-500 aria-pressed:text-blue-500'
+                  className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-ui-primary bg-transparent px-2 font-semibold text-ui-primary-hover enabled:hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300 dark:enabled:hover:bg-ui-blue-hover"
+                  disabled={directoryMissing || busy || unfinished > 0}
+                  title={
+                    directoryMissing
+                      ? zh('目录缺失，无法重试', 'Directory missing, cannot retry')
+                      : undefined
                   }
-                  onClick={() => filter(k)}
+                  onClick={() => action('scans/' + page.scan.id + '/retry')}
                 >
-                  {label(k) || zh('全部', 'All')} {k ? counts[k] || 0 : total}
+                  <ReplayOutlinedIcon sx={{ fontSize: 13 }} />
+                  {zh('全部重试', 'Retry all')}
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
           </section>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <select
@@ -666,10 +706,17 @@ export default function ScrapeTasks({ directoryId }) {
               value={status}
               onChange={(e) => filter(e.target.value)}
             >
-              {filters.map((k) => (
-                <option key={k} value={k}>
-                  {label(k) || zh('全部', 'All')} {k ? counts[k] || 0 : total}
-                </option>
+              <option value="">
+                {zh('全部', 'All')} {total}
+              </option>
+              {filterGroups.map(({ title, statuses }) => (
+                <optgroup key={title} label={title}>
+                  {statuses.map((key) => (
+                    <option key={key} value={key}>
+                      {label(key)} {counts[key] || 0}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             <input

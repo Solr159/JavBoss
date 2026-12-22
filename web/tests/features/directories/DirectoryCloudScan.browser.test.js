@@ -11,7 +11,7 @@ test(
     const settings = `document.querySelector('aside button[aria-label="Settings"]')`
     await waitFor(`${settings} && window.testStore.getState().config.video_page_size`)
     await evaluate(`{
-      window.cloudDirectories = [{ id: 1, path: '/videos', enabled: true, cloud_scan_mode: false, auto_scan_enabled: true }];
+      window.cloudDirectories = [{ id: 1, path: '/videos', enabled: true, cloud_scan_mode: false }];
       window.cloudRequests = [];
       const originalFetch = window.fetch;
       window.fetch = async (input, init = {}) => {
@@ -64,8 +64,8 @@ test(
     await waitFor(`${selectDirectory} && !${selectDirectory}.disabled`)
     await evaluate(`${selectDirectory}.click()`)
     await waitFor(scanModal)
+    assert.equal(await evaluate(`${scanModal}.querySelectorAll('input').length`), 1)
     assert.equal(await evaluate(`Boolean(${selectDirectory})`), false)
-    assert.equal(await evaluate(`document.querySelector('#directory-auto-scan').checked`), false)
     assert.equal(await evaluate(`${scanModal}.contains(document.activeElement)`), true)
     assert.equal(await evaluate('window.cloudRequests.length'), 0)
     await command('Input.dispatchKeyEvent', {
@@ -85,20 +85,10 @@ test(
     assert.equal(await evaluate('window.cloudRequests.length'), 0)
     await evaluate(`${button('Save')}.click()`)
     await waitFor(scanSwitch)
-    assert.equal(await evaluate(`document.querySelector('#directory-auto-scan').checked`), false)
-    await evaluate(`document.querySelector('#directory-auto-scan').click()`)
-    await waitFor(`${scanModal}.querySelector('input[type="number"]')`)
-    await evaluate(`{
-      const interval = ${scanModal}.querySelector('input[type="number"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(interval, '30');
-      interval.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('#directory-auto-scan').click();
-      document.querySelector('label[for="directory-cloud-scan"]').click();
-      window.failCloudCreate = true;
-    }`)
-    await waitFor(
-      `${scanSwitch}.checked && !document.querySelector('#directory-auto-scan').checked`
+    await evaluate(
+      `document.querySelector('label[for="directory-cloud-scan"]').click(); window.failCloudCreate=true`
     )
+    await waitFor(`${scanSwitch}.checked`)
     assert.equal(await evaluate('window.cloudRequests.length'), 0)
     await evaluate(`${scanModal}.querySelector('button[type="submit"]').click()`)
     await waitFor(`${scanModal}.querySelector('[role="alert"]')`)
@@ -112,15 +102,13 @@ test(
     assert.deepEqual(await evaluate('window.cloudRequests.at(-1)'), {
       path: '/cloud',
       cloud_scan_mode: true,
-      auto_scan_enabled: false,
-      auto_scan_interval_minutes: 30,
     })
     const edit = `document.querySelector('button[aria-label="Edit scan settings"]')`
     for (const expected of [true, false]) {
       await evaluate(`${edit}.click()`)
       await waitFor(scanSwitch)
       assert.equal(await evaluate(`${scanSwitch}.checked`), !expected)
-      assert.equal(await evaluate(`document.querySelector('#directory-auto-scan').checked`), true)
+      assert.equal(await evaluate(`${scanModal}.querySelectorAll('input').length`), 1)
       await evaluate(`${scanSwitch}.focus()`)
       await command('Input.dispatchKeyEvent', {
         type: 'keyDown',

@@ -20,7 +20,7 @@ func TestBackgroundJobsRejectCanceledApplication(t *testing.T) {
 	cancel()
 	dir := models.Directory{ID: 1, Path: t.TempDir()}
 	for name, start := range map[string]func() error{
-		"manual scan":                 func() error { return StartManualDirectoryScan(dir) },
+		"manual scan":                 func() error { return StartManualDirectoryScan(dir, false) },
 		"scan after directory update": func() error { _, err := ScanDirectory(Context(), dir); return err },
 		"directory processing":        func() error { return StartDirectoryProcessing(context.Background(), dir, "", "", false, "", false) },
 	} {

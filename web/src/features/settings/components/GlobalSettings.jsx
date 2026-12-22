@@ -86,8 +86,8 @@ export default function GlobalSettings({ onToast, open, onClose, initialSection 
         onToast(zh('目录任务已启动', 'Directory task started'), 4000)
         return result
       }}
-      onScanDirectory={async (id) => {
-        const result = await scanDirectory(id)
+      onScanDirectory={async (id, skipExistingEnrichment) => {
+        const result = await scanDirectory(id, skipExistingEnrichment)
         await loadDirectories()
         onToast(zh('目录扫描已启动', 'Directory scan started'), 4000)
         return result

@@ -16,16 +16,11 @@ export async function fetchDirectories() {
   return res.json()
 }
 
-export async function createDirectory({
-  path,
-  cloud_scan_mode = false,
-  auto_scan_enabled,
-  auto_scan_interval_minutes,
-}) {
+export async function createDirectory({ path, cloud_scan_mode = false }) {
   const res = await fetchLibraryMutation('/directories', {
     method: 'POST',
     headers: jsonHeaders,
-    body: JSON.stringify({ path, cloud_scan_mode, auto_scan_enabled, auto_scan_interval_minutes }),
+    body: JSON.stringify({ path, cloud_scan_mode }),
   })
   if (!res.ok) {
     throw await apiError(res)
@@ -92,9 +87,11 @@ export async function processDirectory(
   return res.json()
 }
 
-export async function scanDirectory(id) {
+export async function scanDirectory(id, skipExistingEnrichment = false) {
   const res = await apiFetch(`/directories/${id}/scan`, {
     method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ skip_existing_enrichment: skipExistingEnrichment }),
   })
   if (!res.ok) {
     throw await apiError(res)

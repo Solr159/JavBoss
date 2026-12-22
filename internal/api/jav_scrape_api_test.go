@@ -308,3 +308,62 @@ func TestUpdateVideoJavScrapeSettingsBatch(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryScanReprocessesSharedEnrichmentAndFileFailures(t *testing.T) {
+	conn := javEditTestDB(t)
+	router := gin.New()
+	scrapeRoutes(router)
+	dir := models.Directory{Path: t.TempDir(), LastScanID: 17, ScrapeStatus: "completed"}
+	movie := models.Jav{Code: "ABC-001"}
+	video := models.Video{Fingerprint: "shared"}
+	skipped := models.Video{Fingerprint: "skip", JavScrapeOverride: models.JavScrapeOverrideSkip}
+	for _, row := range []any{&dir, &movie, &video, &skipped} {
+		if err := conn.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := db.Default()
+	if err := store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Status: "partial", Finished: 1, Steps: []models.JavScrapeStep{{Name: "series", Status: "failed", Reused: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	for index := range 3 {
+		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: fmt.Sprintf("ABC-001-CD%d.mp4", index+1), JavID: &movie.ID}
+		file := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: 17, Sequence: int64(index + 1), JavID: movie.ID, Status: "success", Finished: 1}
+		if index == 2 {
+			loc.VideoID, loc.JavID = skipped.ID, nil
+			file.JavID, file.Status = 0, "failed"
+		}
+		if err := conn.Create(&loc).Error; err != nil {
+			t.Fatal(err)
+		}
+		file.LocationID = loc.ID
+		if err := store.QueueScrape(&file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/jav/scrape/scans/17/retry", nil))
+	var result struct {
+		Count int `json:"count"`
+	}
+	if response.Code != http.StatusAccepted || json.Unmarshal(response.Body.Bytes(), &result) != nil || result.Count != 3 {
+		t.Fatalf("retry: %d %s", response.Code, response.Body)
+	}
+	for end := time.Now().Add(5 * time.Second); ; {
+		page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Counts["success"] == 2 && page.Counts["skipped"] == 1 {
+			job, err := store.MovieTask(t.Context(), movie.ID)
+			if err != nil || job.Status != "success" || len(job.Steps) != 5 || job.Steps[2].Reused || job.Steps[2].SkipReason != "undated" {
+				t.Fatalf("movie result: %+v %v", job, err)
+			}
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("retry did not finish: %+v", page)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

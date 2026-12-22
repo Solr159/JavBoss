@@ -142,7 +142,8 @@ func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFile
 	if file.JavID == 0 {
 		return nil, errors.New("missing movie ID")
 	}
-	key := fmt.Sprintf("movie:%d", file.JavID)
+	// 手动重试和完整扫描不能订阅只复用历史结果的任务。不同模式仍按影片锁串行写入。
+	key := fmt.Sprintf("movie:%d:%t", file.JavID, batch.SkipExistingEnrichment)
 	job := models.JavScrapeMovieTask{JavID: file.JavID, Code: file.Code}
 	shared := batch.subscribe(ctx, key, &job, nil)
 	advance := func(stage string, reached <-chan struct{}) error {

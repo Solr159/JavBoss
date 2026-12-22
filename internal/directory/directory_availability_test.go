@@ -71,10 +71,10 @@ func TestRefreshDirectoryAvailability(t *testing.T) {
 				t.Fatal(err)
 			}
 			// GORM applies true defaults on insert; explicitly disable both settings.
-			if err := database.Model(&dir).Updates(map[string]any{"enabled": false, "auto_scan_enabled": false}).Error; err != nil {
+			if err := database.Model(&dir).Updates(map[string]any{"enabled": false}).Error; err != nil {
 				t.Fatal(err)
 			}
-			dir.Enabled, dir.AutoScanEnabled = false, false
+			dir.Enabled = false
 			video := models.Video{Fingerprint: tc.name}
 			if err := database.Create(&video).Error; err != nil {
 				t.Fatal(err)
@@ -105,7 +105,7 @@ func TestRefreshDirectoryAvailability(t *testing.T) {
 			if stored.Missing != tc.wantMissing {
 				t.Fatalf("missing = %t, want %t", stored.Missing, tc.wantMissing)
 			}
-			if stored.Enabled || stored.AutoScanEnabled || stored.IsDelete != dir.IsDelete || stored.LastScanSummary != dir.LastScanSummary {
+			if stored.Enabled || stored.IsDelete != dir.IsDelete || stored.LastScanSummary != dir.LastScanSummary {
 				t.Fatalf("availability check changed directory settings or scan summary: %+v", stored)
 			}
 			if err := database.First(&location, location.ID).Error; err != nil {

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -59,7 +61,7 @@ func TestStopDirectoryScanAPI(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := directory.StartManualDirectoryScan(*dir); err != nil {
+	if err := directory.StartManualDirectoryScan(*dir, false); err != nil {
 		t.Fatal(err)
 	}
 	var scanCtx context.Context
@@ -109,7 +111,75 @@ func TestStopDirectoryScanAPI(t *testing.T) {
 	request(http.MethodPost, "/directories/invalid/scan/stop", http.StatusBadRequest)
 	request(http.MethodPost, "/directories/999/scan/stop", http.StatusNotFound)
 	stored, err := db.Default().GetDirectory(t.Context(), dir.ID)
-	if err != nil || !stored.AutoScanEnabled || stored.AutoScanIntervalMinutes != dir.AutoScanIntervalMinutes || stored.LastScanSummary != (models.DirectoryScanSummary{}) {
+	if err != nil || stored.LastScanSummary != (models.DirectoryScanSummary{}) {
 		t.Fatalf("stop changed settings or recorded a completed scan: %+v, %v", stored, err)
+	}
+}
+
+func TestManualScanEnrichmentOptionAppliesOnce(t *testing.T) {
+	conn := javEditTestDB(t)
+	directory.Init(t.Context(), "")
+	t.Cleanup(func() { directory.Init(context.Background(), "") })
+	router := gin.New()
+	router.POST("/directories/:id/scan", scanDirectory)
+	store := db.Default()
+	dir, err := store.CreateDirectory(t.Context(), t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	video := models.Video{Fingerprint: "existing", Size: 1, DurationSec: 1800}
+	movie := models.Jav{Code: "ABC-123"}
+	name := movie.Code + ".mp4"
+	path := filepath.Join(dir.Path, name)
+	if err := os.WriteFile(path, []byte{7}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{&video, &movie} {
+		if err := conn.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	location := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, JavID: &movie.ID, RelativePath: name, Filename: name, ModifiedAt: info.ModTime().UTC()}
+	if err := conn.Create(&location).Error; err != nil {
+		t.Fatal(err)
+	}
+	previous := models.JavScrapeMovieTask{JavID: movie.ID, Status: "partial", Finished: 2, Steps: []models.JavScrapeStep{{Name: "series", Status: "failed", Error: "previous error", Started: 1, Finished: 2}}}
+	if err := store.SaveMovieTask(&previous); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		body   string
+		status int
+		want   string
+	}{
+		{`{"skip_existing_enrichment":"yes"}`, http.StatusBadRequest, ""},
+		{`{"skip_existing_enrichment":true}`, http.StatusAccepted, "partial"},
+		{"", http.StatusAccepted, "success"},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/directories/"+strconv.FormatInt(dir.ID, 10)+"/scan", strings.NewReader(tc.body))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != tc.status {
+			t.Fatalf("scan %q: %d %s", tc.body, response.Code, response.Body)
+		}
+		if tc.want == "" {
+			continue
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for directory.IsDirectoryScanning(dir.ID) {
+			if time.Now().After(deadline) {
+				t.Fatal("scan did not exit")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
+		if err != nil || page.Total != 1 || page.Counts[tc.want] != 1 {
+			t.Fatalf("scan %q: %+v, %v", tc.body, page, err)
+		}
 	}
 }

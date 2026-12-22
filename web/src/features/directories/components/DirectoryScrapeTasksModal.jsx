@@ -30,7 +30,7 @@ export default function DirectoryScrapeTasksModal({ directory, onClose }) {
           <CloseRoundedIcon fontSize="small" />
         </IconButton>
       </header>
-      <ScrapeTasks directoryId={directory.id} />
+      <ScrapeTasks directoryId={directory.id} directoryMissing={directory.missing} />
     </AppModal>
   )
 }

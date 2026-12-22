@@ -17,8 +17,8 @@ export default function StudioRebuildSettings() {
       await rebuildJavStudios()
       setMessage(
         zh(
-          '已清空片商数据。请重新扫描所有视频目录，以补全片商信息。',
-          'Studio data cleared. Rescan all video directories to retrieve studio information.'
+          '已清空片商数据。请重新扫描所有视频目录，扫描时不要勾选“跳过已执行过的资料补全”。',
+          'Studio data cleared. Rescan all video directories with “Skip previous enrichment attempts” unchecked.'
         )
       )
     } catch (error) {
@@ -37,8 +37,8 @@ export default function StudioRebuildSettings() {
           </h4>
           <p className="mt-2 text-sm text-zinc-500 dark:text-ui-faint">
             {zh(
-              'v2.2.0 及更早版本可能误合并片商。如果你发现库中存在片商 B 被误列为片商 A 的别名的情况，建议重置。重置后，请重新扫描所有视频目录以补全片商信息。',
-              'Version 2.2.0 and earlier may have merged unrelated studios. If you find studio B incorrectly listed as an alias of studio A in your library, we recommend a reset. After the reset, rescan all video directories to retrieve studio information.'
+              'v2.2.0 及更早版本可能误合并片商。如果你发现库中存在片商 B 被误列为片商 A 的别名的情况，建议重置。重置后，请重新扫描所有视频目录，扫描时不要勾选“跳过已执行过的资料补全”。',
+              'Version 2.2.0 and earlier may have merged unrelated studios. If you find studio B incorrectly listed as an alias of studio A in your library, we recommend a reset. After the reset, rescan all video directories with “Skip previous enrichment attempts” unchecked.'
             )}
           </p>
         </div>

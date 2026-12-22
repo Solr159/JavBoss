@@ -422,7 +422,7 @@ func TestSeriesStudioStepOutcomes(test *testing.T) {
 		if err != nil {
 			test.Fatal(err)
 		}
-		if err := work.fillMetadata(test.Context(), &job); err != nil {
+		if err := work.fillMetadata(test.Context(), &job, &models.JavScrapeMovieTask{}); err != nil {
 			test.Fatal(err)
 		}
 		if len(job.Steps) != 5 || job.Steps[3].Name != "series_studio" || job.Steps[3].Status != status || job.Steps[3].Data != nil {
@@ -565,11 +565,7 @@ func TestRescanImmediatelyRetriesMissingSeries(test *testing.T) {
 			if err := (steps{list: &job.Steps, flush: func() error { return store.SaveMovieTask(&job) }}).record(models.JavScrapeStep{Name: "series", Status: previous}); err != nil {
 				test.Fatal(err)
 			}
-			triggers := []string{"manual", "automatic"}
-			if previous == "not_found" {
-				triggers[0], triggers[1] = triggers[1], triggers[0]
-			}
-			for attempt, trigger := range triggers {
+			for attempt, trigger := range []string{"scan", "manual"} {
 				batch, err := Start(ctx, dir.ID, trigger, nil)
 				if err != nil {
 					test.Fatal(err)
@@ -663,6 +659,130 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 			}
 			if want != "success" && len(job.Steps) != 1 {
 				test.Fatalf("unexpected metadata steps: %+v", job.Steps)
+			}
+		})
+	}
+}
+
+func TestRescanAfterSupplyingReleaseDate(t *testing.T) {
+	store := taskDB(t)
+	ctx := t.Context()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := store.CreateDirectory(ctx, t.TempDir(), false)
+	check(err)
+	movie, err := store.CreateScanJav(ctx, &scrape.JavInfo{Code: "ABC-001", Provider: scrape.ProviderJavBus})
+	check(err)
+	scrape.SetCache(&fakeCache{})
+	defer scrape.SetCache(nil)
+	first, err := Start(ctx, dir.ID, "manual", nil)
+	check(err)
+	file := queueMovieFile(t, first, movie, "ABC-001.mp4")
+	check(first.Complete(file))
+	check(first.Finish(nil))
+
+	rescan := func() models.JavScrapeMovieTask {
+		t.Helper()
+		batch, err := Start(ctx, dir.ID, "manual", nil)
+		check(err)
+		batch.SkipExistingEnrichment = true
+		row, err := batch.Queue(file.LocationID, file.VideoID)
+		check(err)
+		row.Code, row.JavID = movie.Code, movie.ID
+		check(batch.Complete(row))
+		check(batch.Finish(nil))
+		job, err := store.MovieTask(ctx, movie.ID)
+		check(err)
+		return job
+	}
+	undated := rescan()
+	if len(undated.Steps) < 2 || !undated.Steps[1].Reused || undated.Steps[1].SkipReason != "undated" {
+		t.Fatalf("missing date: %+v", undated)
+	}
+	date := int64(testReleaseUnix)
+	_, err = store.UpdateJav(ctx, movie.ID, db.JavUpdateInput{ReleaseUnix: &date}, nil)
+	check(err)
+	dated := rescan()
+	updated, err := store.ScrapeMovie(ctx, movie.ID)
+	check(err)
+	if updated.StudioID == nil || updated.SeriesID == nil || !updated.HasIdols {
+		t.Fatalf("missing metadata after date edit: %+v", updated)
+	}
+	for _, step := range dated.Steps {
+		if step.Reused || step.SkipReason == "undated" {
+			t.Fatalf("stale metadata step: %+v", step)
+		}
+	}
+	if next := rescan(); len(next.Steps) < 2 || !next.Steps[1].Reused {
+		t.Fatalf("expected reuse after dated lookup: %+v", next)
+	}
+}
+
+func TestSkipExistingEnrichment(t *testing.T) {
+	store := taskDB(t)
+	ctx := t.Context()
+	dir, err := store.CreateDirectory(ctx, t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := &metadataLookupCache{}
+	scrape.SetCache(cache)
+	defer scrape.SetCache(nil)
+	for index, tc := range []struct {
+		status, stepStatus, want string
+		reuse                    bool
+	}{
+		{"success", "not_found", "success", true},
+		{"partial", "failed", "partial", true},
+		{"failed", "failed", "failed", true},
+		{"partial", "not_found", "success", true}, // Only the previous cover failed.
+		{"canceled", "canceled", "success", false},
+		{"failed", "", "success", false},
+		{"", "", "success", false},
+	} {
+		t.Run(tc.status+"/"+tc.stepStatus, func(t *testing.T) {
+			movie, err := store.CreateScanJav(ctx, &scrape.JavInfo{Code: fmt.Sprintf("ABC-%03d", index+1), ReleaseUnix: testReleaseUnix, Provider: scrape.ProviderJavBus})
+			if err != nil {
+				t.Fatal(err)
+			}
+			previous := models.JavScrapeMovieTask{JavID: movie.ID, Status: tc.status, Finished: 20, Steps: []models.JavScrapeStep{{Name: "cover", Status: "failed"}}}
+			if tc.status == "failed" {
+				previous.Error = "previous failure"
+			}
+			if tc.stepStatus != "" {
+				previous.Steps = append(previous.Steps, models.JavScrapeStep{Name: "series", Status: tc.stepStatus, Started: 10, Finished: 15, Attempts: []models.ScrapeAttempt{{Provider: "previous"}}})
+			}
+			if tc.status != "" {
+				if err := store.SaveMovieTask(&previous); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := len(cache.keys)
+			batch, err := Start(ctx, dir.ID, "manual", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			batch.SkipExistingEnrichment = true
+			file := queueMovieFile(t, batch, movie, movie.Code+".mp4")
+			err = batch.Complete(file)
+			if finishErr := batch.Finish(err); err != nil || finishErr != nil {
+				t.Fatalf("complete %v finish %v", err, finishErr)
+			}
+			detail, err := store.ScrapeDetail(ctx, file.ID)
+			if err != nil || detail.Status != tc.want || len(detail.Steps) < 2 || detail.Steps[0].Name != "cover" || detail.Steps[0].Reused || detail.Steps[0].Status == "failed" {
+				t.Fatalf("detail %+v, %v", detail, err)
+			}
+			if tc.reuse {
+				step := detail.Steps[1]
+				if len(cache.keys) != before || len(detail.Steps) != 2 || !step.Reused || step.Started != 10 || step.Status != tc.stepStatus || len(step.Attempts) != 1 || step.Attempts[0].Provider != "previous" || detail.Error != previous.Error {
+					t.Fatalf("expected previous metadata: %+v", detail)
+				}
+			} else if detail.Steps[1].Reused || len(cache.keys) == before {
+				t.Fatalf("expected fresh metadata: %+v", detail)
 			}
 		})
 	}

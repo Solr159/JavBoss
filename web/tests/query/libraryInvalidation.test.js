@@ -57,7 +57,7 @@ test('failed requests, reads, task starts and unrelated edits do not reload the 
   }
   await jav.updateJavIdolCover(1, { javId: 2 })
   await video.incrementVideoPlayCount(1)
-  await directories.updateDirectory(1, { auto_scan_enabled: false })
+  await directories.updateDirectory(1, { cloud_scan_mode: false })
   await directories.scanDirectory(1)
   await directories.processDirectory(1, 'organize')
   await directories.stopDirectoryScan(1)
