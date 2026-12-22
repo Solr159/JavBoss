@@ -462,7 +462,7 @@ const TaskRow = memo(function TaskRow({
   )
 })
 
-export default function ScrapeTasks({ directoryId }) {
+export default function ScrapeTasks({ directoryId, directoryMissing }) {
   const scan = useRef()
   const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')
@@ -685,7 +685,12 @@ export default function ScrapeTasks({ directoryId }) {
                 <button
                   type="button"
                   className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-ui-primary bg-transparent px-2 font-semibold text-ui-primary-hover enabled:hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300 dark:enabled:hover:bg-ui-blue-hover"
-                  disabled={busy || unfinished > 0}
+                  disabled={directoryMissing || busy || unfinished > 0}
+                  title={
+                    directoryMissing
+                      ? zh('目录缺失，无法重试', 'Directory missing, cannot retry')
+                      : undefined
+                  }
                   onClick={() => action('scans/' + page.scan.id + '/retry')}
                 >
                   <ReplayOutlinedIcon sx={{ fontSize: 13 }} />

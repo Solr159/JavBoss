@@ -106,6 +106,14 @@ func (work *movieSteps) reuseMetadata(task, previous *models.JavScrapeMovieTask)
 	if previous.Finished == 0 || (previous.Status != "success" && previous.Status != "partial" && previous.Status != "failed") {
 		return false
 	}
+	// 补上发行日期后，原先因缺少日期而跳过的字段可以查询了。
+	if work.movie.ReleaseUnix > 0 {
+		for _, step := range previous.Steps {
+			if step.SkipReason == "undated" {
+				return false
+			}
+		}
+	}
 	reused := false
 	for _, step := range previous.Steps {
 		switch step.Name {

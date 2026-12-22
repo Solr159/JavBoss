@@ -88,7 +88,7 @@ test(
  const url=new URL(input,location.origin)
  if(url.pathname==='/directories'){
  window.directoryReads++
- return Response.json([{id:8,path:'/media/test',enabled:true}])
+ return Response.json([{id:8,path:'/media/test',enabled:true,missing:!!window.missing}])
  }
  const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?window.scanFinish:0}
  if(url.pathname==='/jav/scrape/tasks'){
@@ -260,9 +260,19 @@ test(
     assert.equal(await evaluate(heading), 'Last scrape · Failed')
     assert.equal(await evaluate(retryHint), true)
     assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
+    await evaluate('window.missing=true')
     await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
     await waitFor('!' + modal + ' && ' + openTask)
     await waitFor('window.directoryReads > window.readsOnOpen')
+    await waitFor("document.body.innerText.includes('Missing')")
+    await evaluate(openTask + '.click()')
+    await waitFor(modal + "?.innerText.includes('directory read failed')")
+    assert.equal(
+      await evaluate(
+        `[...${modal}.querySelectorAll('button')].find(button => button.textContent === 'Retry all').disabled`
+      ),
+      true
+    )
   }
 )
 

@@ -366,6 +366,48 @@ func TestLinkScanSeries(t *testing.T) {
 	}
 }
 
+func TestMissingDirectoryPreservesScrapeResults(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	ctx := t.Context()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := models.Directory{Path: "/missing", LastScanID: 20, ScrapeStatus: "completed", Missing: true}
+	video := models.Video{Fingerprint: "missing"}
+	check(conn.Create(&dir).Error)
+	check(conn.Create(&video).Error)
+	loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: "ABC-001.mp4"}
+	check(conn.Create(&loc).Error)
+	file := models.JavScrapeFileTask{
+		DirectoryID: dir.ID, LocationID: loc.ID, ScanID: dir.LastScanID, Code: "ABC-001",
+		Status: "failed", Finished: 2, Error: "lookup failed",
+		Steps: []models.JavScrapeStep{{Name: "metadata", Status: "failed", Error: "timeout"}},
+	}
+	check(store.QueueScrape(&file))
+	if _, err := store.ClaimScanRetries(ctx, dir.LastScanID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Errorf("bulk retry: %v", err)
+	}
+	if _, err := store.ClaimScrape(ctx, file.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Errorf("individual retry: %v", err)
+	}
+	detail, err := store.ScrapeDetail(ctx, file.ID)
+	check(err)
+	if detail.CanRetry || detail.Status != file.Status || detail.Finished != file.Finished || detail.Error != file.Error ||
+		detail.Code != file.Code || len(detail.Steps) != 1 || detail.Steps[0].Error != "timeout" {
+		t.Fatalf("missing directory task: %+v", detail)
+	}
+	check(store.SetDirectoryMissing(ctx, dir.ID, false))
+	files, err := store.ClaimScanRetries(ctx, dir.LastScanID)
+	check(err)
+	if len(files) != 1 || files[0].ID != file.ID {
+		t.Fatalf("retry after directory restored: %+v", files)
+	}
+}
+
 func TestClaimScanRetriesUsesWholeLatestScan(t *testing.T) {
 	conn := openTestDB(newTestDependencies(), t)
 	store := NewStore(conn)

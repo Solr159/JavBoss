@@ -664,6 +664,64 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 	}
 }
 
+func TestRescanAfterSupplyingReleaseDate(t *testing.T) {
+	store := taskDB(t)
+	ctx := t.Context()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := store.CreateDirectory(ctx, t.TempDir(), false)
+	check(err)
+	movie, err := store.CreateScanJav(ctx, &scrape.JavInfo{Code: "ABC-001", Provider: scrape.ProviderJavBus})
+	check(err)
+	scrape.SetCache(&fakeCache{})
+	defer scrape.SetCache(nil)
+	first, err := Start(ctx, dir.ID, "manual", nil)
+	check(err)
+	file := queueMovieFile(t, first, movie, "ABC-001.mp4")
+	check(first.Complete(file))
+	check(first.Finish(nil))
+
+	rescan := func() models.JavScrapeMovieTask {
+		t.Helper()
+		batch, err := Start(ctx, dir.ID, "manual", nil)
+		check(err)
+		batch.SkipExistingEnrichment = true
+		row, err := batch.Queue(file.LocationID, file.VideoID)
+		check(err)
+		row.Code, row.JavID = movie.Code, movie.ID
+		check(batch.Complete(row))
+		check(batch.Finish(nil))
+		job, err := store.MovieTask(ctx, movie.ID)
+		check(err)
+		return job
+	}
+	undated := rescan()
+	if len(undated.Steps) < 2 || !undated.Steps[1].Reused || undated.Steps[1].SkipReason != "undated" {
+		t.Fatalf("missing date: %+v", undated)
+	}
+	date := int64(testReleaseUnix)
+	_, err = store.UpdateJav(ctx, movie.ID, db.JavUpdateInput{ReleaseUnix: &date}, nil)
+	check(err)
+	dated := rescan()
+	updated, err := store.ScrapeMovie(ctx, movie.ID)
+	check(err)
+	if updated.StudioID == nil || updated.SeriesID == nil || !updated.HasIdols {
+		t.Fatalf("missing metadata after date edit: %+v", updated)
+	}
+	for _, step := range dated.Steps {
+		if step.Reused || step.SkipReason == "undated" {
+			t.Fatalf("stale metadata step: %+v", step)
+		}
+	}
+	if next := rescan(); len(next.Steps) < 2 || !next.Steps[1].Reused {
+		t.Fatalf("expected reuse after dated lookup: %+v", next)
+	}
+}
+
 func TestSkipExistingEnrichment(t *testing.T) {
 	store := taskDB(t)
 	ctx := t.Context()

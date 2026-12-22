@@ -168,12 +168,19 @@ func (s *Store) SaveMovieTask(j *models.JavScrapeMovieTask) error {
 
 var ErrScrapeBusy = errors.New("scrape task is active")
 
+const scrapeDirectoryAvailable = "COALESCE(d.is_delete,0)=0 AND COALESCE(d.missing,0)=0"
+
 func (s *Store) ClaimScrape(ctx context.Context, id int64) (models.JavScrapeFileTask, error) {
-	var t models.JavScrapeFileTask
-	err := s.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return claimScrape(tx, id, &t)
+	var file models.JavScrapeFileTask
+	err := s.movieWrite(ctx, func(tx *gorm.DB) error {
+		var dir models.Directory
+		if err := tx.Table("directory d").Select("d.id").Joins("JOIN jav_scrape_file_task t ON t.directory_id=d.id").
+			Where("t.id=?", id).Where(scrapeDirectoryAvailable).Take(&dir).Error; err != nil {
+			return err
+		}
+		return claimScrape(tx, id, &file)
 	})
-	return t, err
+	return file, err
 }
 
 // 展示与原子认领共用条件，独立于详情是否展示共享影片进度。
@@ -194,7 +201,7 @@ func (s *Store) ClaimScanRetries(ctx context.Context, scanID int64) ([]models.Ja
 	var files []models.JavScrapeFileTask
 	err := s.movieWrite(ctx, func(tx *gorm.DB) error {
 		var dir models.Directory
-		if err := tx.Where("last_scan_id=? AND COALESCE(is_delete,0)=0", scanID).Take(&dir).Error; err != nil {
+		if err := tx.Table("directory d").Where("d.last_scan_id=?", scanID).Where(scrapeDirectoryAvailable).Take(&dir).Error; err != nil {
 			return err
 		}
 		var active int64
@@ -307,7 +314,7 @@ const effectiveStatus = `CASE
 
 var scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,vl.video_id,vl.relative_path AS filename,t.code,t.jav_id,
  t.jav_id>0 AND EXISTS(SELECT 1 FROM jav_scrape_file_task sibling WHERE sibling.jav_id=t.jav_id AND sibling.id<>t.id) AS shared,
- ` + canRetrySQL("t") + ` AS can_retry,
+ ` + scrapeDirectoryAvailable + " AND " + canRetrySQL("t") + ` AS can_retry,
  t.started,t.finished,t.status AS file_status,d.path AS directory_path,
  CASE WHEN t.status='success' THEN j.finished END AS job_finished,
  CASE WHEN t.status='success' THEN coalesce(j.error,'') ELSE t.error END AS error,` + effectiveStatus + ` AS status,
