@@ -18,7 +18,12 @@ test(
     const add = button('Add Directory')
     const notice = `${modal}.querySelector('p button.underline')`
     const download = button('Download FFmpeg')
-    const scan = `${modal}.querySelector('button[aria-label^="Manual scan"]')`
+    const scan = `${modal}.querySelector('button[aria-label^="Start scan"]')`
+    const confirmScan = async () => {
+      const submit = `document.querySelector('[aria-labelledby="directory-manual-scan-title"] button[type="submit"]')`
+      await waitFor(submit)
+      await evaluate(`${submit}.click()`)
+    }
     const pathInput = `document.querySelector('#dir-path-input')`
     await waitFor(`${settings} && window.testStore.getState().config.video_page_size`)
     await evaluate(`{
@@ -53,6 +58,7 @@ test(
     await waitFor(pathInput)
     await evaluate(`${button('Cancel')}.click()`)
     await evaluate(`${scan}.click()`)
+    await confirmScan()
     await waitFor('window.scanRequests === 1')
     await evaluate(`window.setServerOS('darwin')`)
     await waitFor(notice)
@@ -87,6 +93,7 @@ test(
     await evaluate(`${button('Directory Management')}.click()`)
     assert.equal(await evaluate(`Boolean(${prompt})`), false)
     await evaluate(`${scan}.click()`)
+    await confirmScan()
     await waitFor('window.scanRequests === 2')
     assert.equal(await evaluate(`Boolean(${notice})`), false)
     await evaluate(`${add}.click()`)

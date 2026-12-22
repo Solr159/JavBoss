@@ -54,18 +54,6 @@ func (store *Store) ListDirectories(ctx context.Context) ([]models.Directory, er
 	return dirs, nil
 }
 
-// ListActiveDirectories returns directories that are not marked as deleted.
-func (store *Store) ListActiveDirectories(ctx context.Context) ([]models.Directory, error) {
-	var dirs []models.Directory
-	if err := store.conn.WithContext(ctx).
-		Where("COALESCE(is_delete, 0) = 0").
-		Order("id").
-		Find(&dirs).Error; err != nil {
-		return nil, fmt.Errorf("list active directories: %w", err)
-	}
-	return dirs, nil
-}
-
 // GetDirectory fetches a single directory by id.
 func (store *Store) GetDirectory(ctx context.Context, id int64) (*models.Directory, error) {
 	if id == 0 {
@@ -123,26 +111,6 @@ func (store *Store) CreateDirectory(ctx context.Context, path string, cloudScanM
 	return &dir, nil
 }
 
-// CreateDirectoryWithScanSettings commits the directory and its initial scan settings together,
-// so background scanners cannot observe the directory with temporary default settings.
-func (store *Store) CreateDirectoryWithScanSettings(ctx context.Context, path string, cloudScanMode bool, autoScanEnabled *bool, autoScanIntervalMinutes *int) (*models.Directory, error) {
-	var dir *models.Directory
-	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		txStore := NewStore(tx)
-		var err error
-		dir, err = txStore.CreateDirectory(ctx, path, cloudScanMode)
-		if err != nil {
-			return err
-		}
-		dir, err = txStore.UpdateDirectoryScanSettings(ctx, dir.ID, autoScanEnabled, autoScanIntervalMinutes, nil)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return dir, nil
-}
-
 // UpdateDirectory updates a directory's attributes. Pass nil to leave a field untouched.
 func (store *Store) UpdateDirectory(ctx context.Context, id int64, path *string, isDelete *bool, enabled *bool) (*models.Directory, error) {
 	var normalizedPath *string
@@ -194,39 +162,10 @@ func (store *Store) UpdateDirectory(ctx context.Context, id int64, path *string,
 	})
 }
 
-// UpdateDirectoryScanSettings updates only scan settings. The targeted update is safe to
-// run while a scan is active because it cannot overwrite scan state or the latest scan summary.
-func (store *Store) UpdateDirectoryScanSettings(
-	ctx context.Context,
-	id int64,
-	autoScanEnabled *bool,
-	autoScanIntervalMinutes *int,
-	cloudScanMode *bool,
-) (*models.Directory, error) {
-	if id <= 0 {
-		return nil, errors.New("directory id cannot be zero")
-	}
-	updates := map[string]any{}
-	if cloudScanMode != nil {
-		updates["cloud_scan_mode"] = *cloudScanMode
-	}
-	if autoScanEnabled != nil {
-		updates["auto_scan_enabled"] = *autoScanEnabled
-	}
-	if autoScanIntervalMinutes != nil {
-		if *autoScanIntervalMinutes <= 0 {
-			return nil, errors.New("automatic scan interval must be positive")
-		}
-		updates["auto_scan_interval_minutes"] = *autoScanIntervalMinutes
-	}
-	if len(updates) > 0 {
-		result := store.conn.WithContext(ctx).
-			Model(&models.Directory{}).
-			Where("id = ?", id).
-			Updates(updates)
-		if result.Error != nil {
-			return nil, fmt.Errorf("update directory scan settings: %w", result.Error)
-		}
+// UpdateDirectoryCloudScanMode changes only the mode, preserving ongoing scan progress.
+func (store *Store) UpdateDirectoryCloudScanMode(ctx context.Context, id int64, enabled bool) (*models.Directory, error) {
+	if err := store.conn.WithContext(ctx).Model(&models.Directory{}).Where("id=?", id).Update("cloud_scan_mode", enabled).Error; err != nil {
+		return nil, fmt.Errorf("update directory cloud scan mode: %w", err)
 	}
 	return store.GetDirectory(ctx, id)
 }

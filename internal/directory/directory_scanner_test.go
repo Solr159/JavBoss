@@ -14,9 +14,9 @@ import (
 	"javboss/internal/models"
 )
 
-func TestStopDirectoryScanRetainsSessionAndDelaysAutomaticRestart(t *testing.T) {
+func TestStopDirectoryScanRetainsSessionUntilExit(t *testing.T) {
 	m := New(Options{})
-	dir := models.Directory{ID: 42, AutoScanEnabled: true, AutoScanIntervalMinutes: 30}
+	dir := models.Directory{ID: 42}
 	ctx, finish, err := m.acquireDirectoryScanSession(t.Context(), dir.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -42,29 +42,17 @@ func TestStopDirectoryScanRetainsSessionAndDelaysAutomaticRestart(t *testing.T) 
 			t.Fatalf("stopping scan allowed another scan: %v", err)
 		}
 	}
-	beforeFinish := time.Now()
+
 	finish()
 	if m.StopDirectoryScan(dir) || m.DirectoryWorkStatus(dir.ID) != DirectoryWorkIdle {
 		t.Fatal("finished scan should be idle")
 	}
-	if m.automaticScanNotBefore[dir.ID].Before(beforeFinish.Add(30 * time.Minute)) {
-		t.Fatal("restart delay must begin when the scan actually exits")
-	}
-	if _, _, err := m.acquireScanSession(t.Context(), dir.ID, true); !errors.Is(err, errAutomaticScanDeferred) {
-		t.Fatalf("automatic scan restarted during cooldown: %v", err)
-	}
-	// Explicit manual scans bypass the automatic restart delay.
 	_, manualFinish, err := m.acquireDirectoryScanSession(t.Context(), dir.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	manualFinish()
-	m.automaticScanNotBefore[dir.ID] = time.Now().Add(-time.Second)
-	_, automaticFinish, err := m.acquireScanSession(t.Context(), dir.ID, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	automaticFinish()
+
 }
 
 func TestStopDirectoryScanDoesNotCancelReservation(t *testing.T) {
@@ -79,49 +67,6 @@ func TestStopDirectoryScanDoesNotCancelReservation(t *testing.T) {
 	}
 	if _, _, err := m.acquireDirectoryScanSession(t.Context(), 42); !errors.Is(err, ErrDirectoryScanInProgress) {
 		t.Fatalf("stop released a maintenance reservation: %v", err)
-	}
-}
-
-func TestAutomaticSchedulerWaitsAfterStoppedScan(t *testing.T) {
-	deps := newTestDependencies()
-	conn, err := db.Open(filepath.Join(t.TempDir(), "scan-restart.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, _ := conn.DB()
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	deps.database = conn
-	deps.bindDatabase(t)
-	dir, err := db.Default().CreateDirectory(t.Context(), t.TempDir(), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, finish, err := deps.acquireDirectoryScanSession(t.Context(), dir.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	deps.StopDirectoryScan(*dir)
-	finish()
-	var active sync.Map
-	var running sync.WaitGroup
-	dispatch := func() *models.Directory {
-		t.Helper()
-		if err := deps.dispatchDueAutomaticDirectoryScans(t.Context(), time.Now(), &active, &running); err != nil {
-			t.Fatal(err)
-		}
-		running.Wait()
-		current, err := db.Default().GetDirectory(t.Context(), dir.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return current
-	}
-	if current := dispatch(); current.LastScanSummary.FinishedAtUnixMS != 0 || !current.AutoScanEnabled {
-		t.Fatalf("scheduler restarted a stopped scan or disabled automatic scans: %+v", current)
-	}
-	deps.automaticScanNotBefore[dir.ID] = time.Now().Add(-time.Second)
-	if current := dispatch(); current.LastScanSummary.FinishedAtUnixMS == 0 {
-		t.Fatal("scheduler failed to resume after restart delay")
 	}
 }
 
@@ -575,133 +520,6 @@ func TestScanDirectoryPersistsLatestSuccessfulSummary(t *testing.T) {
 			afterCanceled.LastScanSummary,
 			got,
 		)
-	}
-}
-
-func TestIsAutomaticDirectoryScanDue(t *testing.T) {
-	now := time.Unix(1750000000, 0)
-	tests := []struct {
-		name      string
-		directory models.Directory
-		want      bool
-	}{
-		{
-			name:      "disabled",
-			directory: models.Directory{ID: 1, AutoScanEnabled: false, AutoScanIntervalMinutes: 1},
-			want:      false,
-		},
-		{
-			name:      "never scanned",
-			directory: models.Directory{ID: 1, AutoScanEnabled: true, AutoScanIntervalMinutes: 30},
-			want:      true,
-		},
-		{
-			name: "interval not elapsed",
-			directory: models.Directory{
-				ID:                      1,
-				AutoScanEnabled:         true,
-				AutoScanIntervalMinutes: 30,
-				LastScanSummary: models.DirectoryScanSummary{
-					FinishedAtUnixMS: now.Add(-29 * time.Minute).UnixMilli(),
-				},
-			},
-			want: false,
-		},
-		{
-			name: "interval elapsed",
-			directory: models.Directory{
-				ID:                      1,
-				AutoScanEnabled:         true,
-				AutoScanIntervalMinutes: 30,
-				LastScanSummary: models.DirectoryScanSummary{
-					FinishedAtUnixMS: now.Add(-30 * time.Minute).UnixMilli(),
-				},
-			},
-			want: true,
-		},
-		{
-			name:      "deleted",
-			directory: models.Directory{ID: 1, IsDelete: true, AutoScanEnabled: true, AutoScanIntervalMinutes: 1},
-			want:      false,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := isAutomaticDirectoryScanDue(test.directory, now); got != test.want {
-				t.Fatalf("isAutomaticDirectoryScanDue() = %t, want %t", got, test.want)
-			}
-		})
-	}
-}
-
-func TestLoadDirectoryIfAutomaticScanDueRechecksLatestState(t *testing.T) {
-	deps := newTestDependencies()
-	gdb, err := db.Open(filepath.Join(t.TempDir(), "scan-recheck.db"))
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-
-	deps.database = gdb
-	deps.bindDatabase(t)
-	t.Cleanup(func() {
-
-		sqlDB, dbErr := gdb.DB()
-		if dbErr == nil {
-			_ = sqlDB.Close()
-		}
-	})
-
-	dir := models.Directory{Path: t.TempDir()}
-	if err := gdb.Create(&dir).Error; err != nil {
-		t.Fatalf("create directory: %v", err)
-	}
-	now := time.Now()
-	enabled := false
-	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, nil, nil); err != nil {
-		t.Fatalf("disable automatic scan: %v", err)
-	}
-	current, err := loadDirectoryIfAutomaticScanDue(t.Context(), dir.ID, now)
-	if err != nil {
-		t.Fatalf("recheck disabled directory: %v", err)
-	}
-	if current != nil {
-		t.Fatalf("disabled directory remained queued: %#v", current)
-	}
-
-	enabled = true
-	intervalMinutes := 60
-	if _, err := db.Default().UpdateDirectoryScanSettings(t.Context(), dir.ID, &enabled, &intervalMinutes, nil); err != nil {
-		t.Fatalf("enable automatic scan: %v", err)
-	}
-	if err := db.Default().UpdateDirectoryLastScanSummary(t.Context(), dir.ID, models.DirectoryScanSummary{
-		FinishedAtUnixMS: now.Add(-time.Minute).UnixMilli(),
-	}); err != nil {
-		t.Fatalf("record newer manual scan: %v", err)
-	}
-	current, err = loadDirectoryIfAutomaticScanDue(t.Context(), dir.ID, now)
-	if err != nil {
-		t.Fatalf("recheck recently scanned directory: %v", err)
-	}
-	if current != nil {
-		t.Fatalf("recently scanned directory remained queued: %#v", current)
-	}
-
-	newPath := t.TempDir()
-	if err := gdb.Model(&models.Directory{}).Where("id = ?", dir.ID).Update("path", newPath).Error; err != nil {
-		t.Fatalf("update directory path: %v", err)
-	}
-	if err := db.Default().UpdateDirectoryLastScanSummary(t.Context(), dir.ID, models.DirectoryScanSummary{
-		FinishedAtUnixMS: now.Add(-2 * time.Hour).UnixMilli(),
-	}); err != nil {
-		t.Fatalf("make directory due: %v", err)
-	}
-	current, err = loadDirectoryIfAutomaticScanDue(t.Context(), dir.ID, now)
-	if err != nil {
-		t.Fatalf("load refreshed directory: %v", err)
-	}
-	if current == nil || current.Path != newPath {
-		t.Fatalf("directory scan did not use latest path: got %#v want %q", current, newPath)
 	}
 }
 

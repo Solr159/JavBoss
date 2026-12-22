@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"sync"
 
 	"javboss/internal/db"
 	"javboss/internal/models"
@@ -24,6 +25,36 @@ func Retry(ctx context.Context, taskID int64) error {
 		return err
 	}
 	return runFile(ctx, task)
+}
+
+// RetryScan 保留原扫描和排序。同一批次共享影片查询，单项失败不影响其他文件。
+func RetryScan(ctx context.Context, scanID int64) (int, error) {
+	files, err := db.Default().ClaimScanRetries(ctx, scanID)
+	if err != nil || len(files) == 0 {
+		return 0, err
+	}
+	batch, err := Start(ctx, 0, "retry", nil)
+	if err != nil {
+		return 0, err
+	}
+	go func() {
+		var workers sync.WaitGroup
+		queue := make(chan *models.JavScrapeFileTask)
+		for range min(len(files), cap(linkSlots)) {
+			workers.Go(func() {
+				for file := range queue {
+					batch.Run(file)
+				}
+			})
+		}
+		for index := range files {
+			queue <- &files[index]
+		}
+		close(queue)
+		workers.Wait()
+		batch.Finish(nil)
+	}()
+	return len(files), nil
 }
 
 // ScrapeVideo starts a single file without requiring a prior directory scan.

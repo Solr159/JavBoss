@@ -111,7 +111,7 @@ func TestDirectorySchemaIncludesLastScanSummary(t *testing.T) {
 	gdb := openTestDB(deps, t)
 	assertTableColumns(t, gdb, "directory", []string{
 		"id", "path", "missing", "is_delete", "created_at", "updated_at", "last_scan_summary",
-		"auto_scan_enabled", "auto_scan_interval_minutes", "enabled", "cloud_scan_mode",
+		"enabled", "cloud_scan_mode",
 		"last_scan_id", "scrape_status", "scrape_started", "scrape_finished", "scrape_error",
 	})
 }
@@ -252,20 +252,14 @@ func TestDisabledDirectoryLocationsAreExcludedFromActiveReads(t *testing.T) {
 	}
 }
 
-func TestDirectoryAutoScanSettingsDefaultAndUpdate(t *testing.T) {
+func TestUpdateCloudModePreservesScanSummary(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openTestDB(deps, t)
 	ctx := context.Background()
-	dir := models.Directory{Path: "/media/auto-scan-settings"}
+	dir := models.Directory{Path: "/media/cloud-mode"}
 	if err := gdb.Create(&dir).Error; err != nil {
 		t.Fatalf("create directory: %v", err)
 	}
-	if !dir.AutoScanEnabled || dir.AutoScanIntervalMinutes != 1 {
-		t.Fatalf("default auto scan settings = enabled %t interval %d, want true and 1", dir.AutoScanEnabled, dir.AutoScanIntervalMinutes)
-	}
-
-	enabled := false
-	intervalMinutes := 30
 	wantSummary := models.DirectoryScanSummary{
 		FilesSeen:        12,
 		FinishedAtUnixMS: 1750000000000,
@@ -273,12 +267,12 @@ func TestDirectoryAutoScanSettingsDefaultAndUpdate(t *testing.T) {
 	if err := deps.store.UpdateDirectoryLastScanSummary(ctx, dir.ID, wantSummary); err != nil {
 		t.Fatalf("set directory scan summary: %v", err)
 	}
-	updated, err := deps.store.UpdateDirectoryScanSettings(ctx, dir.ID, &enabled, &intervalMinutes, nil)
+	updated, err := deps.store.UpdateDirectoryCloudScanMode(ctx, dir.ID, true)
 	if err != nil {
-		t.Fatalf("update directory auto scan settings: %v", err)
+		t.Fatalf("update cloud mode: %v", err)
 	}
-	if updated == nil || updated.AutoScanEnabled || updated.AutoScanIntervalMinutes != intervalMinutes {
-		t.Fatalf("updated auto scan settings = %#v, want disabled and %d minutes", updated, intervalMinutes)
+	if updated == nil || !updated.CloudScanMode {
+		t.Fatalf("updated settings = %+v", updated)
 	}
 	if updated.LastScanSummary != wantSummary {
 		t.Fatalf("scan settings update changed last scan summary: got %+v want %+v", updated.LastScanSummary, wantSummary)

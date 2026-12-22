@@ -7,7 +7,7 @@
 //  4. 元数据协程处理厂商、系列、系列厂商关联和演员，最后保存文件结果。
 //  5. 扫描器依次排空关联、封面和元数据队列，再调用 Finish 记录批次结果。
 //
-// 单文件重试通过 Run 串行执行 Link 和 Complete。
+// 重试时每个文件通过 Run 串行执行 Link 和 Complete。
 // 共享查询和取消逻辑见 shared.go，步骤状态记录见 steps.go。
 package task
 
@@ -22,14 +22,15 @@ import (
 	"javboss/internal/db"
 )
 
-// Batch 表示一次目录扫描或单文件刮削。批次内可复用已经结束的查询结果。
+// Batch 表示一次目录扫描或手动刮削。批次内可复用已经结束的查询结果。
 type Batch struct {
-	row      db.ScrapeScan
-	ctx      context.Context
-	cancel   context.CancelFunc
-	store    *db.Store
-	cache    map[string]*flight // 读写时持有 coordinator 锁
-	sequence atomic.Int64
+	SkipExistingEnrichment bool // 由目录扫描器在启动工作协程前设置。
+	row                    db.ScrapeScan
+	ctx                    context.Context
+	cancel                 context.CancelFunc
+	store                  *db.Store
+	cache                  map[string]*flight // 读写时持有 coordinator 锁
+	sequence               atomic.Int64
 }
 
 // coordinator 统一保护跨批次共享的任务和批次取消函数。

@@ -39,7 +39,7 @@ export default function useApplicationData(settingsOpen) {
   const refreshInterval = scanning ? 1000 : 15000
   useEffect(() => {
     // DirectoryManager handles refreshes while settings are open and pauses
-    // them during scrape details. Poll slowly when idle to discover scheduled scans.
+    // them during scrape details. Idle polling also picks up scans started by other clients.
     if (settingsOpen) return undefined
     let cancelled = false
     const refresh = async () => {

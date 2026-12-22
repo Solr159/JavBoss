@@ -93,24 +93,16 @@ func loadDirectorySyncState(ctx context.Context, directoryID int64, javLinks *ja
 
 // ScanDirectory 同步扫描一个目录并与数据库对账，同时等待本次 JAV 关联队列处理完成。
 func (m *Manager) ScanDirectory(ctx context.Context, directory models.Directory) (*Summary, error) {
-	return m.scanDirectory(ctx, directory, false)
-}
-
-func (m *Manager) scanDirectory(ctx context.Context, directory models.Directory, automatic bool) (*Summary, error) {
 	if directory.ID == 0 || directory.IsDelete {
 		return &Summary{}, nil
 	}
-	scanCtx, finish, err := m.acquireScanSession(ctx, directory.ID, automatic)
+	scanCtx, finish, err := m.acquireDirectoryScanSession(ctx, directory.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer finish()
 
-	trigger := "scan"
-	if automatic {
-		trigger = "automatic"
-	}
-	return m.runScan(scanCtx, directory, trigger)
+	return m.runScan(scanCtx, directory, "scan", false)
 }
 
 // runDirectoryScanWithSession 在已取得目录扫描会话的前提下执行文件对账、等待 JAV 关联，最后保存扫描摘要。
@@ -180,7 +172,7 @@ func runDirectoryScanWithSession(scanCtx context.Context, directory models.Direc
 
 // StartManualDirectoryScan 先占用目录扫描会话，再异步执行一次手动扫描。
 // 在返回前完成会话占用，可确保并发手动请求得到确定的冲突响应。
-func (m *Manager) StartManualDirectoryScan(directory models.Directory) error {
+func (m *Manager) StartManualDirectoryScan(directory models.Directory, skipExistingEnrichment bool) error {
 	if directory.ID <= 0 || directory.IsDelete {
 		return errors.New("invalid directory")
 	}
@@ -191,7 +183,7 @@ func (m *Manager) StartManualDirectoryScan(directory models.Directory) error {
 	}
 	go func() {
 		defer finish()
-		_, scanErr := m.runScan(scanCtx, directory, "manual")
+		_, scanErr := m.runScan(scanCtx, directory, "manual", skipExistingEnrichment)
 		if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
 			logging.Error("manual directory scan failed: id=%d path=%s err=%v", directory.ID, directory.Path, scanErr)
 		}

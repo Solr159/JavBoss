@@ -1,4 +1,5 @@
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import ReplayOutlinedIcon from '@mui/icons-material/ReplayOutlined'
 import { Pagination, useMediaQuery } from '@mui/material'
 import {
   createContext,
@@ -74,7 +75,6 @@ const names = {
   canceled: ['已取消', 'Canceled'],
   not_found: ['未找到', 'Not found'],
   manual: ['手动扫描', 'Manual scan'],
-  automatic: ['自动扫描', 'Automatic scan'],
   scan: ['目录扫描', 'Scan'],
   retry: ['重试', 'Retry'],
 }
@@ -372,6 +372,11 @@ function TaskSteps({ task, steps, shared }) {
               </span>
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-medium">
                 <span>{stepTitle(s.name)}</span>
+                {s.reused && (
+                  <span className="text-[11px] text-zinc-500 dark:text-ui-secondary">
+                    {zh('上次结果', 'Previous result')}
+                  </span>
+                )}
                 {isShared && (
                   <span className="rounded bg-blue-100 px-1 text-[11px] text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">
                     {zh('共享', 'Shared')}
@@ -636,12 +641,23 @@ export default function ScrapeTasks({ directoryId }) {
               <p className="break-all text-red-500">{page.scan.error}</p>
             )}
             {page.scan?.id > 0 && !active && (counts.failed > 0 || counts.partial > 0) && (
-              <p role="status" className={tone('partial')}>
-                {zh(
-                  '上次扫描有任务失败或仅部分成功，可重新扫描此目录以重试。',
-                  'Some tasks failed or only partially succeeded. Rescan this directory to retry.'
-                )}
-              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p role="status" className={tone('partial')}>
+                  {zh(
+                    `本目录有 ${counts.partial || 0} 个任务部分成功，${counts.failed || 0} 个失败。`,
+                    `In this directory, ${counts.partial || 0} partially succeeded and ${counts.failed || 0} failed.`
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-ui-primary bg-transparent px-2.5 py-1.5 font-semibold text-ui-primary-hover enabled:hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300 dark:enabled:hover:bg-ui-blue-hover"
+                  disabled={busy || unfinished > 0}
+                  onClick={() => action('scans/' + page.scan.id + '/retry')}
+                >
+                  <ReplayOutlinedIcon sx={{ fontSize: 16 }} />
+                  {zh('全部重试', 'Retry all')}
+                </button>
+              </div>
             )}
             <div className="hidden flex-wrap gap-1 lg:flex [@media(max-height:550px)]:hidden">
               {filters.map((k) => (

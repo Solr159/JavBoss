@@ -28,6 +28,7 @@ func scrapeRoutes(r gin.IRoutes) {
 	r.GET("/jav/scrape/tasks/:id", scrapeDetail)
 	r.POST("/jav/scrape/tasks/:id/retry", retryScrape)
 	r.POST("/jav/scrape/scans/:id/cancel", cancelScrape)
+	r.POST("/jav/scrape/scans/:id/retry", retryScan)
 }
 
 func scrapeResult(c *gin.Context, value any, err error) {
@@ -100,6 +101,24 @@ func scrapeVideo(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusAccepted, gin.H{"id": id})
+}
+
+// POST /jav/scrape/scans/:id/retry retries all partial and failed files across pages.
+func retryScan(c *gin.Context) {
+	id := scrapeID(c)
+	if id == 0 {
+		return
+	}
+	count, err := task.RetryScan(directory.Context(), id)
+	if errors.Is(err, db.ErrScrapeBusy) {
+		respondLocalizedError(c, http.StatusConflict, "扫描或重试正在进行，请稍后再试。", "A scan or retry is in progress. Try again later.")
+		return
+	}
+	if err != nil {
+		scrapeResult(c, nil, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"count": count})
 }
 
 func retryScrape(c *gin.Context) {

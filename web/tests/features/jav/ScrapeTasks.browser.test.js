@@ -34,8 +34,9 @@ test(
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,trigger:'manual',status:window.done?'completed':'running',started:Date.now()};
  const row={id:7,can_retry:!!window.available,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,file_status:window.done?"success":"running",status:window.done?"partial":"running",started:batch.started,finished:window.done?Date.now():0};
- if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1}});
- if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'cover',status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
+ if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1,pending_scrape:window.bulkRetry?1:0}});
+ if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'series',reused:window.done,status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
+ if(path==='/jav/scrape/scans/3/retry'&&init.method==='POST'){window.bulkRetry=true;return Response.json({count:1},{status:202})}
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
  return originalFetch(input,init)
  };
@@ -55,7 +56,12 @@ test(
     await waitFor(button('Retry task') + '?.disabled')
     await evaluate('window.available=true; window.events.onmessage()')
     await waitFor(button('Retry task') + '?.disabled === false')
-    await waitFor("document.body.innerText.includes('Rescan this directory to retry.')")
+    await waitFor(button('Retry all') + '?.disabled === false')
+    await evaluate(button('Retry all') + '.click()')
+    await waitFor('window.bulkRetry && ' + button('Retry all') + '?.disabled === true')
+    await waitFor("document.body.innerText.includes('Previous result')")
+    await evaluate('window.bulkRetry=false; window.events.onmessage()')
+    await waitFor(button('Retry all') + '?.disabled === false')
     await evaluate(button('Retry task') + '.click()')
     await waitFor("window.retried && document.body.innerText.includes('Scrape details')")
     assert.equal(await evaluate('window.batch'), 3)
@@ -116,8 +122,7 @@ test(
  list.scrollTop=420
  }`)
     const heading = "dialog.querySelector('section strong').textContent"
-    const retryHint =
-      "dialog.querySelector('section').textContent.includes('Rescan this directory to retry.')"
+    const retryHint = "dialog.querySelector('section').textContent.includes('Retry all')"
     assert.equal(await evaluate(retryHint), false)
     assert.equal(await evaluate(heading), 'Processing')
     const finishedAt = "dialog.querySelector('section time')"

@@ -13,7 +13,6 @@ test(
     await evaluate(`{
       window.scanDirectory = {
         id: 1, path: '/cloud', enabled: true, cloud_scan_mode: true,
-        auto_scan_enabled: true, auto_scan_interval_minutes: 30,
         work_status: 'scanning', is_scanning: true, scanned_file_count: 5,
       };
       window.stopRequests = 0;
@@ -32,6 +31,7 @@ test(
         }
         if (path === '/directories/1/scan' && init.method === 'POST') {
           window.startRequests++;
+          window.scanOptions=JSON.parse(init.body);
           window.scanDirectory.work_status = 'scanning';
           window.scanDirectory.is_scanning = true;
           return Response.json({ work_status: 'scanning' }, { status: 202 });
@@ -45,7 +45,7 @@ test(
     const modal = `document.querySelector('[aria-labelledby="global-settings-title"]')`
     const stop = `${modal}.querySelector('button[aria-label="Stop scan"]')`
     const stopping = `${modal}.querySelector('button[aria-label="Stopping..."]')`
-    const start = `${modal}.querySelector('button[aria-label^="Manual scan"]')`
+    const start = `${modal}.querySelector('button[aria-label^="Start scan"]')`
     await waitFor(stop)
     const text = await evaluate(`${modal}.textContent`)
     assert.match(text, /Status: Scanning and scraping/)
@@ -78,8 +78,6 @@ test(
     await waitFor(`${stopping}?.disabled`)
     assert.equal(await evaluate(`${modal}.textContent.includes('Status: Stopping...')`), true)
     assert.equal(await evaluate(`Boolean(${start})`), false)
-    assert.equal(await evaluate('window.scanDirectory.auto_scan_enabled'), true)
-    assert.equal(await evaluate('window.scanDirectory.auto_scan_interval_minutes'), 30)
     await evaluate(`(async () => {
       window.scanDirectory.work_status = 'idle';
       window.scanDirectory.is_scanning = false;
@@ -87,6 +85,29 @@ test(
     })()`)
     await waitFor(`${start} && !${start}.disabled && !${stopping}`)
     await evaluate(`${start}.click()`)
+    const prompt = `document.querySelector('[aria-labelledby="directory-manual-scan-title"]')`
+    const checkbox = `${prompt}?.querySelector('input[name="skip_existing_enrichment"]')`
+    const submit = `${prompt}.querySelector('button[type="submit"]')`
+    await waitFor(checkbox)
+    assert.equal(await evaluate(`${checkbox}.checked`), false)
+    await evaluate(`${checkbox}.click(); ${prompt}.querySelector('button[type="button"]').click()`)
+    await waitFor(`!${prompt}`)
+    assert.equal(await evaluate('window.startRequests'), 0)
+    await evaluate(`${start}.click()`)
+    await waitFor(checkbox)
+    assert.equal(await evaluate(`${checkbox}.checked`), false)
+    await evaluate(`${checkbox}.click(); ${submit}.click()`)
     await waitFor(`window.startRequests === 1 && ${stop}`)
+    assert.deepEqual(await evaluate('window.scanOptions'), { skip_existing_enrichment: true })
+    await evaluate(
+      `window.scanDirectory.work_status='idle'; window.scanDirectory.is_scanning=false; window.testStore.getState().loadDirectories()`
+    )
+    await waitFor(start)
+    await evaluate(`${start}.click()`)
+    await waitFor(checkbox)
+    assert.equal(await evaluate(`${checkbox}.checked`), false)
+    await evaluate(`${submit}.click()`)
+    await waitFor(`window.startRequests === 2 && ${stop}`)
+    assert.deepEqual(await evaluate('window.scanOptions'), { skip_existing_enrichment: false })
   }
 )

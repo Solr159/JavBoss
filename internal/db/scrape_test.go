@@ -365,3 +365,63 @@ func TestLinkScanSeries(t *testing.T) {
 		t.Fatalf("existing studio links changed: count %d, err %v", count, err)
 	}
 }
+
+func TestClaimScanRetriesUsesWholeLatestScan(t *testing.T) {
+	conn := openTestDB(newTestDependencies(), t)
+	store := NewStore(conn)
+	ctx := t.Context()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := models.Directory{Path: "/retry", LastScanID: 20, ScrapeStatus: "running"}
+	video := models.Video{Fingerprint: "retry"}
+	movie := models.Jav{Code: "ABC-001"}
+	check(conn.Create(&dir).Error)
+	check(conn.Create(&video).Error)
+	check(conn.Create(&movie).Error)
+	check(store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Status: "partial", Finished: 2}))
+	statuses := []string{"success", "skipped", "canceled", "unmatched"}
+	for seq := int64(1); seq <= 58; seq++ {
+		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: fmt.Sprintf("%d.mp4", seq)}
+		check(conn.Create(&loc).Error)
+		row := models.JavScrapeFileTask{DirectoryID: dir.ID, LocationID: loc.ID, ScanID: 20, Sequence: seq, Status: "failed", Finished: 2, Error: "previous"}
+		switch {
+		case seq == 58:
+			row.ScanID = 19
+		case seq > 53:
+			row.Status = statuses[seq-54]
+		case seq > 51:
+			row.Status, row.JavID = "success", movie.ID
+		}
+		check(store.QueueScrape(&row))
+	}
+	if _, err := store.ClaimScanRetries(ctx, 19); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("stale scan: %v", err)
+	}
+	if _, err := store.ClaimScanRetries(ctx, 20); !errors.Is(err, ErrScrapeBusy) {
+		t.Fatalf("running scan: %v", err)
+	}
+	check(store.SaveScan(ScrapeScan{ID: 20, DirectoryID: dir.ID, Status: "completed", Finished: 3}))
+	files, err := store.ClaimScanRetries(ctx, 20)
+	check(err)
+	if len(files) != 53 {
+		t.Fatalf("claimed %d files", len(files))
+	}
+	for index, file := range files {
+		if file.Sequence != int64(index+1) || file.ScanID != 20 || file.VideoID != video.ID || file.Status != models.ScrapePendingScrape || file.Finished != 0 || file.Error != "" || file.JavID != 0 {
+			t.Fatalf("claimed file %d: %+v", index, file)
+		}
+	}
+	if _, err := store.ClaimScanRetries(ctx, 20); !errors.Is(err, ErrScrapeBusy) {
+		t.Fatalf("duplicate retry: %v", err)
+	}
+	var untouched int64
+	check(conn.Model(&models.JavScrapeFileTask{}).Where("finished=2").Count(&untouched).Error)
+	if untouched != 5 {
+		t.Fatalf("untouched files: %d", untouched)
+	}
+
+}

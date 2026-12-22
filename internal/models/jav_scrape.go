@@ -41,6 +41,7 @@ type JavScrapeMovieTask struct {
 
 type JavScrapeStep struct {
 	Name       string          `json:"name"`
+	Reused     bool            `json:"reused,omitempty"`
 	Status     string          `json:"status"`
 	SkipReason string          `json:"skip_reason,omitempty"`
 	Error      string          `json:"error,omitempty"`
