@@ -182,6 +182,29 @@ test(
       })
     await viewport(1280)
     await waitFor(`dialog.querySelector('button[aria-pressed]').offsetHeight>0`)
+    assert.deepEqual(
+      await evaluate(`[...dialog.querySelectorAll('section [role="group"]')].map(group => [
+        group.getAttribute('aria-label'), ...[...group.querySelectorAll('button')].map(button => button.textContent)
+      ])`),
+      [
+        [
+          'In progress',
+          'Running 0',
+          'Awaiting scrape 0',
+          'Awaiting cover download 0',
+          'Awaiting enrichment 0',
+        ],
+        [
+          'Processed',
+          'Success 601',
+          'Partial 0',
+          'Failed 0',
+          'Unmatched 0',
+          'Skipped 0',
+          'Canceled 0',
+        ],
+      ]
+    )
     assert.ok(
       await evaluate(
         `dialog.querySelector('progress').offsetHeight<=6 && dialog.querySelector('button[aria-pressed]').offsetHeight<=24 && getComputedStyle(dialog.querySelector('button[aria-pressed]')).fontSize==='11px' && parseFloat(getComputedStyle(dialog.querySelector('input[type=search]')).fontSize)<=12`
@@ -201,6 +224,15 @@ test(
     await waitFor('dialog.textContent.includes("video-100.mp4")')
     await viewport(375)
     await waitFor(`!dialog.querySelector('[aria-label="Last page"]')`)
+    assert.deepEqual(
+      await evaluate(
+        `[...dialog.querySelectorAll('select[aria-label="Status"] optgroup')].map(group => [group.label, ...[...group.children].map(option => option.value)])`
+      ),
+      [
+        ['In progress', 'running', 'pending_scrape', 'pending_cover', 'pending_enrichment'],
+        ['Processed', 'success', 'partial', 'failed', 'unmatched', 'skipped', 'canceled'],
+      ]
+    )
     assert.equal(
       await evaluate(
         `dialog.scrollWidth===dialog.clientWidth && dialog.querySelector('input[type=search]').offsetWidth>120 && dialog.querySelector('[aria-label="Task list"]').clientHeight>200`
