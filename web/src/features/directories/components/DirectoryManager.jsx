@@ -1402,6 +1402,7 @@ export default function DirectoryManager({
             <input
               type="checkbox"
               name="skip_existing_enrichment"
+              defaultChecked
               aria-describedby="directory-skip-help"
               className="mt-0.5 h-4 w-4 shrink-0 accent-ui-primary"
             />
@@ -1412,8 +1413,8 @@ export default function DirectoryManager({
             className="mt-1 pl-6 text-xs leading-5 text-zinc-500 dark:text-ui-secondary"
           >
             {zh(
-              '仅本次扫描生效。已尝试补全的影片沿用上次结果，包括部分成功和失败的记录。仍会检查封面。',
-              'Applies to this scan only. Keep previous enrichment results, including partial results and failures. Covers are still checked.'
+              '仅本次扫描生效。已执行过资料补全的影片不再重复尝试补全，扫描速度会大幅增加，您可在刮削任务弹窗里点击全部重试集中处理异常任务。',
+              'Applies to this scan only. Skipping previous enrichment attempts can significantly speed up scanning. Click “Retry all” in the Scrape tasks dialog to retry all failed and partially successful tasks.'
             )}
           </p>
           <div className="mt-5 flex justify-end gap-2">

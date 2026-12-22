@@ -89,25 +89,25 @@ test(
     const checkbox = `${prompt}?.querySelector('input[name="skip_existing_enrichment"]')`
     const submit = `${prompt}.querySelector('button[type="submit"]')`
     await waitFor(checkbox)
-    assert.equal(await evaluate(`${checkbox}.checked`), false)
+    assert.equal(await evaluate(`${checkbox}.checked`), true)
     await evaluate(`${checkbox}.click(); ${prompt}.querySelector('button[type="button"]').click()`)
     await waitFor(`!${prompt}`)
     assert.equal(await evaluate('window.startRequests'), 0)
     await evaluate(`${start}.click()`)
     await waitFor(checkbox)
-    assert.equal(await evaluate(`${checkbox}.checked`), false)
+    assert.equal(await evaluate(`${checkbox}.checked`), true)
     await evaluate(`${checkbox}.click(); ${submit}.click()`)
     await waitFor(`window.startRequests === 1 && ${stop}`)
-    assert.deepEqual(await evaluate('window.scanOptions'), { skip_existing_enrichment: true })
+    assert.deepEqual(await evaluate('window.scanOptions'), { skip_existing_enrichment: false })
     await evaluate(
       `window.scanDirectory.work_status='idle'; window.scanDirectory.is_scanning=false; window.testStore.getState().loadDirectories()`
     )
     await waitFor(start)
     await evaluate(`${start}.click()`)
     await waitFor(checkbox)
-    assert.equal(await evaluate(`${checkbox}.checked`), false)
+    assert.equal(await evaluate(`${checkbox}.checked`), true)
     await evaluate(`${submit}.click()`)
     await waitFor(`window.startRequests === 2 && ${stop}`)
-    assert.deepEqual(await evaluate('window.scanOptions'), { skip_existing_enrichment: false })
+    assert.deepEqual(await evaluate('window.scanOptions'), { skip_existing_enrichment: true })
   }
 )
