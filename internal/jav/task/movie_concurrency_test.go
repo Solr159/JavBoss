@@ -85,16 +85,24 @@ func TestQueuedCoverBlocksRetries(test *testing.T) {
 					test.Fatal(err)
 				}
 			}
-			batch := newBatch(test)
-			sibling := queueMovieFile(test, batch, movie, "old.mp4")
+			// Keep the sibling outside the running scan so only the movie can block its retry.
+			priorScan := newBatch(test)
+			sibling := queueMovieFile(test, priorScan, movie, "old.mp4")
 			sibling.Status, sibling.Finished = "success", 2
 			if err := store.SaveFileTask(sibling); err != nil {
 				test.Fatal(err)
 			}
+			if err := priorScan.Finish(nil); err != nil {
+				test.Fatal(err)
+			}
+			batch := newBatch(test)
 			file := queueMovieFile(test, batch, movie, "new.mp4")
 			file.Status = models.ScrapePendingCover
 			if err := store.SaveFileTask(file); err != nil {
 				test.Fatal(err)
+			}
+			if before, err := store.ScrapeDetail(ctx, sibling.ID); err != nil || !before.CanRetry {
+				test.Fatalf("sibling before cover queue: %+v err=%v", before, err)
 			}
 			for range cap(coverSlots) {
 				coverSlots <- struct{}{}
@@ -116,6 +124,9 @@ func TestQueuedCoverBlocksRetries(test *testing.T) {
 					job, err := store.MovieTask(ctx, movie.ID)
 					if (previous && (err != nil || job.Status != "success" || job.Finished != 2)) || (!previous && !errors.Is(err, gorm.ErrRecordNotFound)) {
 						test.Errorf("canceled before cover slot: %+v err=%v", job, err)
+					}
+					if after, err := store.ScrapeDetail(ctx, sibling.ID); err != nil || !after.CanRetry {
+						test.Errorf("sibling after cover cancellation: %+v err=%v", after, err)
 					}
 				case <-time.After(3 * time.Second):
 					test.Error("cancellation blocked on cover capacity")
