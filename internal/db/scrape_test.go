@@ -45,7 +45,7 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 	for i, dir := range dirs {
 		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: videos[0].ID, RelativePath: "ABC-001.mp4"}
 		check(conn.Create(&loc).Error)
-		row := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: dir.LastScanID, Sequence: 1, LocationID: loc.ID, JavID: movie.ID, Status: "success", Finished: int64(i + 1), Steps: []models.JavScrapeStep{{Name: "link", Status: "success"}}}
+		row := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: dir.LastScanID, LocationID: loc.ID, JavID: movie.ID, Status: "success", Finished: int64(i + 1), Steps: []models.JavScrapeStep{{Name: "link", Status: "success"}}}
 		check(seedFileTask(t.Context(), store, &row))
 		rows = append(rows, row)
 	}
@@ -216,11 +216,11 @@ func TestScrapePaginationKeepsLocationOrderAcrossScans(t *testing.T) {
 		if err := conn.Create(&loc).Error; err != nil {
 			t.Fatal(err)
 		}
-		old := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 1, Sequence: 52 - i, Status: "failed", Finished: 1}
+		old := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 1, Status: "failed", Finished: 1}
 		if err := seedFileTask(t.Context(), store, &old); err != nil {
 			t.Fatal(err)
 		}
-		current := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 2, Sequence: i, Status: "pending_scrape"}
+		current := models.JavScrapeFileTask{LocationID: loc.ID, DirectoryID: dir.ID, ScanID: 2, Status: "pending_scrape"}
 		if i == 1 {
 			current.JavID = 5
 			current.Status = "pending_cover"
@@ -234,9 +234,12 @@ func TestScrapePaginationKeepsLocationOrderAcrossScans(t *testing.T) {
 		if err := store.SaveFileTask(&old); !errors.Is(err, context.Canceled) {
 			t.Fatalf("stale update %v", err)
 		}
-	}
-	if err := conn.Where("sequence=51").Delete(&models.JavScrapeFileRun{}).Error; err != nil {
-		t.Fatal(err)
+		if i == 51 {
+			current.Status, current.Finished = "canceled", 2
+			if err := store.SaveFileTask(&current); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	for _, tc := range []struct {
 		status, query string
@@ -485,10 +488,11 @@ func TestClaimDirectoryRetriesIncludesOlderScans(t *testing.T) {
 	check(conn.Create(&movie).Error)
 	check(store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Status: "partial", Finished: 2}))
 	statuses := []string{"success", "skipped", "unprocessed", "unmatched"}
+	var retryLocations []int64
 	for seq := int64(1); seq <= 58; seq++ {
 		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: fmt.Sprintf("%d.mp4", seq)}
 		check(conn.Create(&loc).Error)
-		row := models.JavScrapeFileTask{DirectoryID: dir.ID, LocationID: loc.ID, ScanID: 20, Sequence: seq, Status: "failed", Finished: 2, Error: "previous"}
+		row := models.JavScrapeFileTask{DirectoryID: dir.ID, LocationID: loc.ID, ScanID: 20, Status: "failed", Finished: 2, Error: "previous"}
 		switch {
 		case seq == 58:
 			row.ScanID = 19
@@ -498,6 +502,9 @@ func TestClaimDirectoryRetriesIncludesOlderScans(t *testing.T) {
 			row.Status, row.JavID = "success", movie.ID
 		}
 		check(seedFileTask(t.Context(), store, &row))
+		if seq <= 53 || seq == 58 {
+			retryLocations = append(retryLocations, loc.ID)
+		}
 	}
 	if _, err := store.ClaimDirectoryRetries(ctx, dir.ID+1, 100); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("unknown directory: %v", err)
@@ -522,11 +529,7 @@ func TestClaimDirectoryRetriesIncludesOlderScans(t *testing.T) {
 		t.Fatalf("processed during retry: %+v", page)
 	}
 	for index, file := range files {
-		wantSequence := int64(index + 1)
-		if index == len(files)-1 {
-			wantSequence = 58 // 旧批次的失败记录。
-		}
-		if file.Sequence != wantSequence || file.ScanID != 100 || file.VideoID != video.ID || file.Status != models.ScrapePendingScrape || file.Finished != 0 || file.Error != "" || file.JavID != 0 {
+		if file.LocationID != retryLocations[index] || file.ScanID != 100 || file.VideoID != video.ID || file.Status != models.ScrapePendingScrape || file.Finished != 0 || file.Error != "" || file.JavID != 0 {
 			t.Fatalf("claimed file %d: %+v", index, file)
 		}
 	}

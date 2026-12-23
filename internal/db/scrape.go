@@ -167,7 +167,7 @@ const effectiveStatus = `CASE
  WHEN t.status='success' THEN coalesce(j.status,t.status)
  ELSE t.status END`
 
-var scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,vl.video_id,vl.relative_path AS filename,t.code,t.jav_id,
+var scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,vl.video_id,vl.relative_path AS filename,t.code,t.jav_id,
  t.jav_id>0 AND (EXISTS(SELECT 1 FROM jav_scrape_file_task sibling WHERE sibling.jav_id=t.jav_id AND sibling.id<>t.id)
  OR EXISTS(SELECT 1 FROM jav_scrape_file_run sibling WHERE sibling.jav_id=t.jav_id AND sibling.task_id<>t.id)) AS shared,
  ` + scrapeDirectoryAvailable + " AND " + canRetry + ` AS can_retry,
@@ -186,7 +186,7 @@ const scrapeLocationJoin = "JOIN video_location vl ON vl.id=t.location_id"
 
 // 只为执行中的文件叠加运行进度。已结束的文件继续展示共享影片的有效结果。
 const currentFileTasks = `(SELECT f.id,f.location_id,f.directory_id,r.task_id IS NOT NULL AS active,
- coalesce(r.scan_id,f.scan_id) AS scan_id, coalesce(r.sequence,f.sequence) AS sequence,
+ coalesce(r.scan_id,f.scan_id) AS scan_id,
  coalesce(r.status,f.status) AS status, coalesce(r.started,f.started) AS started,
  coalesce(r.code,f.code) AS code, coalesce(r.jav_id,f.jav_id) AS jav_id,
  CASE WHEN r.task_id IS NULL THEN f.finished ELSE 0 END AS finished,

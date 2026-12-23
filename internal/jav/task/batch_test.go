@@ -340,7 +340,7 @@ func TestFilesShareOneMovieAndKeepSeparateLinks(test *testing.T) {
 	}
 	for index, row := range rows {
 		detail, err := store.ScrapeDetail(ctx, row.ID)
-		if err != nil || (detail.ScanID == batch.ID()) != (index > 0) || detail.Sequence != int64(index+1) || detail.JobStarted <= 1 || len(detail.Steps) != detail.FileStepCount+5 || detail.Steps[detail.FileStepCount+2].Status != "skipped" {
+		if err != nil || (detail.ScanID == batch.ID()) != (index > 0) || detail.JobStarted <= 1 || len(detail.Steps) != detail.FileStepCount+5 || detail.Steps[detail.FileStepCount+2].Status != "skipped" {
 			test.Fatalf("retry detail %+v err %v", detail, err)
 		}
 		if step := detail.Steps[detail.FileStepCount+3]; step.Status != "skipped" || step.SkipReason != "series_has_studio" {
@@ -639,7 +639,7 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 			}
 			var job models.JavScrapeMovieRun
 			err = conn.First(&job, movie.ID).Error
-			if err != nil || job.Status != "pending" || len(job.Steps) != 1 || job.Steps[0].Name != "cover" {
+			if err != nil || job.Started == 0 || len(job.Steps) != 1 || job.Steps[0].Name != "cover" {
 				test.Fatalf("expected one shared cover step, got %+v, err=%v", job, err)
 			}
 			want := "success"

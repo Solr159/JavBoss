@@ -13,7 +13,7 @@ import (
 
 func fileRun(file *models.JavScrapeFileTask) models.JavScrapeFileRun {
 	return models.JavScrapeFileRun{
-		TaskID: file.ID, ScanID: file.ScanID, Sequence: file.Sequence, Code: file.Code,
+		TaskID: file.ID, ScanID: file.ScanID, Code: file.Code,
 		JavID: file.JavID, Status: file.Status, Started: file.Started, Steps: file.Steps,
 	}
 }
@@ -85,7 +85,8 @@ func (s *Store) SaveFileTask(file *models.JavScrapeFileTask) error {
 // 影片锁覆盖整个执行期。历史结果始终可读，只有正常结束才替换。
 func (s *Store) SaveMovieTask(job *models.JavScrapeMovieTask) error {
 	if job.Status == "running" || job.Status == "pending" {
-		return s.conn.Clauses(clause.OnConflict{UpdateAll: true}).Create((*models.JavScrapeMovieRun)(job)).Error
+		run := models.JavScrapeMovieRun{JavID: job.JavID, Started: job.Started, Steps: job.Steps}
+		return s.conn.Clauses(clause.OnConflict{UpdateAll: true}).Create(&run).Error
 	}
 	return s.conn.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Delete(&models.JavScrapeMovieRun{}, job.JavID).Error; err != nil {
@@ -114,7 +115,7 @@ func (s *Store) RecoverScrapes(ctx context.Context) error {
 var ErrScrapeBusy = errors.New("scrape task is active")
 
 const scrapeDirectoryAvailable = "COALESCE(d.is_delete,0)=0 AND COALESCE(d.missing,0)=0"
-const retryFileColumns = "t.id,t.location_id,t.directory_id,t.sequence,vl.video_id"
+const retryFileColumns = "t.id,t.location_id,t.directory_id,vl.video_id"
 const canRetry = "NOT t.active AND NOT EXISTS (SELECT 1 FROM jav_scrape_movie_run busy WHERE busy.jav_id=t.jav_id)"
 
 func (s *Store) ClaimScrape(ctx context.Context, id, runID int64) (models.JavScrapeFileTask, error) {
@@ -150,7 +151,7 @@ func claimScrape(tx *gorm.DB, runID int64, file *models.JavScrapeFileTask, condi
 func retryFile(row models.JavScrapeFileTask, runID int64) models.JavScrapeFileTask {
 	return models.JavScrapeFileTask{
 		ID: row.ID, LocationID: row.LocationID, DirectoryID: row.DirectoryID, VideoID: row.VideoID,
-		ScanID: runID, Sequence: row.Sequence, Status: models.ScrapePendingScrape,
+		ScanID: runID, Status: models.ScrapePendingScrape,
 	}
 }
 

@@ -30,7 +30,6 @@ type Batch struct {
 	cancel                 context.CancelFunc
 	store                  *db.Store
 	cache                  map[string]*flight // 读写时持有 coordinator 锁
-	sequence               atomic.Int64
 }
 
 // coordinator 统一保护跨批次共享的任务和批次取消函数。

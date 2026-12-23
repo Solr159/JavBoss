@@ -328,7 +328,7 @@ func TestDirectoryRetryReprocessesSharedEnrichmentAndFileFailures(t *testing.T) 
 	}
 	for index := range 3 {
 		loc := models.VideoLocation{DirectoryID: dir.ID, VideoID: video.ID, RelativePath: fmt.Sprintf("ABC-001-CD%d.mp4", index+1), JavID: &movie.ID}
-		file := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: 17, Sequence: int64(index + 1), JavID: movie.ID, Status: "success", Finished: 1}
+		file := models.JavScrapeFileTask{DirectoryID: dir.ID, ScanID: 17, JavID: movie.ID, Status: "success", Finished: 1}
 		if index == 2 {
 			loc.VideoID, loc.JavID = skipped.ID, nil
 			file.JavID, file.Status = 0, "failed"

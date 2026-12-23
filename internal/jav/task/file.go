@@ -30,7 +30,6 @@ func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask,
 	task := &models.JavScrapeFileTask{
 		DirectoryID: batch.row.DirectoryID,
 		ScanID:      batch.ID(),
-		Sequence:    batch.sequence.Add(1),
 		LocationID:  locationID,
 		VideoID:     videoID,
 		Status:      models.ScrapePendingScrape,

@@ -98,7 +98,7 @@ test(
  const offset=Number(url.searchParams.get('offset'))
  const status=url.searchParams.get('status')
  if(status==='unprocessed')return Response.json({scan:window.updated?{...batch,...window.scanResult}:batch,tasks:[],total:0,counts:{}})
- const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
+ const tasks=Array.from({length:offset===600?1:50},(_,i)=>({id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
  Object.assign(tasks[0],{started,finished:batch.finished})
  if(!window.updated){
  Object.assign(tasks[0],{status:'pending_enrichment'})
