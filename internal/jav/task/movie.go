@@ -42,6 +42,9 @@ func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.Jav
 	}
 	finish := func(err error) {
 		defer shared.cancel()
+		if canceled := shared.checkSubscribers(key); canceled != nil {
+			err = canceled
+		}
 		finishMovie(&job, err)
 		if release != nil {
 			defer release()

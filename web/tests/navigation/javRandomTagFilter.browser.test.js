@@ -35,7 +35,7 @@ test(
         },
       ],
     })
-    const trigger = `document.querySelector('.filter-topbar button[aria-label="Tags"]')`
+    const trigger = `document.querySelector('.filter-topbar button[aria-label="Tags"][aria-haspopup="dialog"]')`
     const form = `document.querySelector('form[aria-label="Tag filter"]')`
     const ready = () =>
       waitFor(`${form}?.querySelector('button[type="submit"]')?.disabled === false`)

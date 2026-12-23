@@ -15,8 +15,9 @@ test(
     await command('Page.navigate', {
       url: `${origin}/tests/fixtures/app.html?view=jav&search=Test&prefix=ABC&studio_id=7&series_id=8&idol_ids=9&actor_counts=1&movie_type=censored&favorite_group_id=4&favorite_rating_min=2&favorite_rating_max=4`,
     })
+    const trigger = `document.querySelector('.filter-topbar button[aria-label="Tags"][aria-haspopup="dialog"]')`
     const installMock = async () => {
-      await waitFor(`document.querySelector('.filter-topbar button[aria-label="Tags"]')`)
+      await waitFor(trigger)
       await evaluate(`(() => {
         const original = window.fetch;
         window.fetch = async (input, init) => {
@@ -45,9 +46,7 @@ test(
       })()`)
     }
     const open = async () => {
-      await evaluate(
-        `document.querySelector('.filter-topbar button[aria-label="Tags"]').focus(); document.querySelector('.filter-topbar button[aria-label="Tags"]').click()`
-      )
+      await evaluate(`${trigger}.focus(); ${trigger}.click()`)
       await waitFor(
         `document.querySelector('form[aria-label="Tag filter"] input[type="checkbox"]')`
       )
@@ -234,9 +233,7 @@ test(
     await waitFor(`!new URLSearchParams(location.search).has('tag_ids')`)
     assert.equal(await evaluate('window.testStore.getState().javPrefix'), 'ABC')
     await evaluate('window.failTags = true')
-    await evaluate(
-      `document.querySelector('.filter-topbar button[aria-label="Tags"]').focus(); document.querySelector('.filter-topbar button[aria-label="Tags"]').click()`
-    )
+    await evaluate(`${trigger}.focus(); ${trigger}.click()`)
     await waitFor(
       `document.querySelector('[role="alert"]')?.textContent.includes('Tag request failed')`
     )

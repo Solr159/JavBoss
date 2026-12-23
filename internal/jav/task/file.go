@@ -156,11 +156,11 @@ func (batch *Batch) prepareCover(ctx context.Context, file *models.JavScrapeFile
 		err = advance(models.ScrapePendingEnrichment, shared.metadataReady)
 	}
 	if err != nil {
-		batch.unsubscribe(key, shared)
+		batch.unsubscribe(ctx, key, shared)
 		return nil, err
 	}
 	return func() error {
-		defer batch.unsubscribe(key, shared)
+		defer batch.unsubscribe(ctx, key, shared)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
