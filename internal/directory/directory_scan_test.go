@@ -232,7 +232,7 @@ func TestPartialDirectoryListingPreservesUnseenLocations(t *testing.T) {
 					want = append(want, loc.RelativePath)
 				}
 				if name == "d/nested.mp4" {
-					if err := conn.Create(&models.JavScrapeFileTask{DirectoryID: dir.ID, LocationID: loc.ID, Status: "success"}).Error; err != nil {
+					if err := conn.Model(&models.JavScrapeFileTask{}).Where("location_id=?", loc.ID).Update("status", "success").Error; err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -263,7 +263,7 @@ func TestPartialDirectoryListingPreservesUnseenLocations(t *testing.T) {
 				t.Fatalf("remaining paths = %v, want %v", remaining, want)
 			}
 			var tasks int64
-			if err := conn.Model(&models.JavScrapeFileTask{}).Count(&tasks).Error; err != nil || tasks != 1 {
+			if err := conn.Model(&models.JavScrapeFileTask{}).Where("status='success'").Count(&tasks).Error; err != nil || tasks != 1 {
 				t.Fatalf("remaining scrape tasks = %d, err=%v", tasks, err)
 			}
 		})

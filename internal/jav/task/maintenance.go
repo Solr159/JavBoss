@@ -18,25 +18,27 @@ func ResetStudios(ctx context.Context) error {
 	return db.Default().ResetJavStudios(ctx)
 }
 
-// Retry 认领已有文件任务，在新批次中重新执行关联和补全。
+// 每次重试独立分配执行批次，避免改动目录扫描进度。
 func Retry(ctx context.Context, taskID int64) error {
-	task, err := db.Default().ClaimScrape(ctx, taskID)
+	batch, err := Start(ctx, 0, "retry", nil)
 	if err != nil {
 		return err
 	}
-	return runFile(ctx, task)
+	file, err := batch.store.ClaimScrape(ctx, taskID, batch.ID())
+	return batch.runFile(file, err)
 }
 
-// RetryScan 保留原扫描和排序。同一批次共享影片查询，单项失败不影响其他文件。
-func RetryScan(ctx context.Context, scanID int64) (int, error) {
-	files, err := db.Default().ClaimScanRetries(ctx, scanID)
-	if err != nil || len(files) == 0 {
-		return 0, err
-	}
+func RetryDirectory(ctx context.Context, directoryID int64) (int, error) {
 	batch, err := Start(ctx, 0, "retry", nil)
 	if err != nil {
 		return 0, err
 	}
+	files, err := batch.store.ClaimDirectoryRetries(ctx, directoryID, batch.ID())
+	if err != nil || len(files) == 0 {
+		batch.Finish(err)
+		return 0, err
+	}
+	revision.Add(1)
 	go func() {
 		var workers sync.WaitGroup
 		queue := make(chan *models.JavScrapeFileTask)
@@ -59,18 +61,20 @@ func RetryScan(ctx context.Context, scanID int64) (int, error) {
 
 // ScrapeVideo starts a single file without requiring a prior directory scan.
 func ScrapeVideo(ctx context.Context, videoID, locationID int64) (int64, error) {
-	file, err := db.Default().ClaimVideoScrape(ctx, videoID, locationID, scanID())
+	batch, err := Start(ctx, 0, "retry", nil)
 	if err != nil {
 		return 0, err
 	}
-	return file.ID, runFile(ctx, file)
+	file, err := batch.store.ClaimVideoScrape(ctx, videoID, locationID, batch.ID())
+	return file.ID, batch.runFile(file, err)
 }
 
-func runFile(ctx context.Context, task models.JavScrapeFileTask) error {
-	batch, err := Start(ctx, 0, "retry", nil)
+func (batch *Batch) runFile(file models.JavScrapeFileTask, err error) error {
 	if err != nil {
+		batch.Finish(err)
 		return err
 	}
-	go func() { batch.Finish(batch.Run(&task)) }()
+	revision.Add(1)
+	go func() { batch.Finish(batch.Run(&file)) }()
 	return nil
 }

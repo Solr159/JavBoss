@@ -8,6 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"gorm.io/gorm"
+
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape"
 	"javboss/internal/jav/scrape/cover"
@@ -112,7 +114,7 @@ func TestQueuedCoverBlocksRetries(test *testing.T) {
 						test.Errorf("cancel waiting file: %v", err)
 					}
 					job, err := store.MovieTask(ctx, movie.ID)
-					if err != nil || job.Status != "canceled" || job.Started != 0 || job.Finished == 0 {
+					if (previous && (err != nil || job.Status != "success" || job.Finished != 2)) || (!previous && !errors.Is(err, gorm.ErrRecordNotFound)) {
 						test.Errorf("canceled before cover slot: %+v err=%v", job, err)
 					}
 				case <-time.After(3 * time.Second):
@@ -120,12 +122,12 @@ func TestQueuedCoverBlocksRetries(test *testing.T) {
 				}
 			}()
 			for deadline := time.Now().Add(3 * time.Second); ; {
-				job, err := store.MovieTask(ctx, movie.ID)
-				if err == nil && job.Status == "pending" && job.Started == 0 && job.Finished == 0 {
+				detail, err := store.ScrapeDetail(ctx, sibling.ID)
+				if err == nil && !detail.CanRetry {
 					break
 				}
 				if time.Now().After(deadline) {
-					test.Fatalf("waiting for pending job: %+v err=%v", job, err)
+					test.Fatalf("waiting for pending job: %+v err=%v", detail, err)
 				}
 				time.Sleep(time.Millisecond)
 			}
@@ -133,7 +135,7 @@ func TestQueuedCoverBlocksRetries(test *testing.T) {
 			if err != nil || detail.Status != "success" || detail.CanRetry {
 				test.Fatalf("finished sibling: %+v err=%v", detail, err)
 			}
-			if _, err := store.ClaimScrape(ctx, sibling.ID); !errors.Is(err, db.ErrScrapeBusy) {
+			if _, err := store.ClaimScrape(ctx, sibling.ID, 99); !errors.Is(err, db.ErrScrapeBusy) {
 				test.Fatalf("retry: %v", err)
 			}
 			if _, err := store.ClaimVideoScrape(ctx, sibling.VideoID, sibling.LocationID, scanID()); !errors.Is(err, db.ErrScrapeBusy) {

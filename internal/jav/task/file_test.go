@@ -242,7 +242,7 @@ func TestRecheckAutomaticLinks(test *testing.T) {
 						test.Fatalf("search %q: total %d, want %d, err %v", query, page.Total, want, err)
 					}
 				}
-				retry, err := store.ClaimScrape(test.Context(), row.ID)
+				retry, err := store.ClaimScrape(test.Context(), row.ID, 99)
 				if err != nil {
 					test.Fatal(err)
 				}

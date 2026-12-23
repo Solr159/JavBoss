@@ -16,19 +16,6 @@ import (
 // 两阶段共用影片锁和步骤记录。排队期间只保留后续工作，不占用封面协程。
 func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.JavScrapeMovieTask, shared *flight) {
 	release, err := acquireMovie(ctx, job.JavID)
-	// 影片任务只有一行，第一次保存排队状态前先读取上次的补全结果。
-	var previous models.JavScrapeMovieTask
-	if err == nil && batch.SkipExistingEnrichment {
-		previous, err = batch.store.MovieTask(ctx, job.JavID)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			err = nil
-		} else if err != nil {
-			release()
-			shared.cancel()
-			shared.finish(key, job, err)
-			return
-		}
-	}
 	// 获得影片锁后立即登记排队状态，让重试检查覆盖等待封面名额的时间。
 	queue := func() error {
 		job.Status = "pending"
@@ -72,7 +59,7 @@ func (batch *Batch) prepareMovie(ctx context.Context, key string, job models.Jav
 	shared.startMetadata = sync.OnceFunc(func() {
 		go func() {
 			finish(runMovieStage(ctx, metadataSlots, shared.metadataStarted, func() error {
-				return work.fillMetadata(ctx, &job, &previous)
+				return work.fillMetadata(ctx, &job)
 			}))
 		}()
 	})
@@ -132,14 +119,21 @@ func (work *movieSteps) reuseMetadata(task, previous *models.JavScrapeMovieTask)
 	return reused
 }
 
-func (work *movieSteps) fillMetadata(ctx context.Context, task, previous *models.JavScrapeMovieTask) error {
+func (work *movieSteps) fillMetadata(ctx context.Context, task *models.JavScrapeMovieTask) error {
 	movie, err := work.batch.currentMovie(ctx, task)
 	if err != nil {
 		return err
 	}
 	work.movie = movie
 	task.Status = "running"
-	if !work.reuseMetadata(task, previous) {
+	var previous models.JavScrapeMovieTask
+	if work.batch.SkipExistingEnrichment {
+		previous, err = work.batch.store.MovieTask(ctx, task.JavID)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	}
+	if !work.reuseMetadata(task, &previous) {
 		if err := work.runMetadata(ctx); err != nil {
 			return err
 		}

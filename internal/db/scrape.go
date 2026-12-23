@@ -3,10 +3,8 @@ package db
 import (
 	"context"
 	"errors"
-	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"javboss/internal/jav/scrape/metadata"
 	"javboss/internal/models"
 	"javboss/internal/util"
@@ -116,6 +114,8 @@ RETURNING name, (SELECT name FROM jav_studio WHERE id = jav_series.studio_id) AS
 }
 
 type ScrapeScan struct {
+	Total       int64  `json:"total"`
+	Done        int64  `json:"done"`
 	ID          int64  `json:"id"`
 	DirectoryID int64  `json:"directory_id"`
 	Trigger     string `json:"trigger"`
@@ -133,156 +133,11 @@ func (s *Store) SaveScan(r ScrapeScan) error {
 	if r.Finished != 0 {
 		q = q.Where("last_scan_id=?", r.ID)
 	}
-	return q.UpdateColumns(map[string]any{"last_scan_id": r.ID, "scrape_status": r.Status, "scrape_started": r.Started, "scrape_finished": r.Finished, "scrape_error": r.Error}).Error
-}
-
-func (s *Store) QueueScrape(t *models.JavScrapeFileTask) error {
-	return s.conn.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "location_id"}}, UpdateAll: true}, clause.Returning{Columns: []clause.Column{{Name: "id"}}}).Create(t).Error
-}
-
-// CheckFileTask rejects stages whose location has been requeued by another batch.
-func (s *Store) CheckFileTask(taskID, scanID int64) error {
-	var count int64
-	if err := s.conn.Model(&models.JavScrapeFileTask{}).
-		Where("id = ? AND scan_id = ? AND finished = 0", taskID, scanID).Count(&count).Error; err != nil {
-		return err
+	fields := map[string]any{"last_scan_id": r.ID, "scrape_status": r.Status, "scrape_started": r.Started, "scrape_finished": r.Finished, "scrape_error": r.Error}
+	if r.Finished == 0 {
+		fields["scrape_total"], fields["scrape_done"] = 0, 0
 	}
-	if count == 0 {
-		return context.Canceled
-	}
-	return nil
-}
-
-func (s *Store) SaveFileTask(t *models.JavScrapeFileTask) error {
-	// Another scan may have claimed the same location while a retry was running.
-	q := s.conn.Model(t).Where("scan_id=?", t.ScanID).Select("*").Omit("Location").Updates(t)
-	if q.Error == nil && q.RowsAffected == 0 {
-		return context.Canceled
-	}
-	return q.Error
-}
-
-func (s *Store) SaveMovieTask(j *models.JavScrapeMovieTask) error {
-	return s.conn.Clauses(clause.OnConflict{UpdateAll: true}).Create(j).Error
-}
-
-var ErrScrapeBusy = errors.New("scrape task is active")
-
-const scrapeDirectoryAvailable = "COALESCE(d.is_delete,0)=0 AND COALESCE(d.missing,0)=0"
-
-func (s *Store) ClaimScrape(ctx context.Context, id int64) (models.JavScrapeFileTask, error) {
-	var file models.JavScrapeFileTask
-	err := s.movieWrite(ctx, func(tx *gorm.DB) error {
-		var dir models.Directory
-		if err := tx.Table("directory d").Select("d.id").Joins("JOIN jav_scrape_file_task t ON t.directory_id=d.id").
-			Where("t.id=?", id).Where(scrapeDirectoryAvailable).Take(&dir).Error; err != nil {
-			return err
-		}
-		return claimScrape(tx, id, &file)
-	})
-	return file, err
-}
-
-// 展示与原子认领共用条件，独立于详情是否展示共享影片进度。
-func canRetrySQL(file string) string {
-	return file + ".finished>0 AND NOT EXISTS (SELECT 1 FROM jav_scrape_movie_task busy WHERE busy.jav_id=" + file + ".jav_id AND busy.status IN ('running','pending'))"
-}
-
-func retryUpdates() map[string]any {
-	return map[string]any{
-		"status": models.ScrapePendingScrape, "finished": 0, "started": 0, "steps": nil,
-		"error": "", "jav_id": 0, "code": "",
-	}
-}
-
-// ClaimScanRetries 按列表的最终状态一次认领整个目录最近一次扫描的异常任务。
-// 先取得写锁，保证检查、认领和读取文件身份使用同一批记录。
-func (s *Store) ClaimScanRetries(ctx context.Context, scanID int64) ([]models.JavScrapeFileTask, error) {
-	var files []models.JavScrapeFileTask
-	err := s.movieWrite(ctx, func(tx *gorm.DB) error {
-		var dir models.Directory
-		if err := tx.Table("directory d").Where("d.last_scan_id=?", scanID).Where(scrapeDirectoryAvailable).Take(&dir).Error; err != nil {
-			return err
-		}
-		var active int64
-		if err := tx.Model(&models.JavScrapeFileTask{}).Where("directory_id=? AND scan_id=?", dir.ID, scanID).Where("finished=0").Count(&active).Error; err != nil {
-			return err
-		}
-		if dir.ScrapeStatus == "running" || active > 0 {
-			return ErrScrapeBusy
-		}
-		ids := scrapeQuery(tx).Select("t.id").Where("t.directory_id=? AND t.scan_id=?", dir.ID, scanID).
-			Where(effectiveStatus + " IN ('partial','failed')").Where(canRetrySQL("t"))
-		result := tx.Model(&models.JavScrapeFileTask{}).Where("id IN (?)", ids).Updates(retryUpdates())
-		if result.Error != nil || result.RowsAffected == 0 {
-			return result.Error
-		}
-		// 认领前没有未结束的任务，当前批次的待执行项就是本次重试的全部文件。
-		return tx.Table("jav_scrape_file_task t").Select("t.*,vl.video_id").Joins(scrapeLocationJoin).
-			Where("t.directory_id=? AND t.scan_id=? AND t.finished=0", dir.ID, scanID).
-			Order("t.sequence,t.id").Scan(&files).Error
-	})
-	return files, err
-}
-
-func claimScrape(tx *gorm.DB, id int64, file *models.JavScrapeFileTask) error {
-	q := tx.Model(&models.JavScrapeFileTask{}).
-		Where("id=?", id).
-		Where(canRetrySQL("jav_scrape_file_task")).
-		Updates(retryUpdates())
-	if q.Error != nil {
-		return q.Error
-	}
-	if err := tx.Table("jav_scrape_file_task t").Select("t.*, vl.video_id").
-		Joins(scrapeLocationJoin).
-		Where("t.id=?", id).Take(file).Error; err != nil {
-		return err
-	}
-	if q.RowsAffected == 0 {
-		return ErrScrapeBusy
-	}
-	return nil
-}
-
-// ClaimVideoScrape claims the selected file without changing its scrape settings.
-// Retries retain their directory scan and sequence. First-time tasks stand alone.
-func (s *Store) ClaimVideoScrape(ctx context.Context, videoID, locationID, scanID int64) (models.JavScrapeFileTask, error) {
-	var file models.JavScrapeFileTask
-	err := s.movieWrite(ctx, func(tx *gorm.DB) error {
-		location, err := NewStore(tx).GetActiveVideoLocation(ctx, videoID, locationID)
-		if err != nil {
-			return err
-		}
-		if location == nil || location.DirectoryRef.Missing {
-			return gorm.ErrRecordNotFound
-		}
-		var taskID int64
-		if err := tx.Model(&models.JavScrapeFileTask{}).Where("location_id = ?", locationID).Pluck("id", &taskID).Error; err != nil {
-			return err
-		}
-		if taskID != 0 {
-			return claimScrape(tx, taskID, &file)
-		}
-		file = models.JavScrapeFileTask{
-			LocationID: locationID, VideoID: videoID, DirectoryID: location.DirectoryID,
-			ScanID: scanID, Sequence: 1, Status: models.ScrapePendingScrape,
-		}
-		return tx.Create(&file).Error
-	})
-	return file, err
-}
-
-func (s *Store) RecoverScrapes(ctx context.Context) error {
-	return s.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		end := time.Now().UnixMilli()
-		for _, table := range []string{"jav_scrape_file_task", "jav_scrape_movie_task"} {
-			if err := tx.Table(table).Where("finished=0").Updates(map[string]any{"status": "canceled", "finished": end,
-				"steps": gorm.Expr(`CASE WHEN json_extract(steps,'$[#-1].status')='running' THEN json_set(steps,'$[#-1].status','canceled','$[#-1].finished',?) ELSE steps END`, end)}).Error; err != nil {
-				return err
-			}
-		}
-		return tx.Model(&models.Directory{}).Where("scrape_status='running'").UpdateColumns(map[string]any{"scrape_status": "canceled", "scrape_finished": end}).Error
-	})
+	return q.UpdateColumns(fields).Error
 }
 
 type ScrapePage struct {
@@ -313,31 +168,42 @@ const effectiveStatus = `CASE
  ELSE t.status END`
 
 var scrapeColumns = `t.id,t.location_id,t.directory_id,t.scan_id,t.sequence,vl.video_id,vl.relative_path AS filename,t.code,t.jav_id,
- t.jav_id>0 AND EXISTS(SELECT 1 FROM jav_scrape_file_task sibling WHERE sibling.jav_id=t.jav_id AND sibling.id<>t.id) AS shared,
- ` + scrapeDirectoryAvailable + " AND " + canRetrySQL("t") + ` AS can_retry,
+ t.jav_id>0 AND (EXISTS(SELECT 1 FROM jav_scrape_file_task sibling WHERE sibling.jav_id=t.jav_id AND sibling.id<>t.id)
+ OR EXISTS(SELECT 1 FROM jav_scrape_file_run sibling WHERE sibling.jav_id=t.jav_id AND sibling.task_id<>t.id)) AS shared,
+ ` + scrapeDirectoryAvailable + " AND " + canRetry + ` AS can_retry,
  t.started,t.finished,t.status AS file_status,d.path AS directory_path,
  CASE WHEN t.status='success' THEN j.finished END AS job_finished,
  CASE WHEN t.status='success' THEN coalesce(j.error,'') ELSE t.error END AS error,` + effectiveStatus + ` AS status,
  CASE t.status
  WHEN 'scraping' THEN json_extract(t.steps,'$[#-1].name')
  WHEN 'downloading_cover' THEN 'cover'
- WHEN 'enriching' THEN CASE WHEN json_extract(j.steps,'$[#-1].status')='running' THEN json_extract(j.steps,'$[#-1].name') END
+ WHEN 'enriching' THEN CASE WHEN json_extract(m.steps,'$[#-1].status')='running' THEN json_extract(m.steps,'$[#-1].name') END
  END AS current`
 
-var scrapeListColumns = scrapeColumns + `,CASE WHEN t.status IN ('downloading_cover','pending_enrichment','enriching','success') THEN j.started END AS job_started`
+var scrapeListColumns = scrapeColumns + `,CASE WHEN t.status IN ('downloading_cover','pending_enrichment','enriching','success') THEN coalesce(m.started,j.started) END AS job_started`
 
 const scrapeLocationJoin = "JOIN video_location vl ON vl.id=t.location_id"
 
+// 只为执行中的文件叠加运行进度。已结束的文件继续展示共享影片的有效结果。
+const currentFileTasks = `(SELECT f.id,f.location_id,f.directory_id,r.task_id IS NOT NULL AS active,
+ coalesce(r.scan_id,f.scan_id) AS scan_id, coalesce(r.sequence,f.sequence) AS sequence,
+ coalesce(r.status,f.status) AS status, coalesce(r.started,f.started) AS started,
+ coalesce(r.code,f.code) AS code, coalesce(r.jav_id,f.jav_id) AS jav_id,
+ CASE WHEN r.task_id IS NULL THEN f.finished ELSE 0 END AS finished,
+ CASE WHEN r.task_id IS NULL THEN f.error ELSE '' END AS error,
+ CASE WHEN r.task_id IS NULL THEN f.steps ELSE r.steps END AS steps
+ FROM jav_scrape_file_task f LEFT JOIN jav_scrape_file_run r ON r.task_id=f.id) t`
+
 func scrapeQuery(conn *gorm.DB) *gorm.DB {
-	return conn.Table("jav_scrape_file_task t").Joins(`JOIN directory d ON d.id=t.directory_id
-		LEFT JOIN jav_scrape_movie_task j ON j.jav_id=t.jav_id AND
-			(t.status<>'success' OR j.status NOT IN ('pending','running'))`)
+	return conn.Table(currentFileTasks).Joins(`JOIN directory d ON d.id=t.directory_id
+		LEFT JOIN jav_scrape_movie_task j ON j.jav_id=t.jav_id
+		LEFT JOIN jav_scrape_movie_run m ON t.active AND m.jav_id=t.jav_id`)
 }
 
 func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string, offset int) (ScrapePage, error) {
 	p := ScrapePage{Counts: map[string]int64{}, Tasks: []ScrapeListItem{}}
 	err := s.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		q := scrapeQuery(tx).Where("t.scan_id=d.last_scan_id AND COALESCE(d.is_delete, 0) = 0")
+		q := scrapeQuery(tx).Where("COALESCE(d.is_delete, 0) = 0")
 		if dir > 0 {
 			var d models.Directory
 			if err := tx.First(&d, dir).Error; err != nil {
@@ -347,8 +213,15 @@ func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string,
 			if d.ScrapeStatus == "partial" || d.ScrapeStatus == "success" {
 				d.ScrapeStatus = "completed"
 			}
-			p.Scan = &ScrapeScan{ID: d.LastScanID, DirectoryID: dir, Started: d.ScrapeStarted, Finished: d.ScrapeFinished, Status: d.ScrapeStatus, Error: d.ScrapeError}
+			p.Scan = &ScrapeScan{
+				ID: d.LastScanID, DirectoryID: dir, Status: d.ScrapeStatus, Error: d.ScrapeError,
+				Started: d.ScrapeStarted, Finished: d.ScrapeFinished, Total: d.ScrapeTotal, Done: d.ScrapeDone,
+			}
 			q = q.Where("t.directory_id=?", dir)
+			if d.ScrapeStatus == "running" {
+				// 入队时批次号在运行记录中，完成后随结果保留在文件任务中。
+				q = q.Where("t.scan_id=?", d.LastScanID)
+			}
 		}
 		q = q.Session(&gorm.Session{})
 		var counts []struct {
@@ -362,7 +235,12 @@ func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string,
 			p.Counts[c.Status] = c.N
 			p.Total += c.N
 		}
-		if status != "" {
+		switch {
+		case status == "processing":
+			q = q.Where("t.active")
+		case status == "processed":
+			q = q.Where("NOT t.active AND t.status <> 'unprocessed'")
+		case status != "":
 			q = q.Where(effectiveStatus+"=?", status)
 			p.Total = p.Counts[status]
 		}
@@ -370,18 +248,20 @@ func (s *Store) ScrapePage(ctx context.Context, dir int64, status, query string,
 		if query != "" {
 			v := "%" + query + "%"
 			q = q.Where("vl.relative_path LIKE ? OR t.code LIKE ?", v, v)
+		}
+		if query != "" || status == "processing" || status == "processed" {
 			if err := q.Count(&p.Total).Error; err != nil {
 				return err
 			}
 		}
-		return q.Select(scrapeListColumns).Order("t.sequence,t.id").Offset(offset).Limit(50).Scan(&p.Tasks).Error
+		return q.Select(scrapeListColumns).Order("t.id").Offset(offset).Limit(50).Scan(&p.Tasks).Error
 	})
 	return p, err
 }
 
 func (s *Store) VideoScrapes(ctx context.Context, id int64) ([]ScrapeListItem, error) {
 	rows := []ScrapeListItem{}
-	err := scrapeQuery(s.conn.WithContext(ctx)).Joins(scrapeLocationJoin).Select(scrapeListColumns).Where("vl.video_id=?", id).Order("t.started DESC,t.id DESC").Scan(&rows).Error
+	err := scrapeQuery(s.conn.WithContext(ctx)).Joins(scrapeLocationJoin).Select(scrapeListColumns).Where("vl.video_id=? AND t.status<>'unprocessed'", id).Order("t.started DESC,t.id DESC").Scan(&rows).Error
 	return rows, err
 }
 
@@ -391,7 +271,7 @@ func (s *Store) ScrapeDetail(ctx context.Context, id int64) (ScrapeListItem, err
 		MovieSteps []models.JavScrapeStep `gorm:"serializer:json;type:text"`
 	}
 	err := scrapeQuery(s.conn.WithContext(ctx)).Joins(scrapeLocationJoin).
-		Select(scrapeColumns+",t.steps,j.started AS job_started,j.steps AS movie_steps").
+		Select(scrapeColumns+",t.steps,coalesce(m.started,j.started) AS job_started,CASE WHEN m.jav_id IS NULL THEN j.steps ELSE m.steps END AS movie_steps").
 		Where("t.id=?", id).Take(&detail).Error
 	if err != nil {
 		return ScrapeListItem{}, err

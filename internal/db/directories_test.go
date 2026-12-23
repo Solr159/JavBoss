@@ -112,7 +112,7 @@ func TestDirectorySchemaIncludesLastScanSummary(t *testing.T) {
 	assertTableColumns(t, gdb, "directory", []string{
 		"id", "path", "missing", "is_delete", "created_at", "updated_at", "last_scan_summary",
 		"enabled", "cloud_scan_mode",
-		"last_scan_id", "scrape_status", "scrape_started", "scrape_finished", "scrape_error",
+		"last_scan_id", "scrape_status", "scrape_started", "scrape_finished", "scrape_error", "scrape_total", "scrape_done",
 	})
 }
 

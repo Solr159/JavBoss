@@ -85,7 +85,7 @@ func TestScrapeSnapshotsRetryAndRecovery(t *testing.T) {
 	}
 	var page db.ScrapePage
 	request("GET", fmt.Sprintf("tasks?directory_id=%d", dir.ID), 200, &page)
-	if page.Total != 0 || page.Scan.ID != next.ID() {
+	if page.Total != 0 || len(page.Tasks) != 0 || len(page.Counts) != 0 || page.Scan.ID != next.ID() || page.Scan.Total != 0 {
 		t.Fatalf("page %+v", page)
 	}
 	var files []db.ScrapeListItem
@@ -102,7 +102,7 @@ func TestScrapeSnapshotsRetryAndRecovery(t *testing.T) {
 	}
 	var d db.ScrapeListItem
 	request("GET", path, 200, &d)
-	if d.Status != "canceled" {
+	if d.Status != "skipped" || len(d.Steps) != 1 {
 		t.Fatalf("recovery %+v", d)
 	}
 	next.Finish(ctx.Err())
@@ -231,7 +231,7 @@ func TestScrapeVideoByLocation(t *testing.T) {
 			t.Fatalf("video=%+v err=%v", current, err)
 		}
 	}
-	if _, err := store.ClaimScrape(t.Context(), previous); err != nil {
+	if _, err := store.ClaimScrape(t.Context(), previous, 99); err != nil {
 		t.Fatal(err)
 	}
 	post(video.ID, location.ID, 409)
@@ -309,11 +309,11 @@ func TestUpdateVideoJavScrapeSettingsBatch(t *testing.T) {
 	}
 }
 
-func TestRetryScanReprocessesSharedEnrichmentAndFileFailures(t *testing.T) {
+func TestDirectoryRetryReprocessesSharedEnrichmentAndFileFailures(t *testing.T) {
 	conn := javEditTestDB(t)
 	router := gin.New()
 	scrapeRoutes(router)
-	dir := models.Directory{Path: t.TempDir(), LastScanID: 17, ScrapeStatus: "completed"}
+	dir := models.Directory{Path: t.TempDir(), LastScanID: 17, ScrapeStatus: "canceled", ScrapeTotal: 5, ScrapeDone: 2}
 	movie := models.Jav{Code: "ABC-001"}
 	video := models.Video{Fingerprint: "shared"}
 	skipped := models.Video{Fingerprint: "skip", JavScrapeOverride: models.JavScrapeOverrideSkip}
@@ -336,13 +336,19 @@ func TestRetryScanReprocessesSharedEnrichmentAndFileFailures(t *testing.T) {
 		if err := conn.Create(&loc).Error; err != nil {
 			t.Fatal(err)
 		}
-		file.LocationID = loc.ID
-		if err := store.QueueScrape(&file); err != nil {
+		file.LocationID, file.VideoID = loc.ID, loc.VideoID
+		if index == 2 {
+			file.ScanID = 16
+		}
+		if err := store.QueueScrape(t.Context(), &file); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SaveFileTask(&file); err != nil {
 			t.Fatal(err)
 		}
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/jav/scrape/scans/17/retry", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, fmt.Sprintf("/jav/scrape/directories/%d/retry", dir.ID), nil))
 	var result struct {
 		Count int `json:"count"`
 	}
@@ -353,6 +359,9 @@ func TestRetryScanReprocessesSharedEnrichmentAndFileFailures(t *testing.T) {
 		page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if page.Scan.Total != 5 || page.Scan.Done != 2 || page.Scan.Status != "canceled" || page.Scan.ID != 17 {
+			t.Fatalf("directory retry changed scan: %+v", page.Scan)
 		}
 		if page.Counts["success"] == 2 && page.Counts["skipped"] == 1 {
 			job, err := store.MovieTask(t.Context(), movie.ID)
