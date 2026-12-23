@@ -515,6 +515,10 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
         }
         const last = Math.max(0, Math.ceil(page.total / pageSize) - 1) * pageSize
         if (offset > last) {
+          // Clear invalid rows in the same render as the offset change, keeping the toolbar mounted.
+          setSnapshot({ page: { ...page, tasks: [] }, refresh })
+          setError('')
+          setExpanded(0)
           setOffset(last)
           return
         }
@@ -763,8 +767,10 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
                 )}
               </div>
             ))}
-            {!page.tasks?.length && (
-              <p className="py-4 text-center">{zh('暂无匹配文件', 'No matching files')}</p>
+            {!page.tasks?.length && !error && (
+              <p className="py-4 text-center">
+                {page.total ? zh('加载中…', 'Loading…') : zh('暂无匹配文件', 'No matching files')}
+              </p>
             )}
           </div>
         </TaskClock>

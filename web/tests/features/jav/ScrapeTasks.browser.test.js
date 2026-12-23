@@ -91,6 +91,86 @@ test(
 )
 
 test(
+  'shrinking results clear the invalid task page while the corrected page loads or fails',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 760,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+    })
+    await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
+    const settings = 'document.querySelector(\'aside button[aria-label="Settings"]\')'
+    await waitFor(settings + ' && window.testStore.getState().config.video_page_size')
+    await evaluate(`{
+      const original = window.fetch, Source = window.EventSource
+      window.EventSource = class {
+        constructor(url) {
+          if (url !== '/jav/scrape/events') return new Source(url)
+          window.events = this
+        }
+        close() {}
+      }
+      const scan = {id: 1, status: 'running', total: 51, done: 0, started: Date.now()}
+      const rows = Array.from({length: 51}, (_, index) => ({
+        id: index + 1, scan_id: 1, filename: 'task-' + (index + 1) + '.mp4', status: 'running'
+      }))
+      window.fetch = async (input, init) => {
+        const url = new URL(input, location.origin)
+        if (url.pathname === '/directories') return Response.json([{id: 8, path: '/media/test', enabled: true}])
+        if (url.pathname === '/jav/scrape/tasks/51') return Response.json(rows[50])
+        if (url.pathname !== '/jav/scrape/tasks') return original(input, init)
+        const offset = Number(url.searchParams.get('offset'))
+        if (window.shrunk && !offset && !window.failPage) {
+          return new Promise(resolve => {
+            window.failPage = () => resolve(Response.json({error: 'Failed'}, {status: 500}))
+          })
+        }
+        const total = window.shrunk ? 50 : 51
+        const tasks = rows.slice(offset, Math.min(total, offset + 50))
+        return Response.json({scan, tasks, total, counts: {running: total}})
+      }
+      ${settings}.click()
+    }`)
+    await openDirectoryTasks(waitFor, evaluate, 'Scrape tasks')
+    const modal = 'document.querySelector(\'[aria-labelledby="directory-scrapes-title"]\')'
+    await waitFor(modal + '?.textContent.includes("In progress 51")')
+    await evaluate(`void (window.dialog = ${modal})`)
+    const processing = `[...dialog.querySelectorAll('button[aria-pressed]')].find(b => b.textContent.startsWith('In progress'))`
+    const list = `dialog.querySelector('[aria-label="Task list"]')`
+    await evaluate(`${processing}.click()`)
+    await waitFor(`${processing}.getAttribute('aria-pressed') === 'true'`)
+    await evaluate(`dialog.querySelector('[aria-label="Next page"]').click()`)
+    await waitFor(`${list}.textContent.includes('task-51.mp4')`)
+    await evaluate(`${list}.querySelector('button').click()`)
+    await waitFor(`${list}.textContent.includes('Scrape details')`)
+    const sweep = `${processing}.getAnimations({subtree: true})[0]`
+    await evaluate(`window.sweep = ${sweep}; window.shrunk = true; window.events.onmessage()`)
+    await waitFor('window.failPage')
+    assert.equal(await evaluate(`${list}.querySelectorAll('button').length`), 0)
+    assert.equal(await evaluate(`${list}.textContent`), 'Loading…')
+    assert.equal(await evaluate(`${processing}.textContent`), 'In progress 50')
+    assert.match(await evaluate('dialog.textContent'), /1–50 of 50/)
+    await evaluate('window.failPage()')
+    await waitFor("dialog.querySelector('[role=alert]')")
+    assert.equal(await evaluate(`${list}.textContent`), '')
+    assert.equal(
+      await evaluate(`window.sweep.playState === 'running' && window.sweep === ${sweep}`),
+      true
+    )
+    await evaluate('window.events.onmessage()')
+    await waitFor(`${list}.textContent.includes('task-1.mp4')`)
+    assert.equal(await evaluate(`${list}.querySelector('button span').textContent`), '1')
+    assert.equal(await evaluate("dialog.querySelector('[role=alert]')"), null)
+  }
+)
+
+test(
   'directory scrape modal shows progress only while scanning and preserves pagination',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
