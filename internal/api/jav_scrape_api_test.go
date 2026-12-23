@@ -320,6 +320,43 @@ func TestUpdateVideoJavScrapeSettingsBatch(t *testing.T) {
 	}
 }
 
+func TestScrapeTasksReportsDirectoryRetryWithEmptyQueue(t *testing.T) {
+	conn := javEditTestDB(t)
+	router := gin.New()
+	scrapeRoutes(router)
+	dirs := []models.Directory{
+		{Path: t.TempDir(), LastScanID: 17, ScrapeStatus: "completed"},
+		{Path: t.TempDir()},
+	}
+	if err := conn.Create(&dirs).Error; err != nil {
+		t.Fatal(err)
+	}
+	check := func(dir models.Directory, retrying bool) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		path := fmt.Sprintf("/jav/scrape/tasks?directory_id=%d", dir.ID)
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		var page struct {
+			db.ScrapePage
+			Retrying bool `json:"retrying"`
+		}
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &page) != nil ||
+			page.Retrying != retrying || page.Total != 0 || page.Scan == nil || page.Scan.ID != dir.LastScanID || page.Scan.Status != dir.ScrapeStatus {
+			t.Fatalf("expected retrying=%t for directory %d, got %s", retrying, dir.ID, response.Body)
+		}
+	}
+	batch, err := task.Start(t.Context(), dirs[0].ID, "retry", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(dirs[0], true)
+	check(dirs[1], false)
+	if err := batch.Finish(nil); err != nil {
+		t.Fatal(err)
+	}
+	check(dirs[0], false)
+}
+
 func TestDirectoryRetryReprocessesSharedEnrichmentAndFileFailures(t *testing.T) {
 	conn := javEditTestDB(t)
 	router := gin.New()

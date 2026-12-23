@@ -16,53 +16,49 @@ import (
 
 func TestEnrichStudiosProviderOrder(test *testing.T) {
 	uncensored, censored := true, false
+	unavailable := errors.New("http 503")
 	for _, tc := range []struct {
-		name     string
-		state    *bool
-		studios  map[scrape.Provider]string
-		errors   map[scrape.Provider]error
-		want     string
-		fallback bool
+		name    string
+		state   *bool
+		studios map[scrape.Provider]string
+		errors  map[scrape.Provider]error
+		want    string
+		wantErr error
 	}{
 		{
-			name: "censored prefers javdatabase", state: &censored,
+			name: "censored uses javdatabase", state: &censored,
 			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: " First Studio "},
 			want:    "First Studio",
 		},
 		{
-			name: "censored prefers English fallback", state: &censored, fallback: true,
-			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "片商", scrape.ProviderR18Dev: "English Studio"},
-			want:    "English Studio",
+			name: "censored keeps a local name", state: &censored,
+			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "片商"},
+			want:    "片商",
 		},
 		{
-			name: "censored fallback on failure", state: &censored, fallback: true,
-			errors:  map[scrape.Provider]error{scrape.ProviderJavDatabase: errors.New("http 503")},
-			studios: map[scrape.Provider]string{scrape.ProviderR18Dev: "English Studio"},
-			want:    "English Studio",
+			name: "censored reports javdatabase failure", state: &censored,
+			errors:  map[scrape.Provider]error{scrape.ProviderJavDatabase: unavailable},
+			wantErr: unavailable,
 		},
 		{
-			name: "censored whitespace remains missing", fallback: true, state: &censored,
+			name: "censored whitespace remains missing", state: &censored,
 			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "  "},
 			want:    "",
 		},
 		{
-			name: "censored not found remains missing", fallback: true, state: &censored,
+			name: "censored not found remains missing", state: &censored,
 			errors:  map[scrape.Provider]error{scrape.ProviderJavDatabase: scrape.ErrNotFound},
 			studios: map[scrape.Provider]string{},
 			want:    "",
 		},
 		{
-			name: "censored never falls back to javbus", fallback: true, state: &censored,
+			name: "censored never falls back to javbus", state: &censored,
 			studios: map[scrape.Provider]string{scrape.ProviderJavBus: "Unwanted Studio"},
 		},
 		{
-			name:    "unknown state uses censored order",
-			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "English Studio"},
-			want:    "English Studio",
-		},
-		{
-			name: "censored skips conflicting local names", state: &censored, fallback: true,
-			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "甲社", scrape.ProviderR18Dev: "乙社"},
+			name:    "unknown state uses only javdatabase",
+			studios: map[scrape.Provider]string{scrape.ProviderJavDatabase: "甲社"},
+			want:    "甲社",
 		},
 		{
 			name: "uncensored skips conflicting local names", state: &uncensored,
@@ -93,9 +89,6 @@ func TestEnrichStudiosProviderOrder(test *testing.T) {
 	} {
 		test.Run(tc.name, func(test *testing.T) {
 			wantCalls := []scrape.Provider{scrape.ProviderJavDatabase}
-			if tc.fallback {
-				wantCalls = append(wantCalls, scrape.ProviderR18Dev)
-			}
 			if tc.state != nil && *tc.state {
 				wantCalls = []scrape.Provider{scrape.ProviderAvsox, scrape.ProviderJavBus}
 			}
@@ -126,8 +119,8 @@ func TestEnrichStudiosProviderOrder(test *testing.T) {
 				}
 				return &scrape.JavInfo{ReleaseUnix: testReleaseUnix, Studio: studio, Title: "Unwanted title", Series: "Unwanted Series", Actors: []string{"Unwanted Idol"}, IsUncensored: &uncensored}, nil
 			}
-			if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "studio", lookup); err != nil {
-				test.Fatal(err)
+			if _, err := batch.fillMovieMetadata(test.Context(), movieItem(row), "studio", lookup); !errors.Is(err, tc.wantErr) {
+				test.Fatalf("studio lookup error=%v, want %v", err, tc.wantErr)
 			}
 			slices.Sort(calls)
 			slices.Sort(wantCalls)

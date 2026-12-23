@@ -1406,14 +1406,14 @@ export default function DirectoryManager({
               aria-describedby="directory-skip-help"
               className="mt-0.5 h-4 w-4 shrink-0 accent-ui-primary"
             />
-            {zh('跳过已执行过的资料补全', 'Skip previous enrichment attempts')}
+            {zh('不重复补全影片资料', 'Skip previous enrichment attempts')}
           </label>
           <p
             id="directory-skip-help"
             className="mt-1 pl-6 text-xs leading-5 text-zinc-500 dark:text-ui-secondary"
           >
             {zh(
-              '仅本次扫描生效。已执行过资料补全的影片不再重复尝试补全，扫描速度会大幅增加，您可在刮削任务弹窗里点击全部重试集中处理异常任务。',
+              '可加快本次扫描。之前尝试过补全资料的影片都会跳过，包括补全失败的影片。可在「刮削任务」中点击「全部重试」。',
               'Applies to this scan only. Skipping previous enrichment attempts can significantly speed up scanning. Click “Retry all” in the Scrape tasks dialog to retry all failed and partially successful tasks.'
             )}
           </p>

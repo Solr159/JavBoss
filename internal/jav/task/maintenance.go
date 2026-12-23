@@ -29,7 +29,7 @@ func Retry(ctx context.Context, taskID int64) error {
 }
 
 func RetryDirectory(ctx context.Context, directoryID int64) (int, error) {
-	batch, err := Start(ctx, 0, "retry", nil)
+	batch, err := Start(ctx, directoryID, "retry", nil)
 	if err != nil {
 		return 0, err
 	}

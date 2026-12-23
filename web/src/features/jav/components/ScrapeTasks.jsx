@@ -474,11 +474,13 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
   const [snapshot, setSnapshot] = useState({})
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const reload = useRef(null)
   const [offline, setOffline] = useState(false)
   const { page, detail, listKey } = snapshot
+  // Keep the action pending until the first task snapshot after the POST arrives.
+  const busy = submitting || (snapshot.refresh !== refresh && !error)
   const filter = useCallback((value) => {
     setStatus(value)
     setOffset(0)
@@ -513,7 +515,10 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
         }
         const last = Math.max(0, Math.ceil(page.total / pageSize) - 1) * pageSize
         if (offset > last) {
-          setSnapshot({})
+          // Clear invalid rows in the same render as the offset change, keeping the toolbar mounted.
+          setSnapshot({ page: { ...page, tasks: [] }, refresh })
+          setError('')
+          setExpanded(0)
           setOffset(last)
           return
         }
@@ -522,6 +527,7 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
         if (!signal.aborted) {
           publish({
             page,
+            refresh,
             listKey: JSON.stringify([directoryId, status, query, offset]),
             detail: detail?.scan_id === row?.scan_id ? detail : null,
           })
@@ -563,14 +569,14 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
   }, [])
   const action = async (path) => {
     setActionError('')
-    setBusy(true)
+    setSubmitting(true)
     try {
       await scrapeRequest(path, { method: 'POST' })
       setRefresh((v) => v + 1)
     } catch (e) {
       setActionError(getErrorMessage(e))
     } finally {
-      setBusy(false)
+      setSubmitting(false)
     }
   }
   const counts = page?.counts || {}
@@ -580,6 +586,7 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
   const processed = resultFilters.reduce((sum, key) => sum + (counts[key] || 0), 0)
   const filterCounts = { ...counts, '': total, processing: unfinished, processed }
   const active = scan?.status === 'running'
+  const processing = active || page?.retrying || busy || unfinished > 0
   const scanError = scan?.status === 'failed' && scan.error
   const showRetry = !active && (counts.failed > 0 || counts.partial > 0)
   const overviewFilters = active ? ['', 'processing'] : ['', 'unprocessed', 'processing']
@@ -595,7 +602,8 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
           'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border text-[11px] font-medium hover:bg-zinc-200 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:hover:border-zinc-500 dark:hover:bg-ui-hover dark:aria-pressed:border-blue-400 dark:aria-pressed:bg-ui-blue-hover dark:aria-pressed:text-blue-300 ' +
           (overviewFilters.includes(key)
             ? 'h-7 px-2 ' + filterFrame
-            : 'h-[22px] rounded-md border-transparent px-1.5')
+            : 'h-[22px] rounded-md border-transparent px-1.5') +
+          (key === 'processing' && processing ? ' scrape-processing' : '')
         }
         onClick={() => filter(key)}
       >
@@ -624,7 +632,7 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
       <button
         type="button"
         className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-ui-primary bg-transparent px-2 font-semibold text-ui-primary-hover enabled:hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300 dark:enabled:hover:bg-ui-blue-hover"
-        disabled={directoryMissing || busy || unfinished > 0}
+        disabled={directoryMissing || processing}
         title={
           directoryMissing ? zh('目录缺失，无法重试', 'Directory missing, cannot retry') : undefined
         }
@@ -759,8 +767,10 @@ export default function ScrapeTasks({ directoryId, directoryMissing }) {
                 )}
               </div>
             ))}
-            {!page.tasks?.length && (
-              <p className="py-4 text-center">{zh('暂无匹配文件', 'No matching files')}</p>
+            {!page.tasks?.length && !error && (
+              <p className="py-4 text-center">
+                {page.total ? zh('加载中…', 'Loading…') : zh('暂无匹配文件', 'No matching files')}
+              </p>
             )}
           </div>
         </TaskClock>

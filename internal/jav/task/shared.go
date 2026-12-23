@@ -22,7 +22,7 @@ type flight struct {
 	metadataStarted chan struct{}
 	startMetadata   func()
 	cancel          context.CancelFunc
-	subscribers     int
+	subscribers     map[<-chan struct{}]int
 	abandoned       bool
 	result          models.JavScrapeMovieTask
 	err             error
@@ -46,7 +46,7 @@ func (batch *Batch) shared(ctx context.Context, key string, job models.JavScrape
 		return job, err
 	}
 	shared := batch.subscribe(ctx, key, &job, run)
-	defer batch.unsubscribe(key, shared)
+	defer batch.unsubscribe(ctx, key, shared)
 
 	if file != nil {
 		defer shared.stopUpdates(file)
@@ -73,9 +73,10 @@ func (batch *Batch) subscribe(ctx context.Context, key string, job *models.JavSc
 		// 共享任务保留请求上下文中的值，取消权交给最后一个退出的订阅者。
 		workCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		shared = &flight{
-			listeners: make(map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error),
-			done:      make(chan struct{}),
-			cancel:    cancel,
+			listeners:   make(map[*models.JavScrapeFileTask]func([]models.JavScrapeStep) error),
+			subscribers: make(map[<-chan struct{}]int),
+			done:        make(chan struct{}),
+			cancel:      cancel,
 		}
 		coordinator.running[key] = shared
 		if job.JavID != 0 {
@@ -90,16 +91,38 @@ func (batch *Batch) subscribe(ctx context.Context, key string, job *models.JavSc
 		}
 	}
 	batch.cache[key] = shared
-	shared.subscribers++
+	shared.subscribers[ctx.Done()]++
 	return shared
 }
 
-// 只有最后一个等待方离开时才取消仍在运行的任务。先解锁再等待结束，避免阻塞结果发布。
-func (batch *Batch) unsubscribe(key string, shared *flight) {
+// 取消信号可能先于文件协程退订到达。发布影片结果前检查是否仍有文件需要它。
+func (shared *flight) checkSubscribers(key string) error {
 	coordinator.Lock()
-	shared.subscribers--
-	last := shared.subscribers == 0 && coordinator.running[key] == shared
-	if last {
+	defer coordinator.Unlock()
+	for done := range shared.subscribers {
+		select {
+		case <-done:
+		default:
+			return nil
+		}
+	}
+	if coordinator.running[key] == shared {
+		delete(coordinator.running, key)
+		shared.abandoned = true
+	}
+	return context.Canceled
+}
+
+// 只有最后一个等待方离开时才取消仍在运行的任务。先解锁再等待结束，避免阻塞结果发布。
+func (batch *Batch) unsubscribe(ctx context.Context, key string, shared *flight) {
+	coordinator.Lock()
+	done := ctx.Done()
+	shared.subscribers[done]--
+	if shared.subscribers[done] == 0 {
+		delete(shared.subscribers, done)
+	}
+	last := len(shared.subscribers) == 0
+	if last && coordinator.running[key] == shared {
 		delete(coordinator.running, key)
 		delete(batch.cache, key)
 		shared.abandoned = true

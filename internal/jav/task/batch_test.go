@@ -600,7 +600,7 @@ func waitSubscribers(test *testing.T, count int) {
 	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); {
 		coordinator.Lock()
 		shared := coordinator.running["test"]
-		ok := shared != nil && shared.subscribers == count
+		ok := shared != nil && len(shared.subscribers) == count
 		coordinator.Unlock()
 		if ok {
 			return
@@ -875,6 +875,41 @@ func TestInterruptedRescanKeepsFileAndEnrichmentResults(t *testing.T) {
 			check(err)
 			if len(cache.keys) != firstLookups || len(detail.Steps) != 5 || !detail.Steps[1].Reused || detail.Steps[0].Reused {
 				t.Fatalf("expected fresh cover and reused metadata: %+v", detail)
+			}
+		})
+	}
+}
+
+func TestMovieResultBeforeCanceledSubscribersLeave(t *testing.T) {
+	for _, cancelAll := range []bool{true, false} {
+		t.Run(fmt.Sprintf("cancelAll=%t", cancelAll), func(t *testing.T) {
+			store, movie := setupCoverMovie(t)
+			first, second := newBatch(t), newBatch(t)
+			job := models.JavScrapeMovieTask{JavID: movie.ID, Code: movie.Code}
+			const key = "shared-movie"
+			shared := first.subscribe(first.ctx, key, &job, nil)
+			defer first.unsubscribe(first.ctx, key, shared)
+			other := second.subscribe(second.ctx, key, &job, nil)
+			defer second.unsubscribe(second.ctx, key, other)
+			select {
+			case <-shared.metadataReady:
+			case <-shared.done:
+				t.Fatalf("cover failed: %v", shared.err)
+			}
+			// The worker can finish after cancellation but before either file unsubscribes.
+			first.cancel()
+			if cancelAll {
+				second.cancel()
+			}
+			shared.startMetadata()
+			<-shared.done
+			result, err := store.MovieTask(t.Context(), movie.ID)
+			if cancelAll {
+				if !errors.Is(err, gorm.ErrRecordNotFound) || !errors.Is(shared.err, context.Canceled) {
+					t.Fatalf("canceled movie: status=%q read=%v work=%v", result.Status, err, shared.err)
+				}
+			} else if err != nil || result.Status != "success" || shared.err != nil {
+				t.Fatalf("active movie: status=%q read=%v work=%v", result.Status, err, shared.err)
 			}
 		})
 	}
