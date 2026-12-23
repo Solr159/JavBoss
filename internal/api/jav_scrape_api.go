@@ -56,10 +56,14 @@ func scrapeID(c *gin.Context) int64 {
 // GET tasks accepts directory_id (omit for all directories), status, q (filename or code) and offset.
 // The processing filter matches queued and running files. The processed filter matches all final results.
 // During a directory scan, that directory's list and counts cover only the current scan.
-// Each page contains up to 50 files.
+// Each page contains up to 50 files. Retrying indicates a bulk retry for the requested directory.
 func scrapeTasks(c *gin.Context) {
-	page, err := db.Default().ScrapePage(c.Request.Context(), int64(queryInt(c, "directory_id", 0)), c.Query("status"), c.Query("q"), max(0, queryInt(c, "offset", 0)))
-	scrapeResult(c, page, err)
+	directoryID := int64(queryInt(c, "directory_id", 0))
+	page, err := db.Default().ScrapePage(c.Request.Context(), directoryID, c.Query("status"), c.Query("q"), max(0, queryInt(c, "offset", 0)))
+	scrapeResult(c, struct {
+		db.ScrapePage
+		Retrying bool `json:"retrying"`
+	}{page, task.RetryingDirectory(directoryID)}, err)
 }
 
 func scrapeDetail(c *gin.Context) {

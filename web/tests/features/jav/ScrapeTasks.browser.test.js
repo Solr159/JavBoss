@@ -20,6 +20,15 @@ test(
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 760,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+    })
     await command('Page.navigate', { url: origin + '/tests/fixtures/app.html?view=video' })
     const settings = 'document.querySelector(\'aside button[aria-label="Settings"]\')'
     await waitFor(settings + ' && window.testStore.getState().config.video_page_size')
@@ -34,7 +43,7 @@ test(
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
  const batch={id:window.batch,total:1,done:window.done?1:0,trigger:'manual',status:window.done?'completed':'running',started:Date.now()};
  const row={id:7,can_retry:!!window.available,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,file_status:window.done?"success":"running",status:window.done?"partial":"running",started:batch.started,finished:window.done?Date.now():0};
- if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1,pending_scrape:window.bulkRetry?1:0}});
+ if(path.endsWith('/tasks'))return Response.json({scan:batch,retrying:!!window.bulkRetry,tasks:[row],total:1,counts:{[row.status]:1,pending_scrape:window.bulkRetry && !window.emptyQueue?1:0}});
  if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'series',reused:window.done,status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
  if(path==='/jav/scrape/directories/8/retry'&&init.method==='POST'){window.bulkRetry=true;return Response.json({count:1},{status:202})}
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
@@ -61,11 +70,19 @@ test(
       await evaluate(button('Retry all') + '.parentElement.innerText'),
       /1 partial, 0 failed/
     )
+    const processing = button('In progress')
+    const sweep = processing + '.getAnimations({subtree:true})[0]'
     await evaluate(button('Retry all') + '.click()')
-    await waitFor('window.bulkRetry && ' + button('Retry all') + '?.disabled === true')
+    await waitFor(button('In progress 1'))
+    assert.equal(await evaluate(sweep + '?.playState'), 'running')
+    await evaluate(`window.retrySweep=${sweep}; window.emptyQueue=true; window.events.onmessage()`)
+    await waitFor(button('In progress 0'))
+    assert.equal(await evaluate(`${sweep} === window.retrySweep`), true)
+    assert.equal(await evaluate(button('Retry all') + '.disabled'), true)
     await waitFor("document.body.innerText.includes('Previous result')")
     await evaluate('window.bulkRetry=false; window.events.onmessage()')
     await waitFor(button('Retry all') + '?.disabled === false')
+    assert.equal(await evaluate(sweep + ' === undefined'), true)
     await evaluate(button('Retry task') + '.click()')
     await waitFor("window.retried && document.body.innerText.includes('Scrape details')")
     assert.equal(await evaluate('window.batch'), 3)
@@ -95,6 +112,7 @@ test(
  }
  const batch={id:window.newScan?24:23,total:601,done:window.updated?601:1,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?started+7000:0}
  if(url.pathname==='/jav/scrape/tasks'){
+ if(window.emptyQueue)return Response.json({scan:batch,tasks:[],total:0,counts:{}})
  const offset=Number(url.searchParams.get('offset'))
  const status=url.searchParams.get('status')
  if(status==='unprocessed')return Response.json({scan:window.updated?{...batch,...window.scanResult}:batch,tasks:[],total:0,counts:{}})
@@ -134,9 +152,24 @@ test(
       ['This scan 601', 'In progress 600', 'Processed 1']
     )
     assert.doesNotMatch(await evaluate('dialog.textContent'), /Unprocessed/)
+    const animatedFilters = `[...${overview}].filter(button => button.getAnimations({ subtree: true }).length).map(button => button.textContent)`
+    const setMotion = (value) =>
+      command('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value }],
+      })
+    await setMotion('reduce')
+    assert.deepEqual(await evaluate(animatedFilters), [])
+    await setMotion('no-preference')
+    assert.deepEqual(await evaluate(animatedFilters), ['In progress 600'])
+    await evaluate('window.emptyQueue=true;window.events.onmessage()')
+    await waitFor(`${overview}[1].textContent === 'In progress 0'`)
+    assert.deepEqual(await evaluate(animatedFilters), ['In progress 0'])
+    await evaluate('window.emptyQueue=false;window.events.onmessage()')
+    await waitFor(`${overview}[1].textContent === 'In progress 600'`)
     await evaluate(`${overview}[1].click()`)
     await waitFor('dialog.textContent.includes("1–50 of 600")')
     assert.equal(await evaluate(`${overview}[1].getAttribute('aria-pressed')`), 'true')
+    assert.deepEqual(await evaluate(animatedFilters), ['In progress 600'])
     const results = `dialog.querySelector('section [role="group"][aria-label="Processed"]')`
     await evaluate(`${results}.querySelector('button').click()`)
     await waitFor('dialog.innerText.includes("failed.mp4")')
@@ -193,6 +226,7 @@ test(
     assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
+    assert.deepEqual(await evaluate(animatedFilters), [])
     assert.equal(await evaluate('timerText()'), '00:07')
     await assertNoScanProgress()
     assert.equal(await evaluate(retryHint), false)

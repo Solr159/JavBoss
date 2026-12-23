@@ -1065,6 +1065,49 @@ body.has-page-scroll .sticky-pagination {
   line-height: 20px !important;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .scrape-processing {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .scrape-processing::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      110deg,
+      transparent 8%,
+      rgb(59 130 246 / 16%) 35%,
+      rgb(56 189 248 / 27%) 46%,
+      rgb(224 242 254 / 32%) 52%,
+      rgb(56 189 248 / 21%) 59%,
+      transparent 92%
+    );
+    animation: scrape-sweep 2s linear infinite;
+  }
+
+  .dark .scrape-processing::before {
+    opacity: 0.55;
+  }
+
+  .dark button.scrape-processing[aria-pressed='true'] {
+    color: #dbeafe;
+  }
+}
+
+@keyframes scrape-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
 .directory-setup-hint {
   position: relative;
 }
