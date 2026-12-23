@@ -30,14 +30,13 @@ func (batch *Batch) Queue(locationID, videoID int64) (*models.JavScrapeFileTask,
 	task := &models.JavScrapeFileTask{
 		DirectoryID: batch.row.DirectoryID,
 		ScanID:      batch.ID(),
-		Sequence:    batch.sequence.Add(1),
 		LocationID:  locationID,
 		VideoID:     videoID,
 		Status:      models.ScrapePendingScrape,
 	}
 	fileOwners.Lock()
 	defer fileOwners.Unlock()
-	if err := progress(batch.store.QueueScrape(task)); err != nil {
+	if err := progress(batch.store.QueueScrape(batch.ctx, task)); err != nil {
 		return nil, err
 	}
 	if prior := fileOwners.active[task.ID]; prior != nil {

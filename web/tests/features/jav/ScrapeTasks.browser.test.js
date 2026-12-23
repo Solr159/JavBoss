@@ -32,11 +32,11 @@ test(
  window.fetch=async(input,init={})=>{
  const path=new URL(input,location.origin).pathname;
  if(path==='/directories')return Response.json([{id:8,path:'/media/test',enabled:true}])
- const batch={id:window.batch,trigger:'manual',status:window.done?'completed':'running',started:Date.now()};
+ const batch={id:window.batch,total:1,done:window.done?1:0,trigger:'manual',status:window.done?'completed':'running',started:Date.now()};
  const row={id:7,can_retry:!!window.available,scan_id:window.batch,filename:'ABC-001-CD2.mp4',jav_id:1,job_started:1,file_step_count:0,shared:true,file_status:window.done?"success":"running",status:window.done?"partial":"running",started:batch.started,finished:window.done?Date.now():0};
  if(path.endsWith('/tasks'))return Response.json({scan:batch,tasks:[row],total:1,counts:{[row.status]:1,pending_scrape:window.bulkRetry?1:0}});
  if(path==='/jav/scrape/tasks/7')return Response.json({...row,steps:[{id:1,name:'series',reused:window.done,status:window.done?'failed':'running',attempts:[{provider:'javbus',code:'ABC-001',status:'success',duration_ms:42}]}]});
- if(path==='/jav/scrape/scans/3/retry'&&init.method==='POST'){window.bulkRetry=true;return Response.json({count:1},{status:202})}
+ if(path==='/jav/scrape/directories/8/retry'&&init.method==='POST'){window.bulkRetry=true;return Response.json({count:1},{status:202})}
  if(path==='/jav/scrape/tasks/7/retry'&&init.method==='POST'){window.retried=true;window.done=false;return Response.json({id:7})}
  return originalFetch(input,init)
  };
@@ -57,6 +57,10 @@ test(
     await evaluate('window.available=true; window.events.onmessage()')
     await waitFor(button('Retry task') + '?.disabled === false')
     await waitFor(button('Retry all') + '?.disabled === false')
+    assert.match(
+      await evaluate(button('Retry all') + '.parentElement.innerText'),
+      /1 partial, 0 failed/
+    )
     await evaluate(button('Retry all') + '.click()')
     await waitFor('window.bulkRetry && ' + button('Retry all') + '?.disabled === true')
     await waitFor("document.body.innerText.includes('Previous result')")
@@ -70,7 +74,7 @@ test(
 )
 
 test(
-  'directory scrape modal keeps controls fixed and preserves scroll within a scan during live updates',
+  'directory scrape modal shows progress only while scanning and preserves pagination',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -83,26 +87,29 @@ test(
  window.updated=false;
  window.directoryReads=0;
  const started=Date.now()-5000
- window.scanFinish=started+7000;
  window.fetch=async (input,init)=>{
  const url=new URL(input,location.origin)
  if(url.pathname==='/directories'){
  window.directoryReads++
  return Response.json([{id:8,path:'/media/test',enabled:true,missing:!!window.missing}])
  }
- const batch={id:window.newScan?24:23,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?window.scanFinish:0}
+ const batch={id:window.newScan?24:23,total:601,done:window.updated?601:1,status:window.updated?'success':'running',trigger:'manual',started:started-3660000,finished:window.updated?started+7000:0}
  if(url.pathname==='/jav/scrape/tasks'){
  const offset=Number(url.searchParams.get('offset'))
- const tasks=Array.from({length:offset===600?1:50},(_,i)=>({sequence:offset+i+1,id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
+ const status=url.searchParams.get('status')
+ if(status==='unprocessed')return Response.json({scan:window.updated?{...batch,...window.scanResult}:batch,tasks:[],total:0,counts:{}})
+ const tasks=Array.from({length:offset===600?1:50},(_,i)=>({id:100+i+offset,filename:(window.newScan?'new-':'video-')+(offset+i)+'.mp4',status:batch.status,jav_id:1,code:window.updated?'ABC-001':''}))
  Object.assign(tasks[0],{started,finished:batch.finished})
  if(!window.updated){
  Object.assign(tasks[0],{status:'pending_enrichment'})
  Object.assign(tasks[1],{status:'pending_scrape',jav_id:0})
  Object.assign(tasks[2],{status:'pending_cover'})
+ Object.assign(tasks[3],{current:'series'})
  }
  if(window.scanResult?.status==='canceled')Object.assign(tasks[0],{status:'unmatched',jav_id:0,code:'XYZ-999'})
- const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,canceled:1008}:window.scanResult?.status==='failed'?{success:600,failed:1}:window.updated?{success:601}:{running:597,failed:1,pending_scrape:1,pending_cover:1,pending_enrichment:1}
- return Response.json({scan:window.updated?{...batch,status:"partial",...window.scanResult}:batch,tasks,total:Object.values(counts).reduce((a,b)=>a+b,0),counts})
+ const counts=window.scanResult?.status==='canceled'?{success:663,unmatched:14,unprocessed:1008}:window.scanResult?.status==='failed'?{success:600,failed:1}:window.updated?{success:601}:{running:597,failed:1,pending_scrape:1,pending_cover:1,pending_enrichment:1}
+ if(status==='processed'&&!window.updated)return Response.json({scan:batch,tasks:[{...tasks[0],status:'failed',filename:'failed.mp4'}],total:1,counts})
+ return Response.json({scan:window.updated?{...batch,status:"completed",...window.scanResult}:batch,tasks,total:status==='processing'?600:Object.values(counts).reduce((a,b)=>a+b,0),counts})
  }
  return original(input,init)
  }
@@ -111,8 +118,38 @@ test(
     const openTask = await openDirectoryTasks(waitFor, evaluate, 'Scrape tasks')
     const modal = 'document.querySelector(\'[aria-labelledby="directory-scrapes-title"]\')'
     await waitFor(modal + '?.textContent.includes("video-49.mp4")')
+    await evaluate(`void (window.dialog=${modal})`)
+    const viewport = (width) =>
+      command('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+    await viewport(1280)
+    const overview = "dialog.querySelectorAll('section button[aria-pressed]')"
+    await waitFor(`${overview}.length > 0`)
+    assert.deepEqual(
+      await evaluate(`[...${overview}].slice(0,3).map(button => button.textContent)`),
+      ['This scan 601', 'In progress 600', 'Processed 1']
+    )
+    assert.doesNotMatch(await evaluate('dialog.textContent'), /Unprocessed/)
+    await evaluate(`${overview}[1].click()`)
+    await waitFor('dialog.textContent.includes("1–50 of 600")')
+    assert.equal(await evaluate(`${overview}[1].getAttribute('aria-pressed')`), 'true')
+    const results = `dialog.querySelector('section [role="group"][aria-label="Processed"]')`
+    await evaluate(`${results}.querySelector('button').click()`)
+    await waitFor('dialog.innerText.includes("failed.mp4")')
+    assert.deepEqual(
+      await evaluate(
+        `[...dialog.querySelectorAll('section button[aria-pressed="true"]')].map(button=>button.textContent)`
+      ),
+      ['Processed 1']
+    )
+    assert.match(await evaluate(`${results}.innerText`), /Failed\s+1/)
+    await evaluate(`${overview}[0].click()`)
+    await waitFor('dialog.textContent.includes("1–50 of 601")')
     await evaluate(`{
- window.dialog=${modal}
  window.list=dialog.querySelector('[aria-label="Task list"]')
  window.readsOnOpen=window.directoryReads
  window.timerText=()=>list.querySelector('button').lastElementChild.textContent
@@ -121,27 +158,33 @@ test(
  window.topBefore=nextPage.getBoundingClientRect().top
  list.scrollTop=420
  }`)
-    const heading = "dialog.querySelector('section strong').textContent"
-    const retryHint = "dialog.querySelector('section').textContent.includes('Retry all')"
+    const assertNoScanProgress = async () => {
+      assert.equal(await evaluate("dialog.querySelector('section progress, section time')"), null)
+      assert.doesNotMatch(
+        await evaluate("dialog.querySelector('section').textContent"),
+        /Last scan|Stopped|Finished at|Processing|Progress|Elapsed/
+      )
+    }
+    const retryHint = "dialog.textContent.includes('Retry all')"
     assert.equal(await evaluate(retryHint), false)
-    assert.equal(await evaluate(heading), 'Processing')
-    const finishedAt = "dialog.querySelector('section time')"
-    assert.equal(await evaluate(finishedAt), null)
+    assert.match(await evaluate("dialog.querySelector('section').innerText"), /Processing/)
+    assert.match(await evaluate("dialog.querySelector('section').innerText"), /Elapsed /)
+    assert.ok(await evaluate("dialog.querySelector('progress').offsetHeight<=6"))
     assert.equal(
       await evaluate(
         'dialog.textContent.includes("/media/test") && !dialog.querySelector(\'[aria-label="Directory"]\') && list.clientHeight>0 && list.scrollTop===420 && topBefore<list.getBoundingClientRect().top'
       ),
       true
     )
-    assert.equal(
-      await evaluate(
-        'list.textContent.includes("Awaiting enrichment") && list.textContent.includes("Awaiting cover download") && list.textContent.includes("Awaiting scrape")'
-      ),
-      true
-    )
+    const taskText = await evaluate('list.innerText')
+    assert.match(taskText, /Awaiting enrichment/)
+    assert.match(taskText, /Awaiting cover download/)
+    assert.match(taskText, /Awaiting scrape/)
+    assert.match(taskText, /Running · Find series/)
+    assert.doesNotMatch(taskText, /In progress/)
     assert.ok(
       await evaluate(
-        `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601 && dialog.querySelector('option[value="pending_scrape"]').textContent==='Awaiting scrape 1' && dialog.querySelector('option[value="pending_cover"]').textContent==='Awaiting cover download 1' && dialog.querySelector('option[value="pending_enrichment"]').textContent==='Awaiting enrichment 1'`
+        `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601`
       )
     )
     assert.ok(await evaluate("list.querySelector('button').offsetHeight <= 44"))
@@ -151,19 +194,11 @@ test(
     await evaluate('window.updated=true;window.events.onmessage()')
     await waitFor('list.textContent.includes("ABC-001")')
     assert.equal(await evaluate('timerText()'), '00:07')
-    assert.ok(
-      await evaluate("dialog.querySelector('section').textContent.includes('Elapsed 61:07')")
-    )
-    assert.equal(await evaluate(heading), 'Last scrape')
-    assert.equal(
-      await evaluate(finishedAt + '.dateTime'),
-      await evaluate('new Date(scanFinish).toISOString()')
-    )
-    assert.match(await evaluate(finishedAt + '.innerText'), /^Finished at .+\d{2}:\d{2}:\d{2}$/)
+    await assertNoScanProgress()
     assert.equal(await evaluate(retryHint), false)
     assert.equal(
       await evaluate(
-        'nextPage.getBoundingClientRect().top===topBefore && list.scrollTop===420 && dialog.scrollTop===0'
+        'nextPage.getBoundingClientRect().top<topBefore && list.scrollTop===420 && dialog.scrollTop===0'
       ),
       true
     )
@@ -173,41 +208,31 @@ test(
       await evaluate('dialog.querySelector(\'[aria-label="Task list"] button span\').textContent'),
       '51'
     )
-    const viewport = (width) =>
-      command('Emulation.setDeviceMetricsOverride', {
-        width,
-        height: 760,
-        deviceScaleFactor: 1,
-        mobile: false,
-      })
-    await viewport(1280)
     await waitFor(`dialog.querySelector('button[aria-pressed]').offsetHeight>0`)
-    assert.deepEqual(
-      await evaluate(`[...dialog.querySelectorAll('section [role="group"]')].map(group => [
-        group.getAttribute('aria-label'), ...[...group.querySelectorAll('button')].map(button => button.textContent)
-      ])`),
-      [
-        [
-          'In progress',
-          'Running 0',
-          'Awaiting scrape 0',
-          'Awaiting cover download 0',
-          'Awaiting enrichment 0',
-        ],
-        [
-          'Processed',
-          'Success 601',
-          'Partial 0',
-          'Failed 0',
-          'Unmatched 0',
-          'Skipped 0',
-          'Canceled 0',
-        ],
-      ]
+    assert.deepEqual(await evaluate(`[...${overview}].map(button => button.textContent)`), [
+      'All 601',
+      'Unprocessed 0',
+      'In progress 0',
+      'Processed 601',
+      'Success 601',
+      'Partial 0',
+      'Failed 0',
+      'Unmatched 0',
+      'Skipped 0',
+    ])
+    assert.ok(
+      await evaluate(`{
+        const filters = [...${overview}]
+        const groups = [...filters.slice(0, 3), ${results}].map(item => item.getBoundingClientRect())
+        const row = ${results}.parentElement
+        groups.every(group => group.top === groups[0].top && group.height === groups[0].height)
+          && filters.slice(3).every(button => ${results}.contains(button))
+          && row.scrollWidth === row.clientWidth
+      }`)
     )
     assert.ok(
       await evaluate(
-        `dialog.querySelector('progress').offsetHeight<=6 && dialog.querySelector('button[aria-pressed]').offsetHeight<=24 && getComputedStyle(dialog.querySelector('button[aria-pressed]')).fontSize==='11px' && parseFloat(getComputedStyle(dialog.querySelector('input[type=search]')).fontSize)<=12`
+        `dialog.querySelector('button[aria-pressed]').offsetHeight<=28 && getComputedStyle(dialog.querySelector('button[aria-pressed]')).fontSize==='11px' && parseFloat(getComputedStyle(dialog.querySelector('input[type=search]')).fontSize)<=12`
       )
     )
     await waitFor(`dialog.querySelector('[aria-label="Last page"]')`)
@@ -223,14 +248,23 @@ test(
     await evaluate(`dialog.querySelector('[aria-label="Go to page 3"]').click()`)
     await waitFor('dialog.textContent.includes("video-100.mp4")')
     await viewport(375)
-    await waitFor(`!dialog.querySelector('[aria-label="Last page"]')`)
+    await waitFor(
+      `!dialog.querySelector('[aria-label="Last page"]') && dialog.querySelector('select')`
+    )
     assert.deepEqual(
       await evaluate(
-        `[...dialog.querySelectorAll('select[aria-label="Status"] optgroup')].map(group => [group.label, ...[...group.children].map(option => option.value)])`
+        `[...dialog.querySelectorAll('select[aria-label="Status"] option')].map(option => option.value)`
       ),
       [
-        ['In progress', 'running', 'pending_scrape', 'pending_cover', 'pending_enrichment'],
-        ['Processed', 'success', 'partial', 'failed', 'unmatched', 'skipped', 'canceled'],
+        '',
+        'unprocessed',
+        'processing',
+        'processed',
+        'success',
+        'partial',
+        'failed',
+        'unmatched',
+        'skipped',
       ]
     )
     assert.equal(
@@ -240,25 +274,44 @@ test(
       true
     )
     await evaluate('window.newScan=true;window.events.onmessage()')
-    await waitFor('dialog.textContent.includes("new-0.mp4")')
+    await waitFor('dialog.textContent.includes("new-100.mp4")')
     await evaluate(
-      'window.scanResult={status:"canceled",error:"context canceled"};window.events.onmessage()'
+      'window.scanResult={status:"canceled",done:12,total:37,error:"context canceled"};window.events.onmessage()'
     )
-    await waitFor(heading + '.endsWith(" · Canceled")')
-    assert.equal(await evaluate(heading), 'Last scrape · Canceled')
+    await waitFor('dialog.textContent.includes("Unprocessed 1008")')
+    assert.equal(
+      await evaluate(`dialog.querySelector('option[value="processed"]').textContent`),
+      'Processed 677'
+    )
+    await assertNoScanProgress()
+    assert.equal(await evaluate("dialog.querySelector('section').offsetHeight"), 0)
     assert.equal(await evaluate(retryHint), false)
     assert.doesNotMatch(await evaluate('dialog.textContent'), /context canceled/)
-    assert.doesNotMatch(await evaluate('list.textContent'), /XYZ-999/)
-    assert.match(await evaluate('list.textContent'), /ABC-001/)
-    assert.match(await evaluate('dialog.textContent'), /Progress 677 \/ 1685/)
-    assert.equal(await evaluate("dialog.querySelector('progress').value"), 677)
-    assert.equal(await evaluate("dialog.querySelector('progress').max"), 1685)
+    const currentList = `dialog.querySelector('[aria-label="Task list"]').textContent`
+    assert.doesNotMatch(await evaluate(currentList), /XYZ-999/)
+    assert.match(await evaluate(currentList), /ABC-001/)
+    const statusSelect = `dialog.querySelector('select[aria-label="Status"]')`
     await evaluate(
-      'window.scanResult={status:"failed",error:"directory read failed"};window.events.onmessage()'
+      `${statusSelect}.value='unprocessed';${statusSelect}.dispatchEvent(new Event('change',{bubbles:true}))`
+    )
+    await waitFor('dialog.textContent.includes("0–0 of 0")')
+    await evaluate('window.updated=false;window.scanResult=null;window.events.onmessage()')
+    await waitFor('dialog.textContent.includes("new-0.mp4")')
+    assert.equal(await evaluate(`${statusSelect}.selectedOptions[0].textContent`), 'This scan 601')
+    assert.doesNotMatch(await evaluate('dialog.textContent'), /Unprocessed/)
+    await evaluate(
+      'window.updated=true;window.scanResult={status:"failed",error:"directory read failed"};window.events.onmessage()'
     )
     await waitFor('dialog.textContent.includes("directory read failed")')
-    assert.equal(await evaluate(heading), 'Last scrape · Failed')
+    await assertNoScanProgress()
+    assert.match(await evaluate('dialog.innerText'), /directory read failed/)
     assert.equal(await evaluate(retryHint), true)
+    assert.match(await evaluate('dialog.innerText'), /0 partial, 1 failed/)
+    assert.ok(
+      await evaluate(
+        `dialog.scrollWidth===dialog.clientWidth && dialog.querySelector('input[type=search]').offsetWidth>120`
+      )
+    )
     assert.equal(await evaluate('window.directoryReads'), await evaluate('window.readsOnOpen'))
     await evaluate('window.missing=true')
     await evaluate('dialog.querySelector(\'button[aria-label="Close"]\').click()')
@@ -327,6 +380,10 @@ test(
       `[...document.querySelectorAll('[aria-labelledby="directory-scrapes-title"] button')].find(b=>b.textContent.includes('${text}'))`
     await openDirectoryTasks(waitFor, evaluate, '刮削任务')
     await waitFor(button('ABC-001.mp4'))
+    assert.match(
+      await evaluate(button('全部重试') + '.parentElement.innerText'),
+      /1 个任务部分成功，0 个失败/
+    )
     await evaluate(button('ABC-001.mp4') + '.click()')
     const list = 'document.querySelector(\'[aria-label="任务列表"]\')'
     await waitFor(list + '?.innerText.includes("等待响应超时")')

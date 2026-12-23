@@ -88,7 +88,8 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer batch.Finish(nil)
+			finish := sync.OnceValue(func() error { return batch.Finish(nil) })
+			defer finish()
 			links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeFileTask, count), seen: make(map[int64]struct{})}
 			for i := range count {
 				code := fmt.Sprintf("ABC-%03d", i+101)
@@ -187,44 +188,35 @@ func TestLinkProgressDoesNotWaitForMovieEnrichment(t *testing.T) {
 			want := "success"
 			if stop {
 				cancel()
-				want = "canceled"
+				want = "unprocessed"
 			}
 			release()
 			<-done
+			if err := finish(); err != nil {
+				t.Fatal(err)
+			}
 			page, err := allTasks(t.Context())
 			if err != nil || page.Counts[want] != count {
 				t.Fatalf("finished counts=%v err=%v", page.Counts, err)
 			}
+			if page.Scan.Total != int64(count) {
+				t.Fatalf("registered files: %+v", page.Scan)
+			}
 			if stop {
-				enriching := 0
+				if page.Scan.Done != 0 {
+					t.Fatalf("stopped scan progress: %+v", page.Scan)
+				}
 				for _, row := range page.Tasks {
-					if row.Error != "" {
-						t.Fatalf("canceled file error: %q", row.Error)
-					}
 					detail, err := store.ScrapeDetail(t.Context(), row.ID)
-					if err != nil || detail.JobStarted == 0 || len(detail.Steps) <= detail.FileStepCount || detail.Steps[detail.FileStepCount].Name != "cover" {
-						t.Fatalf("missing canceled cover: %+v err=%v", detail, err)
-					}
-					switch detail.MovieStage() {
-					case models.MovieStageCover:
-						if len(detail.Steps) != detail.FileStepCount+1 {
-							t.Fatalf("unexpected enrichment: %+v", detail)
-						}
-					case models.MovieStageEnrichment:
-						enriching++
-						if len(detail.Steps) <= detail.FileStepCount+1 {
-							t.Fatalf("missing enrichment: %+v", detail)
-						}
-					default:
-						t.Fatalf("missing movie stage: %+v", detail)
-					}
-					job, err := store.MovieTask(t.Context(), row.JavID)
-					if err != nil || job.Error != "" {
-						t.Fatalf("movie job error %q, read error %v", job.Error, err)
+					if err != nil || !detail.CanRetry || len(detail.Steps) != 0 || detail.JobStarted != 0 || detail.Error != "" {
+						t.Fatalf("unexpected result after cancellation: %+v err=%v", detail, err)
 					}
 				}
-				if enriching != task.MetadataConcurrency {
-					t.Fatalf("got %d canceled enrichment tasks, want %d", enriching, task.MetadataConcurrency)
+				for _, model := range []any{&models.JavScrapeMovieRun{}, &models.JavScrapeFileRun{}, &models.JavScrapeMovieTask{}} {
+					var remaining int64
+					if err := conn.Model(model).Count(&remaining).Error; err != nil || remaining != 0 {
+						t.Fatalf("remaining %T: %d err=%v", model, remaining, err)
+					}
 				}
 			} else {
 				var n int64

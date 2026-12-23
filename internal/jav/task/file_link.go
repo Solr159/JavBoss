@@ -52,19 +52,26 @@ func (batch *Batch) link(ctx context.Context, task *models.JavScrapeFileTask) er
 func (link fileLink) check(forcedCode string) error {
 	video := link.video
 	if strings.EqualFold(strings.TrimSpace(video.JavScrapeOverride), models.JavScrapeOverrideSkip) {
-		link.task.Status = "skipped"
-		return link.recorder.skip("check", "override")
+		return link.skip("override")
 	}
 	// 短片过滤只用于未关联且未手动指定番号的视频。
 	if forcedCode == "" && video.JavID == nil && video.DurationSec > 0 && video.DurationSec < 900 {
-		link.task.Status = "skipped"
-		return link.recorder.skip("check", "short")
+		return link.skip("short")
 	}
 	check := models.JavScrapeStep{Name: "check", Status: "success"}
 	if forcedCode != "" {
 		check.Data = map[string]any{"code": forcedCode}
 	}
 	return link.recorder.record(check)
+}
+
+func (link fileLink) skip(reason string) error {
+	// 步骤会立即写入运行记录，文件的最终状态只在结束时发布。
+	if err := link.recorder.skip("check", reason); err != nil {
+		return err
+	}
+	link.task.Status = "skipped"
+	return nil
 }
 
 // 先用候选番号核对已有关联。匹配时直接复用，避免再次查询外部数据源。

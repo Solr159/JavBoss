@@ -32,6 +32,14 @@ func TestRemoveEnglishSeriesMigration(t *testing.T) {
 	`); err != nil {
 		t.Fatal(err)
 	}
+	// 检查重建 jav 表时保留关联任务，后续刮削迁移会主动清空这些任务。
+	if err := goose.UpToContext(t.Context(), legacy, migrationDir, 202612170001); err != nil {
+		t.Fatal(err)
+	}
+	var tasks int
+	if err := legacy.QueryRow("SELECT count(*) FROM jav_scrape_movie_task WHERE jav_id=1").Scan(&tasks); err != nil || tasks != 1 {
+		t.Fatalf("scrape tasks after series migration: %d, err=%v", tasks, err)
+	}
 	if err := legacy.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +64,7 @@ func TestRemoveEnglishSeriesMigration(t *testing.T) {
 		{"SELECT count(*) FROM jav_series WHERE id=1 AND name='Shared' AND zh_name='译名' AND studio_id=1", 1},
 		{"SELECT count(*) FROM jav WHERE id=1 AND series_id=1 AND watched_ms=1200", 1},
 		{"SELECT count(*) FROM jav WHERE id=2 AND series_id IS NULL AND watched_ms=500", 1},
-		{"SELECT count(*) FROM jav_scrape_movie_task WHERE jav_id=1", 1},
+		{"SELECT count(*) FROM jav_scrape_movie_task", 0},
 		{"SELECT count(*) FROM jav_favorite_map WHERE entity_type='series' AND entity_id=1", 1},
 		{"SELECT count(*) FROM jav_favorite_map WHERE entity_type='studio' AND entity_id=2", 1},
 		{"SELECT count(*) FROM jav_favorite_map", 2},

@@ -57,6 +57,7 @@ func TestMigratedSchemaMatchesGormModels(t *testing.T) {
 		&models.DownloaderProviderSettings{},
 		&models.DownloadJob{},
 		&models.JavScrapeMovieTask{}, &models.JavScrapeFileTask{},
+		&models.JavScrapeMovieRun{}, &models.JavScrapeFileRun{},
 	); err != nil {
 		t.Fatalf("automigrate reference schema: %v", err)
 	}

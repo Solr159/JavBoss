@@ -10,14 +10,13 @@ const (
 	ScrapeEnriching         = "enriching"
 )
 
-// Each location keeps its last file run. JavID joins the current movie progress.
+// 每个文件位置保留稳定的任务 ID 和最近一次结果，首次执行完成前为 unprocessed。
 type JavScrapeFileTask struct {
 	ID          int64           `json:"id" gorm:"primaryKey"`
 	LocationID  int64           `json:"location_id" gorm:"uniqueIndex"`
 	Location    *VideoLocation  `json:"-" gorm:"foreignKey:LocationID;constraint:OnDelete:CASCADE"`
 	DirectoryID int64           `json:"directory_id" gorm:"index:idx_scrape_scan"`
 	ScanID      int64           `json:"scan_id" gorm:"index:idx_scrape_scan"`
-	Sequence    int64           `json:"sequence" gorm:"index:idx_scrape_scan"`
 	VideoID     int64           `json:"video_id" gorm:"->;-:migration"` // From video_location, also checked before linking.
 	Code        string          `json:"code"`
 	JavID       int64           `json:"jav_id" gorm:"index"`
@@ -37,6 +36,25 @@ type JavScrapeMovieTask struct {
 	Finished int64           `json:"finished"`
 	Error    string          `json:"error"`
 	Steps    []JavScrapeStep `json:"steps" gorm:"serializer:json;type:text"`
+}
+
+// 运行进度只在执行期间存在。文件位置被替换时随旧任务级联删除。
+type JavScrapeFileRun struct {
+	TaskID  int64              `gorm:"primaryKey;autoIncrement:false"`
+	Task    *JavScrapeFileTask `gorm:"foreignKey:TaskID;references:ID;constraint:OnDelete:CASCADE"`
+	ScanID  int64
+	Code    string
+	JavID   int64 `gorm:"index"`
+	Status  string
+	Started int64
+	Steps   []JavScrapeStep `gorm:"serializer:json;type:text"`
+}
+
+type JavScrapeMovieRun struct {
+	JavID   int64 `gorm:"primaryKey;autoIncrement:false"`
+	Movie   *Jav  `gorm:"foreignKey:JavID;constraint:OnDelete:CASCADE"`
+	Started int64
+	Steps   []JavScrapeStep `gorm:"serializer:json;type:text"`
 }
 
 type JavScrapeStep struct {
