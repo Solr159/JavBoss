@@ -115,8 +115,17 @@ func (s *Store) RecoverScrapes(ctx context.Context) error {
 var ErrScrapeBusy = errors.New("scrape task is active")
 
 const scrapeDirectoryAvailable = "COALESCE(d.is_delete,0)=0 AND COALESCE(d.missing,0)=0"
-const retryFileColumns = "t.id,t.location_id,t.directory_id,vl.video_id"
-const canRetry = "NOT t.active AND NOT EXISTS (SELECT 1 FROM jav_scrape_movie_run busy WHERE busy.jav_id=t.jav_id)"
+
+// 重试会更换批次号，本轮已完成的文件要等目录扫描结束后才能重试。
+const canRetry = `NOT t.active
+ AND (d.scrape_status IS NOT 'running' OR t.scan_id IS NOT d.last_scan_id)
+ AND NOT EXISTS (SELECT 1 FROM jav_scrape_movie_run busy WHERE busy.jav_id=t.jav_id)`
+const retryFileColumns = "t.id,t.location_id,t.directory_id,vl.video_id," + canRetry + " AS can_retry"
+
+type retryCandidate struct {
+	ID, LocationID, DirectoryID, VideoID int64
+	CanRetry                             bool
+}
 
 func (s *Store) ClaimScrape(ctx context.Context, id, runID int64) (models.JavScrapeFileTask, error) {
 	var file models.JavScrapeFileTask
@@ -135,20 +144,20 @@ func (s *Store) ClaimVideoScrape(ctx context.Context, videoID, locationID, runID
 }
 
 func claimScrape(tx *gorm.DB, runID int64, file *models.JavScrapeFileTask, condition string, args ...any) error {
-	var row ScrapeListItem
+	var row retryCandidate
 	if err := scrapeQuery(tx).Joins(scrapeLocationJoin).Where(scrapeDirectoryAvailable).
-		Where(condition, args...).Select(retryFileColumns + ", " + canRetry + " AS can_retry").Take(&row).Error; err != nil {
+		Where(condition, args...).Select(retryFileColumns).Take(&row).Error; err != nil {
 		return err
 	}
 	if !row.CanRetry {
 		return ErrScrapeBusy
 	}
-	*file = retryFile(row.JavScrapeFileTask, runID)
+	*file = row.retryFile(runID)
 	run := fileRun(file)
 	return tx.Create(&run).Error
 }
 
-func retryFile(row models.JavScrapeFileTask, runID int64) models.JavScrapeFileTask {
+func (row retryCandidate) retryFile(runID int64) models.JavScrapeFileTask {
 	return models.JavScrapeFileTask{
 		ID: row.ID, LocationID: row.LocationID, DirectoryID: row.DirectoryID, VideoID: row.VideoID,
 		ScanID: runID, Status: models.ScrapePendingScrape,
@@ -171,14 +180,22 @@ func (s *Store) ClaimDirectoryRetries(ctx context.Context, directoryID, runID in
 		if dir.ScrapeStatus == "running" || active > 0 {
 			return ErrScrapeBusy
 		}
+		var candidates []retryCandidate
 		if err := scrapeQuery(tx).Joins(scrapeLocationJoin).Select(retryFileColumns).
-			Where("t.directory_id=?", directoryID).Where(effectiveStatus + " IN ('partial','failed')").Where(canRetry).
-			Order("t.id").Scan(&files).Error; err != nil {
+			Where("t.directory_id=?", directoryID).Where(effectiveStatus + " IN ('partial','failed')").
+			Order("t.id").Scan(&candidates).Error; err != nil {
 			return err
 		}
-		runs := make([]models.JavScrapeFileRun, len(files))
-		for index, row := range files {
-			files[index] = retryFile(row, runID)
+		// 其他目录也可能占用共享影片，不能静默漏掉这些异常任务。
+		for _, row := range candidates {
+			if !row.CanRetry {
+				return ErrScrapeBusy
+			}
+		}
+		files = make([]models.JavScrapeFileTask, len(candidates))
+		runs := make([]models.JavScrapeFileRun, len(candidates))
+		for index, row := range candidates {
+			files[index] = row.retryFile(runID)
 			runs[index] = fileRun(&files[index])
 		}
 		if len(runs) == 0 {

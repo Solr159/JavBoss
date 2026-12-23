@@ -90,6 +90,9 @@ func TestLatestScrapesShareMovieAcrossDirectories(t *testing.T) {
 				if _, err := store.ClaimVideoScrape(ctx, videos[0].ID, row.LocationID, 99); !errors.Is(err, ErrScrapeBusy) {
 					t.Fatalf("duplicate video scrape %v", err)
 				}
+				if files, err := store.ClaimDirectoryRetries(ctx, row.DirectoryID, 99); !errors.Is(err, ErrScrapeBusy) || len(files) != 0 {
+					t.Fatalf("only shared movie busy: files=%+v err=%v", files, err)
+				}
 			}
 		}
 	}

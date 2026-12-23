@@ -64,6 +64,17 @@ func TestScrapeSnapshotsRetryAndRecovery(t *testing.T) {
 	if err := b.Run(row); err != nil {
 		t.Fatal(err)
 	}
+	var current db.ScrapeListItem
+	request("GET", path, 200, &current)
+	if current.CanRetry || current.Status != "skipped" {
+		t.Fatalf("completed file during scan: %+v", current)
+	}
+	request("POST", path+"/retry", http.StatusConflict, nil)
+	var active db.ScrapePage
+	request("GET", fmt.Sprintf("tasks?directory_id=%d", dir.ID), 200, &active)
+	if active.Total != 1 || active.Counts["skipped"] != 1 || active.Scan.Done != 1 || active.Scan.Total != 1 {
+		t.Fatalf("current scan after rejected retry: %+v", active)
+	}
 	if err := b.Finish(nil); err != nil {
 		t.Fatal(err)
 	}
@@ -347,8 +358,26 @@ func TestDirectoryRetryReprocessesSharedEnrichmentAndFileFailures(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, fmt.Sprintf("/jav/scrape/directories/%d/retry", dir.ID), nil))
+	retry := func() *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, fmt.Sprintf("/jav/scrape/directories/%d/retry", dir.ID), nil))
+		return response
+	}
+	// A shared movie running elsewhere must also prevent claiming the unrelated failure.
+	if err := store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Status: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	if response := retry(); response.Code != http.StatusConflict {
+		t.Fatalf("busy retry: %d %s", response.Code, response.Body)
+	}
+	page, err := store.ScrapePage(t.Context(), dir.ID, "", "", 0)
+	if err != nil || page.Counts["partial"] != 2 || page.Counts["failed"] != 1 {
+		t.Fatalf("rejected retry changed results: %+v err=%v", page, err)
+	}
+	if err := store.SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Status: "canceled"}); err != nil {
+		t.Fatal(err)
+	}
+	response := retry()
 	var result struct {
 		Count int `json:"count"`
 	}

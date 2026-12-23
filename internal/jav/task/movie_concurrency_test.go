@@ -167,7 +167,7 @@ func TestCoverHandoff(test *testing.T) {
 						test.Fatalf("unexpected metadata handoff: callback=%t err=%v", complete != nil, err)
 					}
 					detail, err := store.ScrapeDetail(ctx, file.ID)
-					if err != nil || detail.FileStatus != "failed" || detail.Finished == 0 || detail.MovieStage() != models.MovieStageCover || !detail.CanRetry {
+					if err != nil || detail.FileStatus != "failed" || detail.Finished == 0 || detail.MovieStage() != models.MovieStageCover || detail.CanRetry {
 						test.Fatalf("cover failure: %+v err=%v", detail, err)
 					}
 					continue
@@ -182,6 +182,13 @@ func TestCoverHandoff(test *testing.T) {
 				if err != nil || detail.Status != "partial" || detail.MovieStage() != models.MovieStageEnrichment || len(detail.Steps) < 3 || detail.Steps[1].Status != "failed" || detail.Steps[2].Name != "studio" {
 					test.Fatalf("recoverable download failure: %+v err=%v", detail, err)
 				}
+			}
+			if err := batch.Finish(nil); err != nil {
+				test.Fatal(err)
+			}
+			page, err := store.ScrapePage(ctx, batch.row.DirectoryID, "processed", "", 0)
+			if err != nil || len(page.Tasks) != 2 || !page.Tasks[0].CanRetry || !page.Tasks[1].CanRetry {
+				test.Fatalf("retry after scan: %+v err=%v", page, err)
 			}
 		})
 	}

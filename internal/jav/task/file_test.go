@@ -242,6 +242,12 @@ func TestRecheckAutomaticLinks(test *testing.T) {
 						test.Fatalf("search %q: total %d, want %d, err %v", query, page.Total, want, err)
 					}
 				}
+				if _, err := store.ClaimScrape(test.Context(), row.ID, 99); !errors.Is(err, db.ErrScrapeBusy) {
+					test.Fatalf("renamed file retry during scan: %v", err)
+				}
+				if err := batch.Finish(nil); err != nil {
+					test.Fatal(err)
+				}
 				retry, err := store.ClaimScrape(test.Context(), row.ID, 99)
 				if err != nil {
 					test.Fatal(err)
@@ -276,6 +282,36 @@ func TestRecheckAutomaticLinks(test *testing.T) {
 	}
 }
 
+func TestSkippedFileStaysActiveUntilPublished(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		video  db.JavScanVideo
+	}{
+		{"override", db.JavScanVideo{JavScrapeOverride: models.JavScrapeOverrideSkip}},
+		{"short", db.JavScanVideo{DurationSec: 60}},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			file := models.JavScrapeFileTask{Status: models.ScrapeScraping}
+			link := fileLink{task: &file, video: &tc.video, recorder: steps{
+				list: &file.Steps,
+				flush: func() error {
+					if file.Status != models.ScrapeScraping {
+						t.Fatalf("published %q before file completion", file.Status)
+					}
+					return nil
+				},
+			}}
+			if err := link.check(""); err != nil {
+				t.Fatal(err)
+			}
+			finishFile(&file, nil)
+			if file.Status != "skipped" || file.Finished == 0 || len(file.Steps) != 1 || file.Steps[0].SkipReason != tc.reason {
+				t.Fatalf("skipped result: %+v", file)
+			}
+		})
+	}
+}
+
 func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
 	conn := openTaskDB(test)
 	store := db.NewStore(conn)
@@ -296,7 +332,6 @@ func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
 	check(err)
 	walk, err := Start(ctx, dir.ID, "manual", nil)
 	check(err)
-	defer walk.Finish(nil)
 
 	claim := func() (models.JavScrapeFileTask, error) {
 		return store.ClaimVideoScrape(ctx, video.ID, loc.ID, scanID())
@@ -336,6 +371,10 @@ func TestDirectoryTakesOverStandaloneScrape(test *testing.T) {
 	if stored.ScanID != walk.ID() || stored.Status != "skipped" || stored.Finished == 0 {
 		test.Fatalf("directory result: %+v", stored)
 	}
+	if _, err := claim(); !errors.Is(err, db.ErrScrapeBusy) {
+		test.Fatalf("video retry before directory scan finished: %v", err)
+	}
+	check(walk.Finish(nil))
 	retry, err := claim()
 	check(err)
 	check(single.runLink(&retry, func(current context.Context, file *models.JavScrapeFileTask) error {
