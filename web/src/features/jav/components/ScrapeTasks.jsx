@@ -412,11 +412,8 @@ const TaskRow = memo(function TaskRow({
   expanded,
   setExpanded,
 }) {
-  const processing = activeScrapeStatuses.includes(status)
-  const statusText = current
-    ? stepTitle(current)
-    : label(status === 'running' ? 'processing' : status)
-  const prefix = processing && (current || status !== 'running') ? label('processing') + ' · ' : ''
+  const statusText = current ? stepTitle(current) : label(status)
+  const prefix = status === 'running' && current ? label('running') + ' · ' : ''
   return (
     <button
       type="button"
@@ -455,10 +452,7 @@ const TaskRow = memo(function TaskRow({
         )}
       </span>
       <span
-        className={
-          'max-w-[42%] shrink-0 truncate text-right sm:w-60 ' +
-          tone(processing ? 'processing' : status)
-        }
+        className={'max-w-[42%] shrink-0 truncate text-right sm:w-60 ' + tone(status)}
         title={prefix + statusText}
       >
         {prefix && <span className="hidden sm:inline">{prefix}</span>}

@@ -176,12 +176,12 @@ test(
       ),
       true
     )
-    assert.equal(
-      await evaluate(
-        'list.textContent.includes("In progress · Awaiting enrichment") && list.textContent.includes("In progress · Awaiting cover download") && list.textContent.includes("In progress · Awaiting scrape") && list.textContent.includes("In progress · Find series")'
-      ),
-      true
-    )
+    const taskText = await evaluate('list.innerText')
+    assert.match(taskText, /Awaiting enrichment/)
+    assert.match(taskText, /Awaiting cover download/)
+    assert.match(taskText, /Awaiting scrape/)
+    assert.match(taskText, /Running · Find series/)
+    assert.doesNotMatch(taskText, /In progress/)
     assert.ok(
       await evaluate(
         `dialog.querySelector('progress').value===1 && dialog.querySelector('progress').max===601`
