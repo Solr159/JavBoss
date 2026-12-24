@@ -60,16 +60,8 @@ const directoryProcessOptions = () => [
     mode: DIRECTORY_PROCESS_ORGANIZE,
     title: zh('整理目录', 'Organize directories'),
     description: zh(
-      '按所选方式移动视频，可同时移动同名附属文件。',
-      'Move videos using the selected layout, optionally including matching files.'
-    ),
-  },
-  {
-    mode: DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR,
-    title: zh('整理目录并生成 NFO 和封面', 'Organize and generate NFO and covers'),
-    description: zh(
-      '按所选方式移动视频，并生成媒体库可用的 NFO 和封面。',
-      'Move videos using the selected layout and generate NFO files and covers for your media library.'
+      '按所选方式移动视频，可同时移动附属文件，也可在整理后生成 NFO 和封面。',
+      'Organize videos by layout. Optionally move companion files and generate NFO files and covers.'
     ),
   },
 ]
@@ -304,6 +296,9 @@ export default function DirectoryManager({
   const [toolOverwriteNFO, setToolOverwriteNFO] = useState(false)
   const [toolExportFanart, setToolExportFanart] = useState(false)
   const [toolTargetFolder, setToolTargetFolder] = useState('JAV')
+  const generateAfterOrganizing = toolMode === DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR
+  const selectedTool = generateAfterOrganizing ? DIRECTORY_PROCESS_ORGANIZE : toolMode
+  const showSidecarOptions = toolMode === DIRECTORY_PROCESS_SIDECAR || generateAfterOrganizing
   const targetFolder = toolTargetFolder.trim() || 'JAV'
   const pathExample = {
     windows: 'D:\\Videos',
@@ -1162,7 +1157,8 @@ export default function DirectoryManager({
                     className="text-base font-semibold text-zinc-900 dark:text-ui-text"
                   >
                     {toolConfiguring
-                      ? directoryProcessOptions().find((option) => option.mode === toolMode)?.title
+                      ? directoryProcessOptions().find((option) => option.mode === selectedTool)
+                          ?.title
                       : zh('目录工具', 'Directory Tools')}
                   </div>
                   <div className="mt-1 truncate text-xs text-zinc-500 dark:text-ui-faint">
@@ -1196,7 +1192,7 @@ export default function DirectoryManager({
                         htmlFor={`directory-process-${option.mode}`}
                         aria-label={option.title}
                         className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition ${
-                          toolMode === option.mode
+                          selectedTool === option.mode
                             ? 'border-blue-400 bg-blue-50 dark:border-ui-blue-border dark:bg-ui-blue-surface'
                             : 'border-zinc-200 hover:bg-zinc-50 dark:border-ui-border dark:hover:bg-ui-hover'
                         }`}
@@ -1206,7 +1202,7 @@ export default function DirectoryManager({
                           type="radio"
                           name="directory-process-mode"
                           value={option.mode}
-                          checked={toolMode === option.mode}
+                          checked={selectedTool === option.mode}
                           onChange={() => {
                             setToolMode(option.mode)
                             setToolMoveAttachments(true)
@@ -1227,7 +1223,7 @@ export default function DirectoryManager({
                     ))}
                   </div>
                 )}
-                {toolConfiguring && toolMode !== DIRECTORY_PROCESS_SIDECAR && (
+                {toolConfiguring && selectedTool === DIRECTORY_PROCESS_ORGANIZE && (
                   <div>
                     <div className="mb-4 flex items-center justify-between gap-6">
                       <div className="min-w-0">
@@ -1314,7 +1310,7 @@ export default function DirectoryManager({
                     </label>
                     {!toolMoveAttachments && (
                       <p className="mt-2 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
-                        {toolMode === DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR
+                        {generateAfterOrganizing
                           ? zh(
                               '已有附属文件会留在原处，仍会在目标文件夹生成 NFO 和封面。',
                               'Existing files stay in place. NFO files and covers will still be generated in the destination folder.'
@@ -1325,10 +1321,37 @@ export default function DirectoryManager({
                             )}
                       </p>
                     )}
+                    <label className="mt-4 flex items-start gap-2 text-sm font-medium text-zinc-900 dark:text-ui-text">
+                      <input
+                        id="directory-process-generate-sidecar"
+                        type="checkbox"
+                        checked={generateAfterOrganizing}
+                        onChange={(event) => {
+                          setToolMode(
+                            event.target.checked
+                              ? DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR
+                              : DIRECTORY_PROCESS_ORGANIZE
+                          )
+                          setToolOverwriteNFO(false)
+                          setToolExportFanart(false)
+                        }}
+                        className="mt-1"
+                      />
+                      {zh(
+                        '整理后生成 NFO 和封面',
+                        'Generate NFO files and covers after organizing'
+                      )}
+                    </label>
                   </div>
                 )}
-                {toolConfiguring && toolMode !== DIRECTORY_PROCESS_ORGANIZE && (
-                  <div className={toolMode === DIRECTORY_PROCESS_SIDECAR ? '' : 'mt-4'}>
+                {toolConfiguring && showSidecarOptions && (
+                  <div
+                    className={
+                      generateAfterOrganizing
+                        ? 'ml-1.5 mt-3 border-l border-zinc-200 pl-4 dark:border-ui-border'
+                        : ''
+                    }
+                  >
                     <label className="flex items-start gap-2 text-sm font-medium text-zinc-900 dark:text-ui-text">
                       <input
                         type="checkbox"
@@ -1344,8 +1367,8 @@ export default function DirectoryManager({
                     </label>
                     <p className="mt-2 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
                       {zh(
-                        '默认保留其他工具生成的 NFO，勾选后会强行覆盖，之前未使用过其他工具生成过 NFO 可忽略此选项。',
-                        'NFO files generated by other tools are preserved by default. Enable this option to force overwrite them. You can ignore this option if you have never generated NFO files with other tools.'
+                        '默认保留其他工具生成的 NFO，勾选后强行覆盖。',
+                        'NFO files from other tools are kept by default. Enabling this option overwrites any custom metadata in those files.'
                       )}
                     </p>
                     <label className="mt-4 flex items-start gap-2 text-sm font-medium text-zinc-900 dark:text-ui-text">
@@ -1366,7 +1389,7 @@ export default function DirectoryManager({
                     </p>
                   </div>
                 )}
-                {toolConfiguring && toolMode !== DIRECTORY_PROCESS_SIDECAR && (
+                {toolConfiguring && selectedTool === DIRECTORY_PROCESS_ORGANIZE && (
                   <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                     <h3 className="font-semibold">{zh('注意事项', 'Important notes')}</h3>
                     <ol className="mt-1 list-decimal space-y-1 break-words pl-4">

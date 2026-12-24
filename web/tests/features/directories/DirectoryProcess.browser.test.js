@@ -14,6 +14,7 @@ test(
       `[...${modal}.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(label)})`
     const overwrite = `document.querySelector('#directory-process-overwrite-nfo')`
     const attachments = `document.querySelector('#directory-process-move-attachments')`
+    const generate = `document.querySelector('#directory-process-generate-sidecar')`
     const fanart = `document.querySelector('#directory-process-export-fanart')`
     const folder = `document.querySelector('#directory-process-target-folder')`
     const setFolder = async (value) => {
@@ -28,12 +29,21 @@ test(
       ['sidecar', 'prefix', true, 'JAV', false],
       ['organize', 'code', false, '媒体库', false, false],
       ['organize_with_sidecar', 'idol', true, 'My Videos', true, false],
+      ['organize_with_sidecar', 'code', false, 'JAV', false],
       ['organize', 'prefix', false, '', false],
     ]) {
+      const tool = mode === 'sidecar' ? 'sidecar' : 'organize'
+      const selectedTool = `document.querySelector('#directory-process-${tool}')`
       const before = await evaluate('window.cleanupRequests.length')
       await evaluate(`document.querySelector('button[aria-label="Tools"]').click()`)
       await waitFor(modal)
-      await evaluate(`document.querySelector('#directory-process-${mode}').click()`)
+      assert.equal(
+        await evaluate(
+          `document.querySelector('#directory-process-organize_with_sidecar') === null`
+        ),
+        true
+      )
+      await evaluate(`${selectedTool}.click()`)
       assert.equal(
         await evaluate(`${modal}.querySelector('[name="directory-process-layout"]') === null`),
         true
@@ -50,6 +60,7 @@ test(
         mode !== 'sidecar'
       )
       if (mode === 'sidecar') {
+        assert.equal(await evaluate(`${generate} === null`), true)
         assert.equal(await evaluate(`${attachments} === null`), true)
         assert.equal(await evaluate(`${folder} === null`), true)
         assert.equal(
@@ -57,6 +68,8 @@ test(
           true
         )
       } else {
+        assert.equal(await evaluate(`${generate}.checked`), false)
+        assert.equal(await evaluate(`${overwrite} === null && ${fanart} === null`), true)
         assert.equal(await evaluate(`${attachments}.checked`), true)
         if (!moveAttachments) await evaluate(`${attachments}.click()`)
         assert.equal(await evaluate(`${folder}.value`), 'JAV')
@@ -76,6 +89,16 @@ test(
         assert.ok(notes[1].includes(`selected directory/${targetFolder || 'JAV'}`))
         assert.ok(notes[1].includes('JavBoss-整理报告.txt'))
         await evaluate(`document.querySelector('#directory-process-layout-${layout}').click()`)
+        await evaluate(`${generate}.click()`)
+        assert.equal(
+          await evaluate(`document.querySelector('#directory-tools-title').textContent`),
+          'Organize directories'
+        )
+        assert.equal(await evaluate(`${attachments}.checked`), moveAttachments)
+        if (mode === 'organize') {
+          await evaluate(`${overwrite}.click(); ${fanart}.click()`)
+          await evaluate(`${generate}.click()`)
+        }
       }
       if (mode === 'organize') {
         assert.equal(await evaluate(`${overwrite} === null`), true)
@@ -88,6 +111,7 @@ test(
       }
       await evaluate(`${button('Back')}.click()`)
       await waitFor(`${button('Next')}`)
+      assert.equal(await evaluate(`${selectedTool}.checked`), true)
       assert.equal(await evaluate('window.cleanupRequests.length'), before)
       await evaluate(`${button('Next')}.click()`)
       await evaluate(`${button('Run')}.click()`)
