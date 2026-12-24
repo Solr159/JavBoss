@@ -149,12 +149,12 @@ func TestDirectoryScanProgressCountsCurrentFilesAndSuccessfulLinks(t *testing.T)
 	}
 	defer finish()
 	assertProgress(0, 0, 0)
-	// A tool job keeps ownership during its follow-up scan. That marker must not
+	// A tool job keeps ownership during its initial scan. That marker must not
 	// mask the scan session's live counters or allow another tool job to start.
 	deps.setDirectoryProcessingStatus(dir.ID, DirectoryWorkScanning)
 	defer deps.setDirectoryProcessingStatus(dir.ID, "")
 	if err := deps.StartDirectoryProcessing(t.Context(), dir, ProcessOptions{Mode: DirectoryProcessSidecar, Layout: DirectoryProcessLayoutPrefix}); !errors.Is(err, ErrDirectoryWorkInProgress) {
-		t.Fatalf("follow-up scan should block another tool job: %v", err)
+		t.Fatalf("initial scan should block another tool job: %v", err)
 	}
 	// Delay workers so the file-scan and metadata stages can be checked independently.
 	history, e := task.Start(scanCtx, dir.ID, "test", nil)

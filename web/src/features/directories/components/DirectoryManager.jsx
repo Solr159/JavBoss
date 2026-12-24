@@ -1368,10 +1368,21 @@ export default function DirectoryManager({
                 )}
                 {toolConfiguring && toolMode !== DIRECTORY_PROCESS_SIDECAR && (
                   <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                    {zh(
-                      `整理后的文件统一位于 “所选目录/${targetFolder}” 中。任务完成后，会生成 “所选目录/JavBoss-整理报告.txt”，可查看未整理文件及失败原因。`,
-                      `Organized files are stored in “selected directory/${targetFolder}”. When the task finishes, “selected directory/JavBoss-整理报告.txt” is generated so you can review files that were not organized and the reasons.`
-                    )}
+                    <h3 className="font-semibold">{zh('注意事项', 'Important notes')}</h3>
+                    <ol className="mt-1 list-decimal space-y-1 break-words pl-4">
+                      <li>
+                        {zh(
+                          '为了保证整理结果的准确性，将自动扫描目录后再进行整理。',
+                          'JavBoss will automatically scan the folder before organizing files to ensure accurate results.'
+                        )}
+                      </li>
+                      <li>
+                        {zh(
+                          `整理后的文件统一位于 “所选目录/${targetFolder}” 中。任务完成后，会生成 “所选目录/JavBoss-整理报告.txt”，可查看未整理文件及失败原因。`,
+                          `Organized files are stored in “selected directory/${targetFolder}”. When the task finishes, “selected directory/JavBoss-整理报告.txt” is generated so you can review files that were not organized and the reasons.`
+                        )}
+                      </li>
+                    </ol>
                   </div>
                 )}
               </form>

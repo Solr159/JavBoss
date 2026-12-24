@@ -86,7 +86,7 @@ func (m *Manager) DirectoryWorkStatus(id int64) string {
 }
 
 // DirectoryWorkSnapshot returns a consistent scan status and its current counters.
-// Filesystem processing tasks do not expose scan counters; their follow-up scans do.
+// Only the scan phase of an organization job exposes scan counters.
 func (m *Manager) DirectoryWorkSnapshot(id int64) (string, *DirectoryScanProgress) {
 	status := m.activeDirectoryProcessingStatus(id)
 	if status != "" && status != DirectoryWorkScanning {
@@ -104,11 +104,21 @@ func (m *Manager) DirectoryWorkSnapshot(id int64) (string, *DirectoryScanProgres
 		}
 		return DirectoryWorkScanning, &progress
 	}
-	// Keep the directory busy while the processing job hands off to/from its scan.
+	// Keep the directory busy during the handoff between scanning and organizing.
 	if status == DirectoryWorkScanning {
 		return status, &DirectoryScanProgress{}
 	}
 	return DirectoryWorkIdle, nil
+}
+
+// 调用方持有 dirScanMu。整理前的扫描复用已占用的会话。
+func (session *directoryScanSession) start(ctx context.Context) context.Context {
+	scanCtx, cancel := context.WithCancel(ctx)
+	session.cancel = cancel
+	session.reserve = false
+	session.startedAt = time.Now()
+	session.progress = &directoryScanProgress{}
+	return context.WithValue(scanCtx, directoryScanProgressKey{}, session.progress)
 }
 
 // acquireDirectoryScanSession 获取单目录扫描会话，保证同一目录同一时间只运行一个扫描任务。
@@ -127,20 +137,13 @@ func (m *Manager) acquireDirectoryScanSession(ctx context.Context, id int64) (co
 	if _, ok := m.dirScanActive[id]; ok {
 		return nil, nil, ErrDirectoryScanInProgress
 	}
-	scanCtx, cancel := context.WithCancel(ctx)
-	progress := &directoryScanProgress{}
-	scanCtx = context.WithValue(scanCtx, directoryScanProgressKey{}, progress)
-	session := &directoryScanSession{
-		cancel:    cancel,
-		done:      make(chan struct{}),
-		startedAt: time.Now(),
-		progress:  progress,
-	}
+	session := &directoryScanSession{done: make(chan struct{})}
+	scanCtx := session.start(ctx)
 	m.dirScanActive[id] = session
 	var finishOnce sync.Once
 	finish := func() {
 		finishOnce.Do(func() {
-			cancel()
+			session.cancel()
 			m.dirScanMu.Lock()
 			if m.dirScanActive[id] == session {
 				delete(m.dirScanActive, id)

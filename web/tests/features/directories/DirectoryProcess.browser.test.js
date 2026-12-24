@@ -45,6 +45,10 @@ test(
       await evaluate(`${button('Next')}.click()`)
       await waitFor(`${button('Run')}`)
       assert.equal(await evaluate('window.cleanupRequests.length'), before)
+      assert.equal(
+        await evaluate(`${modal}.textContent.includes('Important notes')`),
+        mode !== 'sidecar'
+      )
       if (mode === 'sidecar') {
         assert.equal(await evaluate(`${attachments} === null`), true)
         assert.equal(await evaluate(`${folder} === null`), true)
@@ -64,12 +68,13 @@ test(
         }
         await setFolder(targetFolder)
         assert.equal(await evaluate(`${folder}.checkValidity()`), true)
-        assert.equal(
-          await evaluate(
-            `${modal}.textContent.includes(${JSON.stringify(`selected directory/${targetFolder || 'JAV'}`)})`
-          ),
-          true
+        const notes = await evaluate(
+          `[...${modal}.querySelectorAll('ol li')].map(item => item.textContent)`
         )
+        assert.equal(notes.length, 2)
+        assert.match(notes[0], /automatically scan the folder before organizing/)
+        assert.ok(notes[1].includes(`selected directory/${targetFolder || 'JAV'}`))
+        assert.ok(notes[1].includes('JavBoss-整理报告.txt'))
         await evaluate(`document.querySelector('#directory-process-layout-${layout}').click()`)
       }
       if (mode === 'organize') {

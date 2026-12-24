@@ -12,40 +12,54 @@ import (
 	"javboss/internal/models"
 )
 
-func TestDirectoryProcessingRescanReusesEnrichmentAfterOrganizing(t *testing.T) {
-	for _, test := range []struct {
-		mode  string
-		reuse bool
-	}{
-		{DirectoryProcessOrganize, true},
-		{DirectoryProcessOrganizeWithSidecar, true},
-		{DirectoryProcessSidecar, false},
-	} {
-		t.Run(test.mode, func(t *testing.T) {
+func waitForDirectoryProcessing(t *testing.T, manager *Manager, id int64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for manager.DirectoryWorkStatus(id) != DirectoryWorkIdle {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for directory processing")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func createProcessingVideo(t *testing.T, deps *testDependencies, linked bool) (models.Directory, models.Jav, models.VideoLocation) {
+	t.Helper()
+	dir := models.Directory{Path: t.TempDir()}
+	movie := models.Jav{Code: "ABC-123"}
+	const relativePath = "incoming/ABC-123.mp4"
+	path := filepath.Join(dir.Path, relativePath)
+	// 占位文件不能被 ffprobe 解析。移动后再次探测会导致原位置记录丢失。
+	writeTestFile(t, path, []byte("video"))
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	video := models.Video{Fingerprint: "organized", Size: info.Size(), DurationSec: 1800}
+	for _, row := range []any{&dir, &movie, &video} {
+		if err := deps.database.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	location := models.VideoLocation{
+		DirectoryID: dir.ID, VideoID: video.ID,
+		RelativePath: relativePath, Filename: info.Name(), ModifiedAt: info.ModTime().UTC(),
+	}
+	if linked {
+		location.JavID = &movie.ID
+	}
+	if err := deps.database.Create(&location).Error; err != nil {
+		t.Fatal(err)
+	}
+	return dir, movie, location
+}
+
+func TestDirectoryProcessingScansOnlyBeforeOrganizing(t *testing.T) {
+	for _, mode := range []string{DirectoryProcessOrganize, DirectoryProcessOrganizeWithSidecar, DirectoryProcessSidecar} {
+		t.Run(mode, func(t *testing.T) {
 			deps := newCleanupTestDependencies(t)
-			dir := models.Directory{Path: t.TempDir()}
-			movie := models.Jav{Code: "ABC-123"}
-			// 文件已在目标目录，复扫无需调用外部工具探测视频。
-			const relativePath = "JAV/ABC-123/ABC-123.mp4"
-			path := filepath.Join(dir.Path, relativePath)
-			writeTestFile(t, path, []byte("video"))
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			video := models.Video{Fingerprint: "organized", Size: info.Size(), DurationSec: 1800}
-			for _, row := range []any{&dir, &movie, &video} {
-				if err := deps.database.Create(row).Error; err != nil {
-					t.Fatal(err)
-				}
-			}
-			location := models.VideoLocation{
-				DirectoryID: dir.ID, VideoID: video.ID, JavID: &movie.ID,
-				RelativePath: relativePath, Filename: info.Name(), ModifiedAt: info.ModTime().UTC(),
-			}
-			if err := deps.database.Create(&location).Error; err != nil {
-				t.Fatal(err)
-			}
+			// 整理模式必须先扫描并建立关联，单独生成 NFO 只使用已有数据。
+			dir, movie, location := createProcessingVideo(t, deps, mode == DirectoryProcessSidecar)
 			previous := models.JavScrapeMovieTask{
 				JavID: movie.ID, Status: "partial", Finished: 20,
 				Steps: []models.JavScrapeStep{{Name: "series", Status: "failed"}},
@@ -53,28 +67,131 @@ func TestDirectoryProcessingRescanReusesEnrichmentAfterOrganizing(t *testing.T) 
 			if err := db.Default().SaveMovieTask(&previous); err != nil {
 				t.Fatal(err)
 			}
-			if err := deps.StartDirectoryProcessing(t.Context(), dir, ProcessOptions{Mode: test.mode, Layout: DirectoryProcessLayoutCode, MoveAttachments: true}); err != nil {
+			options := ProcessOptions{Mode: mode, Layout: DirectoryProcessLayoutCode, MoveAttachments: true}
+			if err := deps.StartDirectoryProcessing(t.Context(), dir, options); err != nil {
 				t.Fatal(err)
 			}
-			deadline := time.After(5 * time.Second)
-			for deps.DirectoryWorkStatus(dir.ID) != DirectoryWorkIdle {
-				select {
-				case <-deadline:
-					t.Fatal("timed out waiting for directory rescan")
-				case <-time.After(10 * time.Millisecond):
-				}
-			}
+			waitForDirectoryProcessing(t, deps.Manager, dir.ID)
 			task, err := db.Default().MovieTask(t.Context(), movie.ID)
-			if err != nil || task.Finished <= previous.Finished {
-				t.Fatalf("expected a new movie task, got %+v, err=%v", task, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := deps.database.First(&dir, dir.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if mode == DirectoryProcessSidecar {
+				if task.Finished != previous.Finished || dir.LastScanID != 0 {
+					t.Fatal("sidecar generation ran a scan")
+				}
+				if _, err := os.Stat(filepath.Join(dir.Path, "incoming/ABC-123.nfo")); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			const target = "JAV/ABC-123/ABC-123.mp4"
+			if _, err := os.Stat(filepath.Join(dir.Path, target)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(dir.Path, location.RelativePath)); !os.IsNotExist(err) {
+				t.Fatalf("original video still present: %v", err)
+			}
+			if dir.LastScanID == 0 || dir.LastScanSummary.FilesSeen != 1 || dir.LastScanSummary.Removed != 0 {
+				t.Fatalf("unexpected scan: %+v", dir.LastScanSummary)
+			}
+			var saved models.VideoLocation
+			if err := deps.database.First(&saved, location.ID).Error; err != nil || saved.RelativePath != target ||
+				saved.VideoID != location.VideoID || saved.JavID == nil || *saved.JavID != movie.ID || !saved.ModifiedAt.Equal(location.ModifiedAt) {
+				t.Fatalf("location changed: %+v, err=%v", saved, err)
 			}
 			for _, step := range task.Steps {
-				if step.Name == "series" && step.Reused == test.reuse && (!test.reuse || step.Status == "failed") {
+				if step.Name == "series" && step.Reused && step.Status == "failed" {
 					return
 				}
 			}
-			t.Fatalf("expected series reuse=%t, got %+v", test.reuse, task.Steps)
+			t.Fatalf("expected reuse of previous failure, got %+v", task.Steps)
 		})
+	}
+}
+
+func TestStopScanCancelsOrganizing(t *testing.T) {
+	deps := newCleanupTestDependencies(t)
+	dir, _, location := createProcessingVideo(t, deps, true)
+	path := filepath.Join(dir.Path, location.RelativePath)
+	// 占用唯一连接，确保停止请求发生在扫描完成之前。
+	pool, err := deps.database.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	conn, err := pool.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := deps.StartDirectoryProcessing(t.Context(), dir, ProcessOptions{Mode: DirectoryProcessOrganize}); err != nil {
+		t.Fatal(err)
+	}
+	if deps.DirectoryWorkStatus(dir.ID) != DirectoryWorkScanning || !deps.StopDirectoryScan(dir) {
+		t.Error("preparation scan should be visible and stoppable")
+	}
+	conn.Close()
+	waitForDirectoryProcessing(t, deps.Manager, dir.ID)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	report, err := os.ReadFile(filepath.Join(dir.Path, directoryProcessReportName))
+	if err != nil || !strings.Contains(string(report), "任务已取消") {
+		t.Fatalf("missing cancellation report: %s, %v", report, err)
+	}
+}
+
+func TestFailedScanSkipsOrganizing(t *testing.T) {
+	deps := newCleanupTestDependencies(t)
+	dir, _, location := createProcessingVideo(t, deps, true)
+	if err := deps.database.Exec("CREATE TRIGGER reject_scan BEFORE UPDATE OF last_scan_summary ON directory BEGIN SELECT RAISE(ABORT, 'reject scan'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := deps.StartDirectoryProcessing(t.Context(), dir, ProcessOptions{Mode: DirectoryProcessOrganize}); err != nil {
+		t.Fatal(err)
+	}
+	waitForDirectoryProcessing(t, deps.Manager, dir.ID)
+	if _, err := os.Stat(filepath.Join(dir.Path, location.RelativePath)); err != nil {
+		t.Fatal(err)
+	}
+	report, err := os.ReadFile(filepath.Join(dir.Path, directoryProcessReportName))
+	if err != nil || !strings.Contains(string(report), "reject scan") {
+		t.Fatalf("missing scan error: %s, %v", report, err)
+	}
+}
+
+func TestOrganizeRollsBackMediaGroupOnLocationUpdateFailure(t *testing.T) {
+	deps := newCleanupTestDependencies(t)
+	dir, _, location := createProcessingVideo(t, deps, true)
+	source := filepath.Join(dir.Path, "incoming")
+	target := filepath.Join(dir.Path, "JAV/ABC-123")
+	files := []string{location.Filename, "ABC-123.zh.srt", "ABC-123.nfo"}
+	for _, name := range files[1:] {
+		writeTestFile(t, filepath.Join(source, name), []byte("video"))
+	}
+	writeTestFile(t, filepath.Join(target, "ABC-123-poster.jpg"), []byte("existing"))
+	if err := deps.database.Exec("CREATE TRIGGER reject_move BEFORE UPDATE OF relative_path ON video_location BEGIN SELECT RAISE(ABORT, 'reject move'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	options := ProcessOptions{Mode: DirectoryProcessOrganizeWithSidecar, Layout: DirectoryProcessLayoutCode, MoveAttachments: true}
+	summary, err := ProcessDirectory(t.Context(), "", dir, options)
+	if err != nil || summary.Moved != 0 || summary.Failed != 1 || len(summary.MoveFailures) != 1 || !strings.Contains(summary.MoveFailures[0].Reason, "reject move") {
+		t.Fatalf("unexpected result: %+v, %v", summary, err)
+	}
+	for _, name := range files {
+		if data, err := os.ReadFile(filepath.Join(source, name)); err != nil || string(data) != "video" {
+			t.Fatalf("original %s not restored: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(target, name)); !os.IsNotExist(err) {
+			t.Fatalf("unexpected target %s: %v", name, err)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(target, "ABC-123-poster.jpg")); err != nil || string(data) != "existing" {
+		t.Fatalf("unrelated poster changed: %v", err)
 	}
 }
 
@@ -662,7 +779,7 @@ func TestMoveMediaGroupSelectsAttachmentsByNameAndExtension(t *testing.T) {
 	for _, name := range []string{"movie-extra.mkv", "movie.txt", "other.jpg"} {
 		writeTestFile(t, filepath.Join(root, name), []byte("keep"))
 	}
-	if moved, err := moveMediaGroup(source, target, true); err != nil || !moved {
+	if moved, err := moveMediaGroup(t.Context(), root, &models.Video{}, source, target, true); err != nil || !moved {
 		t.Fatalf("move media group = %t, %v", moved, err)
 	}
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(target), "movie-poster.jpg"))
@@ -683,7 +800,7 @@ func TestMoveMediaGroupSkipsExistingTargetWithoutChangingSource(t *testing.T) {
 	writeTestFile(t, source, []byte("source"))
 	writeTestFile(t, target, []byte("target"))
 
-	moved, err := moveMediaGroup(source, target, true)
+	moved, err := moveMediaGroup(t.Context(), root, &models.Video{}, source, target, true)
 	if err == nil {
 		t.Fatal("expected target conflict")
 	}
@@ -829,7 +946,7 @@ func TestWriteDirectoryProcessReportOverwritesPreviousReport(t *testing.T) {
 		"成功移动：2",
 		"已经位于目标位置：1",
 		"未满足整理条件：1",
-		"移动失败并留在原处：1",
+		"移动失败：1",
 		"NFO/封面生成失败：1",
 		"已删除空目录：2",
 		"空目录清理失败：1",
