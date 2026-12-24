@@ -173,7 +173,9 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 			return
 		}
 		m.setDirectoryProcessingStatus(directory.ID, DirectoryWorkScanning)
-		if _, err := m.ScanDirectory(m.ctx, directory); err != nil &&
+		// 整理后只需同步路径变化，已有影片可复用上次的资料补全结果。
+		skipExistingEnrichment := mode != DirectoryProcessSidecar
+		if _, err := m.scanDirectory(m.ctx, directory, skipExistingEnrichment); err != nil &&
 			!errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) {
 			logging.Error("rescan after directory processing failed id=%d err=%v", directory.ID, err)
 		}

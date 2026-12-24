@@ -8,8 +8,75 @@ import (
 	"testing"
 	"time"
 
+	"javboss/internal/db"
 	"javboss/internal/models"
 )
+
+func TestDirectoryProcessingRescanReusesEnrichmentAfterOrganizing(t *testing.T) {
+	for _, test := range []struct {
+		mode  string
+		reuse bool
+	}{
+		{DirectoryProcessOrganize, true},
+		{DirectoryProcessOrganizeWithSidecar, true},
+		{DirectoryProcessSidecar, false},
+	} {
+		t.Run(test.mode, func(t *testing.T) {
+			deps := newCleanupTestDependencies(t)
+			dir := models.Directory{Path: t.TempDir()}
+			movie := models.Jav{Code: "ABC-123"}
+			// 文件已在目标目录，复扫无需调用外部工具探测视频。
+			const relativePath = "JAV/ABC-123/ABC-123.mp4"
+			path := filepath.Join(dir.Path, relativePath)
+			writeTestFile(t, path, []byte("video"))
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			video := models.Video{Fingerprint: "organized", Size: info.Size(), DurationSec: 1800}
+			for _, row := range []any{&dir, &movie, &video} {
+				if err := deps.database.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			location := models.VideoLocation{
+				DirectoryID: dir.ID, VideoID: video.ID, JavID: &movie.ID,
+				RelativePath: relativePath, Filename: info.Name(), ModifiedAt: info.ModTime().UTC(),
+			}
+			if err := deps.database.Create(&location).Error; err != nil {
+				t.Fatal(err)
+			}
+			previous := models.JavScrapeMovieTask{
+				JavID: movie.ID, Status: "partial", Finished: 20,
+				Steps: []models.JavScrapeStep{{Name: "series", Status: "failed"}},
+			}
+			if err := db.Default().SaveMovieTask(&previous); err != nil {
+				t.Fatal(err)
+			}
+			if err := deps.StartDirectoryProcessing(t.Context(), dir, test.mode, DirectoryProcessLayoutCode, false, "", false); err != nil {
+				t.Fatal(err)
+			}
+			deadline := time.After(5 * time.Second)
+			for deps.DirectoryWorkStatus(dir.ID) != DirectoryWorkIdle {
+				select {
+				case <-deadline:
+					t.Fatal("timed out waiting for directory rescan")
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			task, err := db.Default().MovieTask(t.Context(), movie.ID)
+			if err != nil || task.Finished <= previous.Finished {
+				t.Fatalf("expected a new movie task, got %+v, err=%v", task, err)
+			}
+			for _, step := range task.Steps {
+				if step.Name == "series" && step.Reused == test.reuse && (!test.reuse || step.Status == "failed") {
+					return
+				}
+			}
+			t.Fatalf("expected series reuse=%t, got %+v", test.reuse, task.Steps)
+		})
+	}
+}
 
 func TestOrganizeCodePartsUsesUppercaseDirectories(t *testing.T) {
 	code, prefix, ok := organizeCodeParts(" ipx-001 ")
