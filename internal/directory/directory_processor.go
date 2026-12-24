@@ -41,6 +41,16 @@ var (
 	ErrDirectoryWorkInProgress       = errors.New("directory work in progress")
 )
 
+// ProcessOptions controls file organization and NFO and cover generation.
+type ProcessOptions struct {
+	Mode            string `json:"mode"`
+	Layout          string `json:"layout"`
+	TargetFolder    string `json:"target_folder"`
+	MoveAttachments bool   `json:"move_attachments"`
+	OverwriteNFO    bool   `json:"overwrite_nfo"`
+	ExportFanart    bool   `json:"export_fanart"`
+}
+
 // DirectoryProcessSummary records the result of one directory processing job.
 type DirectoryProcessSummary struct {
 	Locations                int
@@ -95,25 +105,33 @@ func (m *Manager) setDirectoryProcessingStatus(id int64, status string) {
 	m.directoryProcessingStatus[id] = status
 }
 
+func (options *ProcessOptions) normalize(root string) (string, error) {
+	mode, status, ok := directoryProcessMode(options.Mode)
+	if !ok {
+		return "", ErrInvalidDirectoryProcessMode
+	}
+	options.Mode = mode
+	options.Layout, ok = directoryProcessLayout(options.Layout)
+	if !ok {
+		return "", ErrInvalidDirectoryProcessLayout
+	}
+	if mode != DirectoryProcessSidecar {
+		options.TargetFolder, ok = directoryProcessTargetFolder(root, options.TargetFolder)
+		if !ok {
+			return "", ErrInvalidDirectoryTargetFolder
+		}
+	}
+	return status, nil
+}
+
 // StartDirectoryProcessing reserves the directory and starts an asynchronous filesystem job.
-func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models.Directory, mode, layout string, overwriteNFO bool, targetFolder string, exportFanart bool) error {
+func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models.Directory, options ProcessOptions) error {
 	if err := m.ctx.Err(); err != nil {
 		return err
 	}
-	normalizedMode, status, ok := directoryProcessMode(mode)
-	if !ok {
-		return ErrInvalidDirectoryProcessMode
-	}
-	mode = normalizedMode
-	layout, ok = directoryProcessLayout(layout)
-	if !ok {
-		return ErrInvalidDirectoryProcessLayout
-	}
-	if mode != DirectoryProcessSidecar {
-		targetFolder, ok = directoryProcessTargetFolder(directory.Path, targetFolder)
-		if !ok {
-			return ErrInvalidDirectoryTargetFolder
-		}
+	status, err := options.normalize(directory.Path)
+	if err != nil {
+		return err
 	}
 	if directory.ID <= 0 || directory.IsDelete {
 		return errors.New("invalid directory")
@@ -136,15 +154,15 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		defer release()
 
 		startedAt := time.Now()
-		summary, processErr := ProcessDirectory(m.ctx, m.coverDir, directory, mode, layout, overwriteNFO, targetFolder, exportFanart)
+		summary, processErr := ProcessDirectory(m.ctx, m.coverDir, directory, options)
 		finishedAt := time.Now()
 		if processErr != nil {
-			logging.Error("directory processing failed id=%d mode=%s err=%v", directory.ID, mode, processErr)
+			logging.Error("directory processing failed id=%d mode=%s err=%v", directory.ID, options.Mode, processErr)
 		} else {
 			logging.Info(
 				"directory processing complete id=%d mode=%s locations=%d moved=%d already_organized=%d sidecars=%d skipped=%d failed=%d empty_directories_removed=%d cleanup_failed=%d",
 				directory.ID,
-				mode,
+				options.Mode,
 				summary.Locations,
 				summary.Moved,
 				summary.AlreadyOrganized,
@@ -157,13 +175,13 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		}
 		if err := writeDirectoryProcessReport(
 			directory.Path,
-			mode,
-			layout,
+			options.Mode,
+			options.Layout,
 			summary,
 			processErr,
 			startedAt,
 			finishedAt,
-			targetFolder,
+			options.TargetFolder,
 		); err != nil {
 			logging.Error("write directory processing report failed id=%d path=%s err=%v", directory.ID, directory.Path, err)
 		}
@@ -174,7 +192,7 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		}
 		m.setDirectoryProcessingStatus(directory.ID, DirectoryWorkScanning)
 		// 整理后只需同步路径变化，已有影片可复用上次的资料补全结果。
-		skipExistingEnrichment := mode != DirectoryProcessSidecar
+		skipExistingEnrichment := options.Mode != DirectoryProcessSidecar
 		if _, err := m.scanDirectory(m.ctx, directory, skipExistingEnrichment); err != nil &&
 			!errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) {
 			logging.Error("rescan after directory processing failed id=%d err=%v", directory.ID, err)
@@ -224,30 +242,9 @@ func directoryProcessLayout(layout string) (string, bool) {
 }
 
 // ProcessDirectory organizes and/or writes Sidecar files for scraped locations.
-func ProcessDirectory(
-	ctx context.Context,
-	coverDir string,
-	directory models.Directory,
-	mode string,
-	layout string,
-	overwriteNFO bool,
-	targetFolder string,
-	exportFanart bool,
-) (*DirectoryProcessSummary, error) {
-	normalizedMode, _, ok := directoryProcessMode(mode)
-	if !ok {
-		return nil, ErrInvalidDirectoryProcessMode
-	}
-	mode = normalizedMode
-	layout, ok = directoryProcessLayout(layout)
-	if !ok {
-		return nil, ErrInvalidDirectoryProcessLayout
-	}
-	if mode != DirectoryProcessSidecar {
-		targetFolder, ok = directoryProcessTargetFolder(directory.Path, targetFolder)
-		if !ok {
-			return nil, ErrInvalidDirectoryTargetFolder
-		}
+func ProcessDirectory(ctx context.Context, coverDir string, directory models.Directory, options ProcessOptions) (*DirectoryProcessSummary, error) {
+	if _, err := options.normalize(directory.Path); err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(directory.Path) == "" {
 		return nil, errors.New("directory path is empty")
@@ -264,7 +261,7 @@ func ProcessDirectory(
 			cleanupEmptySourceDirectories(directory.Path, summary)
 			return summary, err
 		}
-		processJavItem(ctx, directory.Path, &items[i], mode, layout, coverDir, summary, overwriteNFO, targetFolder, exportFanart)
+		processJavItem(ctx, directory.Path, &items[i], options, coverDir, summary)
 	}
 	cleanupEmptySourceDirectories(directory.Path, summary)
 	if err := ctx.Err(); err != nil {
@@ -277,13 +274,9 @@ func processJavItem(
 	ctx context.Context,
 	root string,
 	item *models.Jav,
-	mode string,
-	layout string,
+	options ProcessOptions,
 	coverDir string,
 	summary *DirectoryProcessSummary,
-	overwriteNFO bool,
-	targetFolder string,
-	exportFanart bool,
 ) {
 	if item == nil || summary == nil {
 		return
@@ -319,20 +312,20 @@ func processJavItem(
 			continue
 		}
 		target := source
-		if mode != DirectoryProcessSidecar {
+		if options.Mode != DirectoryProcessSidecar {
 			group := prefix
-			if layout == DirectoryProcessLayoutCode {
+			if options.Layout == DirectoryProcessLayoutCode {
 				target, err = safeDirectoryFilePath(
 					root,
-					filepath.Join(targetFolder, code, filepath.Base(source)),
+					filepath.Join(options.TargetFolder, code, filepath.Base(source)),
 				)
 			} else {
-				if layout == DirectoryProcessLayoutIdol {
+				if options.Layout == DirectoryProcessLayoutIdol {
 					group = organizeIdolComponent(item.Idols)
 				}
 				target, err = safeDirectoryFilePath(
 					root,
-					filepath.Join(targetFolder, group, code, filepath.Base(source)),
+					filepath.Join(options.TargetFolder, group, code, filepath.Base(source)),
 				)
 			}
 			if err != nil {
@@ -345,7 +338,7 @@ func processJavItem(
 				logging.Error("resolve directory processing target failed path=%s err=%v", video.Path, err)
 				continue
 			}
-			moved, moveErr := moveMediaGroup(source, target)
+			moved, moveErr := moveMediaGroup(source, target, options.MoveAttachments)
 			if moveErr != nil {
 				summary.Failed++
 				summary.MoveFailures = append(summary.MoveFailures, DirectoryProcessIssue{
@@ -368,8 +361,8 @@ func processJavItem(
 			}
 		}
 
-		if mode == DirectoryProcessSidecar || mode == DirectoryProcessOrganizeWithSidecar {
-			if err := writeJavSidecars(target, item, coverDir, overwriteNFO, exportFanart); err != nil {
+		if options.Mode == DirectoryProcessSidecar || options.Mode == DirectoryProcessOrganizeWithSidecar {
+			if err := writeJavSidecars(target, item, coverDir, options.OverwriteNFO, options.ExportFanart); err != nil {
 				summary.Failed++
 				summary.SidecarFailures = append(summary.SidecarFailures, DirectoryProcessIssue{
 					Code:       code,
@@ -741,7 +734,7 @@ var attachmentExtensions = map[string]struct{}{
 	".webp": {},
 }
 
-func moveMediaGroup(source, target string) (bool, error) {
+func moveMediaGroup(source, target string, moveAttachments bool) (bool, error) {
 	source = filepath.Clean(source)
 	target = filepath.Clean(target)
 	if source == target {
@@ -764,29 +757,31 @@ func moveMediaGroup(source, target string) (bool, error) {
 	}
 
 	files := []string{source}
-	sourceDir := filepath.Dir(source)
-	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
-	entries, err := os.ReadDir(sourceDir)
-	if err != nil {
-		return false, fmt.Errorf("read source directory: %w", err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || entry.Name() == filepath.Base(source) {
-			continue
+	if moveAttachments {
+		sourceDir := filepath.Dir(source)
+		stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
+		entries, err := os.ReadDir(sourceDir)
+		if err != nil {
+			return false, fmt.Errorf("read source directory: %w", err)
 		}
-		name := entry.Name()
-		if !strings.HasPrefix(name, stem+".") && !strings.HasPrefix(name, stem+"-") {
-			continue
+		for _, entry := range entries {
+			if entry.IsDir() || entry.Name() == filepath.Base(source) {
+				continue
+			}
+			name := entry.Name()
+			if !strings.HasPrefix(name, stem+".") && !strings.HasPrefix(name, stem+"-") {
+				continue
+			}
+			if _, ok := attachmentExtensions[strings.ToLower(filepath.Ext(name))]; !ok {
+				continue
+			}
+			candidate := filepath.Join(sourceDir, name)
+			candidateInfo, err := os.Lstat(candidate)
+			if err != nil || !candidateInfo.Mode().IsRegular() {
+				continue
+			}
+			files = append(files, candidate)
 		}
-		if _, ok := attachmentExtensions[strings.ToLower(filepath.Ext(name))]; !ok {
-			continue
-		}
-		candidate := filepath.Join(sourceDir, name)
-		candidateInfo, err := os.Lstat(candidate)
-		if err != nil || !candidateInfo.Mode().IsRegular() {
-			continue
-		}
-		files = append(files, candidate)
 	}
 
 	targetDir := filepath.Dir(target)

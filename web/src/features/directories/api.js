@@ -68,7 +68,8 @@ export async function processDirectory(
   layout = 'prefix',
   overwriteNFO = false,
   targetFolder = 'JAV',
-  exportFanart = false
+  exportFanart = false,
+  moveAttachments = true
 ) {
   const res = await apiFetch(`/directories/${id}/process`, {
     method: 'POST',
@@ -79,6 +80,7 @@ export async function processDirectory(
       overwrite_nfo: overwriteNFO,
       target_folder: targetFolder,
       export_fanart: exportFanart,
+      move_attachments: mode === 'sidecar' ? undefined : moveAttachments,
     }),
   })
   if (!res.ok) {

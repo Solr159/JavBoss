@@ -60,16 +60,16 @@ const directoryProcessOptions = () => [
     mode: DIRECTORY_PROCESS_ORGANIZE,
     title: zh('整理目录', 'Organize directories'),
     description: zh(
-      '按照选择的整理方式移动视频和其同名附属文件。',
-      'Move videos and matching companion files using the selected layout.'
+      '按所选方式移动视频，可同时移动同名附属文件。',
+      'Move videos using the selected layout, optionally including matching files.'
     ),
   },
   {
     mode: DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR,
     title: zh('整理目录并生成 NFO 和封面', 'Organize and generate NFO and covers'),
     description: zh(
-      '按照选择的整理方式移动视频和其同名附属文件，并生成媒体库可用的 NFO 和封面。',
-      'Move videos and matching companion files using the selected layout, and generate media-library-compatible NFO files and covers.'
+      '按所选方式移动视频，并生成媒体库可用的 NFO 和封面。',
+      'Move videos using the selected layout and generate NFO files and covers for your media library.'
     ),
   },
 ]
@@ -300,6 +300,7 @@ export default function DirectoryManager({
   const [toolMode, setToolMode] = useState(DIRECTORY_PROCESS_SIDECAR)
   const [toolLayout, setToolLayout] = useState(DIRECTORY_PROCESS_LAYOUT_PREFIX)
   const [toolConfiguring, setToolConfiguring] = useState(false)
+  const [toolMoveAttachments, setToolMoveAttachments] = useState(true)
   const [toolOverwriteNFO, setToolOverwriteNFO] = useState(false)
   const [toolExportFanart, setToolExportFanart] = useState(false)
   const [toolTargetFolder, setToolTargetFolder] = useState('JAV')
@@ -348,6 +349,7 @@ export default function DirectoryManager({
       setToolTargetFolder('JAV')
       setToolLayout(DIRECTORY_PROCESS_LAYOUT_PREFIX)
       setToolConfiguring(false)
+      setToolMoveAttachments(true)
       setToolOverwriteNFO(false)
       setToolExportFanart(false)
     }
@@ -501,7 +503,8 @@ export default function DirectoryManager({
         layout,
         mode !== DIRECTORY_PROCESS_ORGANIZE && toolOverwriteNFO,
         mode === DIRECTORY_PROCESS_SIDECAR ? 'JAV' : targetFolder,
-        mode !== DIRECTORY_PROCESS_ORGANIZE && toolExportFanart
+        mode !== DIRECTORY_PROCESS_ORGANIZE && toolExportFanart,
+        toolMoveAttachments
       )
     } catch (err) {
       setRowErrorId(dir.id)
@@ -845,6 +848,7 @@ export default function DirectoryManager({
                             setToolTargetFolder('JAV')
                             setToolLayout(DIRECTORY_PROCESS_LAYOUT_PREFIX)
                             setToolConfiguring(false)
+                            setToolMoveAttachments(true)
                             setToolOverwriteNFO(false)
                             setToolExportFanart(false)
                             setRowErrorId(null)
@@ -1205,6 +1209,7 @@ export default function DirectoryManager({
                           checked={toolMode === option.mode}
                           onChange={() => {
                             setToolMode(option.mode)
+                            setToolMoveAttachments(true)
                             setToolOverwriteNFO(false)
                             setToolExportFanart(false)
                           }}
@@ -1293,6 +1298,32 @@ export default function DirectoryManager({
                           'Up to 3 sorted idol names are joined with "，". Works with more than 3 idols go under "多女优", and works without idol metadata go under "未知女优".'
                         )}
                       </div>
+                    )}
+                    <label className="mt-4 flex items-start gap-2 text-sm font-medium text-zinc-900 dark:text-ui-text">
+                      <input
+                        id="directory-process-move-attachments"
+                        type="checkbox"
+                        checked={toolMoveAttachments}
+                        onChange={(event) => setToolMoveAttachments(event.target.checked)}
+                        className="mt-1"
+                      />
+                      {zh(
+                        '同时移动字幕、封面、NFO 等同名附属文件',
+                        'Move matching subtitles, covers, NFO files and other companion files'
+                      )}
+                    </label>
+                    {!toolMoveAttachments && (
+                      <p className="mt-2 text-xs leading-5 text-zinc-500 dark:text-ui-faint">
+                        {toolMode === DIRECTORY_PROCESS_ORGANIZE_WITH_SIDECAR
+                          ? zh(
+                              '已有附属文件会留在原处，仍会在目标文件夹生成 NFO 和封面。',
+                              'Existing files stay in place. NFO files and covers will still be generated in the destination folder.'
+                            )
+                          : zh(
+                              '只移动视频，附属文件留在原处。',
+                              'Only videos will move. Companion files stay in place.'
+                            )}
+                      </p>
                     )}
                   </div>
                 )}

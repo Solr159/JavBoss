@@ -3,7 +3,7 @@ import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../helpers/browser.js'
 
 test(
-  'all directory tools configure before running and send explicit NFO overwrite choices',
+  'directory tools preserve attachment and NFO choices before running',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
     const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -13,6 +13,7 @@ test(
     const button = (label) =>
       `[...${modal}.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(label)})`
     const overwrite = `document.querySelector('#directory-process-overwrite-nfo')`
+    const attachments = `document.querySelector('#directory-process-move-attachments')`
     const fanart = `document.querySelector('#directory-process-export-fanart')`
     const folder = `document.querySelector('#directory-process-target-folder')`
     const setFolder = async (value) => {
@@ -21,12 +22,12 @@ test(
         ${folder}.dispatchEvent(new Event('input', { bubbles: true }));
       `)
     }
-    for (const [mode, layout, optIn, targetFolder, exportFanart] of [
+    for (const [mode, layout, optIn, targetFolder, exportFanart, moveAttachments = true] of [
       ['sidecar', 'prefix', false, 'JAV', false],
       ['sidecar', 'prefix', false, 'JAV', true],
       ['sidecar', 'prefix', true, 'JAV', false],
-      ['organize', 'code', false, '媒体库', false],
-      ['organize_with_sidecar', 'idol', true, 'My Videos', true],
+      ['organize', 'code', false, '媒体库', false, false],
+      ['organize_with_sidecar', 'idol', true, 'My Videos', true, false],
       ['organize', 'prefix', false, '', false],
     ]) {
       const before = await evaluate('window.cleanupRequests.length')
@@ -45,12 +46,15 @@ test(
       await waitFor(`${button('Run')}`)
       assert.equal(await evaluate('window.cleanupRequests.length'), before)
       if (mode === 'sidecar') {
+        assert.equal(await evaluate(`${attachments} === null`), true)
         assert.equal(await evaluate(`${folder} === null`), true)
         assert.equal(
           await evaluate(`${modal}.querySelector('[name="directory-process-layout"]') === null`),
           true
         )
       } else {
+        assert.equal(await evaluate(`${attachments}.checked`), true)
+        if (!moveAttachments) await evaluate(`${attachments}.click()`)
         assert.equal(await evaluate(`${folder}.value`), 'JAV')
         for (const invalid of ['../outside', 'a\\b', 'a|b', 'a?b']) {
           await setFolder(invalid)
@@ -91,6 +95,7 @@ test(
           overwrite_nfo: optIn,
           target_folder: targetFolder || 'JAV',
           export_fanart: exportFanart,
+          ...(mode === 'sidecar' ? {} : { move_attachments: moveAttachments }),
         },
       })
     }

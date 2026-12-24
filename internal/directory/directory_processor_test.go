@@ -53,7 +53,7 @@ func TestDirectoryProcessingRescanReusesEnrichmentAfterOrganizing(t *testing.T) 
 			if err := db.Default().SaveMovieTask(&previous); err != nil {
 				t.Fatal(err)
 			}
-			if err := deps.StartDirectoryProcessing(t.Context(), dir, test.mode, DirectoryProcessLayoutCode, false, "", false); err != nil {
+			if err := deps.StartDirectoryProcessing(t.Context(), dir, ProcessOptions{Mode: test.mode, Layout: DirectoryProcessLayoutCode, MoveAttachments: true}); err != nil {
 				t.Fatal(err)
 			}
 			deadline := time.After(5 * time.Second)
@@ -161,18 +161,10 @@ func TestProcessJavItemOrganizesMediaWithoutRenaming(t *testing.T) {
 		}},
 	}
 	summary := &DirectoryProcessSummary{}
-	processJavItem(
-		t.Context(),
-		root,
-		&item,
-		DirectoryProcessOrganize,
-		DirectoryProcessLayoutPrefix,
-		"",
-		summary,
-		false,
-		directoryOrganizeParent,
-		false,
-	)
+	processJavItem(t.Context(), root, &item, ProcessOptions{
+		Mode: DirectoryProcessOrganize, Layout: DirectoryProcessLayoutPrefix,
+		TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+	}, "", summary)
 
 	targetDir := filepath.Join(root, "JAV", "IPX", "IPX-001")
 	if _, err := os.Stat(filepath.Join(targetDir, videoName)); err != nil {
@@ -199,18 +191,10 @@ func TestProcessJavItemOrganizesByCompleteCode(t *testing.T) {
 		Videos: []models.Video{{Path: videoName}},
 	}
 	summary := &DirectoryProcessSummary{}
-	processJavItem(
-		t.Context(),
-		root,
-		&item,
-		DirectoryProcessOrganize,
-		DirectoryProcessLayoutCode,
-		"",
-		summary,
-		false,
-		directoryOrganizeParent,
-		false,
-	)
+	processJavItem(t.Context(), root, &item, ProcessOptions{
+		Mode: DirectoryProcessOrganize, Layout: DirectoryProcessLayoutCode,
+		TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+	}, "", summary)
 
 	target := filepath.Join(root, "JAV", "IPX-001", videoName)
 	if _, err := os.Stat(target); err != nil {
@@ -245,18 +229,10 @@ func TestProcessJavItemOrganizesAndWritesJellyfinSidecars(t *testing.T) {
 		Videos:       []models.Video{{Path: videoName}},
 	}
 	summary := &DirectoryProcessSummary{}
-	processJavItem(
-		t.Context(),
-		root,
-		&item,
-		DirectoryProcessOrganizeWithSidecar,
-		DirectoryProcessLayoutPrefix,
-		coverDir,
-		summary,
-		false,
-		directoryOrganizeParent,
-		false,
-	)
+	processJavItem(t.Context(), root, &item, ProcessOptions{
+		Mode: DirectoryProcessOrganizeWithSidecar, Layout: DirectoryProcessLayoutPrefix,
+		TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+	}, coverDir, summary)
 
 	targetDir := filepath.Join(root, "JAV", "IPX", "IPX-001")
 	targetVideo := filepath.Join(targetDir, videoName)
@@ -303,18 +279,10 @@ func TestProcessJavItemOrganizesBySortedIdols(t *testing.T) {
 		Videos: []models.Video{{Path: videoName}},
 	}
 	summary := &DirectoryProcessSummary{}
-	processJavItem(
-		t.Context(),
-		root,
-		&item,
-		DirectoryProcessOrganize,
-		DirectoryProcessLayoutIdol,
-		"",
-		summary,
-		false,
-		directoryOrganizeParent,
-		false,
-	)
+	processJavItem(t.Context(), root, &item, ProcessOptions{
+		Mode: DirectoryProcessOrganize, Layout: DirectoryProcessLayoutIdol,
+		TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+	}, "", summary)
 
 	target := filepath.Join(root, "JAV", "女优1，女优2，女优3", "IPX-001", videoName)
 	if _, err := os.Stat(target); err != nil {
@@ -342,18 +310,10 @@ func TestCleanupEmptySourceDirectoriesOnlyRemovesMovedSourceAncestors(t *testing
 		{Code: "IPX-001", Videos: []models.Video{{Path: "remove/leaf/first.mp4"}}},
 		{Code: "IPX-002", Videos: []models.Video{{Path: "keep/leaf/second.mp4"}}},
 	} {
-		processJavItem(
-			t.Context(),
-			root,
-			&item,
-			DirectoryProcessOrganize,
-			DirectoryProcessLayoutPrefix,
-			"",
-			summary,
-			false,
-			directoryOrganizeParent,
-			false,
-		)
+		processJavItem(t.Context(), root, &item, ProcessOptions{
+			Mode: DirectoryProcessOrganize, Layout: DirectoryProcessLayoutPrefix,
+			TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+		}, "", summary)
 	}
 	cleanupEmptySourceDirectories(root, summary)
 
@@ -536,7 +496,9 @@ func TestProcessJavItemUsesTargetFolder(t *testing.T) {
 				writePortraitTestCover(t, coverDir, ".jpg")
 				item := models.Jav{Code: "IPX-001", Videos: []models.Video{{Path: "incoming/video.mp4"}}}
 				summary := &DirectoryProcessSummary{}
-				processJavItem(t.Context(), root, &item, mode, layout, coverDir, summary, false, "媒体库", false)
+				processJavItem(t.Context(), root, &item, ProcessOptions{
+					Mode: mode, Layout: layout, TargetFolder: "媒体库", MoveAttachments: true,
+				}, coverDir, summary)
 				group := "IPX"
 				if layout == DirectoryProcessLayoutCode {
 					group = ""
@@ -594,7 +556,9 @@ func TestProcessJavItemNFOOverwriteChoice(t *testing.T) {
 				writePortraitTestCover(t, coverDir, ".jpg")
 				item := models.Jav{Code: "IPX-001", Title: "Updated title", Videos: []models.Video{{Path: "video.mp4"}}}
 				summary := &DirectoryProcessSummary{}
-				processJavItem(t.Context(), root, &item, mode, DirectoryProcessLayoutCode, coverDir, summary, overwrite, directoryOrganizeParent, false)
+				processJavItem(t.Context(), root, &item, ProcessOptions{
+					Mode: mode, Layout: DirectoryProcessLayoutCode, TargetFolder: directoryOrganizeParent, MoveAttachments: true, OverwriteNFO: overwrite,
+				}, coverDir, summary)
 				targetDir := root
 				if mode != DirectoryProcessSidecar {
 					targetDir = filepath.Join(root, "JAV", "IPX-001")
@@ -638,6 +602,55 @@ func TestWriteJavSidecarsUpdatesManagedNFOWithoutOptIn(t *testing.T) {
 	}
 }
 
+func TestOrganizeWithoutMovingAttachments(t *testing.T) {
+	coverDir := t.TempDir()
+	writePortraitTestCover(t, coverDir, ".jpg")
+	for _, mode := range []string{DirectoryProcessOrganize, DirectoryProcessOrganizeWithSidecar} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "incoming")
+			target := filepath.Join(root, "JAV", "IPX-001")
+			writeTestFile(t, filepath.Join(source, "video.mp4"), []byte("video"))
+			attachments := []string{"video.zh.srt", "video-poster.jpg", "video.nfo", "video.mka"}
+			for _, name := range attachments {
+				writeTestFile(t, filepath.Join(source, name), []byte("original"))
+			}
+			// An unrelated subtitle at the destination must not block the video move.
+			writeTestFile(t, filepath.Join(target, "video.zh.srt"), []byte("existing"))
+			item := models.Jav{Code: "IPX-001", Videos: []models.Video{{Path: "incoming/video.mp4"}}}
+			summary := &DirectoryProcessSummary{}
+			processJavItem(t.Context(), root, &item, ProcessOptions{
+				Mode: mode, Layout: DirectoryProcessLayoutCode,
+				TargetFolder: directoryOrganizeParent, MoveAttachments: false,
+			}, coverDir, summary)
+			cleanupEmptySourceDirectories(root, summary)
+			if summary.Moved != 1 || summary.Failed != 0 {
+				t.Fatalf("unexpected result: %+v", summary)
+			}
+			for _, name := range attachments {
+				if data, err := os.ReadFile(filepath.Join(source, name)); err != nil || string(data) != "original" {
+					t.Fatalf("source %s changed: %q, %v", name, data, err)
+				}
+			}
+			for name, want := range map[string]string{"video.mp4": "video", "video.zh.srt": "existing"} {
+				if data, err := os.ReadFile(filepath.Join(target, name)); err != nil || string(data) != want {
+					t.Fatalf("target %s = %q, %v", name, data, err)
+				}
+			}
+			for _, name := range []string{"video.mka", "video.nfo", "video-poster.jpg"} {
+				data, err := os.ReadFile(filepath.Join(target, name))
+				if mode == DirectoryProcessOrganizeWithSidecar && name != "video.mka" {
+					if err != nil || len(data) == 0 || string(data) == "original" {
+						t.Fatalf("expected a new %s: %v", name, err)
+					}
+				} else if !os.IsNotExist(err) {
+					t.Fatalf("unexpected attachment %s: %v", name, err)
+				}
+			}
+		})
+	}
+}
+
 func TestMoveMediaGroupSelectsAttachmentsByNameAndExtension(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "movie.mp4")
@@ -649,7 +662,7 @@ func TestMoveMediaGroupSelectsAttachmentsByNameAndExtension(t *testing.T) {
 	for _, name := range []string{"movie-extra.mkv", "movie.txt", "other.jpg"} {
 		writeTestFile(t, filepath.Join(root, name), []byte("keep"))
 	}
-	if moved, err := moveMediaGroup(source, target); err != nil || !moved {
+	if moved, err := moveMediaGroup(source, target, true); err != nil || !moved {
 		t.Fatalf("move media group = %t, %v", moved, err)
 	}
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(target), "movie-poster.jpg"))
@@ -670,7 +683,7 @@ func TestMoveMediaGroupSkipsExistingTargetWithoutChangingSource(t *testing.T) {
 	writeTestFile(t, source, []byte("source"))
 	writeTestFile(t, target, []byte("target"))
 
-	moved, err := moveMediaGroup(source, target)
+	moved, err := moveMediaGroup(source, target, true)
 	if err == nil {
 		t.Fatal("expected target conflict")
 	}
@@ -699,18 +712,10 @@ func TestProcessJavItemRecordsMoveFailureThatRemainsAtSource(t *testing.T) {
 		Videos: []models.Video{{Path: "incoming/same.mp4"}},
 	}
 	summary := &DirectoryProcessSummary{}
-	processJavItem(
-		t.Context(),
-		root,
-		&item,
-		DirectoryProcessOrganize,
-		DirectoryProcessLayoutPrefix,
-		"",
-		summary,
-		false,
-		directoryOrganizeParent,
-		false,
-	)
+	processJavItem(t.Context(), root, &item, ProcessOptions{
+		Mode: DirectoryProcessOrganize, Layout: DirectoryProcessLayoutPrefix,
+		TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+	}, "", summary)
 
 	if summary.Failed != 1 || len(summary.MoveFailures) != 1 || len(summary.SidecarFailures) != 0 {
 		t.Fatalf("summary = %+v, want one move failure only", summary)
@@ -741,18 +746,10 @@ func TestProcessJavItemSeparatesSidecarFailureFromMoveFailure(t *testing.T) {
 		Videos: []models.Video{{Path: filepath.ToSlash(filepath.Join("incoming", videoName))}},
 	}
 	summary := &DirectoryProcessSummary{}
-	processJavItem(
-		t.Context(),
-		root,
-		&item,
-		DirectoryProcessOrganizeWithSidecar,
-		DirectoryProcessLayoutPrefix,
-		"",
-		summary,
-		false,
-		directoryOrganizeParent,
-		false,
-	)
+	processJavItem(t.Context(), root, &item, ProcessOptions{
+		Mode: DirectoryProcessOrganizeWithSidecar, Layout: DirectoryProcessLayoutPrefix,
+		TargetFolder: directoryOrganizeParent, MoveAttachments: true,
+	}, "", summary)
 
 	if summary.Moved != 1 || summary.Failed != 1 || len(summary.MoveFailures) != 0 ||
 		len(summary.SidecarFailures) != 1 {
