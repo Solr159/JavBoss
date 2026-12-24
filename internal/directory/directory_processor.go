@@ -17,6 +17,7 @@ import (
 	"javboss/internal/common/logging"
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape/cover"
+	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
@@ -39,7 +40,21 @@ var (
 	ErrInvalidDirectoryProcessLayout = errors.New("invalid directory process layout")
 	ErrInvalidDirectoryTargetFolder  = errors.New("invalid directory target folder")
 	ErrDirectoryWorkInProgress       = errors.New("directory work in progress")
+	errMediaRollback                 = errors.New("media move rollback failed")
 )
+
+// ProcessOptions controls file organization and NFO and cover generation.
+type ProcessOptions struct {
+	Mode            string `json:"mode"`
+	Layout          string `json:"layout"`
+	TargetFolder    string `json:"target_folder"`
+	MoveAttachments bool   `json:"move_attachments"`
+	OverwriteNFO    bool   `json:"overwrite_nfo"`
+	ExportFanart    bool   `json:"export_fanart"`
+
+	// 仅整理前的扫描设置。空集合表示没有确认任何位置，不能回退到数据库中的旧记录。
+	scannedLocations map[int64]struct{}
+}
 
 // DirectoryProcessSummary records the result of one directory processing job.
 type DirectoryProcessSummary struct {
@@ -95,25 +110,33 @@ func (m *Manager) setDirectoryProcessingStatus(id int64, status string) {
 	m.directoryProcessingStatus[id] = status
 }
 
+func (options *ProcessOptions) normalize(root string) (string, error) {
+	mode, status, ok := directoryProcessMode(options.Mode)
+	if !ok {
+		return "", ErrInvalidDirectoryProcessMode
+	}
+	options.Mode = mode
+	options.Layout, ok = directoryProcessLayout(options.Layout)
+	if !ok {
+		return "", ErrInvalidDirectoryProcessLayout
+	}
+	if mode != DirectoryProcessSidecar {
+		options.TargetFolder, ok = directoryProcessTargetFolder(root, options.TargetFolder)
+		if !ok {
+			return "", ErrInvalidDirectoryTargetFolder
+		}
+	}
+	return status, nil
+}
+
 // StartDirectoryProcessing reserves the directory and starts an asynchronous filesystem job.
-func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models.Directory, mode, layout string, overwriteNFO bool, targetFolder string, exportFanart bool) error {
+func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models.Directory, options ProcessOptions) error {
 	if err := m.ctx.Err(); err != nil {
 		return err
 	}
-	normalizedMode, status, ok := directoryProcessMode(mode)
-	if !ok {
-		return ErrInvalidDirectoryProcessMode
-	}
-	mode = normalizedMode
-	layout, ok = directoryProcessLayout(layout)
-	if !ok {
-		return ErrInvalidDirectoryProcessLayout
-	}
-	if mode != DirectoryProcessSidecar {
-		targetFolder, ok = directoryProcessTargetFolder(directory.Path, targetFolder)
-		if !ok {
-			return ErrInvalidDirectoryTargetFolder
-		}
+	status, err := options.normalize(directory.Path)
+	if err != nil {
+		return err
 	}
 	if directory.ID <= 0 || directory.IsDelete {
 		return errors.New("invalid directory")
@@ -131,20 +154,35 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		return err
 	}
 
+	var scanCtx context.Context
+	if options.Mode != DirectoryProcessSidecar {
+		m.dirScanMu.Lock()
+		scanCtx = m.dirScanActive[directory.ID].start(m.ctx)
+		m.dirScanMu.Unlock()
+		m.setDirectoryProcessingStatus(directory.ID, DirectoryWorkScanning)
+	}
 	go func() {
 		defer m.setDirectoryProcessingStatus(directory.ID, "")
 		defer release()
 
 		startedAt := time.Now()
-		summary, processErr := ProcessDirectory(m.ctx, m.coverDir, directory, mode, layout, overwriteNFO, targetFolder, exportFanart)
+		var summary *DirectoryProcessSummary
+		var processErr error
+		if scanCtx != nil {
+			options.scannedLocations, processErr = m.scanBeforeOrganizing(scanCtx, directory)
+		}
+		if processErr == nil {
+			m.setDirectoryProcessingStatus(directory.ID, status)
+			summary, processErr = ProcessDirectory(m.ctx, m.coverDir, directory, options)
+		}
 		finishedAt := time.Now()
 		if processErr != nil {
-			logging.Error("directory processing failed id=%d mode=%s err=%v", directory.ID, mode, processErr)
+			logging.Error("directory processing failed id=%d mode=%s err=%v", directory.ID, options.Mode, processErr)
 		} else {
 			logging.Info(
 				"directory processing complete id=%d mode=%s locations=%d moved=%d already_organized=%d sidecars=%d skipped=%d failed=%d empty_directories_removed=%d cleanup_failed=%d",
 				directory.ID,
-				mode,
+				options.Mode,
 				summary.Locations,
 				summary.Moved,
 				summary.AlreadyOrganized,
@@ -157,28 +195,40 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		}
 		if err := writeDirectoryProcessReport(
 			directory.Path,
-			mode,
-			layout,
+			options.Mode,
+			options.Layout,
 			summary,
 			processErr,
 			startedAt,
 			finishedAt,
-			targetFolder,
+			options.TargetFolder,
 		); err != nil {
 			logging.Error("write directory processing report failed id=%d path=%s err=%v", directory.ID, directory.Path, err)
 		}
-
-		release()
-		if m.ctx.Err() != nil {
-			return
-		}
-		m.setDirectoryProcessingStatus(directory.ID, DirectoryWorkScanning)
-		if _, err := m.ScanDirectory(m.ctx, directory); err != nil &&
-			!errors.Is(err, ErrDirectoryScanInProgress) && !errors.Is(err, context.Canceled) {
-			logging.Error("rescan after directory processing failed id=%d err=%v", directory.ID, err)
-		}
 	}()
 	return nil
+}
+
+func (m *Manager) scanBeforeOrganizing(ctx context.Context, directory models.Directory) (map[int64]struct{}, error) {
+	summary, seen, err := m.runScan(ctx, directory, "scan", true)
+
+	// 与停止请求互斥，切换到文件操作时不释放目录，避免其他扫描或目录更新插入。
+	m.dirScanMu.Lock()
+	session := m.dirScanActive[directory.ID]
+	session.reserve = true
+	stopped := ctx.Err()
+	session.cancel()
+	m.dirScanMu.Unlock()
+	if stopped != nil {
+		return nil, stopped
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scan before organizing: %w", err)
+	}
+	if summary.Directories == 0 {
+		return nil, errors.New("directory unavailable during scan")
+	}
+	return seen, nil
 }
 
 // directoryProcessTargetFolder accepts a folder name inside the selected directory.
@@ -222,30 +272,9 @@ func directoryProcessLayout(layout string) (string, bool) {
 }
 
 // ProcessDirectory organizes and/or writes Sidecar files for scraped locations.
-func ProcessDirectory(
-	ctx context.Context,
-	coverDir string,
-	directory models.Directory,
-	mode string,
-	layout string,
-	overwriteNFO bool,
-	targetFolder string,
-	exportFanart bool,
-) (*DirectoryProcessSummary, error) {
-	normalizedMode, _, ok := directoryProcessMode(mode)
-	if !ok {
-		return nil, ErrInvalidDirectoryProcessMode
-	}
-	mode = normalizedMode
-	layout, ok = directoryProcessLayout(layout)
-	if !ok {
-		return nil, ErrInvalidDirectoryProcessLayout
-	}
-	if mode != DirectoryProcessSidecar {
-		targetFolder, ok = directoryProcessTargetFolder(directory.Path, targetFolder)
-		if !ok {
-			return nil, ErrInvalidDirectoryTargetFolder
-		}
+func ProcessDirectory(ctx context.Context, coverDir string, directory models.Directory, options ProcessOptions) (*DirectoryProcessSummary, error) {
+	if _, err := options.normalize(directory.Path); err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(directory.Path) == "" {
 		return nil, errors.New("directory path is empty")
@@ -258,30 +287,25 @@ func ProcessDirectory(
 
 	summary := &DirectoryProcessSummary{}
 	for i := range items {
-		if err := ctx.Err(); err != nil {
-			cleanupEmptySourceDirectories(directory.Path, summary)
-			return summary, err
+		if ctx.Err() != nil {
+			break
 		}
-		processJavItem(ctx, directory.Path, &items[i], mode, layout, coverDir, summary, overwriteNFO, targetFolder, exportFanart)
+		processJavItem(ctx, directory.Path, &items[i], options, coverDir, summary)
+	}
+	if summary.Moved > 0 {
+		task.NotifyLocationPathsChanged()
 	}
 	cleanupEmptySourceDirectories(directory.Path, summary)
-	if err := ctx.Err(); err != nil {
-		return summary, err
-	}
-	return summary, nil
+	return summary, ctx.Err()
 }
 
 func processJavItem(
 	ctx context.Context,
 	root string,
 	item *models.Jav,
-	mode string,
-	layout string,
+	options ProcessOptions,
 	coverDir string,
 	summary *DirectoryProcessSummary,
-	overwriteNFO bool,
-	targetFolder string,
-	exportFanart bool,
 ) {
 	if item == nil || summary == nil {
 		return
@@ -305,6 +329,15 @@ func processJavItem(
 			return
 		}
 		video := &item.Videos[i]
+		if _, seen := options.scannedLocations[video.LocationID]; options.scannedLocations != nil && !seen {
+			summary.Skipped++
+			summary.SkippedItems = append(summary.SkippedItems, DirectoryProcessIssue{
+				Code:       code,
+				SourcePath: reportRelativePath(root, video.Path),
+				Reason:     "本次扫描未能确认该文件，已跳过整理",
+			})
+			continue
+		}
 		source, err := safeDirectoryFilePath(root, video.Path)
 		if err != nil {
 			summary.Failed++
@@ -317,20 +350,20 @@ func processJavItem(
 			continue
 		}
 		target := source
-		if mode != DirectoryProcessSidecar {
+		if options.Mode != DirectoryProcessSidecar {
 			group := prefix
-			if layout == DirectoryProcessLayoutCode {
+			if options.Layout == DirectoryProcessLayoutCode {
 				target, err = safeDirectoryFilePath(
 					root,
-					filepath.Join(targetFolder, code, filepath.Base(source)),
+					filepath.Join(options.TargetFolder, code, filepath.Base(source)),
 				)
 			} else {
-				if layout == DirectoryProcessLayoutIdol {
+				if options.Layout == DirectoryProcessLayoutIdol {
 					group = organizeIdolComponent(item.Idols)
 				}
 				target, err = safeDirectoryFilePath(
 					root,
-					filepath.Join(targetFolder, group, code, filepath.Base(source)),
+					filepath.Join(options.TargetFolder, group, code, filepath.Base(source)),
 				)
 			}
 			if err != nil {
@@ -343,7 +376,7 @@ func processJavItem(
 				logging.Error("resolve directory processing target failed path=%s err=%v", video.Path, err)
 				continue
 			}
-			moved, moveErr := moveMediaGroup(source, target)
+			moved, moveErr := moveMediaGroup(ctx, root, video, source, target, options.MoveAttachments)
 			if moveErr != nil {
 				summary.Failed++
 				summary.MoveFailures = append(summary.MoveFailures, DirectoryProcessIssue{
@@ -366,8 +399,8 @@ func processJavItem(
 			}
 		}
 
-		if mode == DirectoryProcessSidecar || mode == DirectoryProcessOrganizeWithSidecar {
-			if err := writeJavSidecars(target, item, coverDir, overwriteNFO, exportFanart); err != nil {
+		if options.Mode == DirectoryProcessSidecar || options.Mode == DirectoryProcessOrganizeWithSidecar {
+			if err := writeJavSidecars(target, item, coverDir, options.OverwriteNFO, options.ExportFanart); err != nil {
 				summary.Failed++
 				summary.SidecarFailures = append(summary.SidecarFailures, DirectoryProcessIssue{
 					Code:       code,
@@ -582,6 +615,12 @@ func directoryProcessFailureReason(err error) string {
 	}
 	message := err.Error()
 	switch {
+	case errors.Is(err, errMediaRollback):
+		return "移动失败且未能完全还原，请检查源文件和目标文件后重新扫描。 " + message
+	case errors.Is(err, context.Canceled):
+		return "任务已取消"
+	case errors.Is(err, db.ErrVideoLocationPathConflict):
+		return "目标路径已有视频记录"
 	case strings.Contains(message, "target already exists"):
 		return "目标位置已存在同名文件"
 	case strings.Contains(message, "existing NFO is not managed by JavBoss"):
@@ -683,13 +722,13 @@ func writeDirectoryProcessReport(
 	fmt.Fprintf(&builder, "成功移动：%d\n", summary.Moved)
 	fmt.Fprintf(&builder, "已经位于目标位置：%d\n", summary.AlreadyOrganized)
 	fmt.Fprintf(&builder, "未满足整理条件：%d\n", summary.Skipped)
-	fmt.Fprintf(&builder, "移动失败并留在原处：%d\n", len(summary.MoveFailures))
+	fmt.Fprintf(&builder, "移动失败：%d\n", len(summary.MoveFailures))
 	fmt.Fprintf(&builder, "NFO/封面生成成功：%d\n", summary.Sidecars)
 	fmt.Fprintf(&builder, "NFO/封面生成失败：%d\n", len(summary.SidecarFailures))
 	fmt.Fprintf(&builder, "已删除空目录：%d\n", summary.EmptyDirectoriesRemoved)
 	fmt.Fprintf(&builder, "空目录清理失败：%d\n", len(summary.DirectoryCleanupFailures))
 
-	writeDirectoryProcessIssueSection(&builder, "移动失败并留在原处", "源文件", summary.MoveFailures)
+	writeDirectoryProcessIssueSection(&builder, "移动失败", "源文件", summary.MoveFailures)
 	writeDirectoryProcessIssueSection(&builder, "未满足整理条件", "源文件", summary.SkippedItems)
 	writeDirectoryProcessIssueSection(&builder, "NFO/封面生成失败", "源文件", summary.SidecarFailures)
 	writeDirectoryProcessIssueSection(
@@ -739,20 +778,9 @@ var attachmentExtensions = map[string]struct{}{
 	".webp": {},
 }
 
-func moveMediaGroup(source, target string) (bool, error) {
+func moveMediaGroup(ctx context.Context, root string, video *models.Video, source, target string, moveAttachments bool) (bool, error) {
 	source = filepath.Clean(source)
 	target = filepath.Clean(target)
-	if source == target {
-		info, err := os.Lstat(source)
-		if err != nil {
-			return false, fmt.Errorf("inspect source: %w", err)
-		}
-		if !info.Mode().IsRegular() {
-			return false, errors.New("source is not a regular file")
-		}
-		return false, nil
-	}
-
 	info, err := os.Lstat(source)
 	if err != nil {
 		return false, fmt.Errorf("inspect source: %w", err)
@@ -760,31 +788,43 @@ func moveMediaGroup(source, target string) (bool, error) {
 	if !info.Mode().IsRegular() {
 		return false, errors.New("source is not a regular file")
 	}
+	if video.LocationID > 0 && (video.Size != info.Size() || !video.ModifiedAt.Equal(info.ModTime())) {
+		return false, errors.New("视频在扫描后发生变化，请重新扫描")
+	}
+	if source == target {
+		return false, nil
+	}
+	relativePath, err := filepath.Rel(root, target)
+	if err != nil || !filepath.IsLocal(relativePath) {
+		return false, errors.New("invalid target path")
+	}
 
 	files := []string{source}
-	sourceDir := filepath.Dir(source)
-	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
-	entries, err := os.ReadDir(sourceDir)
-	if err != nil {
-		return false, fmt.Errorf("read source directory: %w", err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || entry.Name() == filepath.Base(source) {
-			continue
+	if moveAttachments {
+		sourceDir := filepath.Dir(source)
+		stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
+		entries, err := os.ReadDir(sourceDir)
+		if err != nil {
+			return false, fmt.Errorf("read source directory: %w", err)
 		}
-		name := entry.Name()
-		if !strings.HasPrefix(name, stem+".") && !strings.HasPrefix(name, stem+"-") {
-			continue
+		for _, entry := range entries {
+			if entry.IsDir() || entry.Name() == filepath.Base(source) {
+				continue
+			}
+			name := entry.Name()
+			if !strings.HasPrefix(name, stem+".") && !strings.HasPrefix(name, stem+"-") {
+				continue
+			}
+			if _, ok := attachmentExtensions[strings.ToLower(filepath.Ext(name))]; !ok {
+				continue
+			}
+			candidate := filepath.Join(sourceDir, name)
+			candidateInfo, err := os.Lstat(candidate)
+			if err != nil || !candidateInfo.Mode().IsRegular() {
+				continue
+			}
+			files = append(files, candidate)
 		}
-		if _, ok := attachmentExtensions[strings.ToLower(filepath.Ext(name))]; !ok {
-			continue
-		}
-		candidate := filepath.Join(sourceDir, name)
-		candidateInfo, err := os.Lstat(candidate)
-		if err != nil || !candidateInfo.Mode().IsRegular() {
-			continue
-		}
-		files = append(files, candidate)
 	}
 
 	targetDir := filepath.Dir(target)
@@ -801,17 +841,33 @@ func moveMediaGroup(source, target string) (bool, error) {
 	}
 
 	moved := make([][2]string, 0, len(files))
+	// 只还原本次实际移动的文件，不能把目标目录中原有的附属文件也移回去。
+	rollback := func(cause error) (bool, error) {
+		for i := len(moved) - 1; i >= 0; i-- {
+			from, to := moved[i][1], moved[i][0]
+			_, err := os.Lstat(to)
+			if errors.Is(err, os.ErrNotExist) {
+				err = os.Rename(from, to)
+			} else if err == nil {
+				err = os.ErrExist
+			}
+			if err != nil {
+				cause = errors.Join(cause, fmt.Errorf("%w: %s -> %s: %w", errMediaRollback, from, to, err))
+			}
+		}
+		return false, cause
+	}
 	for _, file := range files {
 		next := filepath.Join(targetDir, filepath.Base(file))
 		if err := os.Rename(file, next); err != nil {
-			for i := len(moved) - 1; i >= 0; i-- {
-				if rollbackErr := os.Rename(moved[i][1], moved[i][0]); rollbackErr != nil {
-					logging.Error("rollback media move failed source=%s target=%s err=%v", moved[i][1], moved[i][0], rollbackErr)
-				}
-			}
-			return false, fmt.Errorf("move %s: %w", file, err)
+			return rollback(fmt.Errorf("move %s: %w", file, err))
 		}
 		moved = append(moved, [2]string{file, next})
+	}
+	if video.LocationID > 0 {
+		if _, err := db.Default().UpdateVideoLocationPath(ctx, video.LocationID, filepath.ToSlash(relativePath), video.ModifiedAt); err != nil {
+			return rollback(err)
+		}
 	}
 	return true, nil
 }

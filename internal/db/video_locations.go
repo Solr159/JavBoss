@@ -246,7 +246,7 @@ func (store *Store) UpdateVideoLocationPath(ctx context.Context, locationID int6
 	}
 
 	var loc models.VideoLocation
-	err := store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := store.movieWrite(ctx, func(tx *gorm.DB) error {
 		var current models.VideoLocation
 		if err := tx.
 			Model(&models.VideoLocation{}).

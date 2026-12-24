@@ -87,7 +87,9 @@ func TestDirectoryProcessingAlwaysExportsPortrait(t *testing.T) {
 			writeTestFile(t, filepath.Join(root, "video-fanart.png"), []byte("existing cover"))
 			item := models.Jav{Code: "IPX-001", CoverCropPosition: tc.position, Videos: []models.Video{{Path: "video.mp4"}}}
 			summary := &DirectoryProcessSummary{}
-			processJavItem(t.Context(), root, &item, tc.mode, DirectoryProcessLayoutCode, coverDir, summary, false, "媒体库", tc.enabled)
+			processJavItem(t.Context(), root, &item, ProcessOptions{
+				Mode: tc.mode, Layout: DirectoryProcessLayoutCode, TargetFolder: "媒体库", MoveAttachments: true, ExportFanart: tc.enabled,
+			}, coverDir, summary)
 			if summary.Failed != 0 {
 				t.Fatalf("processing failed: %+v", summary)
 			}

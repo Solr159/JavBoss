@@ -28,16 +28,16 @@ type javLinkBatch struct {
 	metadataWorkers sync.WaitGroup
 }
 
-func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger string, skipExistingEnrichment bool) (*Summary, error) {
+func (m *Manager) runScan(ctx context.Context, dir models.Directory, trigger string, skipExistingEnrichment bool) (*Summary, map[int64]struct{}, error) {
 	batch, err := task.Start(ctx, dir.ID, trigger, func() { m.StopDirectoryScan(dir) })
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	batch.SkipExistingEnrichment = skipExistingEnrichment
 	links := &javLinkBatch{ctx: ctx, batch: batch, tasks: make(chan *models.JavScrapeFileTask, javLinkQueueSize), seen: make(map[int64]struct{})}
 	links.start()
 	summary, err := runDirectoryScanWithSession(ctx, dir, links)
-	return summary, errors.Join(err, batch.Finish(err))
+	return summary, links.seen, errors.Join(err, batch.Finish(err))
 }
 
 // 元数据队列满时封面协程等待空位。取消后仍需排空队列，完成退订和状态保存。

@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"javboss/internal/models"
 
+	"github.com/mattn/go-sqlite3"
 	"gorm.io/gorm"
 )
 
@@ -175,6 +177,58 @@ func TestVideoLocationPathExistsAfterDelete(t *testing.T) {
 	}
 }
 
+func TestUpdateVideoLocationPathWithConcurrentScanProgress(t *testing.T) {
+	deps := newTestDependencies()
+	gdb := openTestDB(deps, t)
+	_, locations := createDirectoryLocationFixtures(t, gdb, 1)
+	other := models.Directory{Path: "/tmp/other-library"}
+	if err := gdb.Create(&other).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := t.Context()
+	pool, err := gdb.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := pool.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer scan.Close()
+	// 在路径事务首次读取后尝试提交另一目录的进度。回调内不能等待路径事务结束。
+	if _, err := scan.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		t.Fatal(err)
+	}
+	const progress = "UPDATE directory SET scrape_done=1 WHERE id=?"
+	var progressErr error
+	attempted := false
+	if err := gdb.Callback().Query().After("gorm:query").Register("test:scan_progress", func(*gorm.DB) {
+		if !attempted {
+			attempted = true
+			_, progressErr = scan.ExecContext(ctx, progress, other.ID)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	loc := locations[0]
+	updated, err := deps.store.UpdateVideoLocationPath(ctx, loc.ID, "JAV/video.mp4", loc.ModifiedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ID != loc.ID || updated.RelativePath != "JAV/video.mp4" {
+		t.Fatalf("unexpected updated location: %+v", updated)
+	}
+	var sqliteErr sqlite3.Error
+	if !errors.As(progressErr, &sqliteErr) || sqliteErr.Code != sqlite3.ErrBusy {
+		t.Fatalf("expected scan progress to wait for the path update, got %v", progressErr)
+	}
+	if _, err := scan.ExecContext(ctx, progress, other.ID); err != nil {
+		t.Fatalf("save scan progress after path update: %v", err)
+	}
+}
+
 func TestUpdateVideoLocationPathReusesDeletedPath(t *testing.T) {
 	deps := newTestDependencies()
 	gdb := openTestDB(deps, t)
@@ -212,6 +266,9 @@ func TestUpdateVideoLocationPathReusesDeletedPath(t *testing.T) {
 	activeLoc, err := deps.store.UpsertVideoLocation(ctx, activeVideo.ID, dir.ID, "source.mp4", now)
 	if err != nil {
 		t.Fatalf("upsert active location: %v", err)
+	}
+	if _, err := deps.store.UpdateVideoLocationPath(ctx, activeLoc.ID, "target.mp4", now); !errors.Is(err, ErrVideoLocationPathConflict) {
+		t.Fatalf("expected conflict before target deletion, got %v", err)
 	}
 	if err := deps.store.DeleteVideoLocationsByIDs(ctx, []int64{deletedLoc.ID}); err != nil {
 		t.Fatalf("delete target location: %v", err)
