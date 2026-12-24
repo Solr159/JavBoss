@@ -102,7 +102,8 @@ func (m *Manager) ScanDirectory(ctx context.Context, directory models.Directory)
 	}
 	defer finish()
 
-	return m.runScan(scanCtx, directory, "scan", false)
+	summary, _, err := m.runScan(scanCtx, directory, "scan", false)
+	return summary, err
 }
 
 // runDirectoryScanWithSession 在已取得目录扫描会话的前提下执行文件对账、等待 JAV 关联，最后保存扫描摘要。
@@ -183,7 +184,7 @@ func (m *Manager) StartManualDirectoryScan(directory models.Directory, skipExist
 	}
 	go func() {
 		defer finish()
-		_, scanErr := m.runScan(scanCtx, directory, "manual", skipExistingEnrichment)
+		_, _, scanErr := m.runScan(scanCtx, directory, "manual", skipExistingEnrichment)
 		if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
 			logging.Error("manual directory scan failed: id=%d path=%s err=%v", directory.ID, directory.Path, scanErr)
 		}

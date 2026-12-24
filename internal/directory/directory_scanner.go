@@ -94,7 +94,8 @@ func (m *Manager) DirectoryWorkSnapshot(id int64) (string, *DirectoryScanProgres
 	}
 	m.dirScanMu.Lock()
 	defer m.dirScanMu.Unlock()
-	if session := m.dirScanActive[id]; session != nil && !session.reserve {
+	// 取消整理后，写报告期间仍占用目录并保留最后的扫描进度。
+	if session := m.dirScanActive[id]; session != nil && (!session.reserve || session.stopping) {
 		session.progress.mu.Lock()
 		progress := session.progress.DirectoryScanProgress
 		session.progress.mu.Unlock()

@@ -51,7 +51,11 @@ var revision atomic.Uint64
 
 // Revision 返回任务进度版本号，调用方据此判断是否需要刷新。
 func Revision() uint64 { return revision.Load() }
-func now() int64       { return time.Now().UnixMilli() }
+
+// NotifyLocationPathsChanged 目录整理批量移动文件后，通知任务列表刷新路径和搜索结果。
+func NotifyLocationPathsChanged() { revision.Add(1) }
+
+func now() int64 { return time.Now().UnixMilli() }
 
 func progress(err error) error {
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	"javboss/internal/common/logging"
 	"javboss/internal/db"
 	"javboss/internal/jav/scrape/cover"
+	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
@@ -50,6 +51,9 @@ type ProcessOptions struct {
 	MoveAttachments bool   `json:"move_attachments"`
 	OverwriteNFO    bool   `json:"overwrite_nfo"`
 	ExportFanart    bool   `json:"export_fanart"`
+
+	// 仅整理前的扫描设置。空集合表示没有确认任何位置，不能回退到数据库中的旧记录。
+	scannedLocations map[int64]struct{}
 }
 
 // DirectoryProcessSummary records the result of one directory processing job.
@@ -165,7 +169,7 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 		var summary *DirectoryProcessSummary
 		var processErr error
 		if scanCtx != nil {
-			processErr = m.scanBeforeOrganizing(scanCtx, directory)
+			options.scannedLocations, processErr = m.scanBeforeOrganizing(scanCtx, directory)
 		}
 		if processErr == nil {
 			m.setDirectoryProcessingStatus(directory.ID, status)
@@ -205,8 +209,8 @@ func (m *Manager) StartDirectoryProcessing(ctx context.Context, directory models
 	return nil
 }
 
-func (m *Manager) scanBeforeOrganizing(ctx context.Context, directory models.Directory) error {
-	summary, err := m.runScan(ctx, directory, "scan", true)
+func (m *Manager) scanBeforeOrganizing(ctx context.Context, directory models.Directory) (map[int64]struct{}, error) {
+	summary, seen, err := m.runScan(ctx, directory, "scan", true)
 
 	// 与停止请求互斥，切换到文件操作时不释放目录，避免其他扫描或目录更新插入。
 	m.dirScanMu.Lock()
@@ -216,15 +220,15 @@ func (m *Manager) scanBeforeOrganizing(ctx context.Context, directory models.Dir
 	session.cancel()
 	m.dirScanMu.Unlock()
 	if stopped != nil {
-		return stopped
+		return nil, stopped
 	}
 	if err != nil {
-		return fmt.Errorf("scan before organizing: %w", err)
+		return nil, fmt.Errorf("scan before organizing: %w", err)
 	}
 	if summary.Directories == 0 {
-		return errors.New("directory unavailable during scan")
+		return nil, errors.New("directory unavailable during scan")
 	}
-	return nil
+	return seen, nil
 }
 
 // directoryProcessTargetFolder accepts a folder name inside the selected directory.
@@ -283,17 +287,16 @@ func ProcessDirectory(ctx context.Context, coverDir string, directory models.Dir
 
 	summary := &DirectoryProcessSummary{}
 	for i := range items {
-		if err := ctx.Err(); err != nil {
-			cleanupEmptySourceDirectories(directory.Path, summary)
-			return summary, err
+		if ctx.Err() != nil {
+			break
 		}
 		processJavItem(ctx, directory.Path, &items[i], options, coverDir, summary)
 	}
-	cleanupEmptySourceDirectories(directory.Path, summary)
-	if err := ctx.Err(); err != nil {
-		return summary, err
+	if summary.Moved > 0 {
+		task.NotifyLocationPathsChanged()
 	}
-	return summary, nil
+	cleanupEmptySourceDirectories(directory.Path, summary)
+	return summary, ctx.Err()
 }
 
 func processJavItem(
@@ -326,6 +329,15 @@ func processJavItem(
 			return
 		}
 		video := &item.Videos[i]
+		if _, seen := options.scannedLocations[video.LocationID]; options.scannedLocations != nil && !seen {
+			summary.Skipped++
+			summary.SkippedItems = append(summary.SkippedItems, DirectoryProcessIssue{
+				Code:       code,
+				SourcePath: reportRelativePath(root, video.Path),
+				Reason:     "本次扫描未能确认该文件，已跳过整理",
+			})
+			continue
+		}
 		source, err := safeDirectoryFilePath(root, video.Path)
 		if err != nil {
 			summary.Failed++

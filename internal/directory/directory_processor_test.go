@@ -1,6 +1,7 @@
 package directory
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"javboss/internal/db"
+	"javboss/internal/jav/task"
 	"javboss/internal/models"
 )
 
@@ -110,6 +112,118 @@ func TestDirectoryProcessingScansOnlyBeforeOrganizing(t *testing.T) {
 			}
 			t.Fatalf("expected reuse of previous failure, got %+v", task.Steps)
 		})
+	}
+}
+
+func TestOrganizeSkipsLocationsMissingFromPreparationScan(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		readable bool
+	}{
+		{name: "no verified locations"},
+		{name: "partially readable library", readable: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			deps := newCleanupTestDependencies(t)
+			dir, movie, location := createProcessingVideo(t, deps, true)
+			// 允许按已知路径移动文件，但扫描无法列出该目录。
+			source := filepath.Join(dir.Path, "incoming")
+			if err := os.Chmod(source, 0300); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(source, 0700) })
+			if _, err := os.ReadDir(source); err == nil {
+				t.Skip("environment permits reading directories without permission")
+			}
+			if test.readable {
+				addProcessingLocation(t, deps, dir, location, "ABC-123-CD2.mp4")
+				if err := db.Default().SaveMovieTask(&models.JavScrapeMovieTask{JavID: movie.ID, Status: "success", Finished: 20}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			options := ProcessOptions{Mode: DirectoryProcessOrganizeWithSidecar, Layout: DirectoryProcessLayoutCode}
+			if err := deps.StartDirectoryProcessing(t.Context(), dir, options); err != nil {
+				t.Fatal(err)
+			}
+			waitForDirectoryProcessing(t, deps.Manager, dir.ID)
+			if _, err := os.Stat(filepath.Join(dir.Path, location.RelativePath)); err != nil {
+				t.Fatalf("unverified video was moved: %v", err)
+			}
+			if test.readable {
+				if _, err := os.Stat(filepath.Join(dir.Path, "JAV/ABC-123/ABC-123-CD2.mp4")); err != nil {
+					t.Fatalf("verified video was not organized: %v", err)
+				}
+			}
+			report, err := os.ReadFile(filepath.Join(dir.Path, directoryProcessReportName))
+			if err != nil || !strings.Contains(string(report), location.RelativePath) || !strings.Contains(string(report), "本次扫描未能确认") {
+				t.Fatalf("missing skipped location in report: %s, %v", report, err)
+			}
+		})
+	}
+}
+
+func addProcessingLocation(t *testing.T, deps *testDependencies, dir models.Directory, location models.VideoLocation, name string) {
+	t.Helper()
+	path := filepath.Join(dir.Path, name)
+	writeTestFile(t, path, []byte("video"))
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	location.ID = 0
+	location.RelativePath = name
+	location.Filename = info.Name()
+	location.ModifiedAt = info.ModTime().UTC()
+	if err := deps.database.Create(&location).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOrganizeNotifiesScrapeTasksOnceAfterMoves(t *testing.T) {
+	deps := newCleanupTestDependencies(t)
+	dir, _, location := createProcessingVideo(t, deps, true)
+	addProcessingLocation(t, deps, dir, location, "ABC-123-CD2.mp4")
+	addProcessingLocation(t, deps, dir, location, "ABC-123-CD3.mp4")
+	// 第三个文件目标冲突，前两个文件的移动仍需通知任务列表。
+	writeTestFile(t, filepath.Join(dir.Path, "JAV/ABC-123/ABC-123-CD3.mp4"), []byte("existing"))
+	options := ProcessOptions{Mode: DirectoryProcessOrganize, Layout: DirectoryProcessLayoutCode}
+	before := task.Revision()
+	summary, err := ProcessDirectory(t.Context(), "", dir, options)
+	if err != nil || summary.Moved != 2 || summary.Failed != 1 || task.Revision() != before+1 {
+		t.Fatalf("expected one notification after partial success: %+v err=%v revision change=%d", summary, err, task.Revision()-before)
+	}
+	page, err := db.Default().ScrapePage(t.Context(), dir.ID, "", "JAV/", 0)
+	if err != nil || page.Total != 2 {
+		t.Fatalf("unexpected task results after moves: %+v, %v", page, err)
+	}
+	summary, err = ProcessDirectory(t.Context(), "", dir, options)
+	if err != nil || summary.Moved != 0 || task.Revision() != before+1 {
+		t.Fatalf("unexpected notification without moves: %+v err=%v revision change=%d", summary, err, task.Revision()-before)
+	}
+}
+
+func TestCanceledPreparationRetainsStoppingProgressUntilRelease(t *testing.T) {
+	deps := newCleanupTestDependencies(t)
+	dir, _, _ := createProcessingVideo(t, deps, true)
+	release, err := deps.CancelAndReserveDirectoryScan(t.Context(), dir.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	session := deps.dirScanActive[dir.ID]
+	ctx := session.start(t.Context())
+	deps.setDirectoryProcessingStatus(dir.ID, DirectoryWorkScanning)
+	session.progress.recordFile()
+	if !deps.StopDirectoryScan(dir) {
+		t.Fatal("could not stop preparation scan")
+	}
+	if _, err := deps.scanBeforeOrganizing(ctx, dir); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected canceled preparation: %v", err)
+	}
+	// 此时扫描已退出，整理报告尚未写完。
+	status, progress := deps.DirectoryWorkSnapshot(dir.ID)
+	if status != DirectoryWorkStopping || progress == nil || progress.ScannedFileCount != 1 {
+		t.Fatalf("lost stopping progress: %s %+v", status, progress)
 	}
 }
 
