@@ -77,19 +77,14 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 	if strings.Contains(content, "F9 ") {
 		t.Fatal("default configuration still binds F9", content)
 	}
-	if !strings.Contains(content, "e screenshot\n") {
-		t.Fatalf("expected e screenshot in mpv input config, got %q", content)
-	}
-	if !strings.Contains(content, "q no-osd add volume -5\n") {
-		t.Fatalf("expected q no-osd volume down in mpv input config, got %q", content)
-	}
-	if !strings.Contains(content, "w no-osd add volume 5\n") {
-		t.Fatalf("expected w no-osd volume up in mpv input config, got %q", content)
-	}
 	if strings.Contains(strings.ToLower(content), "ctrl+b ") {
 		t.Fatal("unexpected Ctrl+B binding", content)
 	}
 	for _, binding := range []string{
+		"a no-osd seek -1 exact", "A no-osd seek -1 exact",
+		"e screenshot", "E screenshot",
+		"q no-osd add volume -5", "Q no-osd add volume -5",
+		"w no-osd add volume 5", "W no-osd add volume 5",
 		"1 script-binding playlist_sidebar/toggle-playlist",
 		"2 script-binding playlist_sidebar/toggle-screenshots",
 		"3 script-binding playlist_sidebar/previous-screenshot",
@@ -97,7 +92,7 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 		"TAB script-binding playlist_sidebar/toggle-hotkey-hint",
 	} {
 		if !strings.Contains(content, binding+"\n") {
-			t.Errorf("missing sidebar binding %q in %q", binding, content)
+			t.Errorf("missing binding %q in %q", binding, content)
 		}
 	}
 	if !strings.Contains(content, "SPACE cycle pause\n") {
@@ -190,13 +185,13 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 		t.Fatal("default hint still advertises F9", content)
 	}
 	expected := []string{
-		"a：进度 -1 秒",
-		"x：进度 +5 秒",
-		"q：音量 -5%",
-		"w：音量 +5%",
+		"A：进度 -1 秒",
+		"X：进度 +5 秒",
+		"Q：音量 -5%",
+		"W：音量 +5%",
 		"空格：暂停/继续\nESC：停止播放并最小化\n1：展开/收起播放列表\n2：展开/收起视频截图\n\n" +
-			"e：截图\n3：跳转到上一张截图\n4：跳转到下一张截图\n右键点击截图：删除截图\n\n",
-		"Tab：显示/隐藏快捷键提示",
+			"E：截图\n3：跳转到上一张截图\n4：跳转到下一张截图\n右键点击截图：删除截图\n\n",
+		"TAB：显示/隐藏快捷键提示",
 		"你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示",
 	}
 	for _, line := range expected {
@@ -243,7 +238,7 @@ func TestHotkeyHintAvailableWhenInitiallyHidden(t *testing.T) {
 	if show, err := loadConfiguredPlayerShowHotkeyHint(); err != nil || show {
 		t.Fatalf("expected hint hidden on startup, got %v, %v", show, err)
 	}
-	if !strings.Contains(content, "Tab：显示/隐藏快捷键提示") {
+	if !strings.Contains(content, "TAB：显示/隐藏快捷键提示") {
 		t.Fatalf("missing toggle hint: %q", content)
 	}
 }
@@ -396,9 +391,9 @@ func TestPanelHotkeys(t *testing.T) {
 	}{
 		{
 			name:     "custom",
-			raw:      `[{"key":"j","action":"toggle-playlist"},{"key":"k","action":"toggle-screenshots"},{"key":"n","action":"previous-screenshot"},{"key":"m","action":"next-screenshot"}]`,
-			bindings: []string{"j script-binding playlist_sidebar/toggle-playlist", "k script-binding playlist_sidebar/toggle-screenshots", "n script-binding playlist_sidebar/previous-screenshot", "m script-binding playlist_sidebar/next-screenshot"},
-			hints:    []string{"j：展开/收起播放列表", "k：展开/收起视频截图", "n：跳转到上一张截图", "m：跳转到下一张截图"},
+			raw:      `[{"key":"J","action":"toggle-playlist"},{"key":"k","action":"toggle-screenshots"},{"key":"n","action":"previous-screenshot"},{"key":"m","action":"next-screenshot"}]`,
+			bindings: []string{"J script-binding playlist_sidebar/toggle-playlist", "j script-binding playlist_sidebar/toggle-playlist", "k script-binding playlist_sidebar/toggle-screenshots", "n script-binding playlist_sidebar/previous-screenshot", "m script-binding playlist_sidebar/next-screenshot"},
+			hints:    []string{"J：展开/收起播放列表", "K：展开/收起视频截图", "N：跳转到上一张截图", "M：跳转到下一张截图"},
 			absent:   []string{"1", "2", "3", "4"},
 		},
 		{

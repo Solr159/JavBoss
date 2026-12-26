@@ -172,17 +172,23 @@ func buildInputConfContent() (string, error) {
 			continue
 		}
 
+		var command string
 		switch item.Action {
 		case "seek":
-			lines = append(lines, fmt.Sprintf("%s no-osd seek %s exact", keyName, formatAmount(item.Amount)))
+			command = "no-osd seek " + formatAmount(item.Amount) + " exact"
 		case "volume":
-			lines = append(lines, fmt.Sprintf("%s no-osd add volume %s", keyName, formatAmount(item.Amount)))
+			command = "no-osd add volume " + formatAmount(item.Amount)
 		case "screenshot":
-			lines = append(lines, fmt.Sprintf("%s screenshot", keyName))
+			command = "screenshot"
 		default:
-			if IsPanelHotkey(item.Action) {
-				lines = append(lines, keyName+" script-binding playlist_sidebar/"+item.Action)
+			if !IsPanelHotkey(item.Action) {
+				continue
 			}
+			command = "script-binding playlist_sidebar/" + item.Action
+		}
+		lines = append(lines, keyName+" "+command)
+		if upper := strings.ToUpper(keyName); upper != keyName {
+			lines = append(lines, upper+" "+command)
 		}
 	}
 
@@ -221,6 +227,7 @@ func buildStartupHotkeyHint() (string, error) {
 		if !ok {
 			continue
 		}
+		keyName = strings.ToUpper(keyName)
 		switch item.Action {
 		case "seek":
 			parts = append(parts, fmt.Sprintf("%s：进度 %s 秒", keyName, formatSignedAmount(item.Amount)))
@@ -243,7 +250,7 @@ func buildStartupHotkeyHint() (string, error) {
 	addHints("previous-screenshot", "跳转到上一张截图")
 	addHints("next-screenshot", "跳转到下一张截图")
 	parts = append(parts, "右键点击截图：删除截图", "")
-	parts = append(parts, "Tab：显示/隐藏快捷键提示", "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
+	parts = append(parts, "TAB：显示/隐藏快捷键提示", "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
 	return strings.Join(parts, "\n"), nil
 }
 
