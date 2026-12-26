@@ -129,23 +129,20 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 	}
 	for _, expected := range []string{
 		`mp.create_osd_overlay("ass-events")`,
-		`mp.set_property_number("video-margin-ratio-right", value)`,
-		`local left = math.max(0, pane_left - math.floor(opts.resize_handle_width / 2))`,
+		`publish_panel("left", "playlist", base_margin_left, left)`,
+		`publish_panel("right", "screenshot", base_margin_right, right)`,
 		`mp.commandv("playlist-play-index", index - 1)`,
-		`publish_width(pane_width * scale_x)`,
+		`publish_widths(list_right, width - shots_left)`,
 		`{"mbtn_left", end_click, begin_click}`,
-		`if mouse_x and math.abs(mouse_x - pane_left) <= opts.resize_handle_width then`,
 		`{"mouse_move", handle_mouse_move}`,
-		`local handle_active = dragging or handle_hovered`,
+		`mp.add_key_binding(nil, "toggle-sidebar"`,
 		`return "Microsoft YaHei UI"`,
 		`return "PingFang SC"`,
 		`return "Noto Sans CJK SC"`,
 		`\\fn%s`,
-		`update_interaction_area(width, height, dragging or handle_hovered)`,
-		`local changed = hovered ~= handle_hovered`,
-		`if not mouse_x or mouse_x < pane_left then`,
-		`}↔`,
-		`current_width = next_width`,
+		`local function update_interaction_area()`,
+		`dragging = resize_handle(x)`,
+		`"↔"`,
 		`table.concat(parts, "\n")`,
 		`{"wheel_up", function() scroll(-1) end}`,
 		`{"wheel_down", function() scroll(1) end}`,
@@ -158,12 +155,6 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 			t.Fatalf("expected bundled playlist sidebar script to contain %q", expected)
 		}
 	}
-	dragCheck := strings.Index(string(script), `if mouse_x and math.abs(mouse_x - pane_left) <= opts.resize_handle_width then`)
-	videoAreaCheck := strings.Index(string(script), `if not mouse_x or mouse_x < pane_left then`)
-	if dragCheck < 0 || videoAreaCheck < 0 || dragCheck >= videoAreaCheck {
-		t.Fatal("expected resize handle detection before the video-area click guard")
-	}
-
 	modernZScript, err := os.ReadFile(filepath.Join(sourceDir, "modernz.lua"))
 	if err != nil {
 		t.Fatalf("read ModernZ script: %v", err)
@@ -171,7 +162,9 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 	for _, expected := range []string{
 		`displayresx = 0`,
 		`user-data/javboss/playlist-sidebar-width`,
-		`osc_param.playresx = math.max(1, osc_param.displayresx - sidebar_virtual_width)`,
+		`user-data/javboss/screenshot-sidebar-width`,
+		`osc_param.playresx = math.max(1, osc_param.displayresx - osc_param.offset_x - right)`,
+		`return x * sx - osc_param.offset_x, y * sy`,
 		`set_osd(state.osd, osc_param.displayresx, osc_param.playresy, ass.text, 1000)`,
 	} {
 		if !strings.Contains(string(modernZScript), expected) {

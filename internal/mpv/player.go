@@ -87,7 +87,7 @@ var (
 
 // PlayVideo launches mpv to play the given file path.
 func PlayVideo(path string, options PlayOptions) error {
-	if options.NewWatchReporter != nil || options.ResolveSubtitle != nil || options.SaveSubtitleOffset != nil || options.SaveSubtitleSelection != nil {
+	if playbackScreenshotDir(options) != "" || options.NewWatchReporter != nil || options.ResolveSubtitle != nil || options.SaveSubtitleOffset != nil || options.SaveSubtitleSelection != nil {
 		return PlayPlaylist([]PlaylistItem{{Path: path, Title: options.Title, Options: options}})
 	}
 	cancelFocusRestoreAttempts()
@@ -384,6 +384,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem) error {
 	if len(entries) != len(items) {
 		return errors.New("playlist changed while loading")
 	}
+	screenshotDirs := make(map[int64]string, len(items))
 	callbacks := make(map[int64]func(), len(items))
 	subtitles := make(map[int64]SubtitleResolver, len(items))
 	subtitleSavers := make(map[int64]SubtitleOffsetSaver, len(items))
@@ -392,6 +393,7 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem) error {
 	reporters := make(map[int64]func() *playback.Reporter, len(items))
 	titles := make(map[string]string, len(items))
 	for index, entry := range entries {
+		screenshotDirs[entry.ID] = playbackScreenshotDir(items[index].Options)
 		callbacks[entry.ID] = items[index].OnStarted
 		subtitles[entry.ID] = items[index].Options.ResolveSubtitle
 		subtitleSavers[entry.ID] = items[index].Options.SaveSubtitleOffset
@@ -402,6 +404,9 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem) error {
 			titles[strconv.FormatInt(entry.ID, 10)] = title
 		}
 	}
+	s.events.mu.Lock()
+	s.events.screenshotDirs = screenshotDirs
+	s.events.mu.Unlock()
 	s.events.setCallbacks(callbacks)
 	s.events.setSubtitles(subtitles, subtitleSavers, subtitleSelectionSavers)
 	s.events.setWatchReporters(reporters)
@@ -512,7 +517,11 @@ func buildCommandArgs(path string, options PlayOptions, ipcPath string, startIdl
 		}
 		args = append(args, "--", path)
 	}
-	return exec.Command(mpvPath, args...), nil
+	cmd := exec.Command(mpvPath, args...)
+	if dir := strings.TrimSpace(options.DataDir); dir != "" {
+		cmd.Env = append(cmd.Environ(), "JAVBOSS_MPV_SIDEBAR="+filepath.Join(dir, "mpv-sidebar.json"))
+	}
+	return cmd, nil
 }
 
 func buildThumbfastScriptArgs(mpvPath string, enableNetworkThumbnail bool) []string {
@@ -645,13 +654,19 @@ func buildPlaybackScreenshotArgs(options PlayOptions) ([]string, error) {
 	}, nil
 }
 
-func ensurePlaybackScreenshotDir(options PlayOptions) (string, error) {
+func playbackScreenshotDir(options PlayOptions) string {
 	dataDir := strings.TrimSpace(options.DataDir)
 	if dataDir == "" || options.VideoID <= 0 {
+		return ""
+	}
+	return filepath.Join(dataDir, "video", strconv.FormatInt(options.VideoID, 10), "screenshot")
+}
+
+func ensurePlaybackScreenshotDir(options PlayOptions) (string, error) {
+	dir := playbackScreenshotDir(options)
+	if dir == "" {
 		return "", nil
 	}
-
-	dir := filepath.Join(dataDir, "video", strconv.FormatInt(options.VideoID, 10), "screenshot")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create mpv screenshot directory: %w", err)
 	}
