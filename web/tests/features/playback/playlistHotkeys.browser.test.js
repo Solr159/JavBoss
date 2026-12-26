@@ -181,6 +181,23 @@ test(
     }
     await press('Escape')
     await waitFor(`!document.querySelector('.player-window')`)
+    const reopen = async () => {
+      await evaluate(`document.querySelector('#root > button').click()`)
+      await waitFor(
+        `${player}?.readyState() > 0 && !document.querySelector('[data-player-loading]')`
+      )
+    }
+    await reopen()
+    await waitFor(grid + "?.querySelector('.player-shot')")
+    await press('2')
+    await waitFor('!' + grid)
+    await press('Escape')
+    await waitFor(`!document.querySelector('.player-window')`)
+    await reopen()
+    await evaluate(`${player}.pause(); ${player}.currentTime(0)`)
+    await press('4')
+    await waitFor(player + '.currentTime()===9')
+    assert.equal(await evaluate('!' + grid), true)
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

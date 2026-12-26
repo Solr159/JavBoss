@@ -6,7 +6,7 @@ export default function PlaybackScreenshots({ shots, resize, captureKey, onSeek,
   const { items, active, loading, error, refresh } = shots
   const selected = useRef(null)
   const timer = useRef(null)
-  const columns = Math.max(1, 2 + Math.floor((resize.width - 240) / 108))
+  const columns = resize.width < 208 ? 1 : Math.max(2, Math.floor((resize.width - 24) / 108))
   const follow = () => selected.current?.scrollIntoView({ block: 'nearest' })
   // Let the user browse other rows without playback immediately pulling the grid back.
   const pauseFollow = () => {

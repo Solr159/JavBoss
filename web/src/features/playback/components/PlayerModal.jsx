@@ -183,7 +183,7 @@ export default function PlayerModal({
       Tab: () => setHotkeyHintVisible((visible) => !visible),
       captured: () => {
         shots.refresh()
-        if (!shots.items.length && !panels.shots && fullscreen) panels.toggleShots()
+        if (!shots.items.length && !panels.shots) panels.toggleShots()
       },
       fullscreen: panels.changeFullscreen,
     }

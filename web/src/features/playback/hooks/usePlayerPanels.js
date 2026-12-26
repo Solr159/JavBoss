@@ -1,7 +1,18 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import usePanelResize from '@/features/playback/hooks/usePanelResize'
 import { windowLimits } from '@/features/playback/windowGeometry'
 import usePlayerWindow from '@/features/playback/hooks/usePlayerWindow'
+
+const SHOTS_VISIBLE_KEY = 'javboss.player.screenshotsVisible'
+
+function readShotsVisible() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SHOTS_VISIBLE_KEY))
+    return typeof saved === 'boolean' ? saved : null
+  } catch {
+    return null
+  }
+}
 
 export default function usePlayerPanels(open, multipleVideos, hasShots) {
   const [listVisible, setListVisible] = useState(null)
@@ -9,7 +20,8 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
   const [fullscreen, setFullscreen] = useState(null)
   const list = usePanelResize('left', 240)
   const shots = usePanelResize('right', 248)
-  const normalShots = shotsVisible ?? hasShots
+  const savedShotsVisible = useMemo(() => (open ? readShotsVisible() : null), [open])
+  const normalShots = shotsVisible ?? savedShotsVisible ?? hasShots
   const normalList = listVisible ?? multipleVideos
   const showList = fullscreen?.list ?? normalList
   const showShots = fullscreen?.shots ?? normalShots
@@ -25,6 +37,14 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
       setFullscreen(null)
     }
   }, [open])
+  useEffect(() => {
+    if (!open) return
+    try {
+      localStorage.setItem(SHOTS_VISIBLE_KEY, JSON.stringify(normalShots))
+    } catch {
+      // The panel remains usable when storage is blocked.
+    }
+  }, [open, normalShots])
   const { viewport, style } = playerWindow
   const bounds = windowLimits(viewport)
   const dividers = (showList ? 8 : 0) + (showShots ? 8 : 0)
