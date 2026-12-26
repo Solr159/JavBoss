@@ -221,7 +221,7 @@ test(
     )
     assert.equal(
       await evaluate(
-        `${playlist}.getBoundingClientRect().left > document.querySelector('.player-shell').getBoundingClientRect().left`
+        `${playlist}.getBoundingClientRect().left < document.querySelector('.player-shell').getBoundingClientRect().left`
       ),
       true
     )
@@ -241,6 +241,9 @@ test(
     })
     assert.ok(!fullscreen.error && !fullscreen.result?.exceptionDetails, JSON.stringify(fullscreen))
     await waitFor('document.fullscreenElement')
+    await waitFor('!document.querySelector("#browser-playlist")')
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'1'}))")
+    await waitFor('document.fullscreenElement.querySelector("#browser-playlist")')
     await command('Target.closeTarget', { targetId: background.result.targetId })
     const assertPlayerState = async () => {
       assert.deepEqual(
@@ -376,6 +379,13 @@ test(
     assert.equal(
       await evaluate(`getComputedStyle(document.querySelector('.vjs-control-bar')).display`),
       'flex'
+    )
+    assert.ok(
+      await evaluate(`(() => {
+        const subtitles = document.querySelector('.vjs-subs-caps-button').getBoundingClientRect()
+        const toggle = document.querySelector('.vjs-control-bar [aria-controls="browser-playlist"]').getBoundingClientRect()
+        return subtitles.width > 0 && toggle.left >= subtitles.right && toggle.left - subtitles.right < 8
+      })()`)
     )
     await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
     await waitFor(`!${playlist}`)

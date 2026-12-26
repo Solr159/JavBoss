@@ -19,12 +19,28 @@ function readGeometry() {
   return defaultPlayerWindow(getViewport())
 }
 
-export default function usePlayerWindow(open) {
+export default function usePlayerWindow(open, left, right) {
   const [preferredRect, setPreferredRect] = useState(readGeometry)
   const [viewport, setViewport] = useState(getViewport)
   const interactionRef = useRef(null)
   const latestRectRef = useRef(preferredRect)
-  const rect = fitPlayerWindow(preferredRect, viewport)
+  const rect = fitPlayerWindow(preferredRect, viewport, left, right)
+  const panels = useRef(null)
+  useLayoutEffect(() => {
+    if (!open) {
+      if (panels.current) setPreferredRect(readGeometry())
+      panels.current = null
+      return
+    }
+    // Saved geometry includes the initial playlist, but not the screenshot panel.
+    const previous = panels.current ?? { left, right: 0 }
+    panels.current = { left, right }
+    const dx = left && previous.left ? 0 : left - previous.left
+    const dw = right && previous.right ? 0 : right - previous.right
+    if (!dx && !dw) return
+    const before = fitPlayerWindow(preferredRect, viewport, previous.left, previous.right)
+    setPreferredRect({ ...before, x: before.x - dx, width: before.width + dx + dw })
+  }, [open, left, right, viewport, preferredRect])
 
   const finishInteraction = useCallback(() => {
     const interaction = interactionRef.current
@@ -34,7 +50,9 @@ export default function usePlayerWindow(open) {
       interaction.element.releasePointerCapture(interaction.pointerId)
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(latestRectRef.current))
+      const saved = latestRectRef.current
+      const width = saved.width - (panels.current?.right ?? 0)
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, width }))
     } catch {
       // Keep the in-memory position when the browser disables storage.
     }
@@ -63,6 +81,8 @@ export default function usePlayerWindow(open) {
     latestRectRef.current = rect
     interactionRef.current = {
       direction,
+      left,
+      right,
       rect,
       x: event.clientX,
       y: event.clientY,
@@ -80,7 +100,9 @@ export default function usePlayerWindow(open) {
       interaction.direction,
       event.clientX - interaction.x,
       event.clientY - interaction.y,
-      getViewport()
+      getViewport(),
+      interaction.left,
+      interaction.right
     )
     latestRectRef.current = next
     setPreferredRect(next)
@@ -107,6 +129,7 @@ export default function usePlayerWindow(open) {
   }, [open, move, finish])
 
   return {
+    viewport,
     style: {
       position: 'absolute',
       left: rect.x,

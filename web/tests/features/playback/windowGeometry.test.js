@@ -22,11 +22,11 @@ test('all eight resize handles keep their opposite edges fixed', () => {
   }
 })
 
-test('movement and resizing respect the viewport and minimum size', () => {
+test('movement and resizing allow overflow while keeping a draggable title and minimum size', () => {
   assert.deepEqual(changePlayerWindow(rect, 'move', -9999, 9999, viewport), {
     ...rect,
-    x: 8,
-    y: 492,
+    x: -416,
+    y: 860,
   })
   assert.deepEqual(changePlayerWindow(rect, 'nw', 9999, 9999, viewport), {
     x: 380,
@@ -37,14 +37,11 @@ test('movement and resizing respect the viewport and minimum size', () => {
   assert.deepEqual(changePlayerWindow(rect, 'se', 9999, 9999, viewport), {
     x: 100,
     y: 80,
-    width: 1172,
-    height: 812,
+    width: 10639,
+    height: 10399,
   })
   assert.deepEqual(fitPlayerWindow(rect, { width: 320, height: 200 }), {
-    x: 8,
-    y: 8,
-    width: 304,
-    height: 184,
+    ...rect,
   })
 })
 

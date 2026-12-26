@@ -19,12 +19,20 @@ test(
       header.setUint16(32, 1, true); header.setUint16(34, 8, true);
       text(36, 'data'); header.setUint32(40, wav.length - 44, true);
       const mediaURL = URL.createObjectURL(new Blob([wav], {type:'audio/wav'}));
-      window.screenshotRequests = [];
+      window.screenshotRequests = []; window.shots=[];
       window.fetch = async (input, init = {}) => {
         const url = new URL(input, location.origin);
         if (url.pathname.endsWith('/streams')) return Response.json({location_id:11,
           preferred_kind:'direct', sources:[{kind:'direct',src:mediaURL,mime_type:'audio/wav'}]});
-        if (url.pathname.endsWith('/screenshots')) window.screenshotRequests.push(JSON.parse(init.body));
+        if (url.pathname.endsWith('/screenshots')) {
+          if(init.method==='POST'){
+            const shot=JSON.parse(init.body)
+            window.screenshotRequests.push(shot)
+            window.shots.unshift({name:'mpv_00-00-'+String(shot.second).padStart(2,'0')+'.000.jpg',url:'data:,'})
+          }
+          return Response.json({items:window.shots})
+        }
+        if(init.method==='DELETE')window.shots=window.shots.filter(item=>!url.pathname.endsWith('/'+item.name))
         return Response.json({session_id:'test'});
       };
       document.querySelector('#root > button').click();
@@ -54,13 +62,13 @@ test(
     })
     await command('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
-      x: start.x - 32,
+      x: start.x + 32,
       y: start.y,
       buttons: 1,
     })
     await command('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
-      x: start.x - 32,
+      x: start.x + 32,
       y: start.y,
       button: 'left',
       clickCount: 1,
@@ -82,11 +90,83 @@ test(
     await press('e')
     await waitFor('window.screenshotRequests.length === 1')
     assert.equal(await evaluate('window.screenshotRequests[0].second'), 9)
+    const grid = "document.querySelector('#browser-screenshots')"
+    await waitFor(grid + ".querySelector('.player-shot[aria-current]')")
+    await evaluate(player + '.currentTime(20)')
+    await press('e')
+    await waitFor(grid + ".querySelectorAll('.player-shot').length===2")
+    await evaluate(`
+      window.shots.push({name:'mpv_00-00-40.jpg',url:'data:,'},{name:'mpv_00-60-00.jpg',url:'data:,'})
+      window.dispatchEvent(new Event('focus'))
+    `)
+    await waitFor(grid + ".querySelectorAll('.player-shot').length===3")
+    assert.ok(
+      await evaluate(`(()=>{
+      const shots = ${grid}.querySelectorAll('.player-shot')
+      return shots[0].offsetWidth > 0 && shots[0].offsetWidth === shots[2].offsetWidth
+    })()`)
+    )
+    await evaluate(`
+      for (let second = 0; second < 40; second++) {
+        window.shots.push({name:'mpv_00-01-' + String(second).padStart(2, '0') + '.jpg',url:'data:,'})
+      }
+      window.dispatchEvent(new Event('focus'))
+    `)
+    await waitFor(grid + ".querySelectorAll('.player-shot').length===43")
+    assert.ok(
+      await evaluate(`(() => {
+        const list = ${grid}.querySelector('.player-shot-grid')
+        const first = list.firstElementChild.getBoundingClientRect()
+        const nextRow = Array.from(list.children, shot => shot.getBoundingClientRect())
+          .find(rect => rect.top > first.top)
+        return list.scrollHeight > list.clientHeight && nextRow?.top > first.bottom
+      })()`),
+      'many screenshots should scroll without overlapping rows'
+    )
+    await evaluate("window.shots.splice(2); window.dispatchEvent(new Event('focus'))")
+    await waitFor(grid + ".querySelectorAll('.player-shot').length===2")
+    await evaluate(player + '.currentTime(23)')
+    await press('3')
+    await waitFor(player + '.currentTime()===9')
+    await press('4')
+    await waitFor(player + '.currentTime()===20')
+    await evaluate(grid + ".querySelector('.player-shot').click()")
+    await waitFor(player + '.currentTime()===9')
+    await evaluate(
+      grid +
+        ".querySelector('.player-shot:last-child').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))"
+    )
+    await waitFor(grid + ".querySelectorAll('.player-shot').length===1")
+    assert.equal(await evaluate('window.shots[0].name'), 'mpv_00-00-09.000.jpg')
+    await press('2')
+    await waitFor('!' + grid)
+    await evaluate(
+      "document.querySelector('.vjs-control-bar [aria-controls=browser-screenshots]').click()"
+    )
+    await waitFor(grid)
+    await press('Tab')
+    await waitFor("document.querySelector('.player-hotkey-hint')")
+    await press('Tab')
+    await waitFor("!document.querySelector('.player-hotkey-hint')")
     await press(' ')
     await waitFor(`!${player}.paused()`)
     await press(' ')
     await waitFor(`${player}.paused()`)
     assert.equal(await evaluate(`document.activeElement === ${divider}`), false)
+
+    await command('Page.bringToFront')
+    await command('Runtime.evaluate', {
+      expression: "document.querySelector('.video-js').requestFullscreen()",
+      userGesture: true,
+      awaitPromise: true,
+    })
+    await waitFor("document.fullscreenElement && !document.querySelector('#browser-screenshots')")
+    await press('2')
+    await waitFor("document.fullscreenElement.querySelector('#browser-screenshots .player-shot')")
+    await evaluate('document.exitFullscreen()')
+    await waitFor(
+      "!document.fullscreenElement && document.querySelector('#browser-screenshots') && document.querySelector('#browser-playlist')"
+    )
 
     const resizedWidth = await width()
     // The divider must neither resize nor consume any of its former keyboard controls.
