@@ -1,3 +1,4 @@
+import { screenshotTime } from '@/features/video/screenshotTime'
 import Tooltip from '@/shared/ui/Tooltip'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import VideoThumbnail from '@/features/video/components/VideoThumbnail'
@@ -89,29 +90,6 @@ export default function VideoScreenshotsModal({
   }, [open, video?.id])
 
   if (!open) return null
-
-  const formatScreenshotName = (name) => {
-    const stem = String(name || '')
-      .replace(/\.[^.]+$/, '')
-      .replace(/^mpv_/, '')
-    const match = stem.match(/^(\d{2})-(\d{2})-(\d{2})(\.\d+)?$/)
-    if (!match) return stem || name
-    return `${match[1]}:${match[2]}:${match[3]}`
-  }
-
-  const screenshotStartTime = (name) => {
-    const stem = String(name || '')
-      .replace(/\.[^.]+$/, '')
-      .replace(/^mpv_/, '')
-    const match = stem.match(/^(\d{2})-(\d{2})-(\d{2})(\.\d+)?$/)
-    if (!match) return null
-    return (
-      Number.parseInt(match[1], 10) * 3600 +
-      Number.parseInt(match[2], 10) * 60 +
-      Number.parseInt(match[3], 10) +
-      Number.parseFloat(match[4] || '0')
-    )
-  }
 
   const handleDeleteScreenshot = async (item) => {
     if (!video?.id || !item?.name || deletingName) return
@@ -242,8 +220,7 @@ export default function VideoScreenshotsModal({
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((item) => {
-              const displayName = formatScreenshotName(item.name)
-              const startTime = screenshotStartTime(item.name)
+              const { label: displayName, second: startTime } = screenshotTime(item.name)
               return (
                 <div
                   key={item.name}

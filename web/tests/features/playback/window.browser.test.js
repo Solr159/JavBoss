@@ -39,7 +39,7 @@ test(
       await paint()
       const start = await evaluate(`(() => {
         const {x,y,width,height} = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-        return {x:x+width/2,y:y+height/2};
+        return {x:Math.round((Math.max(0,x)+Math.min(innerWidth,x+width))/2),y:y+height/2};
       })()`)
       await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start })
       await command('Input.dispatchMouseEvent', {
@@ -73,10 +73,6 @@ test(
     const saved = { x: 180, y: 130, width: 800, height: 480 }
     assert.deepEqual(await box(), saved)
     assert.equal(await evaluate('window.streamRequests.length'), requests)
-    assert.deepEqual(
-      await evaluate(`JSON.parse(localStorage.getItem('javboss.player.window'))`),
-      saved
-    )
     const heights = await evaluate(
       `['.player-shell','#browser-playlist'].map(selector=>document.querySelector(selector).getBoundingClientRect().height)`
     )
@@ -88,9 +84,9 @@ test(
       evaluate(`document.querySelector('#browser-playlist').getBoundingClientRect().width`)
     const beforeWidth = await playlistWidth()
     await evaluate(`window.playerBeforeResize = document.querySelector('.video-js').player; void 0`)
-    await drag('[data-playlist-resize]', -100, 0)
+    await drag('[data-playlist-resize]', 100, 0)
     assert.equal(await playlistWidth(), beforeWidth + 100)
-    await drag('[data-playlist-resize]', 40, 0)
+    await drag('[data-playlist-resize]', -40, 0)
     const savedPlaylistWidth = beforeWidth + 60
     assert.equal(await playlistWidth(), savedPlaylistWidth)
     assert.deepEqual(await box(), saved)
@@ -103,14 +99,14 @@ test(
       await evaluate(`Number(localStorage.getItem('javboss.player.playlistWidth'))`),
       savedPlaylistWidth
     )
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`!document.querySelector('[data-playlist-resize]')`)
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`document.querySelector('#browser-playlist')`)
     assert.equal(await playlistWidth(), savedPlaylistWidth)
 
     // Toolbar buttons must retain their click action without moving the window.
-    await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`document.querySelector('.player-window h2').textContent === 'Second video'`)
     assert.deepEqual(await box(), saved)
     await evaluate(`document.querySelector('button[aria-label="Close"]').click()`)
@@ -124,41 +120,121 @@ test(
 
     assert.equal(await playlistWidth(), savedPlaylistWidth)
     await resizeViewport(390, 320)
-    await waitFor(`document.querySelector('.player-window').getBoundingClientRect().right <= 382`)
-    const smaller = await box()
-    assert.ok((await playlistWidth()) < savedPlaylistWidth)
-    const mediaWidth = await evaluate(
-      `document.querySelector('.player-shell').getBoundingClientRect().width`
-    )
-    assert.ok(mediaWidth > 100)
-    assert.ok(
-      await evaluate(
-        `document.querySelector('#browser-playlist').getBoundingClientRect().right <= document.querySelector('.player-window').getBoundingClientRect().right`
-      )
-    )
-    assert.ok(smaller.x >= 8 && smaller.y >= 8 && smaller.y + smaller.height <= 312)
+    await paint()
+    assert.equal((await box()).width, saved.width)
+    assert.equal(await playlistWidth(), savedPlaylistWidth)
+    assert.ok((await box()).x + savedPlaylistWidth + 8 < 390)
     await resizeViewport(1280, 900)
     await waitFor(`document.querySelector('.player-window').getBoundingClientRect().width === 800`)
     assert.deepEqual(await box(), saved)
 
     assert.equal(await playlistWidth(), savedPlaylistWidth)
     // Dragging beyond either limit still leaves both panels usable.
-    await drag('[data-playlist-resize]', -2000, 0)
+    await drag('[data-playlist-resize]', 500, 0)
     assert.equal(
       await playlistWidth(),
       await evaluate(
         `Number(document.querySelector('[data-playlist-resize]').getAttribute('aria-valuemax'))`
       )
     )
-    await drag('[data-playlist-resize]', 700, 0)
+    await drag('[data-playlist-resize]', -400, 0)
     assert.equal(await playlistWidth(), 128)
 
     // Top-left resize moves the origin and preserves the opposite corner.
     await drag('[data-player-resize="nw"]', 40, 30)
     assert.deepEqual(await box(), { x: 220, y: 160, width: 760, height: 450 })
-    await drag('.player-window h2', -900, -900)
-    assert.deepEqual(await box(), { x: 8, y: 8, width: 760, height: 450 })
+    await drag('.player-window h2', -280, -900)
+    assert.deepEqual(await box(), { x: -60, y: 8, width: 760, height: 450 })
+    const videoBox = () =>
+      evaluate(`(() => {
+      const {x,y,width,height} = document.querySelector('.player-shell').getBoundingClientRect();
+      return {x,y,width,height};
+    })()`)
+    const toggleShots = async () => {
+      await evaluate(
+        `document.querySelector('button[aria-controls="browser-screenshots"]').click()`
+      )
+      await paint()
+    }
+    const toggleList = async () => {
+      await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
+      await paint()
+    }
+    await toggleList()
+    const withoutList = await videoBox()
+    await toggleList()
+    assert.equal((await box()).x, -60)
+    assert.deepEqual(await videoBox(), withoutList)
+    const beforeShots = await videoBox()
+    await toggleShots()
+    assert.deepEqual(await videoBox(), beforeShots)
+    const expanded = await box()
+    assert.equal(await evaluate("document.querySelector('#browser-screenshots').offsetWidth"), 248)
+    await drag('[role="separator"][aria-controls="browser-screenshots"]', -80, 0)
+    assert.deepEqual(await box(), expanded)
+    assert.equal((await videoBox()).width, beforeShots.width - 80)
+    const reopen = async () => {
+      await evaluate(`document.querySelector('button[aria-label="Close"]').click()`)
+      await waitFor(`!document.querySelector('.player-window')`)
+      await open()
+      await paint()
+    }
+    const resized = await videoBox()
+    await reopen()
+    assert.deepEqual(await videoBox(), resized)
+    assert.equal(await evaluate("document.querySelector('#browser-screenshots').offsetWidth"), 328)
+    assert.deepEqual(await box(), expanded)
+    await reloadPage()
+    await waitFor(`!document.querySelector('.player-window')`)
+    await open()
+    assert.deepEqual(await box(), expanded)
+    assert.deepEqual(await videoBox(), resized)
+    await drag('.player-window h2', 36, 24)
+    const moved = await videoBox()
+    await toggleShots()
+    assert.deepEqual(await videoBox(), moved)
+
+    // Expand beyond the right edge without moving or shrinking the video.
+    await drag('.player-window h2', 420, 0)
+    const nearEdge = await box()
+    const nearEdgeVideo = await videoBox()
+    await toggleShots()
+    assert.ok((await box()).width + nearEdge.x > 1280)
+    assert.deepEqual(await videoBox(), nearEdgeVideo)
+    await toggleShots()
+    assert.deepEqual(await box(), nearEdge)
+
+    await toggleShots()
+    const constrained = await box()
+    const leftWidth = await playlistWidth()
+    const constrainedVideo = await videoBox()
+    await drag('[role="separator"][aria-controls="browser-screenshots"]', 32, 0)
+    assert.deepEqual(await box(), constrained)
+    assert.equal(await playlistWidth(), leftWidth)
+    assert.equal((await videoBox()).width, constrainedVideo.width + 32)
+    // Close both panels after dragging far left, then recover via the visible title.
+    await drag('.player-window h2', -2000, 0)
+    const offscreen = await videoBox()
+    await toggleShots()
+    await toggleList()
+    assert.deepEqual(await videoBox(), offscreen)
+    const clipped = await box()
+    assert.ok(clipped.x < 0)
+    await drag('.player-window h2', 120 - clipped.x, 0)
+    assert.deepEqual(await box(), { ...clipped, x: 120 })
     assert.deepEqual(await evaluate('window.appErrors'), [])
+
+    const collapsed = await videoBox()
+    await reopen()
+    assert.equal(await playlistWidth(), leftWidth)
+    assert.deepEqual(await videoBox(), collapsed)
+    await drag('.player-window h2', 35, 10)
+    const withPlaylist = await videoBox()
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/playerWindow.html?single` })
+    await waitFor(`location.search === '?single' && !document.querySelector('.player-window')`)
+    await open()
+    assert.equal(await evaluate(`!!document.querySelector('#browser-playlist')`), false)
+    assert.deepEqual(await videoBox(), withPlaylist)
 
     await evaluate(`localStorage.setItem('javboss.player.window', '{broken json')`)
     await reloadPage()

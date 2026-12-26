@@ -18,68 +18,40 @@
   color: #27272a;
 }
 
-:root:not(.dark) .player-toolbar-button {
+:root:not(.dark) .player-close-button {
   color: #52525b;
 }
 
-:root:not(.dark) .player-toolbar-button:hover:not(:disabled) {
-  color: #18181b;
-  background: #f4f4f5;
-}
-
-:root:not(.dark) .player-toolbar-button[aria-expanded='true'] {
-  color: #2563eb;
-  background: #dbeafe;
-}
-
-:root:not(.dark) .player-close-button:hover:not(:disabled) {
+:root:not(.dark) .player-close-button:hover {
   color: #e11d48;
   background: #ffe4e6;
 }
 
 .player-header {
+  min-height: 24px;
   margin-bottom: 6px;
 }
 
-.player-toolbar-button {
+.player-close-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   width: 20px;
-  height: 24px;
-  border-radius: 4px;
+  height: 20px;
+  border-radius: 50%;
   color: #cbd5e1;
   transition:
     background-color 150ms,
     color 150ms;
 }
 
-.player-toolbar-button:hover:not(:disabled) {
-  color: #fff;
-  background: rgb(255 255 255 / 8%);
-}
-
-.player-toolbar-button:disabled {
-  opacity: 0.3;
-}
-
-.player-toolbar-button[aria-expanded='true'] {
-  color: #7dd3fc;
-  background: rgb(56 189 248 / 12%);
-}
-
-.player-close-button {
-  height: 20px;
-  border-radius: 50%;
-}
-
-.player-close-button:hover:not(:disabled) {
+.player-close-button:hover {
   color: #fda4af;
   background: rgb(251 113 133 / 12%);
 }
 
-.player-window button:not(.player-playlist-item):focus-visible,
+.player-window button:not(.player-playlist-item, .player-shot[aria-current]):focus-visible,
 .player-shell .video-js .vjs-slider:focus-visible {
   outline: 2px solid #7dd3fc;
   outline-offset: -2px;
@@ -166,7 +138,6 @@
 }
 
 .player-shell {
-  container-type: inline-size;
   --player-controls-height: 50px;
   --player-control-size: 30px;
   height: 100%;
@@ -200,7 +171,8 @@
   display: flex;
   align-items: center;
   height: var(--player-controls-height);
-  padding: 18px 12px 2px;
+  container-type: inline-size;
+  padding: 18px clamp(4px, 1vw, 12px) 2px;
   border-radius: 0 0 10px 10px;
   background: #080b11;
   transform: translateY(100%);
@@ -303,7 +275,12 @@
   color: #94a3b8;
 }
 
-.player-shell .video-js .vjs-subs-caps-button {
+/* React appends the panel buttons after the native Video.js controls. */
+.player-shell .vjs-subs-caps-button ~ :not([aria-controls='browser-playlist']) {
+  order: 1;
+}
+
+.player-shell .player-panel-toggle[aria-controls='browser-playlist'] {
   margin-right: auto;
 }
 
@@ -410,69 +387,44 @@
   bottom: calc(var(--player-controls-height) + 0.5rem);
 }
 
-/* The window and playlist can both be resized, so adapt to the actual video
-   width rather than the viewport. Keep containment on the stable shell, away
-   from the media element Video.js resets. Fullscreen restores all controls. */
-@container (max-width: 480px) {
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-volume-panel.vjs-volume-panel-horizontal {
+/* Measure the space between panels in both windowed and fullscreen playback. */
+@container (max-width: 540px) {
+  .player-shell .video-js .vjs-volume-panel.vjs-volume-panel-horizontal {
     width: 3.6em;
   }
 
-  .player-shell
-    .video-js:not(.vjs-fullscreen)
-    .vjs-volume-panel
-    .vjs-volume-control.vjs-volume-horizontal {
+  .player-shell .video-js .vjs-volume-panel .vjs-volume-control.vjs-volume-horizontal {
     display: none;
   }
 }
 
-@container (max-width: 360px) {
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-picture-in-picture-control,
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-duration,
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-time-divider {
+@container (max-width: 420px) {
+  .player-shell .video-js .vjs-picture-in-picture-control,
+  .player-shell .video-js .vjs-duration,
+  .player-shell .video-js .vjs-time-divider {
     display: none;
-  }
-
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-current-time {
-    margin-right: auto;
-  }
-
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-control-bar {
-    padding-right: 4px;
-    padding-left: 4px;
   }
 }
 
-@container (max-width: 260px) {
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-volume-panel,
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-current-time {
+@container (max-width: 330px) {
+  .player-shell .video-js .vjs-volume-panel,
+  .player-shell .video-js .vjs-current-time {
     display: none;
   }
 
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-play-control {
-    margin-right: auto;
-  }
-
-  .player-shell .video-js:not(.vjs-fullscreen) .vjs-control:not(.vjs-progress-control) {
-    width: 3em;
+  .player-shell .video-js .vjs-control:not(.vjs-progress-control) {
+    width: min(3em, 14cqw);
   }
 }
 
-/* Fullscreen is sized by the viewport rather than the window shell. */
-@media (max-width: 480px) {
-  .player-shell .video-js.vjs-fullscreen .vjs-volume-panel.vjs-volume-panel-horizontal {
-    width: 3.6em;
-  }
-
-  .player-shell .video-js.vjs-fullscreen .vjs-volume-control.vjs-volume-horizontal,
-  .player-shell .video-js.vjs-fullscreen .vjs-picture-in-picture-control,
-  .player-shell .video-js.vjs-fullscreen .vjs-duration,
-  .player-shell .video-js.vjs-fullscreen .vjs-time-divider {
+@container (max-width: 190px) {
+  .player-shell .video-js .vjs-playback-rate,
+  .player-shell .video-js .vjs-subs-caps-button {
     display: none;
   }
 
-  .player-shell .video-js.vjs-fullscreen .vjs-current-time {
-    margin-right: auto;
+  .player-shell .video-js .vjs-control:not(.vjs-progress-control) {
+    width: 25cqw;
   }
 }
 
@@ -483,4 +435,82 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+.player-shots {
+  background: #1f1917;
+  color: #fff;
+  font-family: inherit;
+}
+.player-shots h3 {
+  background: #2e2623;
+}
+.player-shots h3 span {
+  color: #b8aeaa;
+}
+.player-shot-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #786e69 transparent;
+}
+.player-shots .player-shot {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 16/9;
+  background: #111;
+  outline: 2px solid #3a3330;
+  cursor: pointer;
+  scroll-margin: 8px;
+}
+.player-shots .player-shot:hover {
+  outline-color: white;
+}
+.player-shots .player-shot[aria-current] {
+  outline: 4px solid #1a80ff;
+}
+.player-shot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.player-shot span {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  background: rgb(0 0 0 / 68%);
+  color: white;
+  font: 500 11px/16px system-ui;
+  font-variant-numeric: tabular-nums;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.player-shell .video-js .player-panel-toggle {
+  display: grid;
+  place-items: center;
+}
+.player-panel-toggle[aria-expanded='true'] {
+  color: #60a5fa;
+}
+.player-shell .vjs-control-bar > .vjs-fullscreen-control {
+  order: 2;
+}
+.player-fullscreen-panels > :is(aside, [role='separator']) {
+  pointer-events: auto;
+}
+.player-shell .video-js.vjs-fullscreen :is(.vjs-tech, .vjs-text-track-display, .vjs-control-bar) {
+  left: var(--player-left);
+  width: calc(100% - var(--player-left) - var(--player-right));
 }

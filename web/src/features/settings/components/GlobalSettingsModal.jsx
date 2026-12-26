@@ -1,7 +1,7 @@
 import SettingsTabs from '@/features/settings/components/SettingsTabs'
 import StudioRebuildSettings from '@/features/settings/components/StudioRebuildSettings'
 import SubtitleSettings from '@/features/settings/components/SubtitleSettings'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Switch } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -234,7 +234,7 @@ export default function GlobalSettingsModal({
     activeSection === 'directories' && serverOS === 'darwin' && !containerMode
   const checkTools = open && (activeSection === 'tools' || macOSDirectories)
 
-  const normalizedPlayerHotkeys = parsePlayerHotkeys(playerHotkeys)
+  const normalizedPlayerHotkeys = useMemo(() => parsePlayerHotkeys(playerHotkeys), [playerHotkeys])
   const ffmpegInstalledLabel =
     ffmpegStatus?.source === 'builtin' ? zh('已内置', 'Built in') : zh('已安装', 'Installed')
 
@@ -1135,20 +1135,7 @@ export default function GlobalSettingsModal({
               </div>
             </div>
           ) : (
-            <>
-              <div className="mb-4">
-                <h4 className="text-sm font-semibold text-zinc-800 dark:text-ui-text">
-                  {zh('快捷键', 'Shortcuts')}
-                </h4>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-ui-faint">
-                  {zh(
-                    '正数表示增加，负数表示减少。`Space` 和 `Escape` 仍固定用于播放/暂停和关闭播放器。',
-                    'Positive numbers increase, negative numbers decrease. `Space` and `Escape` remain reserved for play/pause and close.'
-                  )}
-                </p>
-              </div>
-              <PlayerSettingsModal hotkeys={normalizedPlayerHotkeys} onSave={onSavePlayerHotkeys} />
-            </>
+            <PlayerSettingsModal hotkeys={normalizedPlayerHotkeys} onSave={onSavePlayerHotkeys} />
           )}
         </section>
         {currentPlayerTab === 'basic' && (

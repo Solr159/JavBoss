@@ -2903,6 +2903,20 @@ local function build_cache_seek_ranges()
     return nranges
 end
 
+-- JavBoss restarts the mpv session when the shortcut configuration changes.
+local panel_shortcuts = {}
+local function panel_shortcut(command)
+    if panel_shortcuts[command] then return panel_shortcuts[command] end
+    local keys = {}
+    for _, binding in ipairs(mp.get_property_native("input-bindings") or {}) do
+        if binding.cmd == command and binding.is_weak == false then
+            keys[#keys + 1] = binding.key
+        end
+    end
+    panel_shortcuts[command] = #keys > 0 and " (" .. table.concat(keys, " / ") .. ")" or ""
+    return panel_shortcuts[command]
+end
+
 local function osc_init()
     msg.debug("osc_init")
 
@@ -3082,7 +3096,7 @@ local function osc_init()
     ne.off = not have_pl and user_opts.gray_empty_playlist_button
     ne.content = icons.playlist
     ne.selected = osc_param.offset_x > 0
-    ne.tooltipF = ne.selected and "收起播放列表 (1)" or "展开播放列表 (1)"
+    ne.tooltipF = (ne.selected and "收起播放列表" or "展开播放列表") .. panel_shortcut(user_opts.playlist_mbtn_left_command)
     ne.nothingavailable = locale.no_playlist
     bind_buttons("playlist")
 
@@ -3239,7 +3253,7 @@ local function osc_init()
     ne = new_element("screenshot_panel", "button")
     ne.content = icons.screenshot_panel
     ne.selected = right > 0
-    ne.tooltipF = ne.selected and "收起视频截图 (2)" or "展开视频截图 (2)"
+    ne.tooltipF = (ne.selected and "收起视频截图" or "展开视频截图") .. panel_shortcut(user_opts.screenshot_panel_mbtn_left_command)
     bind_buttons("screenshot_panel")
 
     --shuffle

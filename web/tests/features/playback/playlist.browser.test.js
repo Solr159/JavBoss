@@ -215,13 +215,15 @@ test(
     await waitFor(`${activeTitle} === 'first.mp4' && ${ready}`)
     assert.deepEqual(await evaluate('window.playlistRequests'), [])
     assert.equal(await evaluate(`${playlist}.querySelectorAll('li').length`), 3)
-    assert.equal(
-      await evaluate(`document.querySelector('[aria-label="Previous video"]').disabled`),
-      true
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(document.querySelectorAll('.player-header button'), button => button.ariaLabel)`
+      ),
+      ['Close']
     )
     assert.equal(
       await evaluate(
-        `${playlist}.getBoundingClientRect().left > document.querySelector('.player-shell').getBoundingClientRect().left`
+        `${playlist}.getBoundingClientRect().left < document.querySelector('.player-shell').getBoundingClientRect().left`
       ),
       true
     )
@@ -241,6 +243,9 @@ test(
     })
     assert.ok(!fullscreen.error && !fullscreen.result?.exceptionDetails, JSON.stringify(fullscreen))
     await waitFor('document.fullscreenElement')
+    await waitFor('!document.querySelector("#browser-playlist")')
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'1'}))")
+    await waitFor('document.fullscreenElement.querySelector("#browser-playlist")')
     await command('Target.closeTarget', { targetId: background.result.targetId })
     const assertPlayerState = async () => {
       assert.deepEqual(
@@ -318,13 +323,9 @@ test(
         `window.sessionRequests.some(request=>request.method === 'PUT' && request.url.startsWith('/videos/1/playback-sessions/') && request.body.watched_ms > 0)`
       )
     )
-    assert.equal(
-      await evaluate(`document.querySelector('[aria-label="Next video"]').disabled`),
-      true
-    )
     await evaluate(`${player}.trigger('ended')`)
     assert.equal(await evaluate(activeTitle), 'third.mp4')
-    await evaluate(`document.querySelector('[aria-label="Previous video"]').click()`)
+    await evaluate(`${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
     await evaluate(`{
       const previousFetch = window.fetch;
@@ -377,9 +378,16 @@ test(
       await evaluate(`getComputedStyle(document.querySelector('.vjs-control-bar')).display`),
       'flex'
     )
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    assert.ok(
+      await evaluate(`(() => {
+        const subtitles = document.querySelector('.vjs-subs-caps-button').getBoundingClientRect()
+        const toggle = document.querySelector('.vjs-control-bar [aria-controls="browser-playlist"]').getBoundingClientRect()
+        return subtitles.width > 0 && toggle.left >= subtitles.right && toggle.left - subtitles.right < 8
+      })()`)
+    )
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`!${playlist}`)
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4'`)
     await command('Emulation.setDeviceMetricsOverride', {
       width: 390,
@@ -421,9 +429,7 @@ test(
     await waitFor(
       `${playlist} && document.querySelector('[role="alert"]')?.textContent === 'Missing media'`
     )
-    await evaluate(
-      `window.failStreams = false; document.querySelector('[aria-label="Next video"]').click()`
-    )
+    await evaluate(`window.failStreams = false; ${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
     await close()
 

@@ -118,7 +118,7 @@ if hint_text and hint_text ~= "" then
         hint.res_y = 720
         hint.res_x = math.floor(width * 720 / height + 0.5)
         local left = mp.get_property_number("video-margin-ratio-left", 0)
-        hint.data = string.format("{\\an7\\pos(%d,14)\\fn%s\\fs24\\bord1.5\\shad0\\q2}%s",
+        hint.data = string.format("{\\an7\\pos(%d,14)\\fn%s\\fs22\\bord1.5\\shad0\\q2}%s",
             math.floor(left * hint.res_x) + 16, sidebar_font, text)
         hint:update()
     end

@@ -1,12 +1,15 @@
 import { useStore } from '@/store'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QueuePlayNextRoundedIcon from '@mui/icons-material/QueuePlayNextRounded'
-import SkipPreviousRoundedIcon from '@mui/icons-material/SkipPreviousRounded'
-import SkipNextRoundedIcon from '@mui/icons-material/SkipNextRounded'
 import PlaybackPlaylist from '@/features/playback/components/PlaybackPlaylist'
 import SubtitleOffsetSettings from '@/features/playback/components/SubtitleOffsetSettings'
-import usePlayerWindow from '@/features/playback/hooks/usePlayerWindow'
+import usePlayerPanels from '@/features/playback/hooks/usePlayerPanels'
+import usePlaybackScreenshots, {
+  currentScreenshot,
+} from '@/features/playback/hooks/usePlaybackScreenshots'
+import PlaybackScreenshots from '@/features/playback/components/PlaybackScreenshots'
+import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import CircularProgress from '@mui/material/CircularProgress'
 import videojs from 'video.js'
@@ -17,6 +20,8 @@ import { createVideoScreenshot, fetchPlaybackInfo } from '@/features/video/api'
 import { getVideoDisplayName } from '@/utils/display'
 import {
   PLAYER_HOTKEY_ACTIONS,
+  PLAYER_ACTION_LABELS,
+  actionNeedsAmount,
   formatPlayerHotkeyKey,
   normalizePlayerHotkeyKey,
   parsePlayerHotkeys,
@@ -44,7 +49,6 @@ registerTimeDisplay(videojs)
 registerPreviewDisplay(videojs)
 
 const VOLUME_STORAGE_KEY = 'javboss.player.volume'
-const HOTKEY_HINT_DURATION_MS = 5000
 const SUBTITLE_RESULT_DURATION_MS = 3000
 
 function formatSignedAmount(amount) {
@@ -64,14 +68,13 @@ export default function PlayerModal({
   showHotkeyHint = true,
 }) {
   const isOpen = Boolean(video)
-  const playerWindow = usePlayerWindow(isOpen)
   const [player, setPlayer] = useState(null)
   const activePlaybackRef = useRef(null)
   const stopSourceRef = useRef(null)
   const stopSubtitlesRef = useRef(null)
   const [videoContainer, setVideoContainer] = useState(null)
   const onEndedRef = useRef(null)
-  const [playlistVisible, setPlaylistVisible] = useState(true)
+  const panelActions = useRef({})
   const onCloseRef = useRef(onClose)
   const hotkeyMapRef = useRef(new Map())
   const screenshotInFlightRef = useRef(false)
@@ -87,21 +90,42 @@ export default function PlayerModal({
   const [screenshotNotice, setScreenshotNotice] = useState('')
   const [hotkeyHintVisible, setHotkeyHintVisible] = useState(false)
   const normalizedHotkeys = useMemo(() => parsePlayerHotkeys(hotkeys), [hotkeys])
+  const captureKeys = useMemo(
+    () =>
+      normalizedHotkeys
+        .filter((item) => item.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT)
+        .map((item) => formatPlayerHotkeyKey(item.key)),
+    [normalizedHotkeys]
+  )
   const hotkeyHintLines = useMemo(() => {
-    const lines = normalizedHotkeys.map((item) => {
-      const key = formatPlayerHotkeyKey(item.key)
-      const amount = formatSignedAmount(item.amount)
-      if (item.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
-        return zh(`${key}：进度 ${amount} 秒`, `${key}: Seek ${amount} seconds`)
-      }
-      if (item.action === PLAYER_HOTKEY_ACTIONS.VOLUME) {
+    const lines = normalizedHotkeys
+      .filter((item) => actionNeedsAmount(item.action))
+      .map((item) => {
+        const key = formatPlayerHotkeyKey(item.key)
+        const amount = formatSignedAmount(item.amount)
+        if (item.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
+          return zh(`${key}：进度 ${amount} 秒`, `${key}: Seek ${amount} seconds`)
+        }
         return zh(`${key}：音量 ${amount}%`, `${key}: Volume ${amount}%`)
-      }
-      return zh(`${key}：截图`, `${key}: Screenshot`)
-    })
+      })
     lines.push(zh('空格：暂停/继续', 'Space: Pause/Resume'))
     lines.push(zh('ESC：退出播放器', 'ESC: Close player'))
+    const hints = (action) =>
+      normalizedHotkeys
+        .filter((item) => item.action === action)
+        .map(
+          (item) => formatPlayerHotkeyKey(item.key) + zh('：', ': ') + PLAYER_ACTION_LABELS[action]
+        )
     lines.push(
+      ...hints(PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST),
+      ...hints(PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS),
+      '',
+      ...hints(PLAYER_HOTKEY_ACTIONS.SCREENSHOT),
+      ...hints(PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT),
+      ...hints(PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT),
+      zh('右键点击截图：删除截图', 'Right-click a screenshot to delete it'),
+      '',
+      zh('Tab：显示/隐藏快捷键提示', 'Tab: Toggle shortcut hints'),
       zh(
         '你可在「设置 → 播放器 → 网页播放器」里关闭此信息显示',
         'You can hide this message under Settings → Player → Web Player.'
@@ -114,6 +138,9 @@ export default function PlayerModal({
     return selectPlaybackSource(playbackInfo, document.createElement('video'))
   }, [playbackInfo, video])
 
+  const shots = usePlaybackScreenshots(selectedSource?.src ? video.id : null, player)
+  const panels = usePlayerPanels(isOpen, playlist.length > 1, shots.items.length > 0)
+  const { playerWindow, fullscreen } = panels
   useEffect(() => {
     onEndedRef.current = () => {
       if (currentIndex + 1 < playlist.length) onSelectVideo?.(currentIndex + 1)
@@ -121,13 +148,54 @@ export default function PlayerModal({
   }, [currentIndex, playlist.length, onSelectVideo])
 
   useEffect(() => {
-    setHotkeyHintVisible(false)
-    if (!showHotkeyHint || !video?.id || !selectedSource?.src) return undefined
+    setHotkeyHintVisible(isOpen && showHotkeyHint)
+  }, [isOpen, showHotkeyHint])
 
-    setHotkeyHintVisible(true)
-    const timer = window.setTimeout(() => setHotkeyHintVisible(false), HOTKEY_HINT_DURATION_MS)
-    return () => window.clearTimeout(timer)
-  }, [selectedSource?.src, showHotkeyHint, video?.id])
+  const showNotice = useCallback((playback, message, duration = 1600) => {
+    if (!playback || activePlaybackRef.current !== playback) return
+    clearTimeout(screenshotNoticeTimerRef.current)
+    setScreenshotNotice(message)
+    screenshotNoticeTimerRef.current = window.setTimeout(() => setScreenshotNotice(''), duration)
+  }, [])
+
+  function seekShot(index) {
+    const playback = activePlaybackRef.current
+    if (!playback || playback.video !== video || !player || player.isDisposed()) return
+    if (shots.items[index]) player.currentTime(shots.items[index].second)
+    else
+      showNotice(
+        playback,
+        index < 0
+          ? zh('没有上一张截图', 'No previous screenshot')
+          : zh('没有下一张截图', 'No next screenshot')
+      )
+  }
+  async function deleteShot(item) {
+    const playback = activePlaybackRef.current
+    try {
+      await useStore.getState().deleteVideoScreenshot(video.id, item)
+      if (activePlaybackRef.current === playback) shots.refresh()
+    } catch {
+      showNotice(playback, zh('删除截图失败', 'Failed to delete screenshot'))
+    }
+  }
+
+  useLayoutEffect(() => {
+    panelActions.current = {
+      [PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST]: panels.toggleList,
+      [PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS]: panels.toggleShots,
+      [PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT]: () =>
+        seekShot(currentScreenshot(shots.items, player.currentTime()) - 1),
+      [PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT]: () =>
+        seekShot(currentScreenshot(shots.items, player.currentTime()) + 1),
+      Tab: () => setHotkeyHintVisible((visible) => !visible),
+      captured: () => {
+        shots.refresh()
+        if (!shots.items.length && !panels.shots) panels.toggleShots()
+      },
+      fullscreen: panels.changeFullscreen,
+    }
+  })
 
   useEffect(() => {
     hotkeyMapRef.current = new Map(normalizedHotkeys.map((item) => [item.key, item]))
@@ -297,24 +365,15 @@ export default function PlayerModal({
       if (!playback || screenshotInFlightRef.current) return
       const { video, locationId } = playback
       const second = Math.max(0, Number(player.currentTime()) || 0)
-      const showNotice = (message, duration = 1600) => {
-        // Ignore failures from a previous video or a closed player.
-        if (player.isDisposed() || activePlaybackRef.current !== playback) return
-        if (screenshotNoticeTimerRef.current !== null) {
-          window.clearTimeout(screenshotNoticeTimerRef.current)
-        }
-        setScreenshotNotice(message)
-        screenshotNoticeTimerRef.current = window.setTimeout(() => {
-          setScreenshotNotice('')
-          screenshotNoticeTimerRef.current = null
-        }, duration)
-      }
       screenshotInFlightRef.current = true
-      showNotice(zh('已截图', 'Screenshot taken'))
+      showNotice(playback, zh('已截图', 'Screenshot taken'))
       createVideoScreenshot(video.id, { second, locationId })
+        .then(() => {
+          if (activePlaybackRef.current === playback) panelActions.current.captured()
+        })
         .catch((err) => {
           console.error(zh('截图失败', 'Failed to capture screenshot'), err)
-          showNotice(zh('截图失败', 'Screenshot failed'), 3000)
+          showNotice(playback, zh('截图失败', 'Screenshot failed'), 3000)
         })
         .finally(() => {
           screenshotInFlightRef.current = false
@@ -337,12 +396,10 @@ export default function PlayerModal({
         event.preventDefault()
         event.stopPropagation()
       }
-      if (
-        configured &&
-        (configured.action === PLAYER_HOTKEY_ACTIONS.SEEK ||
-          configured.action === PLAYER_HOTKEY_ACTIONS.VOLUME ||
-          configured.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT)
-      ) {
+      const modified = event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+      if (configured) {
+        const panelAction = panelActions.current[configured.action]
+        if (panelAction && modified) return
         markHandled()
         if (configured.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
           seekBy(configured.amount)
@@ -350,7 +407,18 @@ export default function PlayerModal({
           adjustVolume(configured.amount / 100)
         } else if (configured.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT) {
           captureScreenshot()
+        } else if (
+          !event.repeat ||
+          configured.action === PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT ||
+          configured.action === PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT
+        ) {
+          panelAction()
         }
+        return
+      }
+      if (key === 'Tab' && !modified) {
+        markHandled()
+        if (!event.repeat) panelActions.current.Tab()
         return
       }
       switch (key) {
@@ -392,8 +460,12 @@ export default function PlayerModal({
       }
     }
 
+    const handleFullscreen = () => {
+      panelActions.current.fullscreen(player.isFullscreen())
+      focusPlayer()
+    }
     player.ready(focusPlayer)
-    player.on('fullscreenchange', focusPlayer)
+    player.on('fullscreenchange', handleFullscreen)
     player.on('volumechange', handleVolumeChange)
 
     return () => {
@@ -403,12 +475,12 @@ export default function PlayerModal({
       setSubtitleSettingsHost((current) => (current === settingsHost ? null : current))
       window.removeEventListener('keydown', handleKeyDown, true)
       playerEl.removeEventListener('click', closeSubtitleSettingsOutside, true)
-      player.off('fullscreenchange', focusPlayer)
+      player.off('fullscreenchange', handleFullscreen)
       player.off('volumechange', handleVolumeChange)
       player.dispose()
       setPlayer((current) => (current === player ? null : current))
     }
-  }, [isOpen, videoContainer])
+  }, [isOpen, videoContainer, showNotice])
 
   useEffect(() => {
     if (!player || player.isDisposed() || loadingPlayback || !video || !selectedSource?.src) return
@@ -554,6 +626,25 @@ export default function PlayerModal({
 
   if (!video) return null
 
+  const playerEl = player && !player.isDisposed() ? player.el() : null
+  const controlBar = playerEl && player.getChild('controlBar').el()
+  const leftPanel = panels.list && (
+    <PlaybackPlaylist
+      items={playlist.length ? playlist : [video]}
+      currentIndex={currentIndex}
+      onSelect={onSelectVideo}
+      resize={panels.list}
+    />
+  )
+  const rightPanel = panels.shots && (
+    <PlaybackScreenshots
+      shots={shots}
+      resize={panels.shots}
+      captureKey={captureKeys.join(' / ')}
+      onSeek={seekShot}
+      onDelete={deleteShot}
+    />
+  )
   const displayName = getVideoDisplayName(video)
   const startupPending =
     !playbackError &&
@@ -604,74 +695,80 @@ export default function PlayerModal({
           >
             {displayName}
           </h2>
-          {playlist.length > 1 ? (
-            <>
-              <button
-                type="button"
-                aria-label={zh('上一个视频', 'Previous video')}
-                title={zh('上一个视频', 'Previous video')}
-                disabled={currentIndex === 0}
-                onClick={() => onSelectVideo?.(currentIndex - 1)}
-                className="player-toolbar-button"
-              >
-                <SkipPreviousRoundedIcon fontSize="small" />
-              </button>
-              <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-slate-400">
-                {currentIndex + 1} / {playlist.length}
-              </span>
-              <button
-                type="button"
-                aria-label={zh('下一个视频', 'Next video')}
-                title={zh('下一个视频', 'Next video')}
-                disabled={currentIndex === playlist.length - 1}
-                onClick={() => onSelectVideo?.(currentIndex + 1)}
-                className="player-toolbar-button"
-              >
-                <SkipNextRoundedIcon fontSize="small" />
-              </button>
-              <button
-                type="button"
-                aria-label={zh('播放列表', 'Playlist')}
-                title={zh('播放列表', 'Playlist')}
-                aria-expanded={playlistVisible}
-                aria-controls="browser-playlist"
-                onClick={() => setPlaylistVisible((visible) => !visible)}
-                className="player-toolbar-button"
-              >
-                <QueuePlayNextRoundedIcon sx={{ fontSize: 18 }} />
-              </button>
-            </>
-          ) : null}
           <button
             type="button"
             aria-label={zh('关闭', 'Close')}
             title={zh('关闭', 'Close')}
             onClick={onClose}
-            className="player-toolbar-button player-close-button"
+            className="player-close-button"
           >
             <CloseRoundedIcon sx={{ fontSize: 16 }} />
           </button>
         </header>
         <div className="flex min-h-0 min-w-0 flex-1">
+          {!fullscreen && leftPanel}
           <div
+            style={{
+              '--player-left': (fullscreen && panels.list ? panels.list.width + 8 : 0) + 'px',
+              '--player-right': (fullscreen && panels.shots ? panels.shots.width + 8 : 0) + 'px',
+            }}
             className={`player-shell relative min-w-0 flex-1 bg-black ${startupPending ? 'player-starting' : ''}`}
           >
-            {!playbackError && (screenshotNotice || hotkeyHintVisible) ? (
-              <div className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-2">
-                {screenshotNotice ? (
-                  <div className="player-notice px-3 py-1.5 text-sm font-medium">
-                    {screenshotNotice}
-                  </div>
-                ) : null}
-                {hotkeyHintVisible ? (
-                  <div className="player-notice player-hotkey-hint max-h-[calc(100vh-12rem)] overflow-hidden px-3 py-2 text-xs leading-5">
-                    {hotkeyHintLines.map((line, index) => (
-                      <div key={`${index}-${line}`}>{line}</div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            {controlBar &&
+              createPortal(
+                <>
+                  <button
+                    type="button"
+                    className="vjs-control vjs-button player-panel-toggle"
+                    title={zh('展开/收起播放列表', 'Toggle playlist')}
+                    aria-expanded={Boolean(panels.list)}
+                    aria-controls="browser-playlist"
+                    onClick={panels.toggleList}
+                  >
+                    <QueuePlayNextRoundedIcon sx={{ fontSize: 19 }} />
+                  </button>
+                  <button
+                    type="button"
+                    className="vjs-control vjs-button player-panel-toggle"
+                    title={zh('展开/收起视频截图', 'Toggle screenshots')}
+                    aria-expanded={Boolean(panels.shots)}
+                    aria-controls="browser-screenshots"
+                    onClick={panels.toggleShots}
+                  >
+                    <PhotoLibraryRoundedIcon sx={{ fontSize: 18 }} />
+                  </button>
+                </>,
+                controlBar
+              )}
+            {fullscreen &&
+              playerEl &&
+              createPortal(
+                <div className="player-fullscreen-panels pointer-events-none absolute inset-0 z-30 flex">
+                  {leftPanel}
+                  <div className="flex-1" />
+                  {rightPanel}
+                </div>,
+                playerEl
+              )}
+            {playerEl && !playbackError && (screenshotNotice || hotkeyHintVisible)
+              ? createPortal(
+                  <div className="pointer-events-none absolute left-[calc(var(--player-left)+12px)] right-[calc(var(--player-right)+12px)] top-3 z-10 flex flex-col items-start gap-2">
+                    {screenshotNotice ? (
+                      <div className="player-notice px-3 py-1.5 text-sm font-medium">
+                        {screenshotNotice}
+                      </div>
+                    ) : null}
+                    {hotkeyHintVisible ? (
+                      <div className="player-notice player-hotkey-hint max-h-[calc(100vh-12rem)] overflow-hidden px-3 py-2 text-[11px] leading-[15px]">
+                        {hotkeyHintLines.map((line, index) => (
+                          <div key={`${index}-${line}`}>{line || '\u00a0'}</div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>,
+                  playerEl
+                )
+              : null}
             <div ref={setVideoContainer} data-vjs-player className="h-full w-full" />
             {subtitleStatusText &&
             !playbackError &&
@@ -707,13 +804,7 @@ export default function PlayerModal({
                 )
               : null}
           </div>
-          {playlist.length > 1 && playlistVisible ? (
-            <PlaybackPlaylist
-              items={playlist}
-              currentIndex={currentIndex}
-              onSelect={onSelectVideo}
-            />
-          ) : null}
+          {!fullscreen && rightPanel}
         </div>
       </div>
       {['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'].map((direction) => (

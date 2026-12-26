@@ -110,7 +110,7 @@ test(
     assert.equal(await evaluate(`player.currentTime()`), 12)
 
     await evaluate(`window.failPreview = false;
-      document.querySelector('button[title="Next video"]').click()`)
+      document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(
       `player.readyState() > 0 && document.querySelector('.player-header h2')?.textContent.includes('Second')`
     )

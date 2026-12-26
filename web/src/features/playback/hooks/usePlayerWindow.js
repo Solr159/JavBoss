@@ -9,22 +9,50 @@ import {
 const STORAGE_KEY = 'javboss.player.window'
 const getViewport = () => ({ width: window.innerWidth, height: window.innerHeight })
 
-function readGeometry() {
+function readGeometry(left) {
+  const viewport = getViewport()
+  let outer = defaultPlayerWindow(viewport)
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (isWindowGeometry(saved)) return saved
+    if (isWindowGeometry(saved?.video)) return saved.video
+    if (isWindowGeometry(saved)) outer = saved
   } catch {
     // Storage may be unavailable or contain an older, invalid value.
   }
-  return defaultPlayerWindow(getViewport())
+  // Legacy windows assumed the initial playlist was included in their width.
+  return fitPlayerWindow({ ...outer, x: outer.x + left, width: outer.width - left }, viewport)
 }
 
-export default function usePlayerWindow(open) {
-  const [preferredRect, setPreferredRect] = useState(readGeometry)
+function saveGeometry(video) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ video }))
+  } catch {
+    // Keep the in-memory position when the browser disables storage.
+  }
+}
+
+export default function usePlayerWindow(open, left, right) {
+  const [preferredRect, setPreferredRect] = useState(null)
   const [viewport, setViewport] = useState(getViewport)
   const interactionRef = useRef(null)
   const latestRectRef = useRef(preferredRect)
-  const rect = fitPlayerWindow(preferredRect, viewport)
+  // Store the window with both panels collapsed. Only its outer edges depend on visibility.
+  const rect = fitPlayerWindow(preferredRect ?? defaultPlayerWindow(viewport), viewport)
+  useLayoutEffect(() => {
+    if (!open) {
+      setPreferredRect(null)
+    } else if (!preferredRect) {
+      const initial = readGeometry(left)
+      setPreferredRect(initial)
+      saveGeometry(initial)
+    }
+  }, [open, left, preferredRect])
+
+  function resizePanel(side, delta, finished) {
+    const next = changePlayerWindow(rect, side === 'left' ? 'w' : 'e', delta, 0, viewport)
+    if (finished) saveGeometry(next)
+    else setPreferredRect(next)
+  }
 
   const finishInteraction = useCallback(() => {
     const interaction = interactionRef.current
@@ -33,11 +61,7 @@ export default function usePlayerWindow(open) {
     if (interaction.element.hasPointerCapture(interaction.pointerId)) {
       interaction.element.releasePointerCapture(interaction.pointerId)
     }
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(latestRectRef.current))
-    } catch {
-      // Keep the in-memory position when the browser disables storage.
-    }
+    saveGeometry(latestRectRef.current)
   }, [])
 
   useLayoutEffect(() => {
@@ -107,11 +131,13 @@ export default function usePlayerWindow(open) {
   }, [open, move, finish])
 
   return {
+    viewport,
+    resizePanel,
     style: {
       position: 'absolute',
-      left: rect.x,
+      left: rect.x - left,
       top: rect.y,
-      width: rect.width,
+      width: rect.width + left + right,
       height: rect.height,
     },
     onMoveStart: (event) => startInteraction(event, 'move'),
