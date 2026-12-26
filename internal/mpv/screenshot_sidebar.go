@@ -9,7 +9,6 @@ import (
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,6 +31,7 @@ import (
 
 type screenshotSidebar struct {
 	cancel   context.CancelFunc
+	done     <-chan struct{}
 	requests chan screenshotRange
 	deletes  chan screenshotDelete
 }
@@ -200,10 +200,15 @@ var sidebarRevision atomic.Uint64
 
 func startScreenshotSidebar(endpoint string, id int64, dir string) *screenshotSidebar {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &screenshotSidebar{cancel: cancel, requests: make(chan screenshotRange, 1), deletes: make(chan screenshotDelete, 1)}
+	s := &screenshotSidebar{
+		cancel: cancel, done: ctx.Done(),
+		requests: make(chan screenshotRange, 1),
+		deletes:  make(chan screenshotDelete, 1),
+	}
 	playlistWatchers.Add(1)
 	go func() {
 		defer playlistWatchers.Done()
+		defer cancel()
 		root, err := sessionDir()
 		if err != nil {
 			return
@@ -242,14 +247,22 @@ func (s *screenshotSidebar) watch(ctx context.Context, dir, cache string, send f
 	if err != nil {
 		logging.Error("watch screenshots, falling back to polling: %v", err)
 	}
+	const refreshDelay = 100 * time.Millisecond
 	refresh := time.NewTimer(0)
 	defer refresh.Stop()
 	var shots []sidebarShot
 	var revision string
 	thumbs := map[sidebarShot]string{}
+	// Only one render owns the cache. While busy, leave the latest viewport queued.
+	requests := s.requests
+	var rendered chan struct{}
+	var cancelRender context.CancelFunc
 	for {
 		select {
 		case <-ctx.Done():
+			if rendered != nil {
+				<-rendered
+			}
 			return
 		case event, ok := <-events:
 			if !ok || event.Name == dir && event.Has(fsnotify.Remove|fsnotify.Rename) {
@@ -258,13 +271,13 @@ func (s *screenshotSidebar) watch(ctx context.Context, dir, cache string, send f
 				continue
 			}
 			if screenshotPattern.MatchString(filepath.Base(event.Name)) {
-				refresh.Reset(100 * time.Millisecond)
+				refresh.Reset(refreshDelay)
 			}
 		case _, ok := <-failures:
 			if !ok {
 				failures = nil
 			}
-			refresh.Reset(100 * time.Millisecond)
+			refresh.Reset(refreshDelay)
 		case <-refresh.C:
 			if events == nil {
 				refresh.Reset(time.Second)
@@ -276,6 +289,9 @@ func (s *screenshotSidebar) watch(ctx context.Context, dir, cache string, send f
 			}
 			if revision != "" && slices.Equal(shots, next) {
 				continue
+			}
+			if rendered != nil {
+				cancelRender()
 			}
 			shots = next
 			revision = strconv.FormatUint(sidebarRevision.Add(1), 10)
@@ -290,18 +306,30 @@ func (s *screenshotSidebar) watch(ctx context.Context, dir, cache string, send f
 				logging.Error("delete screenshot: %v", err)
 			}
 			send("javboss-shot-deleted", revision, err == nil)
-			refresh.Reset(0)
-		case r := <-s.requests:
+			refresh.Reset(refreshDelay)
+		case <-rendered:
+			cancelRender()
+			rendered = nil
+			requests = s.requests
+		case r := <-requests:
 			if r.revision != revision || r.last > len(shots) {
 				continue
 			}
-			s.renderRange(ctx, cache, shots, thumbs, r, send)
+			renderCtx, cancel := context.WithCancel(ctx)
+			cancelRender = cancel
+			requests = nil
+			rendered = make(chan struct{})
+			go func(snapshot []sidebarShot) {
+				defer close(rendered)
+				s.renderRange(renderCtx, cache, snapshot, thumbs, r, send)
+			}(shots)
 		}
 	}
 }
 
 func (s *screenshotSidebar) renderRange(ctx context.Context, cache string, shots []sidebarShot, thumbs map[sidebarShot]string, r screenshotRange, send func(string, string, any)) {
-	window := shots[max(0, r.first-1-r.columns):min(len(shots), r.last+r.columns)]
+	start, end := max(0, r.first-1-r.columns), min(len(shots), r.last+r.columns)
+	window := shots[start:end]
 	for shot, path := range thumbs {
 		if !slices.Contains(window, shot) {
 			os.Remove(path)
@@ -319,7 +347,7 @@ func (s *screenshotSidebar) renderRange(ctx context.Context, cache string, shots
 	// Lua replaces the displayed paths on each update. Include all cache hits
 	// from the start so scrolling never blanks an already decoded row.
 	if len(ready) > 0 && !stale() {
-		send("javboss-thumbs", version, maps.Clone(ready))
+		send("javboss-thumbs", version, ready)
 	}
 	for first := r.first; first <= r.last; first += r.columns {
 		if stale() {
@@ -350,16 +378,20 @@ func (s *screenshotSidebar) renderRange(ctx context.Context, cache string, shots
 			}
 		}
 		if !stale() && (len(ready) > before || last == r.last && len(ready) == 0) {
-			send("javboss-thumbs", version, maps.Clone(ready))
+			send("javboss-thumbs", version, ready)
 		}
 	}
 	// Prefetch the adjacent rows after publishing the visible cells.
-	for _, shot := range window {
-		if stale() {
-			return
-		}
-		if thumbs[shot] == "" {
-			thumbs[shot], _ = makeSidebarThumb(cache, shot)
+	for _, row := range [][]sidebarShot{shots[start : r.first-1], shots[r.last:end]} {
+		for _, shot := range row {
+			if stale() {
+				return
+			}
+			if thumbs[shot] == "" {
+				if path, err := makeSidebarThumb(cache, shot); err == nil {
+					thumbs[shot] = path
+				}
+			}
 		}
 	}
 }

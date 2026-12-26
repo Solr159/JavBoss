@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,7 +61,11 @@ func TestChangedScreenshotIsPreserved(t *testing.T) {
 func TestScreenshotSidebarUpdates(t *testing.T) {
 	dir, cache := t.TempDir(), t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &screenshotSidebar{requests: make(chan screenshotRange, 1), deletes: make(chan screenshotDelete, 3)}
+	s := &screenshotSidebar{
+		requests: make(chan screenshotRange, 1),
+		deletes:  make(chan screenshotDelete, 1),
+		done:     ctx.Done(),
+	}
 	type update struct {
 		name, revision string
 		data           any
@@ -72,6 +77,10 @@ func TestScreenshotSidebarUpdates(t *testing.T) {
 		s.watch(ctx, dir, cache, func(name, revision string, data any) {
 			select {
 			case updates <- update{name, revision, data}:
+				// Deletion and directory refresh must work even while a render is blocked.
+				if name == "javboss-thumbs" {
+					<-ctx.Done()
+				}
 			case <-ctx.Done():
 			}
 		})
@@ -141,21 +150,36 @@ func TestScreenshotSidebarUpdates(t *testing.T) {
 	if !white {
 		t.Fatal("expected timestamp in lower right of thumbnail")
 	}
+	// Insert before the displayed screenshot while thumbnail delivery is stalled.
+	other := filepath.Join(dir, "mpv_00-01-00.png")
+	if err := os.WriteFile(other, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pair := receive("javboss-shots")
+	if len(pair.data.([]sidebarShot)) != 2 {
+		t.Fatal(pair)
+	}
 	events := &playlistEvents{screenshots: s}
 	remove := func(version, index string) {
-		events.handle(playlistEvent{Event: "client-message", Args: []string{"javboss-delete-screenshot", version, index}})
+		callback := events.handle(playlistEvent{Event: "client-message", Args: []string{"javboss-delete-screenshot", version, index}})
+		callback()
 	}
-	remove(empty.revision, "1")
-	remove(added.revision, "2")
 	remove(added.revision, "1")
-	if result := receive("javboss-shot-deleted"); result.data != true || result.revision != added.revision {
-		t.Fatal(result)
+	remove(pair.revision, "3")
+	remove(pair.revision, "2")
+	remove(pair.revision, "1")
+	for range 2 {
+		if result := receive("javboss-shot-deleted"); result.data != true || result.revision != pair.revision {
+			t.Fatal(result)
+		}
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("expected deleted screenshot, got %v", err)
+	for _, file := range []string{path, other} {
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatalf("expected deleted screenshot, got %v", err)
+		}
 	}
 	removed := receive("javboss-shots")
-	if len(removed.data.([]sidebarShot)) != 0 || removed.revision == added.revision {
+	if len(removed.data.([]sidebarShot)) != 0 || removed.revision == pair.revision {
 		t.Fatal(removed)
 	}
 }
@@ -174,7 +198,7 @@ func TestScreenshotGridPrefetch(t *testing.T) {
 		if name != "javboss-thumbs" || version != "rev:5:8:2" {
 			t.Fatalf("unexpected update: %s %s", name, version)
 		}
-		updates = append(updates, data.(map[int]string))
+		updates = append(updates, maps.Clone(data.(map[int]string)))
 		if len(thumbs) != len(updates)*2 {
 			t.Fatalf("expected one more row before prefetch, got %d thumbnails", len(thumbs))
 		}

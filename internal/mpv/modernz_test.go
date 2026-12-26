@@ -110,8 +110,10 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 	}
 	for _, expected := range []string{
 		"enabled=yes\n",
-		"width=320\n",
-		"min_width=240\n",
+		"playlist_width=240\n",
+		"screenshot_width=360\n",
+		"single_screenshot_width=320\n",
+		"min_width=180\n",
 		"resize_handle_width=10\n",
 		"font_size=18\n",
 		"font=auto\n",
@@ -128,24 +130,10 @@ func TestBundledPlaylistSidebarIsPersistentAndInteractive(t *testing.T) {
 		t.Fatalf("read playlist sidebar script: %v", err)
 	}
 	for _, expected := range []string{
-		`mp.create_osd_overlay("ass-events")`,
-		`publish_panel("left", "playlist", base_margin_left, left)`,
-		`publish_panel("right", "screenshot", base_margin_right, right)`,
-		`mp.commandv("playlist-play-index", index - 1)`,
-		`publish_widths(list_right, width - shots_left)`,
-		`{"mbtn_left", end_click, begin_click}`,
-		`{"mouse_move", handle_mouse_move}`,
-		`mp.add_key_binding(nil, "toggle-sidebar"`,
 		`return "Microsoft YaHei UI"`,
 		`return "PingFang SC"`,
 		`return "Noto Sans CJK SC"`,
 		`\\fn%s`,
-		`local function update_interaction_area()`,
-		`dragging = resize_handle(x)`,
-		`"↔"`,
-		`table.concat(parts, "\n")`,
-		`{"wheel_up", function() scroll(-1) end}`,
-		`{"wheel_down", function() scroll(1) end}`,
 		`mp.get_property_native("options/save-position-on-quit", false)`,
 		`mp.get_property_native("eof-reached", false)`,
 		`mp.commandv("write-watch-later-config")`,

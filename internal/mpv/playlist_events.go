@@ -201,9 +201,13 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 	case "client-message":
 		if len(event.Args) == 3 && event.Args[0] == "javboss-delete-screenshot" {
 			if index, err := strconv.Atoi(event.Args[2]); err == nil && e.screenshots != nil {
-				select {
-				case e.screenshots.deletes <- screenshotDelete{event.Args[1], index}:
-				default:
+				sidebar := e.screenshots
+				deletion := screenshotDelete{event.Args[1], index}
+				return func() {
+					select {
+					case sidebar.deletes <- deletion:
+					case <-sidebar.done:
+					}
 				}
 			}
 			return nil

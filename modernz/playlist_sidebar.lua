@@ -4,8 +4,10 @@ local utils = require "mp.utils"
 
 local opts = {
     enabled = true,
-    width = 320,
-    min_width = 240,
+    playlist_width = 240,
+    screenshot_width = 360,
+    single_screenshot_width = 320,
+    min_width = 180,
     max_width_ratio = 0.58,
     resize_handle_width = 10,
     header_height = 38,
@@ -55,14 +57,9 @@ if state_path then
         if type(saved) == "table" then prefs = saved end
     end
 end
-local min_column = 180
--- Preserve the previous side-by-side widths when moving the playlist to the left.
-local previous_width = tonumber(prefs.combined_width)
-local previous_ratio = tonumber(prefs.list_ratio) or 0.4
-local list_width = tonumber(prefs.playlist_width) or (previous_width and math.floor(previous_width * previous_ratio + 0.5))
-local shot_width = tonumber(prefs.screenshot_width) or (previous_width and previous_width - list_width)
-list_width = math.max(min_column, list_width or opts.min_width)
-if shot_width then shot_width = math.max(min_column, shot_width) end
+local list_width = math.max(opts.min_width, tonumber(prefs.playlist_width) or opts.playlist_width)
+local shot_width = tonumber(prefs.screenshot_width)
+if shot_width then shot_width = math.max(opts.min_width, shot_width) end
 
 local function save_layout()
     if not state_path then return end
@@ -197,7 +194,6 @@ local revision, requested
 local following = true
 local single_panels = {playlist = false}
 local fullscreen_panels
-local hidden = false
 local list_open, shots_open
 local grid_top = 0
 local header_height, footer_height = opts.header_height, opts.footer_height
@@ -281,6 +277,8 @@ local function draw_shot(parts, slot, cell)
     end
 end
 
+local screenshot_hint = "使用截图快捷键添加"
+
 local function draw_shots(parts, height, pane_width)
     local available = height - grid_top
     local inner = pane_width - 2 * padding
@@ -292,14 +290,7 @@ local function draw_shots(parts, height, pane_width)
     if cell_width < 16 or #shots == 0 then
         remove_images(0)
         if cell_width >= 16 then
-            local hint = "使用截图快捷键添加"
-            for _, binding in ipairs(mp.get_property_native("input-bindings", {})) do
-                if binding.cmd == "screenshot" and binding.is_weak == false then
-                    hint = "按 " .. binding.key .. " 键截图"
-                    break
-                end
-            end
-            caption(parts, center, grid_top + math.floor(available / 2), "暂无截图 · " .. hint, "AAAEB8", 15)
+            caption(parts, center, grid_top + math.floor(available / 2), "暂无截图 · " .. screenshot_hint, "AAAEB8", 15)
         end
         return
     end
@@ -530,7 +521,7 @@ local function layout_sections(count, width, height)
     shots_open = panels.shots == true or (panels.shots == nil and #shots > 0)
     local maximum = math.max(1, math.floor(width * opts.max_width_ratio))
     local left = list_open and list_width or 0
-    local default_width = (count == 1 and opts.auto_hide_single) and opts.width or 360
+    local default_width = (count == 1 and opts.auto_hide_single) and opts.single_screenshot_width or opts.screenshot_width
     local right = shots_open and (shot_width or default_width) or 0
     local requested_width, requested_left = left + right, left
     if requested_width > maximum then
@@ -599,12 +590,6 @@ local function render()
         hide_sidebar()
         return
     end
-    if hidden then
-        hide_sidebar()
-        fit_window(0, 0, pixel_width, pixel_height)
-        return
-    end
-
     local dpi_scale = mp.get_property_number("display-hidpi-scale", 1)
     if not dpi_scale or dpi_scale ~= dpi_scale or dpi_scale <= 0 or dpi_scale == math.huge then
         dpi_scale = 1
@@ -740,9 +725,7 @@ end
 local function toggle_section(name)
     local panels = panel_settings(#mp.get_property_native("playlist", {}))
     local open = (name == "playlist" and list_open) or (name == "shots" and shots_open)
-    if hidden then panels.playlist, panels.shots = false, false end
     panels[name] = not (sidebar_visible and open)
-    hidden = false
     if panels == prefs then save_layout() end
     request_render()
 end
@@ -799,7 +782,7 @@ end
 
 local function resize_from_mouse(x)
     local maximum = math.floor(window_width * opts.max_width_ratio)
-    local minimum = math.min(min_column, math.floor(maximum / 2))
+    local minimum = math.min(opts.min_width, math.floor(maximum / 2))
     if dragging == "playlist" then
         list_width = clamp(x, minimum, maximum - (window_width - shots_left))
         if shots_open then shot_width = window_width - shots_left end
@@ -905,13 +888,26 @@ mp.register_event("start-file", function()
     request_render()
 end)
 
+mp.observe_property("input-bindings", "native", function(_, bindings)
+    local hint = "使用截图快捷键添加"
+    for _, binding in ipairs(bindings or {}) do
+        if binding.cmd == "screenshot" and binding.is_weak == false then
+            hint = "按 " .. binding.key .. " 键截图"
+            break
+        end
+    end
+    if hint ~= screenshot_hint then
+        screenshot_hint = hint
+        if shots_open and #shots == 0 then request_render() end
+    end
+end)
+
 mp.observe_property("time-pos", "number", function(_, time)
     if time and #shots > 0 then sync_time(time) end
 end)
 
 mp.observe_property("fullscreen", "bool", function(_, fullscreen)
     fullscreen_panels = opts.hide_fullscreen and fullscreen and {playlist = false, shots = false} or nil
-    hidden = false
     request_render()
 end)
 
@@ -919,15 +915,6 @@ mp.add_key_binding(nil, "toggle-playlist", function() toggle_section("playlist")
 mp.add_key_binding(nil, "toggle-screenshots", function() toggle_section("shots") end)
 mp.add_key_binding(nil, "previous-screenshot", function() jump_screenshot(false) end)
 mp.add_key_binding(nil, "next-screenshot", function() jump_screenshot(true) end)
-mp.add_key_binding(nil, "toggle-sidebar", function()
-    if not sidebar_visible and not list_open and not shots_open then
-        local count = #mp.get_property_native("playlist", {})
-        toggle_section(count == 1 and "shots" or "playlist")
-        return
-    end
-    hidden = sidebar_visible
-    request_render()
-end)
 
 for _, property in ipairs({"playlist", "playlist-pos", "osd-dimensions", "display-hidpi-scale", "window-maximized", "user-data/javboss/playlist-titles"}) do
     mp.observe_property(property, "native", request_render)
