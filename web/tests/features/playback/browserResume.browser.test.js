@@ -56,15 +56,15 @@ test(
     await reloadPage()
     await installMedia()
     await open(23)
-    await evaluate(`document.querySelector('[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(
       `${ready} && document.querySelector('.player-window h2').textContent === 'Second video'`
     )
     assert.ok(await evaluate(`${player}.currentTime() < 2`))
     await seek(11)
-    await evaluate(`document.querySelector('[aria-label="Previous video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
     await waitFor(`${ready} && ${player}.currentTime() >= 23`)
-    await evaluate(`document.querySelector('[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`${ready} && ${player}.currentTime() >= 11 && ${player}.currentTime() < 13`)
     await evaluate(`${player}.pause(); ${player}.trigger('ended')`)
     await close()

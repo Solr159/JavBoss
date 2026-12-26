@@ -315,7 +315,7 @@ test(
     assert.equal(await evaluate(`Boolean(document.querySelector('.video-js'))`), true)
     await evaluate(`${player}.exitFullscreen()`)
     await waitFor(`!document.fullscreenElement`)
-    await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`window.streamRequests === 2 && ${subtitles}.length === 0`)
     await waitFor(`window.subtitleRequests.length === 5`)
     assert.equal(await evaluate(`window.subtitleRequests.at(-1).manual`), false)
@@ -332,7 +332,7 @@ test(
     assert.deepEqual(await evaluate(`window.appErrors`), [])
 
     // Returning to the first video automatically loads the existing cached track.
-    await evaluate(`document.querySelector('button[aria-label="Previous video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
     await waitFor(`${subtitles}.some(t => t.mode === 'showing' && t.cues?.length === 1)`)
     assert.equal(await evaluate(`window.subtitleRequests.length`), 7)
     assert.equal(await evaluate(`window.subtitleRequests.at(-1).manual`), false)
@@ -350,9 +350,9 @@ test(
       await evaluate(`document.querySelectorAll('.vjs-subs-caps-button .vjs-selected').length`),
       0
     )
-    await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`${subtitles}.length === 0`)
-    await evaluate(`document.querySelector('button[aria-label="Previous video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
     await waitFor(`${subtitles}.some(t => t.mode === 'disabled' && t.cues?.length === 1)`)
     assert.equal(await evaluate(`window.visibilityWrites.at(-1)`), 'off')
     // Selecting the existing track enables it; Find remains hidden while off.
@@ -369,10 +369,10 @@ test(
     await waitFor(`window.subtitleSettings.track === 'off'`)
     await evaluate(`{
       window.cachedSubtitles = false; window.freshDownload = true;
-      document.querySelector('button[aria-label="Next video"]').click();
+      document.querySelectorAll('.player-playlist-item')[1].click();
     }`)
     await waitFor(`${subtitles}.length === 0`)
-    await evaluate(`document.querySelector('button[aria-label="Previous video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
     await waitFor(
       `${subtitles}.some(t => t.mode === 'showing' && t.cues?.length === 1) && window.subtitleSettings.track === 'download:zh-CN'`
     )
@@ -381,10 +381,10 @@ test(
     // Local and downloaded tracks coexist and the native CC menu switches them.
     await evaluate(`{
       window.localSubtitles = true; window.freshDownload = false;
-      document.querySelector('button[aria-label="Next video"]').click();
+      document.querySelectorAll('.player-playlist-item')[1].click();
     }`)
     await waitFor(`${subtitles}.length === 0`)
-    await evaluate(`document.querySelector('button[aria-label="Previous video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
     await waitFor(
       `${subtitles}.some(t => t.label.includes('video.zh-CN.srt') && t.cues?.length === 1)`
     )
@@ -427,9 +427,9 @@ test(
     }
     assert.equal(await evaluate(`window.subtitleRequests.at(-1).cache_only`), true)
     const reopenFirst = async () => {
-      await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+      await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
       await waitFor(`${subtitles}.length === 0`)
-      await evaluate(`document.querySelector('button[aria-label="Previous video"]').click()`)
+      await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
       await waitFor(`${subtitles}.length === 2`)
     }
     for (const [label, key] of [
@@ -468,9 +468,9 @@ test(
     // Local subtitles alone do not hide Find. The action disappears as soon as
     // the additional downloaded track is added.
     await evaluate(`window.cachedSubtitles = false`)
-    await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`${subtitles}.length === 0`)
-    await evaluate(`document.querySelector('button[aria-label="Previous video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[0].click()`)
     await waitFor(`${subtitles}.length === 1 && ${subtitles}[0].label.includes('video.zh-CN.srt')`)
     await waitFor(`${findItem}`)
     await loadSubtitle()
@@ -502,7 +502,7 @@ test(
       `${subtitles}.some(t => t.id === 'javboss:download:zh-CN' && t.mode === 'showing')`
     )
     assert.equal(await evaluate('window.subtitleRequests.length'), beforeFallback)
-    await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`${subtitles}.length === 0`)
     assert.equal(
       await evaluate(`window.tracksBeforeFallback.some(t => ${subtitles}.includes(t))`),

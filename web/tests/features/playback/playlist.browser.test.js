@@ -215,9 +215,11 @@ test(
     await waitFor(`${activeTitle} === 'first.mp4' && ${ready}`)
     assert.deepEqual(await evaluate('window.playlistRequests'), [])
     assert.equal(await evaluate(`${playlist}.querySelectorAll('li').length`), 3)
-    assert.equal(
-      await evaluate(`document.querySelector('[aria-label="Previous video"]').disabled`),
-      true
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(document.querySelectorAll('.player-header button'), button => button.ariaLabel)`
+      ),
+      ['Close']
     )
     assert.equal(
       await evaluate(
@@ -321,13 +323,9 @@ test(
         `window.sessionRequests.some(request=>request.method === 'PUT' && request.url.startsWith('/videos/1/playback-sessions/') && request.body.watched_ms > 0)`
       )
     )
-    assert.equal(
-      await evaluate(`document.querySelector('[aria-label="Next video"]').disabled`),
-      true
-    )
     await evaluate(`${player}.trigger('ended')`)
     assert.equal(await evaluate(activeTitle), 'third.mp4')
-    await evaluate(`document.querySelector('[aria-label="Previous video"]').click()`)
+    await evaluate(`${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
     await evaluate(`{
       const previousFetch = window.fetch;
@@ -387,9 +385,9 @@ test(
         return subtitles.width > 0 && toggle.left >= subtitles.right && toggle.left - subtitles.right < 8
       })()`)
     )
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`!${playlist}`)
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4'`)
     await command('Emulation.setDeviceMetricsOverride', {
       width: 390,
@@ -431,9 +429,7 @@ test(
     await waitFor(
       `${playlist} && document.querySelector('[role="alert"]')?.textContent === 'Missing media'`
     )
-    await evaluate(
-      `window.failStreams = false; document.querySelector('[aria-label="Next video"]').click()`
-    )
+    await evaluate(`window.failStreams = false; ${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
     await close()
 

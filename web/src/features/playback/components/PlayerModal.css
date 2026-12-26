@@ -18,21 +18,11 @@
   color: #27272a;
 }
 
-:root:not(.dark) .player-toolbar-button {
+:root:not(.dark) .player-close-button {
   color: #52525b;
 }
 
-:root:not(.dark) .player-toolbar-button:hover:not(:disabled) {
-  color: #18181b;
-  background: #f4f4f5;
-}
-
-:root:not(.dark) .player-toolbar-button[aria-expanded='true'] {
-  color: #2563eb;
-  background: #dbeafe;
-}
-
-:root:not(.dark) .player-close-button:hover:not(:disabled) {
+:root:not(.dark) .player-close-button:hover {
   color: #e11d48;
   background: #ffe4e6;
 }
@@ -42,45 +32,26 @@
   margin-bottom: 6px;
 }
 
-.player-toolbar-button {
+.player-close-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   width: 20px;
-  height: 24px;
-  border-radius: 4px;
+  height: 20px;
+  border-radius: 50%;
   color: #cbd5e1;
   transition:
     background-color 150ms,
     color 150ms;
 }
 
-.player-toolbar-button:hover:not(:disabled) {
-  color: #fff;
-  background: rgb(255 255 255 / 8%);
-}
-
-.player-toolbar-button:disabled {
-  opacity: 0.3;
-}
-
-.player-toolbar-button[aria-expanded='true'] {
-  color: #7dd3fc;
-  background: rgb(56 189 248 / 12%);
-}
-
-.player-close-button {
-  height: 20px;
-  border-radius: 50%;
-}
-
-.player-close-button:hover:not(:disabled) {
+.player-close-button:hover {
   color: #fda4af;
   background: rgb(251 113 133 / 12%);
 }
 
-.player-window button:not(.player-playlist-item):focus-visible,
+.player-window button:not(.player-playlist-item, .player-shot[aria-current]):focus-visible,
 .player-shell .video-js .vjs-slider:focus-visible {
   outline: 2px solid #7dd3fc;
   outline-offset: -2px;

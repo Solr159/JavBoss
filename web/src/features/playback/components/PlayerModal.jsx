@@ -2,8 +2,6 @@ import { useStore } from '@/store'
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QueuePlayNextRoundedIcon from '@mui/icons-material/QueuePlayNextRounded'
-import SkipPreviousRoundedIcon from '@mui/icons-material/SkipPreviousRounded'
-import SkipNextRoundedIcon from '@mui/icons-material/SkipNextRounded'
 import PlaybackPlaylist from '@/features/playback/components/PlaybackPlaylist'
 import SubtitleOffsetSettings from '@/features/playback/components/SubtitleOffsetSettings'
 import usePlayerPanels from '@/features/playback/hooks/usePlayerPanels'
@@ -689,50 +687,12 @@ export default function PlayerModal({
           >
             {displayName}
           </h2>
-          {playlist.length > 1 ? (
-            <>
-              <button
-                type="button"
-                aria-label={zh('上一个视频', 'Previous video')}
-                title={zh('上一个视频', 'Previous video')}
-                disabled={currentIndex === 0}
-                onClick={() => onSelectVideo?.(currentIndex - 1)}
-                className="player-toolbar-button"
-              >
-                <SkipPreviousRoundedIcon fontSize="small" />
-              </button>
-              <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-slate-400">
-                {currentIndex + 1} / {playlist.length}
-              </span>
-              <button
-                type="button"
-                aria-label={zh('下一个视频', 'Next video')}
-                title={zh('下一个视频', 'Next video')}
-                disabled={currentIndex === playlist.length - 1}
-                onClick={() => onSelectVideo?.(currentIndex + 1)}
-                className="player-toolbar-button"
-              >
-                <SkipNextRoundedIcon fontSize="small" />
-              </button>
-              <button
-                type="button"
-                aria-label={zh('播放列表', 'Playlist')}
-                title={zh('播放列表', 'Playlist')}
-                aria-expanded={Boolean(panels.list)}
-                aria-controls="browser-playlist"
-                onClick={panels.toggleList}
-                className="player-toolbar-button"
-              >
-                <QueuePlayNextRoundedIcon sx={{ fontSize: 18 }} />
-              </button>
-            </>
-          ) : null}
           <button
             type="button"
             aria-label={zh('关闭', 'Close')}
             title={zh('关闭', 'Close')}
             onClick={onClose}
-            className="player-toolbar-button player-close-button"
+            className="player-close-button"
           >
             <CloseRoundedIcon sx={{ fontSize: 16 }} />
           </button>

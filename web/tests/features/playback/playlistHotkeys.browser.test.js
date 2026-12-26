@@ -130,8 +130,15 @@ test(
     await waitFor(player + '.currentTime()===9')
     await press('4')
     await waitFor(player + '.currentTime()===20')
-    await evaluate(grid + ".querySelector('.player-shot').click()")
+    // A real click leaves focus on the screenshot when the next hotkey fires.
+    const firstShot = grid + ".querySelector('.player-shot')"
+    await evaluate(`${firstShot}.focus(); ${firstShot}.click()`)
     await waitFor(player + '.currentTime()===9')
+    await waitFor(`${firstShot}.matches('[aria-current]')`)
+    await press('x')
+    await waitFor(player + '.currentTime()===14')
+    assert.ok(await evaluate(`${firstShot}.matches('[aria-current]')`))
+    assert.equal(await evaluate(`getComputedStyle(${firstShot}).outlineWidth`), '4px')
     await evaluate(
       grid +
         ".querySelector('.player-shot:last-child').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))"

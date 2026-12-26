@@ -99,14 +99,14 @@ test(
       await evaluate(`Number(localStorage.getItem('javboss.player.playlistWidth'))`),
       savedPlaylistWidth
     )
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`!document.querySelector('[data-playlist-resize]')`)
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`document.querySelector('#browser-playlist')`)
     assert.equal(await playlistWidth(), savedPlaylistWidth)
 
     // Toolbar buttons must retain their click action without moving the window.
-    await evaluate(`document.querySelector('button[aria-label="Next video"]').click()`)
+    await evaluate(`document.querySelectorAll('.player-playlist-item')[1].click()`)
     await waitFor(`document.querySelector('.player-window h2').textContent === 'Second video'`)
     assert.deepEqual(await box(), saved)
     await evaluate(`document.querySelector('button[aria-label="Close"]').click()`)
@@ -157,7 +157,7 @@ test(
       await paint()
     }
     const toggleList = async () => {
-      await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+      await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
       await paint()
     }
     await toggleList()
