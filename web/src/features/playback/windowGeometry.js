@@ -24,11 +24,11 @@ export function windowLimits(viewport) {
   }
 }
 
-export function fitPlayerWindow(rect, viewport, left = 0, right = 0) {
+export function fitPlayerWindow(rect, viewport) {
   const bounds = windowLimits(viewport)
-  const width = Math.max(rect.width, bounds.minWidth + left + right)
+  const width = Math.max(rect.width, bounds.minWidth)
   return {
-    x: clamp(rect.x, bounds.minRight + right - width, bounds.maxLeft - left),
+    x: clamp(rect.x, bounds.minRight - width, bounds.maxLeft),
     y: clamp(rect.y, MARGIN, bounds.maxTop),
     width,
     height: Math.max(rect.height, bounds.minHeight),
@@ -42,18 +42,18 @@ export function defaultPlayerWindow(viewport) {
   return { x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width, height }
 }
 
-export function changePlayerWindow(rect, direction, dx, dy, viewport, left = 0, right = 0) {
+export function changePlayerWindow(rect, direction, dx, dy, viewport) {
   if (direction === 'move')
-    return fitPlayerWindow({ ...rect, x: rect.x + dx, y: rect.y + dy }, viewport, left, right)
+    return fitPlayerWindow({ ...rect, x: rect.x + dx, y: rect.y + dy }, viewport)
   const bounds = windowLimits(viewport)
-  const minWidth = bounds.minWidth + left + right
+  const minWidth = bounds.minWidth
   const next = { ...rect }
   if (direction.includes('w')) {
-    next.x = Math.min(rect.x + dx, rect.x + rect.width - minWidth, bounds.maxLeft - left)
+    next.x = Math.min(rect.x + dx, rect.x + rect.width - minWidth, bounds.maxLeft)
     next.width += rect.x - next.x
   }
   if (direction.includes('e'))
-    next.width = Math.max(minWidth, rect.width + dx, bounds.minRight + right - rect.x)
+    next.width = Math.max(minWidth, rect.width + dx, bounds.minRight - rect.x)
   if (direction.includes('n')) {
     next.y = clamp(
       rect.y + dy,

@@ -34,7 +34,7 @@ function Fixture() {
       )}
       <PlayerModal
         video={open ? videos[index] : null}
-        playlist={videos}
+        playlist={params.has('single') ? videos.slice(0, 1) : videos}
         currentIndex={index}
         onSelectVideo={setIndex}
         onClose={() => setOpen(false)}

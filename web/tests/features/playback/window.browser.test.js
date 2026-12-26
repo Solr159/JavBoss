@@ -73,10 +73,6 @@ test(
     const saved = { x: 180, y: 130, width: 800, height: 480 }
     assert.deepEqual(await box(), saved)
     assert.equal(await evaluate('window.streamRequests.length'), requests)
-    assert.deepEqual(
-      await evaluate(`JSON.parse(localStorage.getItem('javboss.player.window'))`),
-      saved
-    )
     const heights = await evaluate(
       `['.player-shell','#browser-playlist'].map(selector=>document.querySelector(selector).getBoundingClientRect().height)`
     )
@@ -151,8 +147,8 @@ test(
     assert.deepEqual(await box(), { x: -60, y: 8, width: 760, height: 450 })
     const videoBox = () =>
       evaluate(`(() => {
-      const {x,width} = document.querySelector('.player-shell').getBoundingClientRect();
-      return {x,width};
+      const {x,y,width,height} = document.querySelector('.player-shell').getBoundingClientRect();
+      return {x,y,width,height};
     })()`)
     const toggleShots = async () => {
       await evaluate(
@@ -177,6 +173,17 @@ test(
     await drag('[role="separator"][aria-controls="browser-screenshots"]', -80, 0)
     assert.deepEqual(await box(), expanded)
     assert.equal((await videoBox()).width, beforeShots.width - 80)
+    const reopen = async () => {
+      await evaluate(`document.querySelector('button[aria-label="Close"]').click()`)
+      await waitFor(`!document.querySelector('.player-window')`)
+      await open()
+      await paint()
+    }
+    const resized = await videoBox()
+    await reopen()
+    assert.deepEqual(await videoBox(), resized)
+    await toggleShots()
+    assert.deepEqual(await box(), expanded)
     await drag('.player-window h2', 36, 24)
     const moved = await videoBox()
     await toggleShots()
@@ -211,6 +218,18 @@ test(
     await drag('.player-window h2', 120 - clipped.x, 0)
     assert.deepEqual(await box(), { ...clipped, x: 120 })
     assert.deepEqual(await evaluate('window.appErrors'), [])
+
+    const collapsed = await videoBox()
+    await reopen()
+    assert.equal(await playlistWidth(), leftWidth)
+    assert.deepEqual(await videoBox(), collapsed)
+    await drag('.player-window h2', 35, 10)
+    const withPlaylist = await videoBox()
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/playerWindow.html?single` })
+    await waitFor(`location.search === '?single' && !document.querySelector('.player-window')`)
+    await open()
+    assert.equal(await evaluate(`!!document.querySelector('#browser-playlist')`), false)
+    assert.deepEqual(await videoBox(), withPlaylist)
 
     await evaluate(`localStorage.setItem('javboss.player.window', '{broken json')`)
     await reloadPage()

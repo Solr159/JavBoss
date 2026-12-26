@@ -45,6 +45,7 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
     : Math.min(limit - listWidth, style.left + style.width - bounds.minRight - 8)
   // When both widths were scaled down, pin them to their actual sizes before dragging.
   function startResize() {
+    if (!fullscreen) return playerWindow.resizePanel
     if (scale === 1) return
     if (showList) list.fixWidth(listWidth)
     if (showShots) shots.fixWidth(shotWidth)

@@ -35,8 +35,9 @@ export default function usePanelResize(side, defaultWidth) {
     if (drag.element.hasPointerCapture(drag.pointerId)) {
       drag.element.releasePointerCapture(drag.pointerId)
     }
+    if (drag.delta != null) drag.resizePanel?.(side, drag.delta, true)
     persist()
-  }, [persist])
+  }, [persist, side])
 
   useLayoutEffect(() => {
     window.addEventListener('blur', finish)
@@ -54,6 +55,8 @@ export default function usePanelResize(side, defaultWidth) {
         drag.max,
         Math.max(drag.min, drag.width + (side === 'left' ? 1 : -1) * (event.clientX - drag.x))
       )
+      drag.delta = (side === 'left' ? 1 : -1) * (next - drag.width)
+      drag.resizePanel?.(side, drag.delta, false)
       latestWidthRef.current = next
       setPreferredWidth(next)
     },
@@ -97,8 +100,8 @@ export default function usePanelResize(side, defaultWidth) {
           if (event.button !== 0 || !event.isPrimary || dragRef.current) return
           event.preventDefault()
           event.stopPropagation()
-          onStart?.()
           dragRef.current = {
+            resizePanel: onStart(),
             x: event.clientX,
             width,
             min,
