@@ -29,7 +29,6 @@ const (
 	defaultOntop        = false
 	defaultReuseWindow  = true
 	defaultResume       = true
-	startupHintDuration = 5000
 )
 
 type hotkeyConfig struct {
@@ -167,6 +166,13 @@ func buildInputConfContent() (string, error) {
 		}
 	}
 
+	lines = append(lines,
+		"1 script-binding playlist_sidebar/toggle-playlist",
+		"2 script-binding playlist_sidebar/toggle-screenshots",
+		"3 script-binding playlist_sidebar/previous-screenshot",
+		"4 script-binding playlist_sidebar/next-screenshot",
+		"TAB script-binding playlist_sidebar/toggle-hotkey-hint",
+	)
 	lines = append(lines, "SPACE cycle pause")
 	lines = append(lines, "MBTN_LEFT_DBL cycle fullscreen")
 	lines = append(lines, buildEscapeHotkeyBinding())
@@ -189,20 +195,13 @@ func buildEscapeHotkeyBinding() string {
 }
 
 func buildStartupHotkeyHint() (string, error) {
-	showHint, err := loadConfiguredPlayerShowHotkeyHint()
-	if err != nil {
-		return "", err
-	}
-	if !showHint {
-		return "", nil
-	}
-
 	hotkeys, err := loadConfiguredHotkeys()
 	if err != nil {
 		return "", err
 	}
 
-	parts := make([]string, 0, len(hotkeys)+3)
+	parts := make([]string, 0, len(hotkeys)+11)
+	var screenshots []string
 	for _, item := range hotkeys {
 		keyName, ok := keyName(item.Key)
 		if !ok {
@@ -214,12 +213,14 @@ func buildStartupHotkeyHint() (string, error) {
 		case "volume":
 			parts = append(parts, fmt.Sprintf("%s：音量 %s%%", keyName, formatSignedAmount(item.Amount)))
 		case "screenshot":
-			parts = append(parts, fmt.Sprintf("%s：截图", keyName))
+			screenshots = append(screenshots, keyName+"：截图")
 		}
 	}
-	parts = append(parts, "空格：暂停/继续")
-	parts = append(parts, buildEscapeHotkeyHint())
-	parts = append(parts, "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
+	parts = append(parts, "空格：暂停/继续", buildEscapeHotkeyHint())
+	parts = append(parts, "1：展开/收起播放列表", "2：展开/收起视频截图", "")
+	parts = append(parts, screenshots...)
+	parts = append(parts, "3：跳转到上一张截图", "4：跳转到下一张截图", "右键点击截图：删除截图", "")
+	parts = append(parts, "Tab：显示/隐藏快捷键提示", "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
 	return strings.Join(parts, "\n"), nil
 }
 
@@ -432,7 +433,6 @@ func buildConfigContent() (string, error) {
 		fmt.Sprintf("save-position-on-quit=%s", mpvBool(resumePlayback)),
 		fmt.Sprintf("resume-playback=%s", mpvBool(resumePlayback)),
 		fmt.Sprintf("ontop=%s", mpvBool(ontop)),
-		fmt.Sprintf("osd-playing-msg-duration=%d", startupHintDuration),
 		"video-align-y=0",
 		"video-margin-ratio-bottom=0.105",
 		"watch-later-options-remove=sub-pos,osd-margin-y",

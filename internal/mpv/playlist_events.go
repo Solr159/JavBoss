@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"sync"
 	"time"
 
@@ -22,6 +23,8 @@ type playlistEvent struct {
 }
 
 type playlistEvents struct {
+	screenshotDirs          map[int64]string
+	screenshots             *screenshotSidebar
 	endpoint                string
 	entryID                 int64
 	subtitles               map[int64]SubtitleResolver
@@ -106,6 +109,7 @@ func newPlaylistEvents(endpoint string) (*playlistEvents, error) {
 		defer conn.Close()
 		defer func() {
 			events.mu.Lock()
+			events.stopScreenshots()
 			if events.subtitleCancel != nil {
 				events.subtitleCancel()
 			}
@@ -195,6 +199,25 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 	wasActive := e.watch.active()
 	switch event.Event {
 	case "client-message":
+		if len(event.Args) == 3 && event.Args[0] == "javboss-delete-screenshot" {
+			if index, err := strconv.Atoi(event.Args[2]); err == nil && e.screenshots != nil {
+				sidebar := e.screenshots
+				deletion := screenshotDelete{event.Args[1], index}
+				return func() {
+					select {
+					case sidebar.deletes <- deletion:
+					case <-sidebar.done:
+					}
+				}
+			}
+			return nil
+		}
+		if len(event.Args) == 5 && event.Args[0] == "javboss-screenshot-range" {
+			if e.screenshots != nil {
+				e.screenshots.request(event.Args)
+			}
+			return nil
+		}
 		if len(event.Args) > 0 && event.Args[0] == "javboss-subtitle-selection" {
 			return e.subtitleSelectionCallback(event.Args)
 		}
@@ -203,6 +226,7 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 		}
 		return e.subtitleSaveCallback(event.Args)
 	case "start-file":
+		e.stopScreenshots()
 		if e.subtitleCancel != nil {
 			e.subtitleCancel()
 			e.subtitleCancel = nil
@@ -218,6 +242,9 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 		e.loaded, e.counted = false, false
 	case "file-loaded":
 		e.loaded = true
+		if dir := e.screenshotDirs[e.entryID]; dir != "" && e.screenshots == nil {
+			e.screenshots = startScreenshotSidebar(e.endpoint, e.entryID, dir)
+		}
 		return e.subtitleCallback()
 	case "playback-restart":
 		e.watch.ready = e.loaded
@@ -228,6 +255,7 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 			return e.current
 		}
 	case "end-file":
+		e.stopScreenshots()
 		if e.subtitleCancel != nil {
 			e.subtitleCancel()
 			e.subtitleCancel = nil
