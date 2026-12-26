@@ -386,3 +386,54 @@ func TestConfiguredF9IsNotOverridden(t *testing.T) {
 		t.Fatalf("incorrect F9 hint: %q, %v", hint, err)
 	}
 }
+
+func TestPanelHotkeys(t *testing.T) {
+	previous := playerConfigProvider
+	defer SetPlayerConfigProvider(previous)
+	for _, tc := range []struct {
+		name, raw               string
+		bindings, hints, absent []string
+	}{
+		{
+			name:     "custom",
+			raw:      `[{"key":"j","action":"toggle-playlist"},{"key":"k","action":"toggle-screenshots"},{"key":"n","action":"previous-screenshot"},{"key":"m","action":"next-screenshot"}]`,
+			bindings: []string{"j script-binding playlist_sidebar/toggle-playlist", "k script-binding playlist_sidebar/toggle-screenshots", "n script-binding playlist_sidebar/previous-screenshot", "m script-binding playlist_sidebar/next-screenshot"},
+			hints:    []string{"j：展开/收起播放列表", "k：展开/收起视频截图", "n：跳转到上一张截图", "m：跳转到下一张截图"},
+			absent:   []string{"1", "2", "3", "4"},
+		},
+		{
+			name:     "legacy with numeric seek",
+			raw:      `[{"key":"1","action":"seek","amount":10}]`,
+			bindings: []string{"1 no-osd seek 10 exact", "2 script-binding playlist_sidebar/toggle-screenshots"},
+			hints:    []string{"1：进度 +10 秒", "3：跳转到上一张截图"},
+			absent:   []string{"1"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			SetPlayerConfigProvider(func() (map[string]string, error) { return map[string]string{playerHotkeysConfigKey: tc.raw}, nil })
+			input, err := buildInputConfContent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			hint, err := buildStartupHotkeyHint()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, binding := range tc.bindings {
+				if !strings.Contains(input, binding+"\n") {
+					t.Errorf("missing %q in %q", binding, input)
+				}
+			}
+			for _, line := range tc.hints {
+				if !strings.Contains(hint, line+"\n") {
+					t.Errorf("missing %q in %q", line, hint)
+				}
+			}
+			for _, key := range tc.absent {
+				if strings.Contains(input, key+" script-binding") {
+					t.Errorf("unexpected panel binding for %s in %q", key, input)
+				}
+			}
+		})
+	}
+}

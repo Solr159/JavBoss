@@ -424,6 +424,47 @@ func TestDisplayConfigPersists(t *testing.T) {
 	}
 }
 
+func TestUpdateConfigPersistsPlayerPanelHotkeys(t *testing.T) {
+	deps := newTestDependencies()
+	gin.SetMode(gin.TestMode)
+	database, err := dbpkg.Open(filepath.Join(t.TempDir(), "config.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	sqlDB, err := database.DB()
+	if err != nil {
+		t.Fatalf("database handle: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	deps.database = database
+	deps.bindDatabase(t)
+	router := gin.New()
+	router.PATCH("/config", updateConfig)
+	body := []byte(`{"player_hotkeys":[
+		{"key":"j","action":"toggle-playlist","amount":5},
+		{"key":"k","action":"toggle-screenshots"},
+		{"key":"n","action":"previous-screenshot"},
+		{"key":"m","action":"next-screenshot"}
+	]}`)
+	req := httptest.NewRequest(http.MethodPatch, "/config", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("update config status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+
+	got, err := dbpkg.Default().ListConfig(context.Background())
+	if err != nil {
+		t.Fatalf("list config: %v", err)
+	}
+	want := `[{"key":"j","action":"toggle-playlist","amount":0},{"key":"k","action":"toggle-screenshots","amount":0},{"key":"n","action":"previous-screenshot","amount":0},{"key":"m","action":"next-screenshot","amount":0}]`
+	if got["player_hotkeys"] != want {
+		t.Fatalf("player_hotkeys = %q, want %q", got["player_hotkeys"], want)
+	}
+}
+
 func TestUpdateConfigPersistsWebHotkeys(t *testing.T) {
 	deps := newTestDependencies()
 	gin.SetMode(gin.TestMode)

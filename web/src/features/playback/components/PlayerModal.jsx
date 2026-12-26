@@ -20,6 +20,8 @@ import { createVideoScreenshot, fetchPlaybackInfo } from '@/features/video/api'
 import { getVideoDisplayName } from '@/utils/display'
 import {
   PLAYER_HOTKEY_ACTIONS,
+  PLAYER_ACTION_LABELS,
+  actionNeedsAmount,
   formatPlayerHotkeyKey,
   normalizePlayerHotkeyKey,
   parsePlayerHotkeys,
@@ -97,7 +99,7 @@ export default function PlayerModal({
   )
   const hotkeyHintLines = useMemo(() => {
     const lines = normalizedHotkeys
-      .filter((item) => item.action !== PLAYER_HOTKEY_ACTIONS.SCREENSHOT)
+      .filter((item) => actionNeedsAmount(item.action))
       .map((item) => {
         const key = formatPlayerHotkeyKey(item.key)
         const amount = formatSignedAmount(item.amount)
@@ -108,13 +110,19 @@ export default function PlayerModal({
       })
     lines.push(zh('空格：暂停/继续', 'Space: Pause/Resume'))
     lines.push(zh('ESC：退出播放器', 'ESC: Close player'))
-    lines.push(zh('1：展开/收起播放列表', '1: Toggle playlist'))
+    const hints = (action) =>
+      normalizedHotkeys
+        .filter((item) => item.action === action)
+        .map(
+          (item) => formatPlayerHotkeyKey(item.key) + zh('：', ': ') + PLAYER_ACTION_LABELS[action]
+        )
     lines.push(
-      zh('2：展开/收起视频截图', '2: Toggle screenshots'),
+      ...hints(PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST),
+      ...hints(PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS),
       '',
-      ...captureKeys.map((key) => key + zh('：截图', ': Screenshot')),
-      zh('3：跳转到上一张截图', '3: Jump to previous screenshot'),
-      zh('4：跳转到下一张截图', '4: Jump to next screenshot'),
+      ...hints(PLAYER_HOTKEY_ACTIONS.SCREENSHOT),
+      ...hints(PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT),
+      ...hints(PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT),
       zh('右键点击截图：删除截图', 'Right-click a screenshot to delete it'),
       '',
       zh('Tab：显示/隐藏快捷键提示', 'Tab: Toggle shortcut hints'),
@@ -124,7 +132,7 @@ export default function PlayerModal({
       )
     )
     return lines
-  }, [normalizedHotkeys, captureKeys])
+  }, [normalizedHotkeys])
   const selectedSource = useMemo(() => {
     if (playbackInfo?.video !== video) return null
     return selectPlaybackSource(playbackInfo, document.createElement('video'))
@@ -174,10 +182,12 @@ export default function PlayerModal({
 
   useLayoutEffect(() => {
     panelActions.current = {
-      1: panels.toggleList,
-      2: panels.toggleShots,
-      3: () => seekShot(currentScreenshot(shots.items, player.currentTime()) - 1),
-      4: () => seekShot(currentScreenshot(shots.items, player.currentTime()) + 1),
+      [PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST]: panels.toggleList,
+      [PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS]: panels.toggleShots,
+      [PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT]: () =>
+        seekShot(currentScreenshot(shots.items, player.currentTime()) - 1),
+      [PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT]: () =>
+        seekShot(currentScreenshot(shots.items, player.currentTime()) + 1),
       Tab: () => setHotkeyHintVisible((visible) => !visible),
       captured: () => {
         shots.refresh()
@@ -386,12 +396,10 @@ export default function PlayerModal({
         event.preventDefault()
         event.stopPropagation()
       }
-      if (
-        configured &&
-        (configured.action === PLAYER_HOTKEY_ACTIONS.SEEK ||
-          configured.action === PLAYER_HOTKEY_ACTIONS.VOLUME ||
-          configured.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT)
-      ) {
+      const modified = event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+      if (configured) {
+        const panelAction = panelActions.current[configured.action]
+        if (panelAction && modified) return
         markHandled()
         if (configured.action === PLAYER_HOTKEY_ACTIONS.SEEK) {
           seekBy(configured.amount)
@@ -399,18 +407,18 @@ export default function PlayerModal({
           adjustVolume(configured.amount / 100)
         } else if (configured.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT) {
           captureScreenshot()
+        } else if (
+          !event.repeat ||
+          configured.action === PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT ||
+          configured.action === PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT
+        ) {
+          panelAction()
         }
         return
       }
-      if (
-        ['1', '2', '3', '4', 'Tab'].includes(key) &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey
-      ) {
+      if (key === 'Tab' && !modified) {
         markHandled()
-        if (!event.repeat || key === '3' || key === '4') panelActions.current[key]()
+        if (!event.repeat) panelActions.current.Tab()
         return
       }
       switch (key) {

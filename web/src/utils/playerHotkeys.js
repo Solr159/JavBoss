@@ -1,7 +1,35 @@
+import { zh } from '@/utils/i18n'
+
 export const PLAYER_HOTKEY_ACTIONS = {
   SEEK: 'seek',
   VOLUME: 'volume',
   SCREENSHOT: 'screenshot',
+  TOGGLE_PLAYLIST: 'toggle-playlist',
+  TOGGLE_SCREENSHOTS: 'toggle-screenshots',
+  PREVIOUS_SCREENSHOT: 'previous-screenshot',
+  NEXT_SCREENSHOT: 'next-screenshot',
+}
+
+export const PLAYER_ACTION_LABELS = {
+  [PLAYER_HOTKEY_ACTIONS.SCREENSHOT]: zh('截图', 'Screenshot'),
+  [PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST]: zh('展开/收起播放列表', 'Toggle playlist'),
+  [PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS]: zh('展开/收起视频截图', 'Toggle screenshots'),
+  [PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT]: zh(
+    '跳转到上一张截图',
+    'Jump to previous screenshot'
+  ),
+  [PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT]: zh('跳转到下一张截图', 'Jump to next screenshot'),
+}
+
+const panelDefaults = [
+  { key: '1', action: PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST, amount: 0 },
+  { key: '2', action: PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS, amount: 0 },
+  { key: '3', action: PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT, amount: 0 },
+  { key: '4', action: PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT, amount: 0 },
+]
+
+export function actionNeedsAmount(action) {
+  return action === PLAYER_HOTKEY_ACTIONS.SEEK || action === PLAYER_HOTKEY_ACTIONS.VOLUME
 }
 
 export const DEFAULT_PLAYER_HOTKEYS = [
@@ -16,6 +44,7 @@ export const DEFAULT_PLAYER_HOTKEYS = [
   { key: 'q', action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: -5 },
   { key: 'w', action: PLAYER_HOTKEY_ACTIONS.VOLUME, amount: 5 },
   { key: 'e', action: PLAYER_HOTKEY_ACTIONS.SCREENSHOT, amount: 0 },
+  ...panelDefaults,
 ]
 
 function cloneDefaultPlayerHotkeys() {
@@ -72,28 +101,17 @@ export function isSupportedPlayerHotkeyKey(key) {
 export function normalizePlayerHotkey(entry) {
   if (!entry || typeof entry !== 'object') return null
   const key = normalizePlayerHotkeyKey(entry.key)
-  const action =
-    entry.action === PLAYER_HOTKEY_ACTIONS.VOLUME
-      ? PLAYER_HOTKEY_ACTIONS.VOLUME
-      : entry.action === PLAYER_HOTKEY_ACTIONS.SEEK
-        ? PLAYER_HOTKEY_ACTIONS.SEEK
-        : entry.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
-          ? PLAYER_HOTKEY_ACTIONS.SCREENSHOT
-          : ''
-  const amount = Number(entry.amount)
-  if (!key || !action || !Number.isFinite(amount)) {
-    return null
-  }
-  if (action !== PLAYER_HOTKEY_ACTIONS.SCREENSHOT && amount === 0) {
-    return null
-  }
+  const action = entry.action
+  if (!Object.values(PLAYER_HOTKEY_ACTIONS).includes(action)) return null
+  const amount = actionNeedsAmount(action) ? Number(entry.amount) : 0
+  if (!Number.isFinite(amount) || (actionNeedsAmount(action) && amount === 0)) return null
   if (!isSupportedPlayerHotkeyKey(key) || isReservedPlayerHotkeyKey(key)) {
     return null
   }
   if (action === PLAYER_HOTKEY_ACTIONS.VOLUME && Math.abs(amount) > 100) {
     return null
   }
-  return { key, action, amount: action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT ? 0 : amount }
+  return { key, action, amount }
 }
 
 export function normalizePlayerHotkeysList(entries) {
@@ -112,6 +130,12 @@ export function normalizePlayerHotkeysList(entries) {
     !seen.has('e')
   ) {
     normalized.push({ key: 'e', action: PLAYER_HOTKEY_ACTIONS.SCREENSHOT, amount: 0 })
+  }
+  // Older configurations predate configurable panel shortcuts.
+  if (!normalized.some((item) => panelDefaults.some((panel) => panel.action === item.action))) {
+    for (const panel of panelDefaults) {
+      if (!seen.has(panel.key)) normalized.push({ ...panel })
+    }
   }
   return normalized
 }

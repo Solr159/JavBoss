@@ -38,6 +38,7 @@ function Fixture() {
         currentIndex={index}
         onSelectVideo={setIndex}
         onClose={() => setOpen(false)}
+        hotkeys={window.playerHotkeys}
         showHotkeyHint={false}
         subtitleEnabled={params.has('subtitles')}
         resumePlayback={params.get('resume') !== 'false'}
