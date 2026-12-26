@@ -87,8 +87,8 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 		t.Fatalf("expected w no-osd volume up in mpv input config, got %q", content)
 	}
 	for _, binding := range []string{
-		"Ctrl+p script-binding playlist_sidebar/toggle-playlist",
-		"Ctrl+g script-binding playlist_sidebar/toggle-screenshots",
+		"1 script-binding playlist_sidebar/toggle-playlist",
+		"2 script-binding playlist_sidebar/toggle-screenshots",
 		"Ctrl+b script-binding playlist_sidebar/toggle-sidebar",
 	} {
 		if !strings.Contains(content, binding+"\n") {
@@ -187,8 +187,8 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 		"q：音量 -5%",
 		"w：音量 +5%",
 		"e：截图",
-		"Ctrl+P：展开/收起播放列表",
-		"Ctrl+G：展开/收起视频截图",
+		"1：展开/收起播放列表",
+		"2：展开/收起视频截图",
 		"Ctrl+B：显示/隐藏侧边栏",
 		"空格：暂停/继续",
 		"ESC：停止播放并最小化",

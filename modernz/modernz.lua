@@ -3084,7 +3084,7 @@ local function osc_init()
     ne.off = not have_pl and user_opts.gray_empty_playlist_button
     ne.content = icons.playlist
     ne.selected = osc_param.offset_x > 0
-    ne.tooltipF = ne.selected and "收起播放列表 (Ctrl+P)" or "展开播放列表 (Ctrl+P)"
+    ne.tooltipF = ne.selected and "收起播放列表 (1)" or "展开播放列表 (1)"
     ne.nothingavailable = locale.no_playlist
     bind_buttons("playlist")
 
@@ -3241,7 +3241,7 @@ local function osc_init()
     ne = new_element("screenshot_panel", "button")
     ne.content = icons.screenshot_panel
     ne.selected = right > 0
-    ne.tooltipF = ne.selected and "收起视频截图 (Ctrl+G)" or "展开视频截图 (Ctrl+G)"
+    ne.tooltipF = ne.selected and "收起视频截图 (2)" or "展开视频截图 (2)"
     bind_buttons("screenshot_panel")
 
     --shuffle

@@ -519,8 +519,15 @@ local function run_tests()
         assert((single.enabled[right_area] == true) == right, name .. " changed screenshots unexpectedly")
     end
     toggle("toggle-playlist", true, false)
+    single.properties["input-bindings"] = {
+        {key = "s", cmd = "screenshot", is_weak = true},
+        {key = "e", cmd = "screenshot", is_weak = false},
+    }
     toggle("toggle-screenshots", true, true)
+    assert(single.overlay.data:find("按 e 键截图", 1, true))
+    single.properties["input-bindings"][2].key = "F8"
     toggle("toggle-playlist", false, true)
+    assert(single.overlay.data:find("按 F8 键截图", 1, true))
     toggle("toggle-screenshots", false, false)
     toggle("toggle-playlist", true, false)
     single:change("fullscreen", true)

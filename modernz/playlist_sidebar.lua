@@ -249,7 +249,7 @@ local function draw_shots(parts, height, pane_width)
         if cell_width >= 16 then
             local hint = "使用截图快捷键添加"
             for _, binding in ipairs(mp.get_property_native("input-bindings", {})) do
-                if binding.cmd == "screenshot" and not binding.is_default then
+                if binding.cmd == "screenshot" and binding.is_weak == false then
                     hint = "按 " .. binding.key .. " 键截图"
                     break
                 end
@@ -445,6 +445,10 @@ local function fit_window(pixels, left, width, height)
         return
     end
 
+    -- TODO(macOS): Read the current window frame before toggling the playlist
+    -- so the video stays in place after the user moves the window.
+    -- TODO(native Wayland): Investigate whether the compositor can keep the
+    -- right edge fixed when the playlist changes the window width.
     local x, y = video_x - left, "50%"
     if platform == "linux" then
         if frame_x then
@@ -530,7 +534,7 @@ local function draw_edge(parts, side, left, right)
     end
     if side == "playlist" and footer_height > 0 then
         append_rect(parts, left, window_height - footer_height, right, window_height, "111319", "10")
-        local hint = "Ctrl+P 收起列表"
+        local hint = "1 收起列表"
         caption(parts, math.floor((left + right) / 2), window_height - math.floor(footer_height / 2), hint, "9297A2", 14)
     end
 end
