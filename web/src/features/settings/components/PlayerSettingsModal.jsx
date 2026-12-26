@@ -47,7 +47,7 @@ const rowLayout =
   'grid grid-cols-[4rem_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-1 px-2 sm:grid-cols-[6rem_minmax(0,1fr)_6.5rem_2rem] sm:gap-x-4 sm:px-3'
 
 const createRows = (items) =>
-  (Array.isArray(items) && items.length ? items : DEFAULT_PLAYER_HOTKEYS).map((item, index) => ({
+  items.map((item, index) => ({
     id: `${Date.now()}-${index}-${item.key}`,
     key: item.key,
     action: item.action,
@@ -57,19 +57,28 @@ const createRows = (items) =>
 export default function PlayerSettingsModal({ hotkeys, onSave }) {
   const seedRef = useRef(0)
   const newKeyRef = useRef(null)
-  const [rows, setRows] = useState([])
+  const savedHotkeys = Array.isArray(hotkeys) && hotkeys.length ? hotkeys : DEFAULT_PLAYER_HOTKEYS
+  const [rows, setRows] = useState(() => createRows(savedHotkeys))
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     seedRef.current += 1
-    const source = Array.isArray(hotkeys) ? hotkeys : DEFAULT_PLAYER_HOTKEYS
-    setRows(createRows(source))
+    setRows(createRows(savedHotkeys))
     setError('')
     setSuccess('')
     setSaving(false)
-  }, [hotkeys])
+  }, [savedHotkeys])
+
+  const hasChanges =
+    rows.length !== savedHotkeys.length ||
+    rows.some((row, index) => {
+      const saved = savedHotkeys[index]
+      return (
+        row.key !== saved.key || row.action !== saved.action || row.amount !== String(saved.amount)
+      )
+    })
 
   const setRowValue = (id, patch) => {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)))
@@ -92,8 +101,8 @@ export default function PlayerSettingsModal({ hotkeys, onSave }) {
     setSuccess('')
   }
 
-  const handleReset = () => {
-    setRows(createRows(DEFAULT_PLAYER_HOTKEYS))
+  const replaceRows = (items) => {
+    setRows(createRows(items))
     setError('')
     setSuccess('')
   }
@@ -334,7 +343,7 @@ export default function PlayerSettingsModal({ hotkeys, onSave }) {
             </button>
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => replaceRows(DEFAULT_PLAYER_HOTKEYS)}
               title={zh('恢复默认', 'Restore defaults')}
               className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-ui-secondary dark:hover:bg-ui-hover sm:text-sm"
             >
@@ -342,14 +351,26 @@ export default function PlayerSettingsModal({ hotkeys, onSave }) {
               <span className="sr-only sm:not-sr-only">{zh('恢复默认', 'Restore defaults')}</span>
             </button>
           </div>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="rounded-lg bg-ui-primary px-3 py-2 text-sm text-white hover:bg-ui-primary-hover disabled:opacity-60 sm:px-5"
-          >
-            {saving ? zh('保存中…', 'Saving...') : zh('保存', 'Save')}
-          </button>
+          <div className="ml-auto flex items-center gap-2">
+            {hasChanges && (
+              <button
+                type="button"
+                onClick={() => replaceRows(savedHotkeys)}
+                disabled={saving}
+                className="rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-60 dark:text-ui-secondary dark:hover:bg-ui-hover"
+              >
+                {zh('取消修改', 'Discard changes')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded-lg bg-ui-primary px-3 py-2 text-sm text-white hover:bg-ui-primary-hover disabled:opacity-60 sm:px-5"
+            >
+              {saving ? zh('保存中…', 'Saving...') : zh('保存', 'Save')}
+            </button>
+          </div>
         </div>
       </div>
     </div>
