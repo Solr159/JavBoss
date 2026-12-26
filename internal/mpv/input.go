@@ -216,11 +216,10 @@ func buildStartupHotkeyHint() (string, error) {
 			screenshots = append(screenshots, keyName+"：截图")
 		}
 	}
+	parts = append(parts, "空格：暂停/继续", buildEscapeHotkeyHint())
 	parts = append(parts, "1：展开/收起播放列表", "2：展开/收起视频截图", "")
 	parts = append(parts, screenshots...)
 	parts = append(parts, "3：跳转到上一张截图", "4：跳转到下一张截图", "右键点击截图：删除截图", "")
-	parts = append(parts, "空格：暂停/继续")
-	parts = append(parts, buildEscapeHotkeyHint())
 	parts = append(parts, "Tab：显示/隐藏快捷键提示", "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
 	return strings.Join(parts, "\n"), nil
 }

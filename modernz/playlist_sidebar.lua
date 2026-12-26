@@ -255,8 +255,10 @@ end
 local function draw_shot(parts, slot, cell)
     local index, left, top = cell.index, cell.left, cell.top
     local bottom = top + cell.height
-    local border = index == active and "F0A34A" or index == hovered_shot and "FFFFFF"
-    append_rect(parts, left - 2, top - 2, left + cell.width + 2, bottom + 2,
+    local selected = index == active
+    local border = selected and "FF801A" or index == hovered_shot and "FFFFFF"
+    local stroke = selected and 4 or 2
+    append_rect(parts, left - stroke, top - stroke, left + cell.width + stroke, bottom + stroke,
         border or "30333A", "00")
     local path = thumbnails[tostring(index)]
     if not path and bottom <= window_height and cell.height >= 20 then
