@@ -103,6 +103,37 @@ local function ass_escape(value)
     return text
 end
 
+local hint_text = os.getenv("JAVBOSS_MPV_HOTKEY_HINT")
+if hint_text and hint_text ~= "" then
+    local hint = mp.create_osd_overlay("ass-events")
+    local visible = os.getenv("JAVBOSS_MPV_SHOW_HINT") ~= "no"
+    local lines = {}
+    for line in (hint_text .. "\n"):gmatch("(.-)\n") do
+        lines[#lines + 1] = line == "" and "\\h" or ass_escape(line)
+    end
+    local text = table.concat(lines, "\\N")
+    local function update_hint()
+        local width, height = mp.get_osd_size()
+        if not visible or mp.get_property_native("idle-active") or not height or height <= 0 or not width or width <= 0 then
+            hint:remove()
+            return
+        end
+        hint.res_y = 720
+        hint.res_x = math.floor(width * 720 / height + 0.5)
+        local left = mp.get_property_number("video-margin-ratio-left", 0)
+        hint.data = string.format("{\\an7\\pos(%d,14)\\fn%s\\fs24\\bord1.5\\shad0\\q2}%s",
+            math.floor(left * hint.res_x) + 16, sidebar_font, text)
+        hint:update()
+    end
+    mp.add_key_binding(nil, "toggle-hotkey-hint", function()
+        visible = not visible
+        update_hint()
+    end)
+    for _, property in ipairs({"osd-dimensions", "video-margin-ratio-left", "idle-active"}) do
+        mp.observe_property(property, "native", update_hint)
+    end
+end
+
 local function entry_label(entry)
     local titles = mp.get_property_native("user-data/javboss/playlist-titles", {})
     local label = titles[tostring(entry.id)] or entry.title
@@ -184,15 +215,29 @@ local function remove_images(keep)
 end
 
 local function sync_time(time)
+    -- mpv rounds the frame timestamp to milliseconds in %wT filenames.
+    local millis = math.floor(time * 1000 + 0.5)
     local lo, hi = 0, #shots
     while lo < hi do
         local mid = math.ceil((lo + hi) / 2)
-        if shots[mid].time <= time then lo = mid else hi = mid - 1 end
+        local stamp = math.floor(shots[mid].time * 1000 + 0.5)
+        if stamp <= millis then lo = mid else hi = mid - 1 end
     end
     if active ~= lo then
         active = lo
         if shots_open and sidebar_visible then request_render() end
     end
+end
+
+local function jump_screenshot(forward)
+    local index = active + (forward and 1 or -1)
+    if not shots[index] then
+        mp.osd_message(forward and "没有下一张截图" or "没有上一张截图")
+        return
+    end
+    following = true
+    mp.commandv("seek", shots[index].time, "absolute+exact")
+    request_render()
 end
 
 local function shot_at(x, y)
@@ -214,12 +259,12 @@ end
 local function draw_shot(parts, slot, cell)
     local index, left, top = cell.index, cell.left, cell.top
     local bottom = top + cell.height
-    local color = index == active and "F0A34A" or index == hovered_shot and "FFFFFF" or "AAAEB8"
+    local border = index == active and "F0A34A" or index == hovered_shot and "FFFFFF"
     append_rect(parts, left - 2, top - 2, left + cell.width + 2, bottom + 2,
-        (index == active or index == hovered_shot) and color or "30333A", "00")
+        border or "30333A", "00")
     local path = thumbnails[tostring(index)]
     if not path and bottom <= window_height and cell.height >= 20 then
-        caption(parts, left + math.floor(cell.width / 2), top + math.floor(cell.height / 2), shots[index].label, color, 15)
+        caption(parts, left + math.floor(cell.width / 2), top + math.floor(cell.height / 2), shots[index].label, border or "AAAEB8", 15)
     end
     local x = math.floor(left * scale_x + 0.5)
     local y = math.floor(top * scale_y + 0.5)
@@ -804,14 +849,25 @@ local function save_position_before_unload()
     mp.commandv("write-watch-later-config")
 end
 
+local function delete_clicked_shot()
+    if dragging or not sidebar_visible or not shots_open then return end
+    local index = shot_at(get_mouse_position())
+    if not index then return end
+    mp.commandv("script-message", "javboss-delete-screenshot", revision, index)
+end
+
 for _, section in pairs(sections) do
-    mp.set_key_bindings({
+    local bindings = {
         {"mbtn_left", end_click, begin_click},
         {"mouse_move", handle_mouse_move},
         {"mouse_leave", cancel_drag},
         {"wheel_up", function() scroll(-1) end},
         {"wheel_down", function() scroll(1) end},
-    }, section, "force")
+    }
+    if section == sections.shots then
+        bindings[#bindings + 1] = {"mbtn_right", delete_clicked_shot}
+    end
+    mp.set_key_bindings(bindings, section, "force")
     mp.disable_key_bindings(section)
 end
 
@@ -823,10 +879,16 @@ end
 
 mp.register_script_message("javboss-shots", function(id, version, data)
     if id ~= current_entry() then return end
+    cells = {}
     revision, requested = version, nil
     shots, thumbnails = utils.parse_json(data) or {}, {}
     sync_time(mp.get_property_number("time-pos", 0))
     request_render()
+end)
+
+mp.register_script_message("javboss-shot-deleted", function(id, version, success)
+    if version ~= revision or id ~= current_entry() then return end
+    mp.osd_message(success == "true" and "截图已删除" or "截图删除失败")
 end)
 
 mp.register_script_message("javboss-thumbs", function(id, version, data)
@@ -855,6 +917,8 @@ end)
 
 mp.add_key_binding(nil, "toggle-playlist", function() toggle_section("playlist") end)
 mp.add_key_binding(nil, "toggle-screenshots", function() toggle_section("shots") end)
+mp.add_key_binding(nil, "previous-screenshot", function() jump_screenshot(false) end)
+mp.add_key_binding(nil, "next-screenshot", function() jump_screenshot(true) end)
 mp.add_key_binding(nil, "toggle-sidebar", function()
     if not sidebar_visible and not list_open and not shots_open then
         local count = #mp.get_property_native("playlist", {})

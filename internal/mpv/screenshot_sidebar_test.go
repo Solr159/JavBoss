@@ -36,10 +36,31 @@ func TestSidebarShotOrder(t *testing.T) {
 	}
 }
 
+func TestChangedScreenshotIsPreserved(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mpv_00-00-01.png")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	shots, err := sidebarShots(dir)
+	if err != nil || len(shots) != 1 {
+		t.Fatalf("shots=%v err=%v", shots, err)
+	}
+	if err := os.WriteFile(path, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := shots[0].remove(); err == nil {
+		t.Fatal("deleted changed screenshot")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "replacement" {
+		t.Fatalf("replacement lost: %v", err)
+	}
+}
+
 func TestScreenshotSidebarUpdates(t *testing.T) {
 	dir, cache := t.TempDir(), t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &screenshotSidebar{requests: make(chan screenshotRange, 1)}
+	s := &screenshotSidebar{requests: make(chan screenshotRange, 1), deletes: make(chan screenshotDelete, 3)}
 	type update struct {
 		name, revision string
 		data           any
@@ -120,8 +141,18 @@ func TestScreenshotSidebarUpdates(t *testing.T) {
 	if !white {
 		t.Fatal("expected timestamp in lower right of thumbnail")
 	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
+	events := &playlistEvents{screenshots: s}
+	remove := func(version, index string) {
+		events.handle(playlistEvent{Event: "client-message", Args: []string{"javboss-delete-screenshot", version, index}})
+	}
+	remove(empty.revision, "1")
+	remove(added.revision, "2")
+	remove(added.revision, "1")
+	if result := receive("javboss-shot-deleted"); result.data != true || result.revision != added.revision {
+		t.Fatal(result)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected deleted screenshot, got %v", err)
 	}
 	removed := receive("javboss-shots")
 	if len(removed.data.([]sidebarShot)) != 0 || removed.revision == added.revision {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"sync"
 	"time"
 
@@ -198,6 +199,15 @@ func (e *playlistEvents) handleAt(event playlistEvent, now time.Time) func() {
 	wasActive := e.watch.active()
 	switch event.Event {
 	case "client-message":
+		if len(event.Args) == 3 && event.Args[0] == "javboss-delete-screenshot" {
+			if index, err := strconv.Atoi(event.Args[2]); err == nil && e.screenshots != nil {
+				select {
+				case e.screenshots.deletes <- screenshotDelete{event.Args[1], index}:
+				default:
+				}
+			}
+			return nil
+		}
 		if len(event.Args) == 5 && event.Args[0] == "javboss-screenshot-range" {
 			if e.screenshots != nil {
 				e.screenshots.request(event.Args)

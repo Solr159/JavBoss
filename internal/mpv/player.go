@@ -504,10 +504,13 @@ func buildCommandArgs(path string, options PlayOptions, ipcPath string, startIdl
 	} else if len(screenshotArgs) > 0 {
 		args = append(args, screenshotArgs...)
 	}
-	if hotkeyHint, err := buildStartupHotkeyHint(); err != nil {
+	hotkeyHint, err := buildStartupHotkeyHint()
+	if err != nil {
 		return nil, err
-	} else if hotkeyHint != "" {
-		args = append(args, "--osd-playing-msg="+hotkeyHint)
+	}
+	showHint, err := loadConfiguredPlayerShowHotkeyHint()
+	if err != nil {
+		return nil, err
 	}
 	args = append(args, buildPlaybackStartArgs(options)...)
 	args = append(args, "--input-conf="+inputConfPath)
@@ -518,8 +521,9 @@ func buildCommandArgs(path string, options PlayOptions, ipcPath string, startIdl
 		args = append(args, "--", path)
 	}
 	cmd := exec.Command(mpvPath, args...)
+	cmd.Env = append(cmd.Environ(), "JAVBOSS_MPV_HOTKEY_HINT="+hotkeyHint, "JAVBOSS_MPV_SHOW_HINT="+mpvBool(showHint))
 	if dir := strings.TrimSpace(options.DataDir); dir != "" {
-		cmd.Env = append(cmd.Environ(), "JAVBOSS_MPV_SIDEBAR="+filepath.Join(dir, "mpv-sidebar.json"))
+		cmd.Env = append(cmd.Env, "JAVBOSS_MPV_SIDEBAR="+filepath.Join(dir, "mpv-sidebar.json"))
 	}
 	return cmd, nil
 }

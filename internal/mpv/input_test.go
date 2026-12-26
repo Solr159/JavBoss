@@ -45,8 +45,8 @@ func TestBuildConfigContentIncludesRequiredDefaults(t *testing.T) {
 	if !strings.Contains(content, "ontop=no\n") {
 		t.Fatalf("expected ontop=no in mpv config, got %q", content)
 	}
-	if !strings.Contains(content, "osd-playing-msg-duration=5000\n") {
-		t.Fatalf("expected osd-playing-msg-duration=5000 in mpv config, got %q", content)
+	if strings.Contains(content, "osd-playing-msg-duration") {
+		t.Fatalf("unexpected hint timeout in mpv config, got %q", content)
 	}
 	if !strings.Contains(content, "video-align-y=0\n") {
 		t.Fatalf("expected video-align-y=0 in mpv config, got %q", content)
@@ -86,10 +86,15 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 	if !strings.Contains(content, "w no-osd add volume 5\n") {
 		t.Fatalf("expected w no-osd volume up in mpv input config, got %q", content)
 	}
+	if strings.Contains(strings.ToLower(content), "ctrl+b ") {
+		t.Fatal("unexpected Ctrl+B binding", content)
+	}
 	for _, binding := range []string{
 		"1 script-binding playlist_sidebar/toggle-playlist",
 		"2 script-binding playlist_sidebar/toggle-screenshots",
-		"Ctrl+b script-binding playlist_sidebar/toggle-sidebar",
+		"3 script-binding playlist_sidebar/previous-screenshot",
+		"4 script-binding playlist_sidebar/next-screenshot",
+		"TAB script-binding playlist_sidebar/toggle-hotkey-hint",
 	} {
 		if !strings.Contains(content, binding+"\n") {
 			t.Errorf("missing sidebar binding %q in %q", binding, content)
@@ -178,6 +183,9 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 		t.Fatalf("buildStartupHotkeyHint returned error: %v", err)
 	}
 
+	if strings.Contains(strings.ToLower(content), "ctrl+b") {
+		t.Fatal("unexpected Ctrl+B hint", content)
+	}
 	if strings.Contains(content, "F9") {
 		t.Fatal("default hint still advertises F9", content)
 	}
@@ -186,12 +194,10 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 		"x：进度 +5 秒",
 		"q：音量 -5%",
 		"w：音量 +5%",
-		"e：截图",
-		"1：展开/收起播放列表",
-		"2：展开/收起视频截图",
-		"Ctrl+B：显示/隐藏侧边栏",
+		"1：展开/收起播放列表\n2：展开/收起视频截图\n\ne：截图\n3：跳转到上一张截图\n4：跳转到下一张截图\n右键点击截图：删除截图\n\n",
 		"空格：暂停/继续",
 		"ESC：停止播放并最小化",
+		"Tab：显示/隐藏快捷键提示",
 		"你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示",
 	}
 	for _, line := range expected {
@@ -222,7 +228,7 @@ func TestBuildStartupHotkeyHintQuitsWhenReuseWindowDisabled(t *testing.T) {
 	}
 }
 
-func TestBuildStartupHotkeyHintCanBeDisabled(t *testing.T) {
+func TestHotkeyHintAvailableWhenInitiallyHidden(t *testing.T) {
 	store := openConfigTestDB(t)
 	if err := store.UpsertConfig(context.Background(), map[string]string{
 		playerShowHotkeyHintConfigKey: "false",
@@ -235,8 +241,11 @@ func TestBuildStartupHotkeyHintCanBeDisabled(t *testing.T) {
 		t.Fatalf("buildStartupHotkeyHint returned error: %v", err)
 	}
 
-	if content != "" {
-		t.Fatalf("expected disabled hotkey hint to be empty, got %q", content)
+	if show, err := loadConfiguredPlayerShowHotkeyHint(); err != nil || show {
+		t.Fatalf("expected hint hidden on startup, got %v, %v", show, err)
+	}
+	if !strings.Contains(content, "Tab：显示/隐藏快捷键提示") {
+		t.Fatalf("missing toggle hint: %q", content)
 	}
 }
 

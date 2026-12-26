@@ -33,6 +33,12 @@ import (
 type screenshotSidebar struct {
 	cancel   context.CancelFunc
 	requests chan screenshotRange
+	deletes  chan screenshotDelete
+}
+
+type screenshotDelete struct {
+	revision string
+	index    int
 }
 
 type screenshotRange struct {
@@ -179,11 +185,22 @@ func makeSidebarThumb(dir string, shot sidebarShot) (string, error) {
 	return out.Name(), nil
 }
 
+func (shot sidebarShot) remove() error {
+	info, err := os.Lstat(shot.path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != shot.size || !info.ModTime().Equal(shot.modified) {
+		return fmt.Errorf("screenshot changed: %s", shot.path)
+	}
+	return os.Remove(shot.path)
+}
+
 var sidebarRevision atomic.Uint64
 
 func startScreenshotSidebar(endpoint string, id int64, dir string) *screenshotSidebar {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &screenshotSidebar{cancel: cancel, requests: make(chan screenshotRange, 1)}
+	s := &screenshotSidebar{cancel: cancel, requests: make(chan screenshotRange, 1), deletes: make(chan screenshotDelete, 1)}
 	playlistWatchers.Add(1)
 	go func() {
 		defer playlistWatchers.Done()
@@ -263,6 +280,17 @@ func (s *screenshotSidebar) watch(ctx context.Context, dir, cache string, send f
 			shots = next
 			revision = strconv.FormatUint(sidebarRevision.Add(1), 10)
 			send("javboss-shots", revision, shots)
+		case deletion := <-s.deletes:
+			// Resolve only against the exact list displayed by this player entry.
+			if ctx.Err() != nil || deletion.revision != revision || deletion.index < 1 || deletion.index > len(shots) {
+				continue
+			}
+			err := shots[deletion.index-1].remove()
+			if err != nil {
+				logging.Error("delete screenshot: %v", err)
+			}
+			send("javboss-shot-deleted", revision, err == nil)
+			refresh.Reset(0)
 		case r := <-s.requests:
 			if r.revision != revision || r.last > len(shots) {
 				continue

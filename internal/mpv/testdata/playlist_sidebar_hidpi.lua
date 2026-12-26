@@ -74,6 +74,7 @@ local function harness(scale, width, height, position, display_width, platform)
         command_native = function()
             return {status = 0, stdout = string.format("Absolute upper-left X: %d\nAbsolute upper-left Y: %d", state.x, state.y)}
         end,
+        osd_message = function(text) state.notice = text end,
         commandv = function(...) state.commands[#state.commands + 1] = {...} end,
         add_hook = function() end,
         register_event = function(name, cb) state.events[name] = cb end,
@@ -268,6 +269,38 @@ local function run_tests()
         near(state.properties["video-margin-ratio-right"], 0)
     end
 
+    do
+        local panel = harness(1, 410, 340)
+        panel:change("playlist", {{id = 1}})
+        panel.messages["javboss-shots"]("1", "v1",
+            '[{"time":1,"label":"a"},{"time":3.167,"label":"b"},{"time":5,"label":"c"}]')
+        panel:flush()
+        panel.keys["toggle-screenshots"]()
+        panel:flush()
+        assert(not panel.enabled[right_area])
+        local function jump(time, key, target)
+            panel:change("time-pos", time)
+            panel.notice = nil
+            panel.commands = {}
+            panel.keys[key .. "-screenshot"]()
+            if target then
+                local seek = panel.commands[1]
+                assert(seek[1] == "seek" and seek[2] == target and seek[3] == "absolute+exact")
+            else
+                assert(#panel.commands == 0 and panel.notice)
+            end
+        end
+        jump(1, "previous")
+        jump(3.167, "previous", 1)
+        jump(3.166667, "next", 5)
+        jump(3.167333, "previous", 1)
+        jump(2, "previous")
+        jump(4, "previous", 1)
+        jump(6, "previous", 3.167)
+        jump(4, "next", 5)
+        jump(5, "next")
+    end
+
     for _, scale in ipairs({1, 1.5, 2}) do
         local panel = harness(scale, 410 * scale, 340 * scale)
         panel:change("playlist", {{id = 1}})
@@ -298,6 +331,13 @@ local function run_tests()
         assert(seek[1] == "seek" and seek[2] == 3.25 and seek[3] == "absolute+exact")
         local preview = panel.commands[4]
         assert(preview[5] == "three.bgra" and preview[4] + preview[12] > panel.height)
+        panel:mouse(380, 330)
+        panel.bindings.mbtn_right[2]()
+        local deletion = panel.commands[#panel.commands]
+        assert(deletion[2] == "javboss-delete-screenshot" and deletion[3] == "v1" and deletion[4] == 3)
+        panel:mouse(380, 30)
+        panel.bindings.mbtn_right[2]()
+        assert(panel.commands[#panel.commands] == deletion, "right click on header deleted a screenshot")
         panel:click(380, 330)
         assert(panel.commands[#panel.commands][2] == 5, "bottom preview click missed")
         panel:change("time-pos", 5)
