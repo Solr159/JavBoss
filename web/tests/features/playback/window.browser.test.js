@@ -39,7 +39,7 @@ test(
       await paint()
       const start = await evaluate(`(() => {
         const {x,y,width,height} = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-        return {x:(Math.max(0,x)+Math.min(innerWidth,x+width))/2,y:y+height/2};
+        return {x:Math.round((Math.max(0,x)+Math.min(innerWidth,x+width))/2),y:y+height/2};
       })()`)
       await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start })
       await command('Input.dispatchMouseEvent', {
@@ -173,6 +173,7 @@ test(
     await toggleShots()
     assert.deepEqual(await videoBox(), beforeShots)
     const expanded = await box()
+    assert.equal(await evaluate("document.querySelector('#browser-screenshots').offsetWidth"), 248)
     await drag('[role="separator"][aria-controls="browser-screenshots"]', -80, 0)
     assert.deepEqual(await box(), expanded)
     assert.equal((await videoBox()).width, beforeShots.width - 80)

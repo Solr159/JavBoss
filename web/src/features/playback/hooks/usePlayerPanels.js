@@ -8,7 +8,7 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
   const [shotsVisible, setShotsVisible] = useState(null)
   const [fullscreen, setFullscreen] = useState(null)
   const list = usePanelResize('left', 240)
-  const shots = usePanelResize('right', multipleVideos ? 360 : 320)
+  const shots = usePanelResize('right', 248)
   const normalShots = shotsVisible ?? hasShots
   const normalList = listVisible ?? multipleVideos
   const showList = fullscreen?.list ?? normalList
