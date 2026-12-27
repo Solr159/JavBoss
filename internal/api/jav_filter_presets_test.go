@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"javboss/internal/db"
 	"javboss/internal/models"
@@ -85,7 +86,7 @@ func TestJavFilterPresets(t *testing.T) {
 	if len(result.Items) != 2 || result.Items[0].Name != "Renamed" || result.Items[1].Name != "Renamed" {
 		t.Fatalf("items: %+v", result.Items)
 	}
-	filters := result.Items[1].Filters
+	filters := result.Items[0].Filters
 	if !slices.Equal(filters.FavoriteRatings, []float64{4, 4.5, 5}) || !slices.Equal(filters.ActorCounts, []int64{0, 2}) || !slices.Equal(filters.TagIDs, []int64{2}) || filters.Prefix != "ABC" {
 		t.Fatalf("normalized filters: %+v", filters)
 	}
@@ -96,11 +97,11 @@ func TestJavFilterPresets(t *testing.T) {
 		t.Fatal(err)
 	}
 	result = list()
-	if len(result.Tags) != 0 || len(result.Items[1].Filters.TagIDs) != 1 {
+	if len(result.Tags) != 0 || len(result.Items[0].Filters.TagIDs) != 1 {
 		t.Fatal("lost missing tag reference")
 	}
 	request("PATCH", "/1", `{"filters":{"studio_id":0,"series_id":-1,"favorite_ratings":[]}}`, 204)
-	item := list().Items[1]
+	item := list().Items[0]
 	if item.Name != "Renamed" || item.Filters.StudioID == nil || *item.Filters.StudioID != 0 || item.Filters.SeriesID == nil || *item.Filters.SeriesID != -1 || item.Filters.FavoriteRatings == nil || len(item.Filters.FavoriteRatings) != 0 || len(item.Filters.IdolIDs) != 0 {
 		t.Fatalf("replacement: %+v", item)
 	}
@@ -115,7 +116,16 @@ func TestJavFilterPresets(t *testing.T) {
 	request("POST", "", `{"name":"  ","filters":{"search":"second"}}`, 201)
 	request("PATCH", "/2", `{"name":""}`, 204)
 	items := list().Items
-	if len(items) != 3 || items[0].Name != "" || items[1].Name != "" || items[2].Name != "" || items[2].Filters.Search != "term" {
+	if len(items) != 3 || items[0].Name != "" || items[1].Name != "" || items[2].Name != "" || items[0].Filters.Search != "term" {
 		t.Fatalf("unnamed presets: %+v", items)
+	}
+	// Earlier creation times come first, with IDs breaking ties.
+	if err := database.Model(&models.JavFilterPreset{}).Where("id IN ?", []int64{3, 4}).
+		UpdateColumn("created_at", items[0].CreatedAt.Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	items = list().Items
+	if len(items) != 3 || items[0].ID != 3 || items[1].ID != 4 || items[2].ID != 2 {
+		t.Fatalf("presets in creation order: %+v", items)
 	}
 }

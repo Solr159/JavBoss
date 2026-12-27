@@ -133,7 +133,7 @@ type JavFilterPresetList struct {
 func (store *Store) ListJavFilterPresets(ctx context.Context) (*JavFilterPresetList, error) {
 	conn := store.conn.WithContext(ctx)
 	var list JavFilterPresetList
-	if err := conn.Order("id DESC").Find(&list.Items).Error; err != nil {
+	if err := conn.Order("created_at ASC, id ASC").Find(&list.Items).Error; err != nil {
 		return nil, fmt.Errorf("list jav filter presets: %w", err)
 	}
 	var idols, tags, studios, series, groups []int64
