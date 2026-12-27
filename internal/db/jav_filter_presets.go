@@ -11,7 +11,6 @@ import (
 	"javboss/internal/models"
 	"javboss/internal/util"
 
-	"github.com/mattn/go-sqlite3"
 	"gorm.io/gorm"
 )
 
@@ -91,10 +90,6 @@ func (store *Store) SaveJavFilterPreset(ctx context.Context, id int64, name *str
 		result = conn.Create(&preset)
 	} else {
 		result = conn.Model(&preset).Select(fields).Updates(&preset)
-	}
-	var sqlErr sqlite3.Error
-	if errors.As(result.Error, &sqlErr) && sqlErr.ExtendedCode == sqlite3.ErrConstraintUnique {
-		return nil, gorm.ErrDuplicatedKey
 	}
 	if result.Error != nil {
 		return nil, fmt.Errorf("save jav filter preset: %w", result.Error)

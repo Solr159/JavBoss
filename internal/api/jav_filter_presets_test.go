@@ -74,12 +74,15 @@ func TestJavFilterPresets(t *testing.T) {
 	}
 	body := `{"name":" A ","filters":{"favorite_ratings":[5,4,4.5,4],"actor_counts":[2,0,2],"tag_ids":[2,2],"idol_ids":[1],"studio_id":3,"series_id":4,"favorite_group_id":5,"prefix":"abc"}}`
 	request("POST", "", body, 201)
-	request("POST", "", body, 409)
-	request("POST", "", `{"name":"B","filters":{"search":"term"}}`, 201)
-	request("PATCH", "/1", `{"name":"B"}`, 409)
-	request("PATCH", "/1", `{"name":"Renamed"}`, 204)
+	request("POST", "", `{"name":"A","filters":{"search":"term"}}`, 201)
 	result := list()
-	if len(result.Items) != 2 || result.Items[0].Name != "B" || result.Items[1].Name != "Renamed" {
+	if len(result.Items) != 2 || result.Items[0].Name != "A" || result.Items[1].Name != "A" || result.Items[0].ID == result.Items[1].ID {
+		t.Fatalf("same-name presets: %+v", result.Items)
+	}
+	request("PATCH", "/1", `{"name":"Renamed"}`, 204)
+	request("PATCH", "/2", `{"name":"Renamed"}`, 204)
+	result = list()
+	if len(result.Items) != 2 || result.Items[0].Name != "Renamed" || result.Items[1].Name != "Renamed" {
 		t.Fatalf("items: %+v", result.Items)
 	}
 	filters := result.Items[1].Filters
@@ -104,8 +107,9 @@ func TestJavFilterPresets(t *testing.T) {
 	request("DELETE", "/1", "", 204)
 	request("DELETE", "/1", "", 404)
 	request("PATCH", "/1", `{"name":"Missing"}`, 404)
-	if len(list().Items) != 1 {
-		t.Fatal("unexpected count after delete")
+	remaining := list().Items
+	if len(remaining) != 1 || remaining[0].ID != 2 || remaining[0].Name != "Renamed" || remaining[0].Filters.Search != "term" {
+		t.Fatalf("unexpected same-name preset after delete: %+v", remaining)
 	}
 	request("POST", "", `{"filters":{"search":"first"}}`, 201)
 	request("POST", "", `{"name":"  ","filters":{"search":"second"}}`, 201)
@@ -114,6 +118,4 @@ func TestJavFilterPresets(t *testing.T) {
 	if len(items) != 3 || items[0].Name != "" || items[1].Name != "" || items[2].Name != "" || items[2].Filters.Search != "term" {
 		t.Fatalf("unnamed presets: %+v", items)
 	}
-	request("PATCH", "/2", `{"name":"B"}`, 204)
-	request("POST", "", `{"name":"B","filters":{"search":"duplicate"}}`, 409)
 }

@@ -80,12 +80,10 @@ func respondPresetError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, db.ErrInvalidJavPreset):
 		respondLocalizedError(c, http.StatusBadRequest, "筛选名称或条件无效", "Invalid preset name or filters")
-	case errors.Is(err, gorm.ErrDuplicatedKey):
-		respondLocalizedError(c, http.StatusConflict, "筛选名称已存在", "A preset with this name already exists")
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		respondLocalizedError(c, http.StatusNotFound, "已存筛选不存在", "Saved filter not found")
+		respondLocalizedError(c, http.StatusNotFound, "常用筛选不存在", "Quick filter not found")
 	default:
 		logging.Error("jav filter preset: %v", err)
-		respondLocalizedError(c, http.StatusInternalServerError, "已存筛选操作失败", "Saved filter operation failed")
+		respondLocalizedError(c, http.StatusInternalServerError, "常用筛选操作失败", "Quick filter operation failed")
 	}
 }

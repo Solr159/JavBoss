@@ -13,7 +13,7 @@ import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
 
-const title = zh('已存筛选', 'Saved filters')
+const title = zh('常用筛选', 'Quick filters')
 
 function PresetPanel({ filterItems, buildUrl, onApply }) {
   const config = useStore((state) => state.config)
@@ -73,7 +73,7 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
         <p className="p-5 text-center text-xs text-slate-500 dark:text-ui-secondary">
           {list
             ? zh(
-                '暂无已存筛选，设置条件后可在这里保存。',
+                '暂无常用筛选，设置条件后可在这里保存。',
                 'Set filters and save them here for quick access.'
               )
             : zh('加载中…', 'Loading…')}
@@ -222,8 +222,8 @@ export default function JavFilterPresetMenu({ onApply, ...props }) {
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
         disableScrollLock
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'center' }}
         slotProps={{
           paper: {
             id,

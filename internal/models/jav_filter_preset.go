@@ -4,7 +4,7 @@ import "time"
 
 type JavFilterPreset struct {
 	ID        int64            `json:"id" gorm:"primaryKey"`
-	Name      string           `json:"name" gorm:"not null;uniqueIndex:idx_jav_filter_preset_name,where:name <> ''"`
+	Name      string           `json:"name" gorm:"not null"`
 	Filters   JavPresetFilters `json:"filters" gorm:"type:text;not null;serializer:json"`
 	CreatedAt time.Time        `json:"created_at"`
 	UpdatedAt time.Time        `json:"updated_at"`

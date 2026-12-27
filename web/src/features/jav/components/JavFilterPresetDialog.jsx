@@ -8,9 +8,9 @@ import { zh } from '@/utils/i18n'
 
 const titles = {
   create: zh('保存筛选条件', 'Save filters'),
-  rename: zh('重命名筛选', 'Rename saved filter'),
+  rename: zh('重命名筛选', 'Rename quick filter'),
   overwrite: zh('用当前筛选覆盖', 'Replace with current filters'),
-  delete: zh('删除已存筛选', 'Delete saved filter'),
+  delete: zh('删除常用筛选', 'Delete quick filter'),
   apply: zh('部分筛选条件已失效', 'Some filters are unavailable'),
 }
 
@@ -91,8 +91,8 @@ export default function JavFilterPresetDialog({
                   `Replace “${displayName}” with these filters?`
                 )
               : zh(
-                  `「${displayName}」中的以下条件已失效。本次将忽略这些条件，已存筛选保持不变。`,
-                  `The following filters in “${displayName}” will be skipped this time. The saved filter will stay unchanged.`
+                  `「${displayName}」中的以下条件已失效。本次将忽略这些条件，常用筛选保持不变。`,
+                  `The following filters in “${displayName}” will be skipped this time. The quick filter will stay unchanged.`
                 )}
         </p>
       )}

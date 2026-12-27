@@ -38,7 +38,7 @@ test(
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text)
       input.dispatchEvent(new Event('input',{bubbles:true}))
     }
-    window.panel=()=>document.querySelector('[role=dialog][aria-label="Saved filters"]')
+    window.panel=()=>document.querySelector('[role=dialog][aria-label="Quick filters"]')
   }`)
     const click = async (text) => {
       await waitFor(`button('${text}') && !button('${text}').disabled`)
@@ -57,14 +57,15 @@ test(
       await waitFor(`panel()?.querySelector('a')?.textContent.includes('${name}')`)
     }
     const search = `document.querySelector('.filter-search input')`
-    assert.equal(await evaluate("button('Saved filters').textContent.trim()"), '')
+    assert.equal(await evaluate("button('Quick filters').textContent.trim()"), '')
     assert.equal(
-      await evaluate("button('Saved filters').nextElementSibling === button('Edit filters')"),
+      await evaluate(`button('Quick filters').getBoundingClientRect().right <=
+        document.querySelector('[aria-label="Active filters"]').getBoundingClientRect().left`),
       true
     )
     await evaluate(`typeText(${search},'draft')`)
     const original = await evaluate('location.href')
-    await click('Saved filters')
+    await click('Quick filters')
     await click('Save current')
     await click('Save')
     const labels = ['Search: first', 'Favorite rating: 4–5']
@@ -86,9 +87,21 @@ test(
       `testStore.getState().updateQuery({javSearchTerm:'second',javTags:[11],javFavoriteRatingEnabled:false,javRandomSeed:42})`
     )
     await waitFor('!panel() && location.search.includes("second")')
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await evaluate(`testStore.getState().toggleFilterPin('jav-tag-11')`)
-    await click('Saved filters')
+    await click('Quick filters')
     await waitFor('panel()?.querySelector("a")')
+    await waitFor(`(() => {
+      const trigger = button('Quick filters').getBoundingClientRect()
+      const dropdown = panel().getBoundingClientRect()
+      return dropdown.top >= trigger.bottom &&
+        Math.abs(dropdown.left + dropdown.width / 2 - trigger.left - trigger.width / 2) < 1
+    })()`)
     const link = new URL(await evaluate('panel().querySelector("a").href'))
     assert.equal(link.searchParams.get('reset_filters'), '1')
     assert.equal(link.searchParams.has('tag_ids'), false)
@@ -106,7 +119,7 @@ test(
     await waitFor(
       `testStore.getState().pinnedFilters['jav-list']?.['jav-tag-11'] && ${search}.value==='second'`
     )
-    await click('Saved filters')
+    await click('Quick filters')
     await manage('New name', 'Replace with current filters')
     await click('Replace')
     await waitFor(
@@ -118,12 +131,16 @@ test(
     await click('Apply remaining filters')
     await waitFor('!panel() && !testStore.getState().javTags.length')
     assert.deepEqual(await evaluate('saved[0].filters.tag_ids'), [11])
-    await click('Saved filters')
+    await click('Quick filters')
     await manage('New name', 'Delete')
     await waitFor('document.querySelector("form[role=dialog] button[type=submit]")')
     await evaluate('document.querySelector("form[role=dialog] button[type=submit]").click()')
     await waitFor('!saved.length && !panel().querySelector("li")')
     assert.equal(await evaluate('testStore.getState().javSearchTerm'), 'second')
+    await evaluate("testStore.getState().updateQuery({ javSearchTerm: '' })")
+    await waitFor(`!panel() && !document.querySelector('[aria-label="Active filters"]')`)
+    await click('Quick filters')
+    await waitFor("panel() && button('Save current')?.disabled")
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

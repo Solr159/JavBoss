@@ -655,6 +655,7 @@ export default function TopBar({
             <div
               className={`filter-topbar__filter-cluster ${filterPresets ? 'filter-topbar__filter-cluster--works' : ''}`}
             >
+              {filterPresets}
               {filterItems.length > 0 ? (
                 <div
                   className="filter-topbar__conditions"
@@ -672,7 +673,6 @@ export default function TopBar({
                 </div>
               ) : null}
 
-              {filterPresets}
               {onOpenFilterEditor ? (
                 <button
                   type="button"
