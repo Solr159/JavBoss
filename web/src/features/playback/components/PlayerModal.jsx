@@ -141,7 +141,12 @@ export default function PlayerModal({
   }, [playbackInfo, video])
 
   const shots = usePlaybackScreenshots(selectedSource?.src ? video.id : null, player)
-  const panels = usePlayerPanels(isOpen, playlist.length > 1, shots.items.length > 0)
+  const pendingShots = playbackInfo?.video !== video || (selectedSource?.src && shots.loading)
+  const panels = usePlayerPanels(
+    isOpen,
+    playlist.length > 1,
+    pendingShots ? null : shots.items.length > 0
+  )
   const { playerWindow, fullscreen } = panels
   useEffect(() => {
     onEndedRef.current = () => {
@@ -690,6 +695,7 @@ export default function PlayerModal({
       <div className="flex h-full min-h-0 flex-col p-2">
         <header
           className="player-header flex min-w-0 shrink-0 cursor-move touch-none select-none items-center gap-2"
+          style={{ marginRight: playerWindow.headerInset }}
           onPointerDown={playerWindow.onMoveStart}
           title={zh('拖动标题栏移动播放器', 'Drag the title bar to move the player')}
         >

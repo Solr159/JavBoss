@@ -28,7 +28,8 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
   const playerWindow = usePlayerWindow(
     open,
     normalList ? list.desired + 8 : 0,
-    normalShots ? shots.desired + 8 : 0
+    normalShots ? shots.desired + 8 : 0,
+    normalShots == null
   )
   useEffect(() => {
     if (!open) {
@@ -38,7 +39,7 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
     }
   }, [open])
   useEffect(() => {
-    if (!open) return
+    if (!open || normalShots == null) return
     try {
       localStorage.setItem(SHOTS_VISIBLE_KEY, JSON.stringify(normalShots))
     } catch {
@@ -70,16 +71,17 @@ export default function usePlayerPanels(open, multipleVideos, hasShots) {
     if (showList) list.fixWidth(listWidth)
     if (showShots) shots.fixWidth(shotWidth)
   }
+  function toggle(panel, setVisible, visible) {
+    if (fullscreen) return setFullscreen({ ...fullscreen, [panel]: !visible })
+    playerWindow.keepRect()
+    setVisible(!visible)
+  }
   return {
     playerWindow,
     fullscreen,
     changeFullscreen: (enabled) => setFullscreen(enabled ? { list: false, shots: false } : null),
-    toggleList: () =>
-      fullscreen ? setFullscreen({ ...fullscreen, list: !showList }) : setListVisible(!showList),
-    toggleShots: () =>
-      fullscreen
-        ? setFullscreen({ ...fullscreen, shots: !showShots })
-        : setShotsVisible(!showShots),
+    toggleList: () => toggle('list', setListVisible, showList),
+    toggleShots: () => toggle('shots', setShotsVisible, showShots),
     list: showList && list.bind(listWidth, Math.min(128, listMax), listMax, startResize),
     shots: showShots && shots.bind(shotWidth, Math.min(180, shotMax), shotMax, startResize),
   }

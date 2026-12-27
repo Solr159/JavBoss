@@ -297,3 +297,64 @@ test(
     await waitFor(`${opacity} === '1'`)
   }
 )
+
+for (const width of [390, 1024]) {
+  test(
+    `first layout keeps video and close button visible at ${width}px with both panels open`,
+    { skip: browserUnavailable, timeout: 60000 },
+    async (t) => {
+      const { origin, command, evaluate, waitFor } = await openBrowser(t)
+      await command('Page.navigate', { url: `${origin}/tests/fixtures/playerWindow.html` })
+      await waitFor(`document.querySelector('#root > button')`)
+      await command('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      await evaluate(`{
+        // One minute of silent 8-bit PCM at 8 kHz.
+        const header = Uint8Array.from(atob('UklGRiRTBwBXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQBTBwA='), c => c.charCodeAt(0))
+        const src = URL.createObjectURL(new Blob([header, new Uint8Array(480000).fill(128)], {type:'audio/wav'}))
+        window.fetch = async (input) => {
+          const path = new URL(input, location.origin).pathname
+          if (path.endsWith('/streams')) return Response.json({
+            sources: [{kind:'direct',src,mime_type:'audio/wav'}]
+          })
+          if (path.endsWith('/screenshots')) return new Promise(resolve => {
+            window.sendShots = () => resolve(Response.json({
+              items: [{name:'mpv_00-00-10.jpg',url:'data:,'}]
+            }))
+          })
+          return Response.json({})
+        }
+        document.querySelector('#root > button').click()
+      }`)
+      await waitFor('window.sendShots')
+      const fits = () =>
+        evaluate(`['.player-close-button','.player-shell'].every(selector => {
+        const rect = document.querySelector(selector).getBoundingClientRect()
+        return rect.left >= 0 && rect.right <= innerWidth && rect.width > 0
+      })`)
+      assert.ok(await fits())
+      await waitFor(`document.querySelector('#browser-playlist')`)
+      await evaluate('window.sendShots()')
+      await waitFor(`document.querySelector('#browser-screenshots')`)
+      assert.equal(await evaluate(`document.querySelector('#browser-playlist').offsetWidth`), 240)
+      assert.equal(
+        await evaluate(`document.querySelector('#browser-screenshots').offsetWidth`),
+        248
+      )
+      const outer = await evaluate(
+        `document.querySelector('.player-window').getBoundingClientRect().toJSON()`
+      )
+      if (width === 390) {
+        assert.ok(outer.left < 0 && outer.right > width)
+        assert.equal(outer.width, 360 + 240 + 248 + 16)
+      } else {
+        assert.ok(outer.left >= 0 && outer.right <= width)
+      }
+      assert.ok(await fits())
+    }
+  )
+}

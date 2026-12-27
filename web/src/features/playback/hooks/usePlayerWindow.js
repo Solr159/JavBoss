@@ -1,26 +1,24 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   changePlayerWindow,
   defaultPlayerWindow,
   fitPlayerWindow,
   isWindowGeometry,
+  windowLimits,
 } from '@/features/playback/windowGeometry'
 
 const STORAGE_KEY = 'javboss.player.window'
 const getViewport = () => ({ width: window.innerWidth, height: window.innerHeight })
 
-function readGeometry(left) {
-  const viewport = getViewport()
-  let outer = defaultPlayerWindow(viewport)
+function readGeometry() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (isWindowGeometry(saved?.video)) return saved.video
-    if (isWindowGeometry(saved)) outer = saved
+    if (isWindowGeometry(saved?.video)) return saved
+    if (isWindowGeometry(saved)) return { outer: saved }
   } catch {
     // Storage may be unavailable or contain an older, invalid value.
   }
-  // Legacy windows assumed the initial playlist was included in their width.
-  return fitPlayerWindow({ ...outer, x: outer.x + left, width: outer.width - left }, viewport)
+  return null
 }
 
 function saveGeometry(video) {
@@ -31,22 +29,34 @@ function saveGeometry(video) {
   }
 }
 
-export default function usePlayerWindow(open, left, right) {
+export default function usePlayerWindow(open, left, right, pendingShots) {
+  const saved = useMemo(() => (open ? readGeometry() : null), [open])
   const [preferredRect, setPreferredRect] = useState(null)
-  const [viewport, setViewport] = useState(getViewport)
+  const [currentViewport, setViewport] = useState(null)
+  const viewport = currentViewport ?? getViewport()
   const interactionRef = useRef(null)
   const latestRectRef = useRef(preferredRect)
-  // Store the window with both panels collapsed. Only its outer edges depend on visibility.
-  const rect = fitPlayerWindow(preferredRect ?? defaultPlayerWindow(viewport), viewport)
+  const initial = useMemo(() => {
+    if (saved?.video) return saved.video
+    const outer = saved?.outer ?? defaultPlayerWindow(viewport)
+    // Legacy windows included the playlist. Keep the default video size on wide screens.
+    const reserve = !saved && outer.x + outer.width + right > viewport.width ? right : 0
+    const width = Math.max(windowLimits(viewport).minWidth, outer.width - left - reserve)
+    // Allow panels to overflow once the video reaches its minimum width.
+    const offset = saved ? left : Math.min(left, outer.width - width)
+    return fitPlayerWindow({ ...outer, x: outer.x + offset, width }, viewport)
+  }, [saved, viewport, left, right])
+  const rect = fitPlayerWindow(preferredRect ?? initial, viewport)
   useLayoutEffect(() => {
     if (!open) {
       setPreferredRect(null)
+      setViewport(null)
     } else if (!preferredRect) {
-      const initial = readGeometry(left)
-      setPreferredRect(initial)
       saveGeometry(initial)
+      // Screenshots can arrive after the first paint. Keep fitting until then.
+      if (saved || !pendingShots) setPreferredRect(initial)
     }
-  }, [open, left, preferredRect])
+  }, [open, preferredRect, saved, pendingShots, initial])
 
   function resizePanel(side, delta, finished) {
     const next = changePlayerWindow(rect, side === 'left' ? 'w' : 'e', delta, 0, viewport)
@@ -84,6 +94,7 @@ export default function usePlayerWindow(open, left, right) {
     if (event.button !== 0 || !event.isPrimary || interactionRef.current) return
     if (direction === 'move' && event.target.closest('button, a, input, select, textarea')) return
     event.preventDefault()
+    if (!preferredRect) setPreferredRect(rect)
     latestRectRef.current = rect
     interactionRef.current = {
       direction,
@@ -132,6 +143,9 @@ export default function usePlayerWindow(open, left, right) {
 
   return {
     viewport,
+    // Keep the close button reachable when the screenshot panel extends past the viewport.
+    headerInset: Math.min(right, Math.max(0, rect.x + rect.width + right - viewport.width)),
+    keepRect: () => setPreferredRect(preferredRect ?? initial),
     resizePanel,
     style: {
       position: 'absolute',
