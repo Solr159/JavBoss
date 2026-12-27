@@ -27,6 +27,7 @@ export function ScreenshotMarkers({ shots }) {
           aria-hidden="true"
           className="player-shot-marker"
           data-current={index === active || undefined}
+          data-hovered={second === shots.hoveredSecond || undefined}
           style={{ left: `${(second / duration) * 100}%` }}
         />
       ) : null
@@ -36,7 +37,7 @@ export function ScreenshotMarkers({ shots }) {
 }
 
 export default function PlaybackScreenshots({ shots, resize, captureKey, onSeek, onDelete }) {
-  const { items, active, loading, error, refresh } = shots
+  const { items, active, loading, error, refresh, setHoveredName } = shots
   const selected = useRef(null)
   const timer = useRef(null)
   const columns = resize.width < 208 ? 1 : Math.max(2, Math.floor((resize.width - 24) / 108))
@@ -50,6 +51,8 @@ export default function PlaybackScreenshots({ shots, resize, captureKey, onSeek,
     }, 6000)
   }
   useEffect(() => () => clearTimeout(timer.current), [])
+  // Closing the panel with a shortcut unmounts the button without a mouseleave.
+  useLayoutEffect(() => () => setHoveredName(null), [setHoveredName])
   useLayoutEffect(() => {
     if (!timer.current) follow()
   }, [active, items, resize.width])
@@ -103,6 +106,8 @@ export default function PlaybackScreenshots({ shots, resize, captureKey, onSeek,
                   zh(' · 点击跳转，右键删除', ' · Click to seek, right-click to delete')
                 }
                 onClick={() => onSeek(index)}
+                onMouseEnter={() => setHoveredName(item.name)}
+                onMouseLeave={() => setHoveredName(null)}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   onDelete(item)

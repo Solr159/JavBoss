@@ -199,7 +199,14 @@ local grid_top = 0
 local header_height, footer_height = opts.header_height, opts.footer_height
 local first, active = 1, 0
 local hovered_shot, follow_timer
+local mouse_in_sidebar = false
 local request_render
+
+local function set_hovered_shot(index)
+    if hovered_shot == index then return end
+    hovered_shot = index
+    mp.set_property_number("user-data/javboss/hovered-screenshot", index or 0)
+end
 
 local function remove_images(keep)
     for slot in pairs(drawn) do
@@ -298,6 +305,7 @@ local function draw_shots(parts, height, pane_width)
     local center = shots_left + math.floor(pane_width / 2)
     cells = {}
     if cell_width < 16 or #shots == 0 then
+        set_hovered_shot(nil)
         remove_images(0)
         if cell_width >= 16 then
             caption(parts, center, grid_top + math.floor(available / 2), "暂无截图 · " .. screenshot_hint, "AAAEB8", 15)
@@ -337,7 +345,7 @@ local function draw_shots(parts, height, pane_width)
             height = image_height,
         }
     end
-    hovered_shot = shot_at(get_mouse_position())
+    set_hovered_shot(mouse_in_sidebar and not dragging and shot_at(get_mouse_position()) or nil)
     for slot, cell in ipairs(cells) do
         draw_shot(parts, slot, cell)
     end
@@ -346,7 +354,8 @@ end
 
 local function hide_sidebar()
     remove_images(0)
-    dragging, click_armed, hovered_shot = false, false, nil
+    dragging, click_armed = false, false
+    set_hovered_shot(nil)
     if sidebar_visible then
         overlay:remove()
         for _, section in pairs(sections) do
@@ -687,6 +696,7 @@ local function render()
         draw_edge(parts, "shots", shots_left, width)
     else
         cells = {}
+        set_hovered_shot(nil)
         remove_images(0)
     end
     overlay.res_x = width
@@ -804,13 +814,15 @@ end
 
 local function cancel_drag()
     local was_active = dragging or handle_hovered or hovered_shot
-    hovered_shot, handle_hovered, handle_mouse_y = nil, nil, nil
+    mouse_in_sidebar = false
+    handle_hovered, handle_mouse_y = nil, nil
     dragging, click_armed = false, false
     if sidebar_visible then update_interaction_area() end
     if was_active then request_render() end
 end
 
 local function handle_mouse_move()
+    mouse_in_sidebar = true
     local x, y = get_mouse_position()
     if dragging and x then
         handle_mouse_y = y
@@ -821,7 +833,7 @@ local function handle_mouse_move()
     local shot = shots_open and shot_at(x, y) or nil
     local handle = resize_handle(x)
     if hovered_shot ~= shot or handle ~= handle_hovered or (handle and handle_mouse_y ~= y) then
-        hovered_shot, handle_hovered, handle_mouse_y = shot, handle, y
+        handle_hovered, handle_mouse_y = handle, y
         request_render()
     end
 end
@@ -896,7 +908,8 @@ end)
 mp.register_event("start-file", function()
     shots, thumbnails, revision, requested = {}, {}, nil, nil
     cells = {}
-    first, active, following, hovered_shot = 1, 0, true, nil
+    first, active, following = 1, 0, true
+    set_hovered_shot(nil)
     mp.set_property_native("user-data/javboss/screenshot-times", {})
     mp.set_property_number("user-data/javboss/current-screenshot", active)
     remove_images(0)

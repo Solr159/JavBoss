@@ -6,7 +6,10 @@ test(
   'dragging the playlist divider does not take focus or handle keys and preserves playback hotkeys',
   { skip: browserUnavailable, timeout: 60000 },
   async (t) => {
-    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    // Leave room for the screenshot panel to open beside the playing video.
+    const { origin, command, evaluate, waitFor } = await openBrowser(t, {
+      chromeArgs: ['--window-size=1728,800'],
+    })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/playerWindow.html` })
     await waitFor(`document.querySelector('#root > button')`)
     await evaluate(`{
@@ -112,6 +115,27 @@ test(
       [9, 20, 40]
     )
     assert.equal(await evaluate(`getComputedStyle(${currentMarker}).pointerEvents`), 'none')
+    const hoverShot = async (index) => {
+      const point = await evaluate(`(() => {
+        const rect = ${grid}.querySelectorAll('.player-shot')[${index}].getBoundingClientRect()
+        return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2}
+      })()`)
+      await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+    }
+    const markerWidth = (index) => `${markers}[${index}].getBoundingClientRect().width`
+    assert.equal(await evaluate(markerWidth(0)), 1)
+    await hoverShot(0)
+    await waitFor(`${markerWidth(0)} === 3 && ${markers}[1] === ${currentMarker}`)
+    assert.equal(await evaluate(markerWidth(1)), 3)
+    assert.equal(
+      await evaluate(`getComputedStyle(${markers}[0]).backgroundColor`),
+      'rgb(255, 255, 255)'
+    )
+    assert.equal(await evaluate(`${player}.currentTime()`), 20)
+    await hoverShot(2)
+    await waitFor(`${markerWidth(0)} === 1 && ${markerWidth(2)} > 1`)
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+    await waitFor(`${markerWidth(2)} === 1`)
     assert.ok(
       await evaluate(`(()=>{
       const shots = ${grid}.querySelectorAll('.player-shot')
@@ -159,8 +183,11 @@ test(
     )
     await waitFor(grid + ".querySelectorAll('.player-shot').length===1")
     assert.equal(await evaluate('window.shots[0].name'), 'mpv_00-00-09.000.jpg')
+    await hoverShot(0)
+    await waitFor(`${currentMarker}.hasAttribute('data-hovered')`)
     await press('2')
     await waitFor('!' + grid)
+    assert.equal(await evaluate(`${currentMarker}.hasAttribute('data-hovered')`), false)
     assert.equal(await evaluate(`${markers}.length`), 1)
     await evaluate(player + '.currentTime(0)')
     await waitFor(`!${currentMarker} && ${markers}.length === 1`)

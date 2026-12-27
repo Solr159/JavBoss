@@ -1341,7 +1341,7 @@ local function draw_screenshot_markers(element, elem_ass)
             if time > duration then break end
             if time ~= times[index + 1] then
                 local x = get_slider_ele_pos_for(element, time / duration * 100)
-                ticks.ass:rect_cw(x - 1, center - 4.5, x + 1, center + 4.5)
+                ticks.ass:rect_cw(x - 0.5, center - 4.5, x + 0.5, center + 4.5)
             end
         end
         element.screenshot_ticks = ticks
@@ -1349,14 +1349,16 @@ local function draw_screenshot_markers(element, elem_ass)
     begin_draw_layer(element, elem_ass, "#FFFFFF")
     elem_ass:merge(ticks.ass)
 
-    -- Keep the selected marker visible even when it coincides with the handle.
-    local current = times[state.current_screenshot]
-    if current and current <= duration then
-        local x = get_slider_ele_pos_for(element, current / duration * 100)
-        elem_ass:round_rect_cw(x - 3, center - 7, x + 3, center + 7, 2)
-        begin_draw_layer(element, elem_ass, "#1A80FF")
-        elem_ass:round_rect_cw(x - 2, center - 6, x + 2, center + 6, 1)
+    local function highlight(time, color)
+        if not time or time > duration then return end
+        local x = get_slider_ele_pos_for(element, time / duration * 100)
+        begin_draw_layer(element, elem_ass, color)
+        elem_ass:round_rect_cw(x - 1.5, center - 7, x + 1.5, center + 7, 1.5)
     end
+    local current = times[state.current_screenshot]
+    local hovered = times[state.hovered_screenshot]
+    if current ~= hovered then highlight(current, "#1A80FF") end
+    highlight(hovered, "#FFFFFF")
 end
 
 -- Draws a handle on the seekbar using precomputed position and radius
@@ -3851,7 +3853,7 @@ local function render()
     end
 
     if state.hide_timer then state.hide_timer.timeout = math.huge end
-    if not state.keeponpause_active and not subtitle_menu then
+    if not state.keeponpause_active and not subtitle_menu and not state.hovered_screenshot then
         run_autohide("showtime", hide_osc, osc_areas)
     end
     run_autohide("wc_showtime", hide_wc, wc_areas)
@@ -4012,6 +4014,11 @@ mp.observe_property("user-data/javboss/screenshot-times", "native", function(_, 
 end)
 mp.observe_property("user-data/javboss/current-screenshot", "number", function(_, index)
     state.current_screenshot = index
+    request_tick()
+end)
+mp.observe_property("user-data/javboss/hovered-screenshot", "number", function(_, index)
+    state.hovered_screenshot = index and index > 0 and index or nil
+    if state.hovered_screenshot then show_osc() end
     request_tick()
 end)
 mp.observe_property("user-data/javboss/subtitle-editable", "bool", request_init_resize)

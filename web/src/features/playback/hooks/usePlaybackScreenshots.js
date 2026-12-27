@@ -21,12 +21,14 @@ export default function usePlaybackScreenshots(videoId, player) {
   const [revision, setRevision] = useState(0)
   const refresh = useCallback(() => setRevision((value) => value + 1), [])
   const [active, setActive] = useState(-1)
+  const [hoveredName, setHoveredName] = useState(null)
   const current = result?.videoId === videoId ? result : null
   const items = current?.items ?? empty
 
   useEffect(() => {
     if (!videoId) {
       setResult(null)
+      setHoveredName(null)
       return
     }
     let cancelled = false
@@ -90,6 +92,8 @@ export default function usePlaybackScreenshots(videoId, player) {
     player,
     items,
     active,
+    hoveredSecond: hoveredName ? items.find((item) => item.name === hoveredName)?.second : null,
+    setHoveredName,
     loading: !current,
     error: current?.error,
     refresh,
