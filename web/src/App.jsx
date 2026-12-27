@@ -857,7 +857,7 @@ export default function App() {
         resumePlayback={configFlag(config?.browser_player_resume_playback, true)}
         subtitleEnabled={configFlag(config?.subtitle_auto_download)}
         hotkeys={config?.player_hotkeys}
-        showHotkeyHint={configFlag(config?.browser_player_show_hotkey_hint, true)}
+        showHotkeyHint={configFlag(config?.browser_player_show_hotkey_hint_v2, true)}
         onClose={closePlayer}
       />
 

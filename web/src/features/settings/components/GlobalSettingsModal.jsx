@@ -868,7 +868,7 @@ export default function GlobalSettingsModal({
                     try {
                       await onSaveBrowserPlayerSettings?.({
                         browser_player_resume_playback: browserPlayerResumePlaybackInput,
-                        browser_player_show_hotkey_hint: browserPlayerShowHotkeyHintInput,
+                        browser_player_show_hotkey_hint_v2: browserPlayerShowHotkeyHintInput,
                       })
                       setBrowserPlayerSuccess(
                         zh('网页播放器设置保存成功', 'Web player settings saved')
@@ -1116,7 +1116,7 @@ export default function GlobalSettingsModal({
                         player_reuse_window: playerReuseWindowInput,
                         player_resume_playback: playerResumePlaybackInput,
                         player_volume: volume,
-                        player_show_hotkey_hint: playerShowHotkeyHintInput,
+                        player_show_hotkey_hint_v2: playerShowHotkeyHintInput,
                       })
                       setPlayerBasicSuccess(
                         zh('MPV播放器设置保存成功', 'MPV player settings saved')

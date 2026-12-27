@@ -20,7 +20,7 @@ const playerVolumeConfigKey = "player_volume"
 const playerOntopConfigKey = "player_ontop"
 const playerReuseWindowConfigKey = "player_reuse_window"
 const playerResumePlaybackConfigKey = "player_resume_playback"
-const playerShowHotkeyHintConfigKey = "player_show_hotkey_hint"
+const playerShowHotkeyHintConfigKey = "player_show_hotkey_hint_v2"
 
 const (
 	defaultWindowWidth  = 80

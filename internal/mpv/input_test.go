@@ -222,6 +222,17 @@ func TestBuildStartupHotkeyHintQuitsWhenReuseWindowDisabled(t *testing.T) {
 	}
 }
 
+func TestHotkeyHintIgnoresLegacyPreference(t *testing.T) {
+	previous := playerConfigProvider
+	defer SetPlayerConfigProvider(previous)
+	SetPlayerConfigProvider(func() (map[string]string, error) {
+		return map[string]string{"player_show_hotkey_hint": "false"}, nil
+	})
+	if show, err := loadConfiguredPlayerShowHotkeyHint(); err != nil || !show {
+		t.Fatalf("expected updated hint visible after upgrade, got %v, %v", show, err)
+	}
+}
+
 func TestHotkeyHintAvailableWhenInitiallyHidden(t *testing.T) {
 	store := openConfigTestDB(t)
 	if err := store.UpsertConfig(context.Background(), map[string]string{
