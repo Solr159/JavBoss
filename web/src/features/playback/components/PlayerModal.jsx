@@ -792,13 +792,23 @@ export default function PlayerModal({
               : loadingOverlay}
             {playbackError && player && !player.isDisposed()
               ? createPortal(
-                  <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-6">
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-sm">
                     <div
                       role="alert"
                       className="max-w-lg text-center text-sm leading-6 text-red-200"
                     >
                       {playbackError}
                     </div>
+                    {playlist.length > 1 && !panels.list && (
+                      <button
+                        type="button"
+                        aria-controls="browser-playlist"
+                        className="rounded-md !bg-white/15 px-4 py-2 font-medium hover:!bg-white/25"
+                        onClick={panels.toggleList}
+                      >
+                        {zh('展开播放列表', 'Open playlist')}
+                      </button>
+                    )}
                   </div>,
                   player.el()
                 )

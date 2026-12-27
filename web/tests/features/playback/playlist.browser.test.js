@@ -235,15 +235,21 @@ test(
     // A user gesture alone cannot authorize fullscreen from an inactive tab.
     const activated = await command('Page.bringToFront')
     assert.ok(!activated.error, JSON.stringify(activated))
-    const fullscreen = await command('Runtime.evaluate', {
-      expression: "document.querySelector('.video-js').requestFullscreen()",
-      userGesture: true,
-      awaitPromise: true,
-      returnByValue: true,
-    })
-    assert.ok(!fullscreen.error && !fullscreen.result?.exceptionDetails, JSON.stringify(fullscreen))
-    await waitFor('document.fullscreenElement')
-    await waitFor('!document.querySelector("#browser-playlist")')
+    const enterFullscreen = async () => {
+      const fullscreen = await command('Runtime.evaluate', {
+        expression: "document.querySelector('.video-js').requestFullscreen()",
+        userGesture: true,
+        awaitPromise: true,
+        returnByValue: true,
+      })
+      assert.ok(
+        !fullscreen.error && !fullscreen.result?.exceptionDetails,
+        JSON.stringify(fullscreen)
+      )
+      await waitFor('document.fullscreenElement')
+      await waitFor('!document.querySelector("#browser-playlist")')
+    }
+    await enterFullscreen()
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'1'}))")
     await waitFor('document.fullscreenElement.querySelector("#browser-playlist")')
     await command('Target.closeTarget', { targetId: background.result.targetId })
@@ -360,10 +366,16 @@ test(
       sessionCount
     )
     // A failed switch must unload the previous video, not leave it playable under a new title.
-    await evaluate(`window.failStreams = true; ${playlist}.querySelectorAll('button')[2].click()`)
-    await waitFor(
-      `${activeTitle} === 'third.mp4' && document.querySelector('[role="alert"]')?.textContent === 'Missing media'`
-    )
+    await enterFullscreen()
+    await evaluate(`window.failStreams = true; ${player}.trigger('ended')`)
+    await waitFor(`document.querySelector('[role="alert"]')?.textContent === 'Missing media'`)
+    const openList = `document.fullscreenElement.querySelector('[role="alert"] + button')`
+    assert.equal(await evaluate(`${openList}?.textContent`), 'Open playlist')
+    await evaluate(`{
+      const rect = ${openList}.getBoundingClientRect()
+      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2).click()
+    }`)
+    await waitFor(`${activeTitle} === 'third.mp4' && !${openList}`)
     await assertInactivePlayer()
     await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {key:' '}))`)
     assert.equal(await evaluate(`${player}.paused()`), true)
@@ -373,6 +385,8 @@ test(
     )
     await evaluate(`window.failStreams = false; ${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
+    await evaluate('document.exitFullscreen()')
+    await waitFor(`!document.fullscreenElement && ${playlist}`)
     assert.equal(await evaluate(`${player} === window.previousPlayer`), true)
     assert.equal(
       await evaluate(`getComputedStyle(document.querySelector('.vjs-control-bar')).display`),
