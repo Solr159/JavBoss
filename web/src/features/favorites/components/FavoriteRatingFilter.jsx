@@ -217,7 +217,11 @@ export default function FavoriteRatingFilter({
             sx: {
               p: 0.75,
               mt: 0.75,
-              width: 112,
+              minWidth: 112,
+              width: 'max-content',
+              // Let the toolbar menu scroll before MUI shifts it over its trigger.
+              maxHeight: compact ? undefined : 'calc(100dvh - var(--topbar-height) - 16px)',
+              scrollbarWidth: 'thin',
               border: 1,
               borderColor: 'divider',
               borderRadius: 2.5,

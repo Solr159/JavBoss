@@ -9,6 +9,13 @@ test(
     const { origin, command, evaluate, waitFor, reloadPage } = await openBrowser(t, {
       cacheDir: 'node_modules/.vite-rating-test',
     })
+    // A short viewport forces the menu to scroll even on browsers with taller defaults.
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 780,
+      height: 437,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
     const heart = `document.querySelector('.favorite-rating-filter button[aria-pressed]')`
     const menu = `document.querySelector('[role="dialog"][aria-label="Select favorite ratings"]')`
@@ -59,7 +66,8 @@ test(
     await waitFor(`(() => {
       const control = document.querySelector('.favorite-rating-filter').getBoundingClientRect()
       const list = ${menu}.getBoundingClientRect()
-      return list.top >= control.bottom && Math.abs(list.left + list.width / 2 - control.left - control.width / 2) < 1
+      return list.top >= control.bottom && list.bottom <= innerHeight &&
+        Math.abs(list.left + list.width / 2 - control.left - control.width / 2) < 1
     })()`)
     assert.deepEqual(await evaluate(layout), before)
     assert.deepEqual(
