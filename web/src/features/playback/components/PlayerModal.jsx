@@ -7,6 +7,7 @@ import SubtitleOffsetSettings from '@/features/playback/components/SubtitleOffse
 import usePlayerPanels from '@/features/playback/hooks/usePlayerPanels'
 import usePlaybackScreenshots, {
   currentScreenshot,
+  previousScreenshot,
 } from '@/features/playback/hooks/usePlaybackScreenshots'
 import PlaybackScreenshots from '@/features/playback/components/PlaybackScreenshots'
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded'
@@ -60,6 +61,7 @@ export default function PlayerModal({
   playlist = [],
   currentIndex = 0,
   onSelectVideo,
+  onScreenshotDeleted,
   startTime = null,
   resumePlayback = true,
   subtitleEnabled = false,
@@ -174,6 +176,7 @@ export default function PlayerModal({
     const playback = activePlaybackRef.current
     try {
       await useStore.getState().deleteVideoScreenshot(video.id, item)
+      onScreenshotDeleted?.(video.id)
       if (activePlaybackRef.current === playback) shots.refresh()
     } catch {
       showNotice(playback, zh('删除截图失败', 'Failed to delete screenshot'))
@@ -185,7 +188,7 @@ export default function PlayerModal({
       [PLAYER_HOTKEY_ACTIONS.TOGGLE_PLAYLIST]: panels.toggleList,
       [PLAYER_HOTKEY_ACTIONS.TOGGLE_SCREENSHOTS]: panels.toggleShots,
       [PLAYER_HOTKEY_ACTIONS.PREVIOUS_SCREENSHOT]: () =>
-        seekShot(currentScreenshot(shots.items, player.currentTime()) - 1),
+        seekShot(previousScreenshot(shots.items, player.currentTime())),
       [PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT]: () =>
         seekShot(currentScreenshot(shots.items, player.currentTime()) + 1),
       Tab: () => setHotkeyHintVisible((visible) => !visible),
@@ -396,7 +399,8 @@ export default function PlayerModal({
         event.preventDefault()
         event.stopPropagation()
       }
-      const modified = event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+      const modified =
+        event.ctrlKey || event.altKey || event.metaKey || (event.shiftKey && key.length !== 1)
       if (configured) {
         const panelAction = panelActions.current[configured.action]
         if (panelAction && modified) return

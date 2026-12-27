@@ -116,7 +116,6 @@ export function normalizePlayerHotkey(entry) {
 
 export function normalizePlayerHotkeysList(entries) {
   if (!Array.isArray(entries)) return []
-  if (entries.length === 0) return cloneDefaultPlayerHotkeys()
   const normalized = []
   const seen = new Set()
   for (const entry of entries) {
@@ -124,18 +123,6 @@ export function normalizePlayerHotkeysList(entries) {
     if (!item || seen.has(item.key)) continue
     seen.add(item.key)
     normalized.push(item)
-  }
-  if (
-    !normalized.some((item) => item.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT) &&
-    !seen.has('e')
-  ) {
-    normalized.push({ key: 'e', action: PLAYER_HOTKEY_ACTIONS.SCREENSHOT, amount: 0 })
-  }
-  // Older configurations predate configurable panel shortcuts.
-  if (!normalized.some((item) => panelDefaults.some((panel) => panel.action === item.action))) {
-    for (const panel of panelDefaults) {
-      if (!seen.has(panel.key)) normalized.push({ ...panel })
-    }
   }
   return normalized
 }

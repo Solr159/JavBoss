@@ -9,6 +9,13 @@ export function currentScreenshot(items, second) {
   return items.findLastIndex((item) => Math.round(item.second * 1000) <= millis)
 }
 
+export function previousScreenshot(items, second) {
+  const current = currentScreenshot(items, second)
+  if (current < 0) return -1
+  const millis = Math.round(items[current].second * 1000)
+  return items.findLastIndex((item) => Math.round(item.second * 1000) < millis)
+}
+
 export default function usePlaybackScreenshots(videoId, player) {
   const [result, setResult] = useState(null)
   const [revision, setRevision] = useState(0)

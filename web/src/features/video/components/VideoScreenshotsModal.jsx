@@ -29,9 +29,10 @@ export function ScreenshotEmptyHint({ playerHotkeys }) {
     const screenshotHotkey = hotkeys.find(
       (item) => item.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
     )
-    return formatPlayerHotkeyKey(screenshotHotkey?.key || 'e')
+    return formatPlayerHotkeyKey(screenshotHotkey?.key)
   }, [playerHotkeys])
 
+  if (!screenshotKey) return zh('暂无截图。', 'No screenshots yet.')
   return zh(
     `暂无截图。使用 MPV播放器 或 网页播放器 播放时按 ${screenshotKey} 键截图，会显示在此处。`,
     `No screenshots yet. Press ${screenshotKey} while playing with the MPV player or web player to capture one, and it will appear here.`
@@ -44,6 +45,7 @@ export default function VideoScreenshotsModal({
   onClose,
   onPlayAtTime,
   allowSetCover = true,
+  refreshKey,
 }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
@@ -87,7 +89,7 @@ export default function VideoScreenshotsModal({
     return () => {
       cancelled = true
     }
-  }, [open, video?.id])
+  }, [open, video?.id, refreshKey])
 
   if (!open) return null
 

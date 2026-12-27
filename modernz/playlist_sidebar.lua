@@ -210,13 +210,17 @@ local function remove_images(keep)
     end
 end
 
+-- mpv rounds the frame timestamp to milliseconds in %wT filenames.
+local function milliseconds(time)
+    return math.floor(time * 1000 + 0.5)
+end
+
 local function sync_time(time)
-    -- mpv rounds the frame timestamp to milliseconds in %wT filenames.
-    local millis = math.floor(time * 1000 + 0.5)
+    local millis = milliseconds(time)
     local lo, hi = 0, #shots
     while lo < hi do
         local mid = math.ceil((lo + hi) / 2)
-        local stamp = math.floor(shots[mid].time * 1000 + 0.5)
+        local stamp = milliseconds(shots[mid].time)
         if stamp <= millis then lo = mid else hi = mid - 1 end
     end
     if active ~= lo then
@@ -227,6 +231,9 @@ end
 
 local function jump_screenshot(forward)
     local index = active + (forward and 1 or -1)
+    while not forward and index > 0 and milliseconds(shots[index].time) == milliseconds(shots[active].time) do
+        index = index - 1
+    end
     if not shots[index] then
         mp.osd_message(forward and "没有下一张截图" or "没有上一张截图")
         return

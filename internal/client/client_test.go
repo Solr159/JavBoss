@@ -308,7 +308,7 @@ func TestClientConfigKeepsPlayerSettingsLocal(t *testing.T) {
 	defer remote.Close()
 
 	client := newTestClient(t, remote.URL, func(string, mpv.PlayOptions) error { return nil })
-	request := httptest.NewRequest(http.MethodPatch, "http://127.0.0.1/config", strings.NewReader(`{"player_volume":88,"default_player":"mpv","video_page_size":50}`))
+	request := httptest.NewRequest(http.MethodPatch, "http://127.0.0.1/config", strings.NewReader(`{"player_hotkeys":[],"player_volume":88,"default_player":"mpv","video_page_size":50}`))
 	request.Header.Set("Cookie", "remote_session=secret")
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -321,7 +321,7 @@ func TestClientConfigKeepsPlayerSettingsLocal(t *testing.T) {
 	if err := json.NewDecoder(recorder.Body).Decode(&config); err != nil {
 		t.Fatalf("decode config: %v", err)
 	}
-	if config["player_volume"] != "88" || config["default_player"] != "mpv" || config["desktop_integration_enabled"] != "false" {
+	if config["player_hotkeys"] != "[]" || config["player_volume"] != "88" || config["default_player"] != "mpv" || config["desktop_integration_enabled"] != "false" {
 		t.Fatalf("merged config = %#v", config)
 	}
 	patch := <-remotePatches

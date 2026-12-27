@@ -398,6 +398,7 @@ func TestPanelHotkeys(t *testing.T) {
 	defer SetPlayerConfigProvider(previous)
 	for _, tc := range []struct {
 		name, raw               string
+		saved                   bool
 		bindings, hints, absent []string
 	}{
 		{
@@ -408,6 +409,16 @@ func TestPanelHotkeys(t *testing.T) {
 			absent:   []string{"1", "2", "3", "4"},
 		},
 		{
+			name: "saved without panels", saved: true,
+			raw:      `[{"key":"1","action":"seek","amount":10}]`,
+			bindings: []string{"1 no-osd seek 10 exact"},
+			absent:   []string{"1", "2", "3", "4"},
+		},
+		{
+			name: "saved empty", saved: true, raw: "[]",
+			absent: []string{"1", "2", "3", "4"},
+		},
+		{
 			name:     "legacy with numeric seek",
 			raw:      `[{"key":"1","action":"seek","amount":10}]`,
 			bindings: []string{"1 no-osd seek 10 exact", "2 script-binding playlist_sidebar/toggle-screenshots"},
@@ -416,7 +427,13 @@ func TestPanelHotkeys(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			SetPlayerConfigProvider(func() (map[string]string, error) { return map[string]string{playerHotkeysConfigKey: tc.raw}, nil })
+			SetPlayerConfigProvider(func() (map[string]string, error) {
+				cfg := map[string]string{playerHotkeysConfigKey: tc.raw}
+				if tc.saved {
+					cfg[PlayerHotkeysV2Key] = "true"
+				}
+				return cfg, nil
+			})
 			input, err := buildInputConfContent()
 			if err != nil {
 				t.Fatal(err)

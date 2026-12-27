@@ -12,6 +12,7 @@ import (
 	"javboss/internal/common/logging"
 )
 
+const PlayerHotkeysV2Key = "player_hotkeys_v2"
 const playerHotkeysConfigKey = "player_hotkeys"
 const playerWindowSizeConfigKey = "player_window_size"
 const playerWindowWidthConfigKey = "player_window_width"
@@ -279,6 +280,9 @@ func loadConfiguredHotkeys() ([]hotkeyConfig, error) {
 		return cloneDefaultHotkeys(), nil
 	}
 
+	if cfg[PlayerHotkeysV2Key] != "true" {
+		parsed = legacyHotkeys(parsed)
+	}
 	return normalizeHotkeys(parsed), nil
 }
 
@@ -288,12 +292,43 @@ func cloneDefaultHotkeys() []hotkeyConfig {
 	return items
 }
 
-func normalizeHotkeys(items []hotkeyConfig) []hotkeyConfig {
+// PrepareBrowserHotkeys upgrades old arrays in the response only. Both players
+// use the saved list verbatim once the user has edited the new actions.
+func PrepareBrowserHotkeys(cfg map[string]string) {
+	raw := cfg[playerHotkeysConfigKey]
+	if raw == "" || cfg[PlayerHotkeysV2Key] == "true" {
+		return
+	}
+	var items []hotkeyConfig
+	if json.Unmarshal([]byte(raw), &items) != nil {
+		return
+	}
+	if encoded, err := json.Marshal(legacyHotkeys(items)); err == nil {
+		cfg[playerHotkeysConfigKey] = string(encoded)
+	}
+}
+
+func legacyHotkeys(items []hotkeyConfig) []hotkeyConfig {
 	if len(items) == 0 {
 		return cloneDefaultHotkeys()
 	}
 
-	hasPanelHotkeys := false
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		if IsPanelHotkey(item.Action) {
+			return items
+		}
+		seen[normalizeHotkeyKey(item.Key)] = true
+	}
+	for _, panel := range panelDefaults {
+		if !seen[panel.Key] {
+			items = append(items, panel)
+		}
+	}
+	return items
+}
+
+func normalizeHotkeys(items []hotkeyConfig) []hotkeyConfig {
 	normalized := make([]hotkeyConfig, 0, len(items))
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
@@ -324,21 +359,11 @@ func normalizeHotkeys(items []hotkeyConfig) []hotkeyConfig {
 			continue
 		}
 		seen[key] = struct{}{}
-		hasPanelHotkeys = hasPanelHotkeys || IsPanelHotkey(action)
 		normalized = append(normalized, hotkeyConfig{
 			Key:    key,
 			Action: action,
 			Amount: item.Amount,
 		})
-	}
-
-	// Keep existing custom keys when upgrading configurations without panel actions.
-	if !hasPanelHotkeys {
-		for _, panel := range panelDefaults {
-			if _, used := seen[panel.Key]; !used {
-				normalized = append(normalized, panel)
-			}
-		}
 	}
 	return normalized
 }

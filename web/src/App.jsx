@@ -146,6 +146,7 @@ export default function App() {
     }))
   )
 
+  const [galleryRevision, setGalleryRevision] = useState(0)
   const [tagModalOpen, setTagModalOpen] = useState(false)
   const [tagModalApplyMode, setTagModalApplyMode] = useState('replace')
 
@@ -841,6 +842,7 @@ export default function App() {
       />
 
       <VideoScreenshotsModal
+        refreshKey={galleryRevision}
         video={screenshotsVideo}
         playerHotkeys={config?.player_hotkeys}
         allowSetCover={screenshotsAllowSetCover}
@@ -853,6 +855,9 @@ export default function App() {
         playlist={playerPlaylist}
         currentIndex={playerIndex}
         onSelectVideo={selectPlayerVideo}
+        onScreenshotDeleted={(id) => {
+          if (screenshotsVideo?.id === id) setGalleryRevision((value) => value + 1)
+        }}
         startTime={playerStartTime}
         resumePlayback={configFlag(config?.browser_player_resume_playback, true)}
         subtitleEnabled={configFlag(config?.subtitle_auto_download)}

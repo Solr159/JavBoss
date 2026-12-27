@@ -41,9 +41,9 @@ test(
     const divider = `document.querySelector('[data-playlist-resize]')`
     const width = () =>
       evaluate(`document.querySelector('#browser-playlist').getBoundingClientRect().width`)
-    const press = async (key) => {
-      await command('Input.dispatchKeyEvent', { type: 'keyDown', key })
-      await command('Input.dispatchKeyEvent', { type: 'keyUp', key })
+    const press = async (key, modifiers = 0) => {
+      await command('Input.dispatchKeyEvent', { type: 'keyDown', key, modifiers })
+      await command('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers })
     }
     await waitFor(`${player}?.readyState() > 0 && !document.querySelector('[data-player-loading]')`)
     await evaluate(`${player}.pause(); ${player}.volume(0.5); ${player}.currentTime(10)`)
@@ -201,13 +201,13 @@ test(
     await press('Escape')
     await waitFor(`!document.querySelector('.player-window')`)
     await evaluate(`window.playerHotkeys = [
-      {key:'j',action:'toggle-playlist'}, {key:'k',action:'toggle-screenshots'},
+      {key:'?',action:'toggle-playlist'}, {key:'j',action:'toggle-playlist'}, {key:'k',action:'toggle-screenshots'},
       {key:'n',action:'previous-screenshot'}, {key:'m',action:'next-screenshot'}
     ]`)
     await reopen()
     await evaluate(`${player}.pause(); ${player}.currentTime(0)`)
     await evaluate(
-      `window.shots.push({name:'mpv_00-00-20.jpg',url:'data:,'});window.dispatchEvent(new Event('focus'))`
+      `window.shots.push({name:'mpv_00-00-20.jpg',url:'data:,'},{name:'mpv_00-00-20.000.jpg',url:'data:,'});window.dispatchEvent(new Event('focus'))`
     )
     await press('1')
     await press('2')
@@ -219,10 +219,10 @@ test(
     assert.doesNotMatch(hint, /^[1-4][:：]/m)
     assert.equal(await evaluate(player + '.currentTime()'), 0)
     assert.equal(await evaluate('!' + grid), true)
-    await press('j')
+    await press('?', 8)
     await waitFor("!document.querySelector('#browser-playlist')")
     await press('k')
-    await waitFor(grid + "?.querySelectorAll('.player-shot').length===2")
+    await waitFor(grid + "?.querySelectorAll('.player-shot').length===3")
     await press('k')
     await waitFor('!' + grid)
     await press('m')
@@ -232,6 +232,18 @@ test(
     await press('n')
     await waitFor(player + '.currentTime()===9')
     assert.equal(await evaluate('!' + grid), true)
+    await press('Escape')
+    await waitFor(`!document.querySelector('.player-window')`)
+    await evaluate("window.playerHotkeys = [{key:'j',action:'seek',amount:5}]")
+    await reopen()
+    await evaluate(`${player}.pause(); ${player}.currentTime(0)`)
+    await press('1')
+    await press('2')
+    await press('4')
+    await press('j')
+    await waitFor(player + '.currentTime()===5')
+    assert.equal(await evaluate('!' + grid), true)
+    assert.equal(await evaluate("!!document.querySelector('#browser-playlist')"), true)
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )

@@ -57,7 +57,7 @@ const createRows = (items) =>
 export default function PlayerSettingsModal({ hotkeys, onSave }) {
   const seedRef = useRef(0)
   const newKeyRef = useRef(null)
-  const savedHotkeys = Array.isArray(hotkeys) && hotkeys.length ? hotkeys : DEFAULT_PLAYER_HOTKEYS
+  const savedHotkeys = Array.isArray(hotkeys) ? hotkeys : DEFAULT_PLAYER_HOTKEYS
   const [rows, setRows] = useState(() => createRows(savedHotkeys))
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
