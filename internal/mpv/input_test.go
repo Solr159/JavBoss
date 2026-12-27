@@ -191,8 +191,8 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 		"W：音量 +5%",
 		"空格：暂停/继续\nESC：停止播放并最小化\n1：展开/收起播放列表\n2：展开/收起视频截图\n\n" +
 			"E：截图\n3：跳转到上一张截图\n4：跳转到下一张截图\n右键点击截图：删除截图\n\n",
-		"TAB：显示/隐藏快捷键提示",
-		"你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示",
+		"TAB：显示/隐藏 此快捷键提示",
+		"您可在「设置 → 播放器 → MPV播放器」里关闭此信息的自动显示",
 	}
 	for _, line := range expected {
 		if !strings.Contains(content, line) {
@@ -249,7 +249,7 @@ func TestHotkeyHintAvailableWhenInitiallyHidden(t *testing.T) {
 	if show, err := loadConfiguredPlayerShowHotkeyHint(); err != nil || show {
 		t.Fatalf("expected hint hidden on startup, got %v, %v", show, err)
 	}
-	if !strings.Contains(content, "TAB：显示/隐藏快捷键提示") {
+	if !strings.Contains(content, "TAB：显示/隐藏 此快捷键提示") {
 		t.Fatalf("missing toggle hint: %q", content)
 	}
 }

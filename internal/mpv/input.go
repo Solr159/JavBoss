@@ -250,7 +250,7 @@ func buildStartupHotkeyHint() (string, error) {
 	addHints("previous-screenshot", "跳转到上一张截图")
 	addHints("next-screenshot", "跳转到下一张截图")
 	parts = append(parts, "右键点击截图：删除截图", "")
-	parts = append(parts, "TAB：显示/隐藏快捷键提示", "你可在「设置 → 播放器 → MPV播放器」里关闭此信息显示")
+	parts = append(parts, "TAB：显示/隐藏 此快捷键提示", "您可在「设置 → 播放器 → MPV播放器」里关闭此信息的自动显示")
 	return strings.Join(parts, "\n"), nil
 }
 

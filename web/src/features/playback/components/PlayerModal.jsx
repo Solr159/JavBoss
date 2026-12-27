@@ -125,9 +125,9 @@ export default function PlayerModal({
       ...hints(PLAYER_HOTKEY_ACTIONS.NEXT_SCREENSHOT),
       zh('右键点击截图：删除截图', 'Right-click a screenshot to delete it'),
       '',
-      zh('Tab：显示/隐藏快捷键提示', 'Tab: Toggle shortcut hints'),
+      zh('Tab：显示/隐藏 此快捷键提示', 'Tab: Toggle shortcut hints'),
       zh(
-        '你可在「设置 → 播放器 → 网页播放器」里关闭此信息显示',
+        '您可在「设置 → 播放器 → 网页播放器」里关闭此信息的自动显示',
         'You can hide this message under Settings → Player → Web Player.'
       )
     )

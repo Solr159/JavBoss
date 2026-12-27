@@ -828,8 +828,8 @@ export default function GlobalSettingsModal({
                 </label>
                 <p className="text-xs text-zinc-500 dark:text-ui-faint">
                   {zh(
-                    '在网页播放器打开视频时显示当前快捷键说明。',
-                    'Show the current shortcut guide when the web player opens a video.'
+                    '关闭后您仍可在播放时按下 Tab 显示/隐藏 此信息。',
+                    'When disabled, you can still press Tab during playback to show or hide this guide.'
                   )}
                 </p>
               </section>
@@ -1053,8 +1053,8 @@ export default function GlobalSettingsModal({
                   </label>
                   <p className="text-xs text-zinc-500 dark:text-ui-faint">
                     {zh(
-                      '在 mpv 打开视频时显示当前快捷键说明。',
-                      'Show the current shortcut guide when mpv opens a video.'
+                      '关闭后您仍可在播放时按下 Tab 显示/隐藏 此信息。',
+                      'When disabled, you can still press Tab during playback to show or hide this guide.'
                     )}
                   </p>
                 </section>
