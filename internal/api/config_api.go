@@ -137,8 +137,8 @@ func updateConfig(c *gin.Context) {
 		PlayerOntop               *bool                      `json:"player_ontop"`
 		PlayerReuseWindow         *bool                      `json:"player_reuse_window"`
 		PlayerResumePlayback      *bool                      `json:"player_resume_playback"`
-		PlayerShowHotkeyHint      *bool                      `json:"player_show_hotkey_hint"`
-		BrowserShowHotkeyHint     *bool                      `json:"browser_player_show_hotkey_hint"`
+		PlayerShowHotkeyHint      *bool                      `json:"player_show_hotkey_hint_v2"`
+		BrowserShowHotkeyHint     *bool                      `json:"browser_player_show_hotkey_hint_v2"`
 		PlayerHotkeys             []playerHotkeyPayload      `json:"player_hotkeys"`
 		WebHotkeys                []webHotkeyPayload         `json:"web_hotkeys"`
 		VideoWatchTimeIconMinutes *int                       `json:"video_watch_time_icon_minutes"`
@@ -499,13 +499,13 @@ func updateConfig(c *gin.Context) {
 		entries["player_resume_playback"] = strconv.FormatBool(*req.PlayerResumePlayback)
 	}
 	if req.PlayerShowHotkeyHint != nil {
-		entries["player_show_hotkey_hint"] = strconv.FormatBool(*req.PlayerShowHotkeyHint)
+		entries["player_show_hotkey_hint_v2"] = strconv.FormatBool(*req.PlayerShowHotkeyHint)
 	}
 	if req.BrowserResumePlayback != nil {
 		entries["browser_player_resume_playback"] = strconv.FormatBool(*req.BrowserResumePlayback)
 	}
 	if req.BrowserShowHotkeyHint != nil {
-		entries["browser_player_show_hotkey_hint"] = strconv.FormatBool(*req.BrowserShowHotkeyHint)
+		entries["browser_player_show_hotkey_hint_v2"] = strconv.FormatBool(*req.BrowserShowHotkeyHint)
 	}
 	if req.PlayerHotkeys != nil {
 		clean := make([]playerHotkeyPayload, 0, len(req.PlayerHotkeys))
@@ -528,11 +528,11 @@ func updateConfig(c *gin.Context) {
 				respondLocalizedError(c, http.StatusBadRequest, "播放器快捷键重复", "Duplicate player hotkeys")
 				return
 			}
-			if action != "seek" && action != "volume" && action != "screenshot" {
+			if action != "seek" && action != "volume" && action != "screenshot" && !mpv.IsPanelHotkey(action) {
 				respondLocalizedError(c, http.StatusBadRequest, "播放器快捷键动作无效", "Invalid player hotkey action")
 				return
 			}
-			if action != "screenshot" && item.Amount == 0 {
+			if (action == "seek" || action == "volume") && item.Amount == 0 {
 				respondLocalizedError(c, http.StatusBadRequest, "播放器快捷键数值不能为空", "Player hotkey amount is required")
 				return
 			}
@@ -734,7 +734,7 @@ func normalizeProxyHost(host string) (string, bool) {
 }
 
 func normalizedPlayerHotkeyAmount(action string, amount float64) float64 {
-	if action == "screenshot" {
+	if action == "screenshot" || mpv.IsPanelHotkey(action) {
 		return 0
 	}
 	return amount

@@ -1,9 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   changePlayerWindow,
   defaultPlayerWindow,
   fitPlayerWindow,
   isWindowGeometry,
+  windowLimits,
 } from '@/features/playback/windowGeometry'
 
 const STORAGE_KEY = 'javboss.player.window'
@@ -12,19 +13,56 @@ const getViewport = () => ({ width: window.innerWidth, height: window.innerHeigh
 function readGeometry() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (isWindowGeometry(saved)) return saved
+    if (isWindowGeometry(saved?.video)) return saved
+    if (isWindowGeometry(saved)) return { outer: saved }
   } catch {
     // Storage may be unavailable or contain an older, invalid value.
   }
-  return defaultPlayerWindow(getViewport())
+  return null
 }
 
-export default function usePlayerWindow(open) {
-  const [preferredRect, setPreferredRect] = useState(readGeometry)
-  const [viewport, setViewport] = useState(getViewport)
+function saveGeometry(video) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ video }))
+  } catch {
+    // Keep the in-memory position when the browser disables storage.
+  }
+}
+
+export default function usePlayerWindow(open, left, right, pendingShots) {
+  const saved = useMemo(() => (open ? readGeometry() : null), [open])
+  const [preferredRect, setPreferredRect] = useState(null)
+  const [currentViewport, setViewport] = useState(null)
+  const viewport = currentViewport ?? getViewport()
   const interactionRef = useRef(null)
   const latestRectRef = useRef(preferredRect)
-  const rect = fitPlayerWindow(preferredRect, viewport)
+  const initial = useMemo(() => {
+    if (saved?.video) return saved.video
+    const outer = saved?.outer ?? defaultPlayerWindow(viewport)
+    // Legacy windows included the playlist. Keep the default video size on wide screens.
+    const reserve = !saved && outer.x + outer.width + right > viewport.width ? right : 0
+    const width = Math.max(windowLimits(viewport).minWidth, outer.width - left - reserve)
+    // Allow panels to overflow once the video reaches its minimum width.
+    const offset = saved ? left : Math.min(left, outer.width - width)
+    return fitPlayerWindow({ ...outer, x: outer.x + offset, width }, viewport)
+  }, [saved, viewport, left, right])
+  const rect = fitPlayerWindow(preferredRect ?? initial, viewport)
+  useLayoutEffect(() => {
+    if (!open) {
+      setPreferredRect(null)
+      setViewport(null)
+    } else if (!preferredRect) {
+      saveGeometry(initial)
+      // Screenshots can arrive after the first paint. Keep fitting until then.
+      if (saved || !pendingShots) setPreferredRect(initial)
+    }
+  }, [open, preferredRect, saved, pendingShots, initial])
+
+  function resizePanel(side, delta, finished) {
+    const next = changePlayerWindow(rect, side === 'left' ? 'w' : 'e', delta, 0, viewport)
+    if (finished) saveGeometry(next)
+    else setPreferredRect(next)
+  }
 
   const finishInteraction = useCallback(() => {
     const interaction = interactionRef.current
@@ -33,11 +71,7 @@ export default function usePlayerWindow(open) {
     if (interaction.element.hasPointerCapture(interaction.pointerId)) {
       interaction.element.releasePointerCapture(interaction.pointerId)
     }
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(latestRectRef.current))
-    } catch {
-      // Keep the in-memory position when the browser disables storage.
-    }
+    saveGeometry(latestRectRef.current)
   }, [])
 
   useLayoutEffect(() => {
@@ -60,6 +94,7 @@ export default function usePlayerWindow(open) {
     if (event.button !== 0 || !event.isPrimary || interactionRef.current) return
     if (direction === 'move' && event.target.closest('button, a, input, select, textarea')) return
     event.preventDefault()
+    if (!preferredRect) setPreferredRect(rect)
     latestRectRef.current = rect
     interactionRef.current = {
       direction,
@@ -107,11 +142,16 @@ export default function usePlayerWindow(open) {
   }, [open, move, finish])
 
   return {
+    viewport,
+    // Keep the close button reachable when the screenshot panel extends past the viewport.
+    headerInset: Math.min(right, Math.max(0, rect.x + rect.width + right - viewport.width)),
+    keepRect: () => setPreferredRect(preferredRect ?? initial),
+    resizePanel,
     style: {
       position: 'absolute',
-      left: rect.x,
+      left: rect.x - left,
       top: rect.y,
-      width: rect.width,
+      width: rect.width + left + right,
       height: rect.height,
     },
     onMoveStart: (event) => startInteraction(event, 'move'),

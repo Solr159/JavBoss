@@ -215,13 +215,15 @@ test(
     await waitFor(`${activeTitle} === 'first.mp4' && ${ready}`)
     assert.deepEqual(await evaluate('window.playlistRequests'), [])
     assert.equal(await evaluate(`${playlist}.querySelectorAll('li').length`), 3)
-    assert.equal(
-      await evaluate(`document.querySelector('[aria-label="Previous video"]').disabled`),
-      true
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(document.querySelectorAll('.player-header button'), button => button.ariaLabel)`
+      ),
+      ['Close']
     )
     assert.equal(
       await evaluate(
-        `${playlist}.getBoundingClientRect().left > document.querySelector('.player-shell').getBoundingClientRect().left`
+        `${playlist}.getBoundingClientRect().left < document.querySelector('.player-shell').getBoundingClientRect().left`
       ),
       true
     )
@@ -233,14 +235,23 @@ test(
     // A user gesture alone cannot authorize fullscreen from an inactive tab.
     const activated = await command('Page.bringToFront')
     assert.ok(!activated.error, JSON.stringify(activated))
-    const fullscreen = await command('Runtime.evaluate', {
-      expression: "document.querySelector('.video-js').requestFullscreen()",
-      userGesture: true,
-      awaitPromise: true,
-      returnByValue: true,
-    })
-    assert.ok(!fullscreen.error && !fullscreen.result?.exceptionDetails, JSON.stringify(fullscreen))
-    await waitFor('document.fullscreenElement')
+    const enterFullscreen = async () => {
+      const fullscreen = await command('Runtime.evaluate', {
+        expression: "document.querySelector('.video-js').requestFullscreen()",
+        userGesture: true,
+        awaitPromise: true,
+        returnByValue: true,
+      })
+      assert.ok(
+        !fullscreen.error && !fullscreen.result?.exceptionDetails,
+        JSON.stringify(fullscreen)
+      )
+      await waitFor('document.fullscreenElement')
+      await waitFor('!document.querySelector("#browser-playlist")')
+    }
+    await enterFullscreen()
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'1'}))")
+    await waitFor('document.fullscreenElement.querySelector("#browser-playlist")')
     await command('Target.closeTarget', { targetId: background.result.targetId })
     const assertPlayerState = async () => {
       assert.deepEqual(
@@ -318,13 +329,9 @@ test(
         `window.sessionRequests.some(request=>request.method === 'PUT' && request.url.startsWith('/videos/1/playback-sessions/') && request.body.watched_ms > 0)`
       )
     )
-    assert.equal(
-      await evaluate(`document.querySelector('[aria-label="Next video"]').disabled`),
-      true
-    )
     await evaluate(`${player}.trigger('ended')`)
     assert.equal(await evaluate(activeTitle), 'third.mp4')
-    await evaluate(`document.querySelector('[aria-label="Previous video"]').click()`)
+    await evaluate(`${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
     await evaluate(`{
       const previousFetch = window.fetch;
@@ -359,10 +366,16 @@ test(
       sessionCount
     )
     // A failed switch must unload the previous video, not leave it playable under a new title.
-    await evaluate(`window.failStreams = true; ${playlist}.querySelectorAll('button')[2].click()`)
-    await waitFor(
-      `${activeTitle} === 'third.mp4' && document.querySelector('[role="alert"]')?.textContent === 'Missing media'`
-    )
+    await enterFullscreen()
+    await evaluate(`window.failStreams = true; ${player}.trigger('ended')`)
+    await waitFor(`document.querySelector('[role="alert"]')?.textContent === 'Missing media'`)
+    const openList = `document.fullscreenElement.querySelector('[role="alert"] + button')`
+    assert.equal(await evaluate(`${openList}?.textContent`), 'Open playlist')
+    await evaluate(`{
+      const rect = ${openList}.getBoundingClientRect()
+      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2).click()
+    }`)
+    await waitFor(`${activeTitle} === 'third.mp4' && !${openList}`)
     await assertInactivePlayer()
     await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {key:' '}))`)
     assert.equal(await evaluate(`${player}.paused()`), true)
@@ -372,14 +385,23 @@ test(
     )
     await evaluate(`window.failStreams = false; ${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
+    await evaluate('document.exitFullscreen()')
+    await waitFor(`!document.fullscreenElement && ${playlist}`)
     assert.equal(await evaluate(`${player} === window.previousPlayer`), true)
     assert.equal(
       await evaluate(`getComputedStyle(document.querySelector('.vjs-control-bar')).display`),
       'flex'
     )
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    assert.ok(
+      await evaluate(`(() => {
+        const subtitles = document.querySelector('.vjs-subs-caps-button').getBoundingClientRect()
+        const toggle = document.querySelector('.vjs-control-bar [aria-controls="browser-playlist"]').getBoundingClientRect()
+        return subtitles.width > 0 && toggle.left >= subtitles.right && toggle.left - subtitles.right < 8
+      })()`)
+    )
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`!${playlist}`)
-    await evaluate(`document.querySelector('button[aria-label="Playlist"]').click()`)
+    await evaluate(`document.querySelector('button[aria-controls="browser-playlist"]').click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4'`)
     await command('Emulation.setDeviceMetricsOverride', {
       width: 390,
@@ -421,9 +443,7 @@ test(
     await waitFor(
       `${playlist} && document.querySelector('[role="alert"]')?.textContent === 'Missing media'`
     )
-    await evaluate(
-      `window.failStreams = false; document.querySelector('[aria-label="Next video"]').click()`
-    )
+    await evaluate(`window.failStreams = false; ${playlist}.querySelectorAll('button')[1].click()`)
     await waitFor(`${activeTitle} === 'second-copy.mp4' && ${ready}`)
     await close()
 

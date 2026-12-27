@@ -1,7 +1,7 @@
 import SettingsTabs from '@/features/settings/components/SettingsTabs'
 import StudioRebuildSettings from '@/features/settings/components/StudioRebuildSettings'
 import SubtitleSettings from '@/features/settings/components/SubtitleSettings'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Switch } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -234,7 +234,7 @@ export default function GlobalSettingsModal({
     activeSection === 'directories' && serverOS === 'darwin' && !containerMode
   const checkTools = open && (activeSection === 'tools' || macOSDirectories)
 
-  const normalizedPlayerHotkeys = parsePlayerHotkeys(playerHotkeys)
+  const normalizedPlayerHotkeys = useMemo(() => parsePlayerHotkeys(playerHotkeys), [playerHotkeys])
   const ffmpegInstalledLabel =
     ffmpegStatus?.source === 'builtin' ? zh('已内置', 'Built in') : zh('已安装', 'Installed')
 
@@ -828,8 +828,8 @@ export default function GlobalSettingsModal({
                 </label>
                 <p className="text-xs text-zinc-500 dark:text-ui-faint">
                   {zh(
-                    '在网页播放器打开视频时显示当前快捷键说明。',
-                    'Show the current shortcut guide when the web player opens a video.'
+                    '关闭后您仍可在播放时按下 Tab 显示/隐藏 此信息。',
+                    'When disabled, you can still press Tab during playback to show or hide this guide.'
                   )}
                 </p>
               </section>
@@ -868,7 +868,7 @@ export default function GlobalSettingsModal({
                     try {
                       await onSaveBrowserPlayerSettings?.({
                         browser_player_resume_playback: browserPlayerResumePlaybackInput,
-                        browser_player_show_hotkey_hint: browserPlayerShowHotkeyHintInput,
+                        browser_player_show_hotkey_hint_v2: browserPlayerShowHotkeyHintInput,
                       })
                       setBrowserPlayerSuccess(
                         zh('网页播放器设置保存成功', 'Web player settings saved')
@@ -1053,8 +1053,8 @@ export default function GlobalSettingsModal({
                   </label>
                   <p className="text-xs text-zinc-500 dark:text-ui-faint">
                     {zh(
-                      '在 mpv 打开视频时显示当前快捷键说明。',
-                      'Show the current shortcut guide when mpv opens a video.'
+                      '关闭后您仍可在播放时按下 Tab 显示/隐藏 此信息。',
+                      'When disabled, you can still press Tab during playback to show or hide this guide.'
                     )}
                   </p>
                 </section>
@@ -1116,7 +1116,7 @@ export default function GlobalSettingsModal({
                         player_reuse_window: playerReuseWindowInput,
                         player_resume_playback: playerResumePlaybackInput,
                         player_volume: volume,
-                        player_show_hotkey_hint: playerShowHotkeyHintInput,
+                        player_show_hotkey_hint_v2: playerShowHotkeyHintInput,
                       })
                       setPlayerBasicSuccess(
                         zh('MPV播放器设置保存成功', 'MPV player settings saved')
@@ -1135,20 +1135,7 @@ export default function GlobalSettingsModal({
               </div>
             </div>
           ) : (
-            <>
-              <div className="mb-4">
-                <h4 className="text-sm font-semibold text-zinc-800 dark:text-ui-text">
-                  {zh('快捷键', 'Shortcuts')}
-                </h4>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-ui-faint">
-                  {zh(
-                    '正数表示增加，负数表示减少。`Space` 和 `Escape` 仍固定用于播放/暂停和关闭播放器。',
-                    'Positive numbers increase, negative numbers decrease. `Space` and `Escape` remain reserved for play/pause and close.'
-                  )}
-                </p>
-              </div>
-              <PlayerSettingsModal hotkeys={normalizedPlayerHotkeys} onSave={onSavePlayerHotkeys} />
-            </>
+            <PlayerSettingsModal hotkeys={normalizedPlayerHotkeys} onSave={onSavePlayerHotkeys} />
           )}
         </section>
         {currentPlayerTab === 'basic' && (

@@ -24,7 +24,9 @@ test(
     const colors = () =>
       evaluate(`['.player-window', '.player-header', '.player-playlist', '.vjs-control-bar',
         '.vjs-playback-rate .vjs-menu-content', '.video-js'].map(selector => {
-          const style = getComputedStyle(document.querySelector(selector));
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const style = getComputedStyle(element);
           return [style.color, style.backgroundColor];
         })`)
     for (const mode of ['light', 'dark', 'light']) {
@@ -72,7 +74,7 @@ test(
     assert.equal((await colors())[3][0], 'rgb(241, 245, 249)')
     assert.deepEqual((await colors())[4], ['rgb(241, 245, 249)', 'rgb(28, 36, 50)'])
     await evaluate('document.exitFullscreen()')
-    await waitFor(`!document.fullscreenElement`)
+    await waitFor(`!document.fullscreenElement && document.querySelector('.player-playlist')`)
     assert.deepEqual((await colors())[3], ['rgb(241, 245, 249)', 'rgb(8, 11, 17)'])
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }

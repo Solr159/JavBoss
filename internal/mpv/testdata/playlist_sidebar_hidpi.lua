@@ -555,7 +555,7 @@ local function run_tests()
     toggle("toggle-playlist", true, false)
     single:change("input-bindings", {
         {key = "s", cmd = "screenshot", is_weak = true},
-        {key = "e", cmd = "screenshot", is_weak = false},
+        {key = "e", cmd = "script-message-to playlist_sidebar take-screenshot", is_weak = false},
     })
     toggle("toggle-screenshots", true, true)
     assert(single.overlay.data:find("按 e 键截图", 1, true))

@@ -2,33 +2,17 @@ import { useEffect, useRef } from 'react'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import { getVideoDisplayName } from '@/utils/display'
 import { zh } from '@/utils/i18n'
-import usePlaylistResize from '@/features/playback/hooks/usePlaylistResize'
+import PanelDivider from '@/features/playback/components/PanelDivider'
 
-export default function PlaybackPlaylist({ items, currentIndex, onSelect }) {
+export default function PlaybackPlaylist({ items, currentIndex, onSelect, resize }) {
   const activeRef = useRef(null)
-  const resize = usePlaylistResize()
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' })
   }, [currentIndex, items])
 
   return (
     <>
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={zh('调整播放列表宽度', 'Resize playlist')}
-        aria-controls="browser-playlist"
-        data-playlist-resize
-        title={zh('左右拖动调整播放列表宽度', 'Drag left or right to resize the playlist')}
-        className={`group flex w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center hover:bg-white/5 ${resize.dragging ? 'bg-white/5' : ''}`}
-        {...resize.separatorProps}
-      >
-        <span
-          className={`h-8 w-0.5 rounded-full group-hover:bg-sky-400 ${resize.dragging ? 'bg-sky-400' : 'bg-slate-700'}`}
-        />
-      </div>
       <aside
-        ref={resize.panelRef}
         style={{ width: resize.width }}
         id="browser-playlist"
         aria-label={zh('播放列表', 'Playlist')}
@@ -71,6 +55,7 @@ export default function PlaybackPlaylist({ items, currentIndex, onSelect }) {
           })}
         </ol>
       </aside>
+      <PanelDivider resize={resize} playlist />
     </>
   )
 }

@@ -9,25 +9,28 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"javboss/internal/mpv/hotkeymigration"
 )
 
 const localSettingsFilename = "client-settings.json"
 
 var localPlayerConfigKeys = map[string]struct{}{
-	"default_player":          {},
-	"player_hotkeys":          {},
-	"player_ontop":            {},
-	"player_resume_playback":  {},
-	"player_reuse_window":     {},
-	"player_show_hotkey_hint": {},
-	"player_volume":           {},
-	"player_window_height":    {},
-	"player_window_size":      {},
-	"player_window_width":     {},
+	"default_player":             {},
+	"player_hotkeys":             {},
+	"player_ontop":               {},
+	"player_resume_playback":     {},
+	"player_reuse_window":        {},
+	"player_show_hotkey_hint_v2": {},
+	"player_volume":              {},
+	"player_window_height":       {},
+	"player_window_size":         {},
+	"player_window_width":        {},
 }
 
 type localSettings struct {
-	Player map[string]string `json:"player"`
+	Version int               `json:"version"`
+	Player  map[string]string `json:"player"`
 }
 
 type settingsStore struct {
@@ -46,6 +49,7 @@ func loadSettingsStore(baseDir string) (*settingsStore, error) {
 	data, err := os.ReadFile(store.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			store.data.Version = 1
 			return store, nil
 		}
 		return nil, fmt.Errorf("read client settings: %w", err)
@@ -58,6 +62,16 @@ func loadSettingsStore(baseDir string) (*settingsStore, error) {
 	}
 	if store.data.Player["default_player"] == "" {
 		store.data.Player["default_player"] = "mpv"
+	}
+	if store.data.Version < 1 {
+		player := store.data.Player
+		if raw, ok := player["player_hotkeys"]; ok {
+			player["player_hotkeys"] = hotkeymigration.AddPanelBindings(raw)
+		}
+		store.data.Version = 1
+		if err := store.save(); err != nil {
+			return nil, fmt.Errorf("migrate client settings: %w", err)
+		}
 	}
 	return store, nil
 }
@@ -81,6 +95,10 @@ func (s *settingsStore) updatePlayer(entries map[string]string) error {
 	for key, value := range entries {
 		s.data.Player[key] = value
 	}
+	return s.save()
+}
+
+func (s *settingsStore) save() error {
 	data, err := json.MarshalIndent(s.data, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode client settings: %w", err)
@@ -136,7 +154,7 @@ func normalizeLocalPlayerSetting(key string, raw json.RawMessage) (string, error
 			return "", errors.New("player volume must be between 0 and 130")
 		}
 		return strconv.Itoa(value), nil
-	case "player_ontop", "player_resume_playback", "player_reuse_window", "player_show_hotkey_hint":
+	case "player_ontop", "player_resume_playback", "player_reuse_window", "player_show_hotkey_hint_v2":
 		var value bool
 		if err := json.Unmarshal(raw, &value); err != nil {
 			return "", errors.New("player boolean setting is invalid")

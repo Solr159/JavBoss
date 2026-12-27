@@ -118,7 +118,7 @@ if hint_text and hint_text ~= "" then
         hint.res_y = 720
         hint.res_x = math.floor(width * 720 / height + 0.5)
         local left = mp.get_property_number("video-margin-ratio-left", 0)
-        hint.data = string.format("{\\an7\\pos(%d,14)\\fn%s\\fs24\\bord1.5\\shad0\\q2}%s",
+        hint.data = string.format("{\\an7\\pos(%d,14)\\fn%s\\fs22\\bord1.5\\shad0\\q2}%s",
             math.floor(left * hint.res_x) + 16, sidebar_font, text)
         hint:update()
     end
@@ -210,13 +210,17 @@ local function remove_images(keep)
     end
 end
 
+-- mpv rounds the frame timestamp to milliseconds in %wT filenames.
+local function milliseconds(time)
+    return math.floor(time * 1000 + 0.5)
+end
+
 local function sync_time(time)
-    -- mpv rounds the frame timestamp to milliseconds in %wT filenames.
-    local millis = math.floor(time * 1000 + 0.5)
+    local millis = milliseconds(time)
     local lo, hi = 0, #shots
     while lo < hi do
         local mid = math.ceil((lo + hi) / 2)
-        local stamp = math.floor(shots[mid].time * 1000 + 0.5)
+        local stamp = milliseconds(shots[mid].time)
         if stamp <= millis then lo = mid else hi = mid - 1 end
     end
     if active ~= lo then
@@ -227,6 +231,9 @@ end
 
 local function jump_screenshot(forward)
     local index = active + (forward and 1 or -1)
+    while not forward and index > 0 and milliseconds(shots[index].time) == milliseconds(shots[active].time) do
+        index = index - 1
+    end
     if not shots[index] then
         mp.osd_message(forward and "没有下一张截图" or "没有上一张截图")
         return
@@ -890,10 +897,36 @@ mp.register_event("start-file", function()
     request_render()
 end)
 
+local shot_notice = mp.create_osd_overlay("ass-events")
+local shot_notice_timer
+mp.register_script_message("take-screenshot", function(mode)
+    mp.command_native_async({"no-osd", "screenshot", mode or "subtitles"}, function(success, _, err)
+        if not success then
+            shot_notice:remove()
+            mp.osd_message("截图失败")
+            mp.msg.error(err)
+            return
+        end
+        local width, height = mp.get_osd_size()
+        if not height or height <= 0 or not width or width <= 0 then return end
+        shot_notice.res_y = 720
+        shot_notice.res_x = math.floor(width * 720 / height + 0.5)
+        local left = mp.get_property_number("video-margin-ratio-left", 0)
+        local margins = mp.get_property_native("user-data/osc/margins", {})
+        local bottom = math.max(margins.b or 0, mp.get_property_number("video-margin-ratio-bottom", 0))
+        shot_notice.data = string.format("{\\an1\\pos(%d,%d)\\fn%s\\fs24\\bord1.5\\shad0}截图成功",
+            math.floor(left * shot_notice.res_x) + 16, math.floor((1 - bottom) * 720) - 14, sidebar_font)
+        shot_notice:update()
+        if shot_notice_timer then shot_notice_timer:kill() end
+        shot_notice_timer = mp.add_timeout(mp.get_property_number("osd-duration", 1000) / 1000,
+            function() shot_notice:remove() end)
+    end)
+end)
+
 mp.observe_property("input-bindings", "native", function(_, bindings)
     local hint = "使用截图快捷键添加"
     for _, binding in ipairs(bindings or {}) do
-        if binding.cmd == "screenshot" and binding.is_weak == false then
+        if binding.cmd == "script-message-to playlist_sidebar take-screenshot" and binding.is_weak == false then
             hint = "按 " .. binding.key .. " 键截图"
             break
         end

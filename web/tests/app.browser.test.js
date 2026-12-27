@@ -92,3 +92,49 @@ test(
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )
+
+test(
+  'deleting a screenshot in playback refreshes the gallery that started it',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await waitFor(`window.requests?.some(r => r.url.startsWith('/videos?'))`)
+    await evaluate(`{
+      const fallback = window.fetch
+      let items = [{name:'mpv_00-00-01.jpg',url:'data:,',is_cover:true}]
+      window.fetch = async (input, init = {}) => {
+        const { pathname } = new URL(input, location.origin)
+        if (pathname === '/videos') return Response.json({items:[{id:1,filename:'Clip.mp4',location_id:11,path:'Clip.mp4',directory:{path:'/videos'}}],total:1})
+        if (pathname === '/videos/1/screenshots') return Response.json({items})
+        if (init.method === 'DELETE' && pathname.includes('/screenshots/')) {
+          items = []
+          return Response.json({})
+        }
+        if (pathname.endsWith('/streams')) return Response.json({location_id:11,preferred_kind:'direct',sources:[{kind:'direct',src:'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',mime_type:'audio/wav'}]})
+        return fallback(input, init)
+      }
+      window.testStore.setState(state=>({config:{...state.config, default_player:'browser'}}))
+      window.testStore.getState().loadVideos({force:true})
+    }`)
+    const gallery = `document.querySelector('[aria-label="View screenshots"]')`
+    const play = `document.querySelector('button[aria-label="Play from here"]')`
+    const shot = `document.querySelector('#browser-screenshots .player-shot')`
+    await waitFor(gallery)
+    await evaluate(`${gallery}.click()`)
+    await waitFor(play)
+    await evaluate(`${play}.click()`)
+    await waitFor(`document.querySelector('.player-shell')`)
+    await waitFor(shot)
+    await evaluate(
+      `${shot}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`
+    )
+    await waitFor(`!${shot}`)
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`)
+    await waitFor(
+      `!document.querySelector('.player-shell') && document.body.innerText.includes('No screenshots yet.')`
+    )
+    assert.equal(await evaluate(`Boolean(${play})`), false)
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)

@@ -1,3 +1,4 @@
+import { screenshotTime } from '@/features/video/screenshotTime'
 import Tooltip from '@/shared/ui/Tooltip'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import VideoThumbnail from '@/features/video/components/VideoThumbnail'
@@ -28,9 +29,10 @@ export function ScreenshotEmptyHint({ playerHotkeys }) {
     const screenshotHotkey = hotkeys.find(
       (item) => item.action === PLAYER_HOTKEY_ACTIONS.SCREENSHOT
     )
-    return formatPlayerHotkeyKey(screenshotHotkey?.key || 'e')
+    return formatPlayerHotkeyKey(screenshotHotkey?.key)
   }, [playerHotkeys])
 
+  if (!screenshotKey) return zh('暂无截图。', 'No screenshots yet.')
   return zh(
     `暂无截图。使用 MPV播放器 或 网页播放器 播放时按 ${screenshotKey} 键截图，会显示在此处。`,
     `No screenshots yet. Press ${screenshotKey} while playing with the MPV player or web player to capture one, and it will appear here.`
@@ -43,6 +45,7 @@ export default function VideoScreenshotsModal({
   onClose,
   onPlayAtTime,
   allowSetCover = true,
+  refreshKey,
 }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
@@ -86,32 +89,9 @@ export default function VideoScreenshotsModal({
     return () => {
       cancelled = true
     }
-  }, [open, video?.id])
+  }, [open, video?.id, refreshKey])
 
   if (!open) return null
-
-  const formatScreenshotName = (name) => {
-    const stem = String(name || '')
-      .replace(/\.[^.]+$/, '')
-      .replace(/^mpv_/, '')
-    const match = stem.match(/^(\d{2})-(\d{2})-(\d{2})(\.\d+)?$/)
-    if (!match) return stem || name
-    return `${match[1]}:${match[2]}:${match[3]}`
-  }
-
-  const screenshotStartTime = (name) => {
-    const stem = String(name || '')
-      .replace(/\.[^.]+$/, '')
-      .replace(/^mpv_/, '')
-    const match = stem.match(/^(\d{2})-(\d{2})-(\d{2})(\.\d+)?$/)
-    if (!match) return null
-    return (
-      Number.parseInt(match[1], 10) * 3600 +
-      Number.parseInt(match[2], 10) * 60 +
-      Number.parseInt(match[3], 10) +
-      Number.parseFloat(match[4] || '0')
-    )
-  }
 
   const handleDeleteScreenshot = async (item) => {
     if (!video?.id || !item?.name || deletingName) return
@@ -242,8 +222,7 @@ export default function VideoScreenshotsModal({
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((item) => {
-              const displayName = formatScreenshotName(item.name)
-              const startTime = screenshotStartTime(item.name)
+              const { label: displayName, second: startTime } = screenshotTime(item.name)
               return (
                 <div
                   key={item.name}
