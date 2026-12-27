@@ -1318,9 +1318,45 @@ end
 local function begin_draw_layer(element, elem_ass, color, anim_override)
     elem_ass:draw_stop()
     elem_ass:merge(element.style_ass)
-    ass_append_alpha(elem_ass, element.layout.alpha, 0, nil, anim_override)
+    ass_append_alpha(elem_ass, element.layout.alpha, 0, element.name == "persistent_seekbar", anim_override)
     elem_ass:append("{\\blur0\\bord0\\1c&H" .. osc_color_convert(color) .. "&}")
     elem_ass:merge(element.static_ass)
+end
+
+local function draw_screenshot_markers(element, elem_ass)
+    local times = state.screenshot_times
+    if not times or #times == 0 then
+        element.screenshot_ticks = nil
+        return
+    end
+    local duration = mp.get_property_number("duration", 0)
+    if duration <= 0 then return end
+
+    local center = element.layout.geometry.h / 2
+    -- Layout changes replace the slider. Reuse its tick drawing between frames.
+    local ticks = element.screenshot_ticks
+    if not ticks or ticks.times ~= times or ticks.duration ~= duration then
+        ticks = {times = times, duration = duration, ass = assdraw.ass_new()}
+        for index, time in ipairs(times) do
+            if time > duration then break end
+            if time ~= times[index + 1] then
+                local x = get_slider_ele_pos_for(element, time / duration * 100)
+                ticks.ass:rect_cw(x - 1, center - 4.5, x + 1, center + 4.5)
+            end
+        end
+        element.screenshot_ticks = ticks
+    end
+    begin_draw_layer(element, elem_ass, "#FFFFFF")
+    elem_ass:merge(ticks.ass)
+
+    -- Keep the selected marker visible even when it coincides with the handle.
+    local current = times[state.current_screenshot]
+    if current and current <= duration then
+        local x = get_slider_ele_pos_for(element, current / duration * 100)
+        elem_ass:round_rect_cw(x - 3, center - 7, x + 3, center + 7, 2)
+        begin_draw_layer(element, elem_ass, "#1A80FF")
+        elem_ass:round_rect_cw(x - 2, center - 6, x + 2, center + 6, 1)
+    end
 end
 
 -- Draws a handle on the seekbar using precomputed position and radius
@@ -1645,6 +1681,7 @@ local function render_elements(master_ass, osc_vis, wc_vis)
                 draw_seekbar_progress(element, elem_ass)
                 draw_seekbar_ranges(element, elem_ass, handle_x, handle_radius)
                 draw_seekbar_handle(element, elem_ass, handle_x, handle_radius, anim_override, is_active) -- draw handle on top of progress
+                if element.name == "seekbar" then draw_screenshot_markers(element, elem_ass) end
 
                 elem_ass:draw_stop()
 
@@ -1873,6 +1910,7 @@ local function render_persistent_progress(master_ass)
         if user_opts.persistent_buffer then
             draw_seekbar_ranges(element, elem_ass, xp, 0, nil, true)
         end
+        draw_screenshot_markers(element, elem_ass)
 
         elem_ass:draw_stop()
         master_ass:merge(elem_ass)
@@ -3968,6 +4006,14 @@ observe_cached("playlist-count", request_init)
 observe_cached("playlist-pos", request_init)
 mp.observe_property("user-data/javboss/playlist-sidebar-width", "number", request_init_resize)
 mp.observe_property("user-data/javboss/screenshot-sidebar-width", "number", request_init_resize)
+mp.observe_property("user-data/javboss/screenshot-times", "native", function(_, times)
+    state.screenshot_times = times
+    request_tick()
+end)
+mp.observe_property("user-data/javboss/current-screenshot", "number", function(_, index)
+    state.current_screenshot = index
+    request_tick()
+end)
 mp.observe_property("user-data/javboss/subtitle-editable", "bool", request_init_resize)
 mp.observe_property("user-data/javboss/subtitle-menu-items", "native", request_init_resize)
 observe_cached("chapter-list", function ()

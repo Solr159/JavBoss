@@ -225,6 +225,7 @@ local function sync_time(time)
     end
     if active ~= lo then
         active = lo
+        mp.set_property_number("user-data/javboss/current-screenshot", active)
         if shots_open and sidebar_visible then request_render() end
     end
 end
@@ -874,6 +875,9 @@ mp.register_script_message("javboss-shots", function(id, version, data)
     cells = {}
     revision, requested = version, nil
     shots, thumbnails = utils.parse_json(data) or {}, {}
+    local times = {}
+    for index, shot in ipairs(shots) do times[index] = shot.time end
+    mp.set_property_native("user-data/javboss/screenshot-times", times)
     sync_time(mp.get_property_number("time-pos", 0))
     request_render()
 end)
@@ -893,6 +897,8 @@ mp.register_event("start-file", function()
     shots, thumbnails, revision, requested = {}, {}, nil, nil
     cells = {}
     first, active, following, hovered_shot = 1, 0, true, nil
+    mp.set_property_native("user-data/javboss/screenshot-times", {})
+    mp.set_property_number("user-data/javboss/current-screenshot", active)
     remove_images(0)
     request_render()
 end)

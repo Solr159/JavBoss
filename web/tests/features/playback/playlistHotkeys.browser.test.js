@@ -100,6 +100,18 @@ test(
       window.dispatchEvent(new Event('focus'))
     `)
     await waitFor(grid + ".querySelectorAll('.player-shot').length===3")
+    const markers = "document.querySelectorAll('.vjs-progress-holder .player-shot-marker')"
+    const currentMarker = "document.querySelector('.player-shot-marker[data-current]')"
+    await waitFor(`${markers}.length === 3 && ${markers}[1] === ${currentMarker}`)
+    assert.deepEqual(
+      await evaluate(`Array.from(${markers}, marker => {
+        const bar = marker.parentElement.getBoundingClientRect()
+        const rect = marker.getBoundingClientRect()
+        return Math.round((rect.x + rect.width / 2 - bar.x) / bar.width * ${player}.duration())
+      })`),
+      [9, 20, 40]
+    )
+    assert.equal(await evaluate(`getComputedStyle(${currentMarker}).pointerEvents`), 'none')
     assert.ok(
       await evaluate(`(()=>{
       const shots = ${grid}.querySelectorAll('.player-shot')
@@ -113,6 +125,7 @@ test(
       window.dispatchEvent(new Event('focus'))
     `)
     await waitFor(grid + ".querySelectorAll('.player-shot').length===43")
+    assert.equal(await evaluate(`${markers}.length`), 4, 'ignore screenshots beyond the duration')
     assert.ok(
       await evaluate(`(() => {
         const list = ${grid}.querySelector('.player-shot-grid')
@@ -135,6 +148,7 @@ test(
     await evaluate(`${firstShot}.focus(); ${firstShot}.click()`)
     await waitFor(player + '.currentTime()===9')
     await waitFor(`${firstShot}.matches('[aria-current]')`)
+    await waitFor(`${markers}[0] === ${currentMarker}`)
     await press('x')
     await waitFor(player + '.currentTime()===14')
     assert.ok(await evaluate(`${firstShot}.matches('[aria-current]')`))
@@ -147,6 +161,9 @@ test(
     assert.equal(await evaluate('window.shots[0].name'), 'mpv_00-00-09.000.jpg')
     await press('2')
     await waitFor('!' + grid)
+    assert.equal(await evaluate(`${markers}.length`), 1)
+    await evaluate(player + '.currentTime(0)')
+    await waitFor(`!${currentMarker} && ${markers}.length === 1`)
     await evaluate(
       "document.querySelector('.vjs-control-bar [aria-controls=browser-screenshots]').click()"
     )
@@ -229,6 +246,7 @@ test(
     await waitFor(player + '.currentTime()===9')
     await press('m')
     await waitFor(player + '.currentTime()===20')
+    await waitFor(`${markers}.length === 2 && ${markers}[1] === ${currentMarker}`)
     await press('n')
     await waitFor(player + '.currentTime()===9')
     assert.equal(await evaluate('!' + grid), true)

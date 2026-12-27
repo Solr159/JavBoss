@@ -1,6 +1,39 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { zh } from '@/utils/i18n'
 import PanelDivider from '@/features/playback/components/PanelDivider'
+
+export function ScreenshotMarkers({ shots }) {
+  const { player, items, active } = shots
+  const [duration, setDuration] = useState(() => player.duration())
+  useEffect(() => {
+    const events = ['loadstart', 'loadedmetadata', 'durationchange']
+    const update = () => setDuration(player.duration())
+    update()
+    player.on(events, update)
+    return () => {
+      if (!player.isDisposed()) player.off(events, update)
+    }
+  }, [player])
+
+  if (!Number.isFinite(duration) || duration <= 0) return null
+  const seekBar = player.getChild('controlBar').getChild('progressControl').getChild('seekBar')
+  // The sidebar selects the last screenshot when several share a timestamp.
+  return createPortal(
+    items.map(({ name, second }, index) =>
+      second <= duration && second !== items[index + 1]?.second ? (
+        <span
+          key={name}
+          aria-hidden="true"
+          className="player-shot-marker"
+          data-current={index === active || undefined}
+          style={{ left: `${(second / duration) * 100}%` }}
+        />
+      ) : null
+    ),
+    seekBar.el()
+  )
+}
 
 export default function PlaybackScreenshots({ shots, resize, captureKey, onSeek, onDelete }) {
   const { items, active, loading, error, refresh } = shots
