@@ -7,6 +7,7 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
 import { fetchJavFilterPresets } from '@/features/jav/api'
 import { resolveJavPresets, snapshotJavFilters } from '@/features/jav/filterPresets'
+import JavFilterPresetChips from '@/features/jav/components/JavFilterPresetChips'
 import JavFilterPresetDialog from '@/features/jav/components/JavFilterPresetDialog'
 import { useStore } from '@/store'
 import { getErrorMessage } from '@/utils/errors'
@@ -52,7 +53,7 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
   }
 
   return (
-    <div className="flex max-h-[75dvh] w-[24rem] max-w-[calc(100vw-2rem)] flex-col text-sm">
+    <div className="flex max-h-[75dvh] flex-col text-sm">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2 dark:border-ui-border">
         <h2 className="font-semibold">{title}</h2>
         <Button
@@ -80,7 +81,8 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
       ) : (
         <ul className="min-h-0 overflow-y-auto p-1.5">
           {presets.map((preset) => {
-            const { id, displayName, query, active, summary, missing, supported } = preset
+            const { id, name, displayName, query, active, labels, summary, missing, supported } =
+              preset
             const warning = !supported
               ? zh('当前版本不支持此喜爱度组合', 'Unsupported rating set')
               : missing.length
@@ -88,24 +90,23 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
                 : ''
             const content = (
               <>
-                <span className="flex items-center gap-1 font-medium">
-                  <span className="truncate">{displayName}</span>
-                  {active && <CheckRoundedIcon sx={{ fontSize: 17 }} color="primary" />}
+                <span className="min-w-0 flex-1 space-y-1.5">
+                  {(name || !query) && (
+                    <span className="block truncate font-semibold">{displayName}</span>
+                  )}
+                  {supported && <JavFilterPresetChips labels={labels} active={active} />}
+                  {warning && (
+                    <span className="block truncate text-[11px] text-amber-700 dark:text-amber-300">
+                      {warning}
+                    </span>
+                  )}
                 </span>
-                {summary && (
-                  <span className="block truncate text-xs text-slate-500 dark:text-ui-secondary">
-                    {summary}
-                  </span>
-                )}
-                {warning && (
-                  <span className="block truncate text-xs text-amber-700 dark:text-amber-300">
-                    {warning}
-                  </span>
-                )}
+                {active && <CheckRoundedIcon sx={{ fontSize: 16 }} color="primary" />}
               </>
             )
             const rowProps = {
-              className: 'min-w-0 flex-1 space-y-1 rounded-lg px-3 py-2.5 text-left',
+              className:
+                'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs',
               title: [displayName, summary, warning].filter(Boolean).join('\n'),
             }
             return (
@@ -165,6 +166,7 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
         </p>
       )}
       <Menu
+        slotProps={{ list: { dense: true, sx: { '& .MuiMenuItem-root': { fontSize: 12 } } } }}
         open={Boolean(menu)}
         anchorEl={menu?.anchor}
         onClose={() => setMenu(null)}
@@ -227,7 +229,13 @@ export default function JavFilterPresetMenu({ onApply, ...props }) {
             id,
             role: 'dialog',
             'aria-label': title,
-            sx: { mt: 1, borderRadius: 3, border: '1px solid', borderColor: 'divider' },
+            sx: {
+              width: '24rem',
+              mt: 1,
+              borderRadius: 3,
+              border: '1px solid',
+              borderColor: 'divider',
+            },
           },
         }}
       >

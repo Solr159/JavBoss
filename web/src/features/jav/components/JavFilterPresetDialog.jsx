@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, TextField } from '@mui/material'
 import { deleteJavFilterPreset, saveJavFilterPreset } from '@/features/jav/api'
+import JavFilterPresetChips from '@/features/jav/components/JavFilterPresetChips'
 import AppModal from '@/shared/ui/AppModal'
 import { getErrorMessage } from '@/utils/errors'
 import { zh } from '@/utils/i18n'
@@ -72,7 +73,7 @@ export default function JavFilterPresetDialog({
         <TextField
           size="small"
           label={zh('名称（选填）', 'Name (optional)')}
-          helperText={zh('留空时显示筛选条件摘要。', 'Leave blank to show the filter summary.')}
+          helperText={zh('留空时只显示筛选条件。', 'Leave blank to show only the filters.')}
           value={name}
           disabled={busy}
           onChange={(event) => setName(event.target.value)}
@@ -98,18 +99,7 @@ export default function JavFilterPresetDialog({
       {action === 'apply' && (
         <p className="text-amber-700 dark:text-amber-300">{preset.missing.join(' · ')}</p>
       )}
-      {action !== 'delete' && action !== 'rename' && (
-        <div className="flex flex-wrap gap-1.5">
-          {labels.map((label, index) => (
-            <span
-              key={index}
-              className="max-w-full break-words rounded-md bg-slate-100 px-2 py-1 text-xs dark:bg-ui-muted"
-            >
-              {label}
-            </span>
-          ))}
-        </div>
-      )}
+      {action !== 'delete' && action !== 'rename' && <JavFilterPresetChips labels={labels} />}
       {error && (
         <p role="alert" className="text-red-600 dark:text-red-400">
           {error}

@@ -10,7 +10,7 @@ test(
       cacheDir: 'node_modules/.vite-filter-presets-test',
     })
     await command('Emulation.setDeviceMetricsOverride', {
-      width: 1440,
+      width: 375,
       height: 900,
       deviceScaleFactor: 1,
       mobile: false,
@@ -67,17 +67,21 @@ test(
     await click('Saved filters')
     await click('Save current')
     await click('Save')
-    const summary = 'Search: first · Favorite rating: 4–5'
-    await waitFor(`panel()?.querySelector('a')?.textContent === '${summary}'`)
+    const labels = ['Search: first', 'Favorite rating: 4–5']
+    const chips = `[...panel().querySelectorAll('a span[title]')].map(el => el.textContent)`
+    await waitFor(`panel()?.querySelector('a')`)
+    assert.deepEqual(await evaluate(chips), labels)
+    assert.equal(await evaluate('panel().scrollWidth <= panel().clientWidth'), true)
     assert.equal(await evaluate('saved[0].name'), '')
     assert.equal(await evaluate('location.href'), original)
     assert.equal(await evaluate(`${search}.value`), 'draft')
     assert.equal(await evaluate('saved[0].filters.search'), 'first')
     assert.deepEqual(await evaluate('saved[0].filters.favorite_ratings'), [4, 4.5, 5])
     assert.equal(await evaluate('panel().querySelector("a").ariaCurrent'), 'true')
-    await manage(summary, 'Rename')
+    await manage(labels.join(' · '), 'Rename')
     await waitFor('document.querySelector("form[role=dialog] input")?.value === ""')
     await saveName('New name')
+    assert.deepEqual(await evaluate(chips), labels)
     await evaluate(
       `testStore.getState().updateQuery({javSearchTerm:'second',javTags:[11],javFavoriteRatingEnabled:false,javRandomSeed:42})`
     )
