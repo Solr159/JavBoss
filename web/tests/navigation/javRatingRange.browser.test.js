@@ -11,7 +11,7 @@ test(
     })
     await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
     const heart = `document.querySelector('.favorite-rating-filter button[aria-pressed]')`
-    const menu = `document.querySelector('[role="menu"][aria-label="Select favorite ratings"]')`
+    const menu = `document.querySelector('[role="dialog"][aria-label="Select favorite ratings"]')`
     const options = `[...document.querySelectorAll('[role="menuitemcheckbox"]')]`
     const selected = `${options}.filter(item => item.ariaChecked === 'true').map(item => item.textContent.trim())`
     const ratings = `new URLSearchParams(location.search).get('favorite_ratings')`
@@ -68,15 +68,49 @@ test(
     )
     const action = (label) =>
       evaluate(
-        `[...${menu}.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === '${label}').click()`
+        `[...${menu}.querySelectorAll('button')].find(item => item.textContent.trim() === '${label}').click()`
       )
     await action('Select all')
     await waitFor(`${ratings} === '${all}' && ${selected}.length === 10`)
     await action('Clear')
     await waitFor(`${ratings} === null && ${selected}.length === 0`)
+    const thumb = (bound) => `${menu}.querySelector('input[aria-label="${bound} favorite rating"]')`
+    const position = (bound) =>
+      evaluate(`(() => {
+        const rect = ${thumb(bound)}.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      })()`)
+    const mouse = (type, point) =>
+      command('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
+    const low = await position('Minimum')
+    const high = await position('Maximum')
+    const four = { ...low, x: low.x + ((high.x - low.x) * 7) / 9 }
+    await mouse('mousePressed', low)
+    await mouse('mouseMoved', four)
+    await waitFor(`${selected}.join(',') === '5,4.5,4'`)
+    assert.equal(await evaluate(ratings), null)
+    await mouse('mouseReleased', four)
+    await waitFor(`${ratings} === '4,4.5,5'`)
+    await evaluate(`${thumb('Maximum')}.focus()`)
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'ArrowLeft',
+      windowsVirtualKeyCode: 37,
+    })
+    await command('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'ArrowLeft',
+      windowsVirtualKeyCode: 37,
+    })
+    await waitFor(`${ratings} === '4,4.5'`)
+    await action('Clear')
+    await waitFor(`${ratings} === null`)
     await toggle(5, true)
     await toggle(0.5, true)
     await waitFor(`${ratings} === '0.5,5'`)
+    await mouse('mousePressed', low)
+    await mouse('mouseReleased', low)
+    assert.deepEqual(await evaluate(selected), ['5', '0.5'])
     await closeMenu()
     assert.equal(await evaluate(`${heart}.getAttribute('aria-pressed')`), 'true')
     await reloadPage()

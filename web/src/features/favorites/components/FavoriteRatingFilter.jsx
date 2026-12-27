@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { Divider, Menu, MenuItem } from '@mui/material'
+import { useId, useRef, useState } from 'react'
+import { Button, Divider, MenuItem, MenuList, Popover, Slider } from '@mui/material'
 import CheckBoxRoundedIcon from '@mui/icons-material/CheckBoxRounded'
 import CheckBoxOutlineBlankRoundedIcon from '@mui/icons-material/CheckBoxOutlineBlankRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
@@ -11,7 +11,9 @@ import { zh } from '@/utils/i18n'
 const descendingRatings = [...JAV_FAVORITE_RATINGS].reverse()
 
 const actionStyle = {
+  minWidth: 0,
   minHeight: 24,
+  textTransform: 'none',
   px: 0.625,
   py: 0,
   borderRadius: 1.25,
@@ -25,6 +27,115 @@ const actionStyle = {
   '&:hover': { bgcolor: 'var(--theme-blue-surface, #eff6ff)' },
 }
 
+function RatingOptions({ ratings, onChange }) {
+  const [draft, setDraft] = useState(null)
+  // MUI also commits a thumb click without movement. Keep disjoint selections intact.
+  const rangeChanged = useRef(false)
+  const range = draft ?? [ratings[0] ?? 0.5, ratings.at(-1) ?? 5]
+  const selected = draft ? ratingsInRange(draft) : ratings
+  const continuous = selected.length === (range[1] - range[0]) * 2 + 1
+
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <Button
+          disabled={ratings.length === JAV_FAVORITE_RATINGS.length}
+          onClick={() => onChange(JAV_FAVORITE_RATINGS)}
+          sx={actionStyle}
+        >
+          {zh('全选', 'Select all')}
+        </Button>
+        <Button disabled={!ratings.length} onClick={() => onChange([])} sx={actionStyle}>
+          {zh('清空', 'Clear')}
+        </Button>
+      </div>
+      <div className="flex items-center px-2.5">
+        <Slider
+          value={range}
+          min={0.5}
+          max={5}
+          step={0.5}
+          shiftStep={0.5}
+          track={continuous ? 'normal' : false}
+          getAriaLabel={(index) =>
+            index === 0
+              ? zh('最低喜爱度', 'Minimum favorite rating')
+              : zh('最高喜爱度', 'Maximum favorite rating')
+          }
+          onChange={(_, next) => {
+            rangeChanged.current = true
+            setDraft(next)
+          }}
+          onChangeCommitted={(_, next) => {
+            if (!rangeChanged.current) return
+            rangeChanged.current = false
+            setDraft(null)
+            onChange(ratingsInRange(next))
+          }}
+          sx={{
+            height: 3,
+            py: 1.5,
+            '& .MuiSlider-thumb': {
+              width: 10,
+              height: 10,
+              border: '2px solid currentColor',
+              bgcolor: selected.length ? 'currentColor' : 'background.paper',
+            },
+            '& .MuiSlider-thumb::after': { width: 16, height: 16 },
+          }}
+        />
+      </div>
+      <Divider className="!mx-1 !mb-1" />
+      <MenuList
+        aria-label={zh('喜爱度分值', 'Favorite rating values')}
+        dense
+        disablePadding
+        sx={{ display: 'grid', rowGap: 0.25 }}
+      >
+        {descendingRatings.map((rating) => {
+          const checked = selected.includes(rating)
+          return (
+            <MenuItem
+              key={rating}
+              role="menuitemcheckbox"
+              aria-checked={checked}
+              selected={checked}
+              onClick={() =>
+                onChange(
+                  JAV_FAVORITE_RATINGS.filter((value) =>
+                    value === rating ? !checked : ratings.includes(value)
+                  )
+                )
+              }
+              sx={{
+                px: 1,
+                gap: 1.5,
+                minHeight: 30,
+                borderRadius: 1.5,
+                color: checked ? 'var(--theme-blue-text, #1d4ed8)' : 'text.secondary',
+                fontSize: 13,
+                fontWeight: 500,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {checked ? (
+                <CheckBoxRoundedIcon color="primary" sx={{ fontSize: 17 }} />
+              ) : (
+                <CheckBoxOutlineBlankRoundedIcon sx={{ fontSize: 17, color: 'text.disabled' }} />
+              )}
+              {rating}
+            </MenuItem>
+          )
+        })}
+      </MenuList>
+    </>
+  )
+}
+
+function ratingsInRange([min, max]) {
+  return JAV_FAVORITE_RATINGS.filter((value) => value >= min && value <= max)
+}
+
 export default function FavoriteRatingFilter({
   disabled = false,
   ratings,
@@ -34,7 +145,6 @@ export default function FavoriteRatingFilter({
   const [anchor, setAnchor] = useState(null)
   const menuId = useId()
   const active = ratings.length > 0
-  const allSelected = ratings.length === JAV_FAVORITE_RATINGS.length
   const toggleLabel = active
     ? zh('清除喜爱度筛选', 'Clear favorite rating filter')
     : zh('筛选喜爱度 0.5–5', 'Filter by favorite rating 0.5–5')
@@ -66,23 +176,26 @@ export default function FavoriteRatingFilter({
         disabled={disabled}
         title={menuLabel}
         aria-label={menuLabel}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-controls={anchor ? menuId : undefined}
         aria-expanded={Boolean(anchor)}
       >
         <ExpandMoreRoundedIcon fontSize="small" />
       </button>
-      <Menu
+      <Popover
         anchorEl={anchor}
         open={Boolean(anchor)}
         onClose={() => setAnchor(null)}
         disableScrollLock
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         transformOrigin={{ vertical: 'top', horizontal: 'center' }}
-        variant="menu"
         slotProps={{
           paper: {
+            id: menuId,
+            role: 'dialog',
+            'aria-label': menuLabel,
             sx: {
+              p: 0.75,
               mt: 0.75,
               width: 112,
               border: 1,
@@ -91,66 +204,10 @@ export default function FavoriteRatingFilter({
               boxShadow: '0 6px 20px rgba(15, 23, 42, 0.14)',
             },
           },
-          list: {
-            id: menuId,
-            'aria-label': menuLabel,
-            dense: true,
-            sx: { display: 'grid', gridTemplateColumns: '1fr 1fr', rowGap: 0.25, p: 0.75 },
-          },
         }}
       >
-        <MenuItem
-          disabled={allSelected}
-          onClick={() => onChange(JAV_FAVORITE_RATINGS)}
-          sx={{ ...actionStyle, justifySelf: 'start' }}
-        >
-          {zh('全选', 'Select all')}
-        </MenuItem>
-        <MenuItem
-          disabled={!active}
-          onClick={() => onChange([])}
-          sx={{ ...actionStyle, justifySelf: 'end' }}
-        >
-          {zh('清空', 'Clear')}
-        </MenuItem>
-        <Divider component="li" className="col-span-2 !mx-1 !my-0.5" />
-        {descendingRatings.map((rating) => {
-          const checked = ratings.includes(rating)
-          return (
-            <MenuItem
-              key={rating}
-              role="menuitemcheckbox"
-              aria-checked={checked}
-              selected={checked}
-              onClick={() =>
-                onChange(
-                  JAV_FAVORITE_RATINGS.filter((value) =>
-                    value === rating ? !checked : ratings.includes(value)
-                  )
-                )
-              }
-              sx={{
-                gridColumn: '1 / -1',
-                px: 1,
-                gap: 1.5,
-                minHeight: 30,
-                borderRadius: 1.5,
-                color: checked ? 'var(--theme-blue-text, #1d4ed8)' : 'text.secondary',
-                fontSize: 13,
-                fontWeight: 500,
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              {checked ? (
-                <CheckBoxRoundedIcon color="primary" sx={{ fontSize: 17 }} />
-              ) : (
-                <CheckBoxOutlineBlankRoundedIcon sx={{ fontSize: 17, color: 'text.disabled' }} />
-              )}
-              {rating}
-            </MenuItem>
-          )
-        })}
-      </Menu>
+        <RatingOptions ratings={ratings} onChange={onChange} />
+      </Popover>
     </div>
   )
 }
