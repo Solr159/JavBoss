@@ -245,6 +245,13 @@
   background: white;
 }
 
+/* Raise only the playhead so the played track stays behind the markers. */
+.player-shell .vjs-play-progress::before,
+.player-shell .vjs-play-progress .vjs-svg-icon {
+  z-index: 4;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 85%));
+}
+
 .player-shell .vjs-mouse-display {
   /* Keep hover and click coordinates relative to the same seek-bar elements. */
   pointer-events: none;
