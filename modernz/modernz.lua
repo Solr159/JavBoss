@@ -318,6 +318,14 @@ local icon_themes = {
     material = { prefix = "material_" },
 }
 
+-- The icon font lacks a photo library glyph. ASS p3 uses four units per pixel.
+local photo_library = "{\\p3}m 17 0 l 51 0 b 54 0 56 2 56 5 l 56 40 b 56 43 54 45 51 45 "
+    .. "l 17 45 b 14 45 12 43 12 40 l 12 5 b 12 2 14 0 17 0 "
+    .. "m 19 39 l 47 39 b 49 39 50 38 49 37 l 40 26 b 40 25 39 25 38 26 "
+    .. "l 31 35 26 29 b 26 28 25 28 24 29 l 19 37 b 18 38 19 39 19 39 "
+    .. "m 0 14 b 0 10 5 10 5 14 l 5 47 b 5 49 7 51 9 51 l 42 51 "
+    .. "b 46 51 46 56 42 56 l 5 56 b 2 56 0 54 0 51{\\p0}"
+
 local function build_icons(theme_name, style)
     local theme = icon_themes[theme_name] or icon_themes["fluent"]
     local p = theme.prefix
@@ -366,9 +374,7 @@ local function build_icons(theme_name, style)
         shuffle_on      = o("shuffle_on"),
         shuffle_off     = o("shuffle"),
         screenshot      = o("photo_camera"),
-        -- Four thumbnails, distinct from the camera used to capture a frame.
-        screenshot_panel = "{\\p1}m 0 0 l 8 0 8 6 0 6 m 10 0 l 18 0 18 6 10 6 "
-            .. "m 0 8 l 8 8 8 14 0 14 m 10 8 l 18 8 18 14 10 14{\\p0}",
+        screenshot_panel = photo_library,
         ontop_on        = o("pip"),
         ontop_off       = o("pip_exit"),
         info            = o("info"),
@@ -3252,8 +3258,7 @@ local function osc_init()
     -- Screenshot sidebar
     ne = new_element("screenshot_panel", "button")
     ne.content = icons.screenshot_panel
-    ne.selected = right > 0
-    ne.tooltipF = (ne.selected and "收起视频截图" or "展开视频截图") .. panel_shortcut(user_opts.screenshot_panel_mbtn_left_command)
+    ne.tooltipF = (right > 0 and "收起视频截图" or "展开视频截图") .. panel_shortcut(user_opts.screenshot_panel_mbtn_left_command)
     bind_buttons("screenshot_panel")
 
     --shuffle
