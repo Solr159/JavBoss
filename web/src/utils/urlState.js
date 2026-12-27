@@ -2,6 +2,7 @@ import {
   createDefaultIdolProfileFilters,
   IDOL_PROFILE_FILTER_DEFINITIONS,
   UNKNOWN_SERIES_ID,
+  JAV_FAVORITE_RATINGS,
   normalizeIdolProfileFilters,
   normalizeIdolSort,
   normalizeJavSort,
@@ -49,12 +50,16 @@ const parseJavPrefix = (raw) => {
   return /^[A-Z0-9]+$/.test(value) ? value : ''
 }
 
-const parseFavoriteRating = (raw) => {
-  const value = Number(String(raw || '').trim())
-  if (!Number.isFinite(value) || value < 0.5 || value > 5 || !Number.isInteger(value * 2)) {
-    return null
+function parseFavoriteRatings(sp) {
+  if (sp.has('favorite_ratings')) {
+    const ratings = sp.get('favorite_ratings').split(',').map(Number)
+    return JAV_FAVORITE_RATINGS.filter((rating) => ratings.includes(rating))
   }
-  return value
+  // Expand ranges from older links into the same set used by new queries.
+  const min = Number(sp.get('favorite_rating_min'))
+  const max = Number(sp.get('favorite_rating_max'))
+  if (!JAV_FAVORITE_RATINGS.includes(min) || !JAV_FAVORITE_RATINGS.includes(max)) return []
+  return JAV_FAVORITE_RATINGS.filter((rating) => rating >= min && rating <= max)
 }
 
 const parseIdolProfileFilters = (sp) => {
@@ -119,13 +124,6 @@ export const parseUrlState = (searchString = window.location.search, options = {
   const rawJavTempSort = (sp.get('temp_sort') || '').trim()
   const javTempSort =
     javTab === 'idol' ? normalizeIdolSort(rawJavTempSort, '') : normalizeJavSort(rawJavTempSort, '')
-  const favoriteRatingMin = parseFavoriteRating(sp.get('favorite_rating_min'))
-  const favoriteRatingMax = parseFavoriteRating(sp.get('favorite_rating_max'))
-  const favoriteRatingEnabled =
-    favoriteRatingMin !== null &&
-    favoriteRatingMax !== null &&
-    favoriteRatingMin <= favoriteRatingMax
-
   const jav = {
     tab: javTab,
     page: parseIntSafe(sp.get('page'), 1),
@@ -143,9 +141,7 @@ export const parseUrlState = (searchString = window.location.search, options = {
     soloOnly: sp.get('solo') === '1',
     actorCounts: normalizeJavActorCounts((sp.get('actor_counts') || '').split(',')),
     movieType: movieTypeForTab(javTab, sp.get('movie_type')),
-    favoriteRatingEnabled,
-    favoriteRatingMin: favoriteRatingEnabled ? favoriteRatingMin : 0.5,
-    favoriteRatingMax: favoriteRatingEnabled ? favoriteRatingMax : 5,
+    favoriteRatings: javTab === 'list' ? parseFavoriteRatings(sp) : [],
     favoriteGroupId: parsePositiveInt(sp.get('favorite_group_id')),
     idolFavoriteGroupId: parsePositiveInt(sp.get('favorite_group_id')),
     idolProfileFilters:
@@ -202,9 +198,8 @@ export const buildUrlFromState = (state, basePath = window.location.pathname) =>
     } else if (state.jav.tab === 'list' && state.jav.soloOnly) {
       sp.set('solo', '1')
     }
-    if (state.jav.tab === 'list' && state.jav.favoriteRatingEnabled) {
-      sp.set('favorite_rating_min', String(state.jav.favoriteRatingMin))
-      sp.set('favorite_rating_max', String(state.jav.favoriteRatingMax))
+    if (state.jav.tab === 'list' && state.jav.favoriteRatings?.length) {
+      sp.set('favorite_ratings', state.jav.favoriteRatings.join(','))
     }
     if (
       (state.jav.tab === 'list' ||

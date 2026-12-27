@@ -61,7 +61,7 @@ test('saved filters round-trip query constraints independently of browsing state
   assert.equal(resolveJavPresets(list, {}, filters)[0].query, null)
 })
 
-test('empty ratings, full range, single values and unsupported disjoint sets remain distinct', async (t) => {
+test('empty ratings, full range, single values and disjoint sets remain distinct', async (t) => {
   const [{ snapshotJavFilters, resolveJavPresets }, { defaultJavListQuery }] = await loadModules(
     t,
     ['features/jav/filterPresets.js', 'navigation/queryState.js']
@@ -75,19 +75,16 @@ test('empty ratings, full range, single values and unsupported disjoint sets rem
       empty
     )[0]
   assert.deepEqual(empty.favorite_ratings, [])
-  assert.equal(resolve(empty).query.favoriteRatingEnabled, false)
-  for (const ratings of [[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5], [3.5, 4, 4.5], [5]]) {
+  assert.deepEqual(resolve(empty).query.favoriteRatings, [])
+  for (const ratings of [[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5], [3.5, 4, 4.5], [5], [3, 5]]) {
     const filters = snapshotJavFilters({
       ...query,
-      favoriteRatingEnabled: true,
-      favoriteRatingMin: ratings[0],
-      favoriteRatingMax: ratings.at(-1),
+      favoriteRatings: ratings,
     })
     assert.deepEqual(filters.favorite_ratings, ratings)
     const preset = resolve(filters)
     assert.equal(preset.active, false)
-    assert.equal(preset.query.favoriteRatingEnabled, true)
+    assert.deepEqual(preset.query.favoriteRatings, ratings)
     assert.deepEqual(snapshotJavFilters(preset.query), filters)
   }
-  assert.equal(resolve({ ...empty, favorite_ratings: [3, 5] }).query, null)
 })

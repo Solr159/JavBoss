@@ -112,9 +112,7 @@ export default function useLibraryFilters({
           javSoloOnly: false,
           javActorCounts: [],
           javMovieType: '',
-          javFavoriteRatingEnabled: false,
-          javFavoriteRatingMin: 0.5,
-          javFavoriteRatingMax: 5,
+          javFavoriteRatings: [],
           idolFavoriteGroupId: null,
           javTags: clean,
           javSearchTerm: '',
@@ -235,24 +233,8 @@ export default function useLibraryFilters({
     [saveScrollBeforeUrlStateChange]
   )
 
-  const handleFavoriteRatingEnabledChange = useCallback(
-    (enabled) => {
-      updateJavFilters({ javFavoriteRatingEnabled: Boolean(enabled) })
-    },
-    [updateJavFilters]
-  )
-
-  const handleFavoriteRatingRangeChange = useCallback(
-    (range) => {
-      if (!Array.isArray(range) || range.length !== 2) return
-      const min = Number(range[0])
-      const max = Number(range[1])
-      if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return
-      updateJavFilters({
-        javFavoriteRatingMin: min,
-        javFavoriteRatingMax: max,
-      })
-    },
+  const handleFavoriteRatingsChange = useCallback(
+    (ratings) => updateJavFilters({ javFavoriteRatings: ratings }),
     [updateJavFilters]
   )
 
@@ -366,9 +348,7 @@ export default function useLibraryFilters({
         javSoloOnly: false,
         javActorCounts: [],
         javMovieType: '',
-        javFavoriteRatingEnabled: false,
-        javFavoriteRatingMin: 0.5,
-        javFavoriteRatingMax: 5,
+        javFavoriteRatings: [],
         javRandomMode: false,
         javRandomSeed: null,
       })
@@ -467,18 +447,6 @@ export default function useLibraryFilters({
       const nextPrefix = String(query?.prefix || '')
         .trim()
         .toUpperCase()
-      const nextFavoriteRatingEnabled = Boolean(query?.favoriteRatingEnabled)
-      const normalizeFavoriteRating = (value, fallback) => {
-        const parsed = Number(value)
-        if (!Number.isFinite(parsed)) return fallback
-        return Math.min(5, Math.max(0.5, Math.round(parsed * 2) / 2))
-      }
-      let nextFavoriteRatingMin = normalizeFavoriteRating(query?.favoriteRatingMin, 0.5)
-      let nextFavoriteRatingMax = normalizeFavoriteRating(query?.favoriteRatingMax, 5)
-      if (nextFavoriteRatingMin > nextFavoriteRatingMax) {
-        nextFavoriteRatingMin = 0.5
-        nextFavoriteRatingMax = 5
-      }
       saveScrollBeforeUrlStateChange()
       useStore.getState().updateQuery({
         viewMode: 'jav',
@@ -497,9 +465,7 @@ export default function useLibraryFilters({
         javSoloOnly: false,
         javActorCounts: normalizeJavActorCounts(query?.actorCounts),
         javMovieType: normalizeJavMovieType(query?.movieType),
-        javFavoriteRatingEnabled: nextFavoriteRatingEnabled,
-        javFavoriteRatingMin: nextFavoriteRatingMin,
-        javFavoriteRatingMax: nextFavoriteRatingMax,
+        javFavoriteRatings: query?.favoriteRatings ?? [],
         idolFavoriteGroupId: null,
         javPage: 1,
         idolPage: 1,
@@ -521,8 +487,7 @@ export default function useLibraryFilters({
     javSearchHref,
     handleJavRandomClick,
     handleVideoRandomClick,
-    handleFavoriteRatingEnabledChange,
-    handleFavoriteRatingRangeChange,
+    handleFavoriteRatingsChange,
     handleIdolProfileFilterChange,
     activeFilterItems: activeFilterItems.map((item) => ({
       ...item,

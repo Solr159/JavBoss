@@ -224,9 +224,7 @@ export async function fetchJavs({
   soloOnly = false,
   actorCounts = [],
   movieType = '',
-  favoriteRatingEnabled = false,
-  favoriteRatingMin = 0.5,
-  favoriteRatingMax = 5,
+  favoriteRatings = [],
   sort = '',
   seed = null,
   favoriteGroupId = null,
@@ -242,9 +240,7 @@ export async function fetchJavs({
     soloOnly,
     actorCounts,
     movieType,
-    favoriteRatingEnabled,
-    favoriteRatingMin,
-    favoriteRatingMax,
+    favoriteRatings,
     favoriteGroupId,
   })
   params.set('limit', String(limit))
@@ -268,9 +264,7 @@ export function javFilterParams({
   soloOnly = false,
   actorCounts = [],
   movieType = '',
-  favoriteRatingEnabled = false,
-  favoriteRatingMin = 0.5,
-  favoriteRatingMax = 5,
+  favoriteRatings = [],
   favoriteGroupId = null,
 } = {}) {
   const params = new URLSearchParams()
@@ -283,10 +277,7 @@ export function javFilterParams({
   if (movieType) params.set('movie_type', movieType)
   if (actorCounts.length) params.set('actor_counts', actorCounts.join(','))
   else if (soloOnly) params.set('solo', '1')
-  if (favoriteRatingEnabled) {
-    params.set('favorite_rating_min', String(favoriteRatingMin))
-    params.set('favorite_rating_max', String(favoriteRatingMax))
-  }
+  if (favoriteRatings.length) params.set('favorite_ratings', favoriteRatings.join(','))
   if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
   return params
 }

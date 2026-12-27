@@ -23,7 +23,7 @@ test('catalog links reset unrelated filters and bypass pins while ordinary links
     javMovieType: 'uncensored',
     javActorCounts: [2],
     javFavoriteGroupId: 3,
-    javFavoriteRatingEnabled: true,
+    javFavoriteRatings: [3, 5],
     javRandomMode: true,
     javRandomSeed: 42,
   })
@@ -56,7 +56,7 @@ test('catalog links reset unrelated filters and bypass pins while ordinary links
       movieType: '',
       actorCounts: [],
       favoriteGroupId: null,
-      favoriteRatingEnabled: false,
+      favoriteRatings: [],
       random: false,
       seed: null,
       page: 1,

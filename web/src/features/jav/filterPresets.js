@@ -8,12 +8,6 @@ import { getJavTagDisplayName } from '@/utils/javTag'
 const sortedSet = (values) => [...new Set(values)].sort((left, right) => left - right)
 
 export function snapshotJavFilters(query) {
-  const ratings = []
-  if (query.favoriteRatingEnabled) {
-    for (let rating = query.favoriteRatingMin; rating <= query.favoriteRatingMax; rating += 0.5) {
-      ratings.push(rating)
-    }
-  }
   return {
     search: query.search,
     idol_ids: sortedSet(query.idolIds),
@@ -26,19 +20,8 @@ export function snapshotJavFilters(query) {
     ),
     movie_type: query.movieType,
     favorite_group_id: query.favoriteGroupId,
-    favorite_ratings: ratings,
+    favorite_ratings: sortedSet(query.favoriteRatings),
   }
-}
-
-// Never turn a future disjoint set into a broader range on an older client.
-function supportsRatings(ratings) {
-  return ratings.every(
-    (rating, index) =>
-      Number.isInteger(rating * 2) &&
-      rating >= 0.5 &&
-      rating <= 5 &&
-      (index === 0 || rating === ratings[index - 1] + 0.5)
-  )
 }
 
 export function resolveJavPresets(list, config, current) {
@@ -63,7 +46,6 @@ export function resolveJavPresets(list, config, current) {
       filters.favorite_group_id,
       zh('收藏夹', 'Favorite group')
     )
-    const ratings = filters.favorite_ratings
     const query = {
       ...defaultJavListQuery,
       search: filters.search,
@@ -77,9 +59,7 @@ export function resolveJavPresets(list, config, current) {
       movieType: filters.movie_type,
       actorCounts: filters.actor_counts,
       favoriteGroupId,
-      favoriteRatingEnabled: ratings.length > 0,
-      favoriteRatingMin: ratings[0] ?? 0.5,
-      favoriteRatingMax: ratings.at(-1) ?? 5,
+      favoriteRatings: filters.favorite_ratings,
     }
     const labels = javFilterItems(query, {
       config,
@@ -87,10 +67,8 @@ export function resolveJavPresets(list, config, current) {
       idols: list.idols,
       favoriteGroupName: list.groups[favoriteGroupId]?.name,
     }).map((item) => item.label)
-    const supported = supportsRatings(ratings)
-    const summary = supported ? labels.join(' · ') : ''
-    const active =
-      supported && !missing.length && JSON.stringify(snapshotJavFilters(query)) === currentKey
+    const summary = labels.join(' · ')
+    const active = !missing.length && JSON.stringify(snapshotJavFilters(query)) === currentKey
     return {
       id,
       name,
@@ -99,8 +77,7 @@ export function resolveJavPresets(list, config, current) {
       missing,
       active,
       labels,
-      query: supported && labels.length ? query : null,
-      supported,
+      query: labels.length ? query : null,
     }
   })
 }

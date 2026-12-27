@@ -1530,18 +1530,15 @@ func TestSearchJavSortByFavoriteRating(t *testing.T) {
 		t.Fatalf("favorite rating asc order = %#v (total %d)", items, total)
 	}
 
-	minRating := 2.0
-	maxRating := 5.0
 	items, total, err = deps.store.SearchJavWithPrefixFilters(ctx, nil, nil, "", "", "code", 20, 0, nil, nil, JavSearchFilters{
-		StudioID:          -1,
-		FavoriteRatingMin: &minRating,
-		FavoriteRatingMax: &maxRating,
+		StudioID:        -1,
+		FavoriteRatings: []float64{0.5, 4.5},
 	})
 	if err != nil {
-		t.Fatalf("SearchJav favorite rating range: %v", err)
+		t.Fatalf("SearchJav favorite rating set: %v", err)
 	}
 	if total != 1 || len(items) != 1 || items[0].Code != "RATE-HIGH" {
-		t.Fatalf("favorite rating range result = %#v (total %d)", items, total)
+		t.Fatalf("favorite rating set result = %#v (total %d)", items, total)
 	}
 }
 

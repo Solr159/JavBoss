@@ -16,9 +16,7 @@ test(
       mobile: false,
     })
     await command('Page.navigate', {
-      url:
-        origin +
-        '/tests/fixtures/app.html?view=jav&search=first&favorite_rating_min=4&favorite_rating_max=5&page=2',
+      url: origin + '/tests/fixtures/app.html?view=jav&search=first&favorite_ratings=3,5&page=2',
     })
     await waitFor(
       `document.querySelector('button[aria-label="Edit filters"]') && window.testStore.getState().navigationReady`
@@ -68,7 +66,7 @@ test(
     await click('Quick filters')
     await click('Save current')
     await click('Save')
-    const labels = ['Search: first', 'Favorite rating: 4–5']
+    const labels = ['Search: first', 'Favorite rating: 3, 5']
     const chips = `[...panel().querySelectorAll('a span[title]')].map(el => el.textContent)`
     await waitFor(`panel()?.querySelector('a')`)
     assert.deepEqual(await evaluate(chips), labels)
@@ -77,14 +75,14 @@ test(
     assert.equal(await evaluate('location.href'), original)
     assert.equal(await evaluate(`${search}.value`), 'draft')
     assert.equal(await evaluate('saved[0].filters.search'), 'first')
-    assert.deepEqual(await evaluate('saved[0].filters.favorite_ratings'), [4, 4.5, 5])
+    assert.deepEqual(await evaluate('saved[0].filters.favorite_ratings'), [3, 5])
     assert.equal(await evaluate('panel().querySelector("a").ariaCurrent'), 'true')
     await manage(labels.join(' · '), 'Rename')
     await waitFor('document.querySelector("form[role=dialog] input")?.value === ""')
     await saveName('New name')
     assert.deepEqual(await evaluate(chips), labels)
     await evaluate(
-      `testStore.getState().updateQuery({javSearchTerm:'second',javTags:[11],javFavoriteRatingEnabled:false,javRandomSeed:42})`
+      `testStore.getState().updateQuery({javSearchTerm:'second',javTags:[11],javFavoriteRatings:[],javRandomSeed:42})`
     )
     await waitFor('!panel() && location.search.includes("second")')
     await command('Emulation.setDeviceMetricsOverride', {
@@ -109,7 +107,7 @@ test(
     const length = await evaluate('history.length')
     await evaluate('panel().querySelector("a").click()')
     await waitFor(
-      `!panel() && ${search}.value==='first' && location.search.includes('favorite_rating_min=4')`
+      `!panel() && ${search}.value==='first' && new URLSearchParams(location.search).get('favorite_ratings')==='3,5'`
     )
     assert.equal(await evaluate('history.length'), length + 1)
     assert.deepEqual(await evaluate('testStore.getState().javTags'), [])

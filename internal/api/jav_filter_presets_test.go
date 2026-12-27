@@ -49,7 +49,6 @@ func TestJavFilterPresets(t *testing.T) {
 	}
 	for _, input := range []string{
 		`{}`, `{"name":"A","filters":{}}`, `{"name":"A"}`,
-		`{"name":"A","filters":{"favorite_ratings":[3,5]}}`,
 		`{"name":"A","filters":{"favorite_ratings":[4.2]}}`,
 		`{"name":"A","filters":{"favorite_ratings":[0]}}`,
 		`{"name":"A","filters":{"favorite_ratings":[5.5]}}`,
@@ -73,7 +72,7 @@ func TestJavFilterPresets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	body := `{"name":" A ","filters":{"favorite_ratings":[5,4,4.5,4],"actor_counts":[2,0,2],"tag_ids":[2,2],"idol_ids":[1],"studio_id":3,"series_id":4,"favorite_group_id":5,"prefix":"abc"}}`
+	body := `{"name":" A ","filters":{"favorite_ratings":[5,3,4.5,3],"actor_counts":[2,0,2],"tag_ids":[2,2],"idol_ids":[1],"studio_id":3,"series_id":4,"favorite_group_id":5,"prefix":"abc"}}`
 	request("POST", "", body, 201)
 	request("POST", "", `{"name":"A","filters":{"search":"term"}}`, 201)
 	result := list()
@@ -87,7 +86,7 @@ func TestJavFilterPresets(t *testing.T) {
 		t.Fatalf("items: %+v", result.Items)
 	}
 	filters := result.Items[0].Filters
-	if !slices.Equal(filters.FavoriteRatings, []float64{4, 4.5, 5}) || !slices.Equal(filters.ActorCounts, []int64{0, 2}) || !slices.Equal(filters.TagIDs, []int64{2}) || filters.Prefix != "ABC" {
+	if !slices.Equal(filters.FavoriteRatings, []float64{3, 4.5, 5}) || !slices.Equal(filters.ActorCounts, []int64{0, 2}) || !slices.Equal(filters.TagIDs, []int64{2}) || filters.Prefix != "ABC" {
 		t.Fatalf("normalized filters: %+v", filters)
 	}
 	if result.Tags[2].Name != "Tag" || result.Idols[1].ChineseName != "演员" || result.Studios[3].Name != "Studio" || result.Series[4].ZhName != "系列" || result.Groups[5].Name != "Group" {

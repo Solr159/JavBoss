@@ -55,8 +55,7 @@ function serializeJavLink(base, options, pathname, context) {
     'tagIds',
     'studioName',
     'seriesName',
-    'favoriteRatingMin',
-    'favoriteRatingMax',
+    'favoriteRatings',
     'seed',
   ]) {
     if (options[key] != null) jav[key] = options[key]
@@ -67,9 +66,7 @@ function serializeJavLink(base, options, pathname, context) {
   jav.prefix = String(has(options, 'prefix') ? options.prefix || '' : base.prefix || '')
     .trim()
     .toUpperCase()
-  for (const key of ['soloOnly', 'favoriteRatingEnabled']) {
-    if (has(options, key)) jav[key] = Boolean(options[key])
-  }
+  if (has(options, 'soloOnly')) jav.soloOnly = Boolean(options.soloOnly)
   jav.idolProfileFilters = normalizeIdolProfileFilters(
     options.idolProfileFilters ?? base.idolProfileFilters
   )

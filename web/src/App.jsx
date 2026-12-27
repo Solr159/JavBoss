@@ -85,9 +85,7 @@ export default function App() {
     javSoloOnly,
     javActorCounts,
     javMovieType,
-    javFavoriteRatingEnabled,
-    javFavoriteRatingMin,
-    javFavoriteRatingMax,
+    javFavoriteRatings,
     javFavoriteGroupId,
     javItems,
     loadJavTags,
@@ -132,9 +130,7 @@ export default function App() {
       javSoloOnly: s.javSoloOnly,
       javActorCounts: s.javActorCounts,
       javMovieType: s.javMovieType,
-      javFavoriteRatingEnabled: s.javFavoriteRatingEnabled,
-      javFavoriteRatingMin: s.javFavoriteRatingMin,
-      javFavoriteRatingMax: s.javFavoriteRatingMax,
+      javFavoriteRatings: s.javFavoriteRatings,
       javFavoriteGroupId: s.javFavoriteGroupId,
       javItems: s.javItems,
       loadJavTags: s.loadJavTags,
@@ -236,8 +232,7 @@ export default function App() {
     javSearchHref,
     handleJavRandomClick,
     handleVideoRandomClick,
-    handleFavoriteRatingEnabledChange,
-    handleFavoriteRatingRangeChange,
+    handleFavoriteRatingsChange,
     handleIdolProfileFilterChange,
     activeFilterItems,
     handleClearActiveFilters,
@@ -621,7 +616,7 @@ export default function App() {
             soloOnly: false,
             actorCounts: [],
             movieType: javTab === 'studio' ? studioMovieType : '',
-            favoriteRatingEnabled: false,
+            favoriteRatings: [],
             idolProfileFilters: createDefaultIdolProfileFilters(),
             favoriteGroupId: targetGroupId,
             random: false,
@@ -633,9 +628,7 @@ export default function App() {
         favoriteGroupsLoading={activeFavoriteGroupsLoading}
         favoriteGroupsError={activeFavoriteGroupsError}
         favoriteManagerOpen={idolFavoriteManageOpen}
-        favoriteRatingEnabled={javFavoriteRatingEnabled}
-        favoriteRatingMin={javFavoriteRatingMin}
-        favoriteRatingMax={javFavoriteRatingMax}
+        favoriteRatings={javFavoriteRatings}
         idolProfileFilters={idolProfileFilters}
         studioMovieType={studioMovieType}
         onStudioMovieTypeChange={(value) => {
@@ -656,7 +649,7 @@ export default function App() {
         }
         hasActiveControlFilter={
           isJavMode &&
-          ((javTab === 'list' && javFavoriteRatingEnabled) ||
+          ((javTab === 'list' && javFavoriteRatings.length > 0) ||
             (javTab === 'idol' &&
               (Boolean(String(javSearchTerm || '').trim()) ||
                 Object.values(normalizeIdolProfileFilters(idolProfileFilters)).some(
@@ -671,8 +664,7 @@ export default function App() {
         onFavoriteGroupSelect={(groupId) =>
           handleFavoriteGroupSelect(activeFavoriteEntityType, groupId)
         }
-        onFavoriteRatingEnabledChange={handleFavoriteRatingEnabledChange}
-        onFavoriteRatingRangeChange={handleFavoriteRatingRangeChange}
+        onFavoriteRatingsChange={handleFavoriteRatingsChange}
         onIdolProfileFilterChange={handleIdolProfileFilterChange}
         onHome={handleHomeClick}
         onOpenFavoriteGroups={() =>
@@ -848,9 +840,7 @@ export default function App() {
         preferChineseName={configFlag(config?.jav_idol_prefer_chinese_name)}
         showSimplifiedTags={configFlag(config?.jav_tag_show_simplified)}
         favoriteGroupId={javFavoriteGroupId}
-        favoriteRatingEnabled={javFavoriteRatingEnabled}
-        favoriteRatingMin={javFavoriteRatingMin}
-        favoriteRatingMax={javFavoriteRatingMax}
+        favoriteRatings={javFavoriteRatings}
       />
 
       <VideoScreenshotsModal

@@ -81,20 +81,17 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
       ) : (
         <ul className="min-h-0 overflow-y-auto p-1.5">
           {presets.map((preset) => {
-            const { id, name, displayName, query, active, labels, summary, missing, supported } =
-              preset
-            const warning = !supported
-              ? zh('当前版本不支持此喜爱度组合', 'Unsupported rating set')
-              : missing.length
-                ? zh(`已失效: ${missing.join('、')}`, `Unavailable: ${missing.join(', ')}`)
-                : ''
+            const { id, name, displayName, query, active, labels, summary, missing } = preset
+            const warning = missing.length
+              ? zh(`已失效: ${missing.join('、')}`, `Unavailable: ${missing.join(', ')}`)
+              : ''
             const content = (
               <>
                 <span className="min-w-0 flex-1 space-y-1.5">
                   {(name || !query) && (
                     <span className="block truncate font-semibold">{displayName}</span>
                   )}
-                  {supported && <JavFilterPresetChips labels={labels} active={active} />}
+                  <JavFilterPresetChips labels={labels} active={active} />
                   {warning && (
                     <span className="block truncate text-[11px] text-amber-700 dark:text-amber-300">
                       {warning}

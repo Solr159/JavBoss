@@ -47,9 +47,7 @@ test('pins retain individual conditions through slice actions and navigation res
     javPrefix: 'ABC',
     javMovieType: 'censored',
     javActorCounts: [1, 2],
-    javFavoriteRatingEnabled: true,
-    javFavoriteRatingMin: 2,
-    javFavoriteRatingMax: 4,
+    javFavoriteRatings: [2, 4],
   })
   const toggle = (key) => store.getState().toggleFilterPin(key)
   for (const key of [
@@ -69,9 +67,7 @@ test('pins retain individual conditions through slice actions and navigation res
   assert.equal(state.javStudioName, 'Unknown')
   assert.equal(state.javMovieType, 'censored')
   assert.deepEqual(state.javActorCounts, [1, 2])
-  assert.equal(state.javFavoriteRatingEnabled, true)
-  assert.equal(state.javFavoriteRatingMin, 2)
-  assert.equal(state.javFavoriteRatingMax, 4)
+  assert.deepEqual(state.javFavoriteRatings, [2, 4])
   store.getState().setJavTags([12])
   assert.deepEqual(store.getState().javTags, [11, 12])
   store.setState((current) => ({ javTags: current.javTags.filter((id) => id !== 11) }))

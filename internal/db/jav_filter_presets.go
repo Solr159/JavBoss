@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 
@@ -54,10 +53,8 @@ func normalizePresetFilters(filters *models.JavPresetFilters) bool {
 			return false
 		}
 	}
-	// The current search endpoint can only represent contiguous half-star sets.
-	for index, rating := range filters.FavoriteRatings {
-		if rating < 0.5 || rating > 5 || math.Trunc(rating*2) != rating*2 ||
-			index > 0 && rating != filters.FavoriteRatings[index-1]+0.5 {
+	for _, rating := range filters.FavoriteRatings {
+		if !ValidJavFavoriteRating(rating) {
 			return false
 		}
 	}

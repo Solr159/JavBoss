@@ -85,10 +85,13 @@ export function javFilterItems(
   } else if (query.soloOnly) {
     add('jav-solo', zh('单体作品', 'Solo works'), { javSoloOnly: false })
   }
-  if (query.favoriteRatingEnabled) {
-    const range = `${query.favoriteRatingMin}–${query.favoriteRatingMax}`
-    add('jav-favorite-rating', zh(`喜爱度: ${range}`, `Favorite rating: ${range}`), {
-      javFavoriteRatingEnabled: false,
+  const ratings = query.favoriteRatings
+  if (ratings.length) {
+    const contiguous =
+      ratings.length > 1 && ratings.at(-1) - ratings[0] === (ratings.length - 1) * 0.5
+    const label = contiguous ? `${ratings[0]}–${ratings.at(-1)}` : ratings.join(zh('、', ', '))
+    add('jav-favorite-rating', zh(`喜爱度: ${label}`, `Favorite rating: ${label}`), {
+      javFavoriteRatings: [],
     })
   }
   if (query.seed != null) {

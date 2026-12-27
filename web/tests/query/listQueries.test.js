@@ -17,7 +17,7 @@ test('query keys include every effective filter and directory visibility', async
   )
   assert.notEqual(
     queries.javQueryKey(state),
-    queries.javQueryKey({ ...state, javFavoriteRatingEnabled: true, javFavoriteRatingMin: 3 })
+    queries.javQueryKey({ ...state, javFavoriteRatings: [3, 5] })
   )
   assert.equal(queries.javQuery({ ...state, javStudioId: 0 }).studioId, 0)
   assert.equal(queries.idolQuery({ ...state, idolFavoriteGroupId: 1 }).sort, '')

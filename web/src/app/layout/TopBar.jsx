@@ -358,9 +358,7 @@ export default function TopBar({
   favoriteGroupsError = null,
   favoriteGroupsLoading = false,
   favoriteManagerOpen = false,
-  favoriteRatingEnabled = false,
-  favoriteRatingMin = 0.5,
-  favoriteRatingMax = 5,
+  favoriteRatings = [],
   idolProfileFilters = {},
   studioMovieType = '',
   onStudioMovieTypeChange,
@@ -373,8 +371,7 @@ export default function TopBar({
   javTab,
   onClearFilters,
   onFavoriteGroupSelect,
-  onFavoriteRatingEnabledChange,
-  onFavoriteRatingRangeChange,
+  onFavoriteRatingsChange,
   onIdolProfileFilterChange,
   onHome,
   onRandomClick,
@@ -601,11 +598,8 @@ export default function TopBar({
               disabled={filterItems.some(
                 (item) => item.key === 'jav-favorite-rating' && item.pinned
               )}
-              enabled={favoriteRatingEnabled}
-              min={favoriteRatingMin}
-              max={favoriteRatingMax}
-              onEnabledChange={onFavoriteRatingEnabledChange}
-              onRangeChange={onFavoriteRatingRangeChange}
+              ratings={favoriteRatings}
+              onChange={onFavoriteRatingsChange}
             />
           ) : null}
 

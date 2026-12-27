@@ -187,17 +187,21 @@ func (store *Store) SearchJav(ctx context.Context, idolIDs []int64, tagIDs []int
 // UnknownSeriesID is a filter value only. Stored series IDs are always positive or NULL.
 const UnknownSeriesID int64 = -1
 
+// ValidJavFavoriteRating accepts half-point ratings from 0.5 to 5.
+func ValidJavFavoriteRating(rating float64) bool {
+	return rating >= 0.5 && rating <= 5 && math.Trunc(rating*2) == rating*2
+}
+
 // JavSearchFilters contains optional filters for a JAV list query.
 type JavSearchFilters struct {
-	StudioID          int64
-	SeriesID          int64
-	NoSeries          bool
-	SoloOnly          bool
-	ActorCounts       []int64
-	MovieType         string
-	FavoriteGroupID   int64
-	FavoriteRatingMin *float64
-	FavoriteRatingMax *float64
+	StudioID        int64
+	SeriesID        int64
+	NoSeries        bool
+	SoloOnly        bool
+	ActorCounts     []int64
+	MovieType       string
+	FavoriteGroupID int64
+	FavoriteRatings []float64
 }
 
 // SearchJavWithPrefix lists Jav metadata filtered by an exact code prefix plus other filters.
@@ -491,8 +495,7 @@ func (store *Store) UpdateJav(ctx context.Context, javID int64, input JavUpdateI
 		}
 		if input.FavoriteRating != nil {
 			favoriteRating := *input.FavoriteRating
-			if math.IsNaN(favoriteRating) || math.IsInf(favoriteRating, 0) ||
-				favoriteRating < 0 || favoriteRating > 5 || favoriteRating*2 != math.Trunc(favoriteRating*2) {
+			if favoriteRating != 0 && !ValidJavFavoriteRating(favoriteRating) {
 				return errors.New("favorite rating must be 0 or between 0.5 and 5 in 0.5 increments")
 			}
 			updates["favorite_rating"] = favoriteRating
@@ -1226,11 +1229,8 @@ func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs 
 	if filters.FavoriteGroupID > 0 {
 		q = q.Joins("JOIN jav_favorite_map jfm_filter ON jfm_filter.entity_id = jav.id AND jfm_filter.entity_type = ? AND jfm_filter.jav_favorite_group_id = ?", JavFavoriteEntityJav, filters.FavoriteGroupID)
 	}
-	if filters.FavoriteRatingMin != nil {
-		q = q.Where("jav.favorite_rating >= ?", *filters.FavoriteRatingMin)
-	}
-	if filters.FavoriteRatingMax != nil {
-		q = q.Where("jav.favorite_rating <= ?", *filters.FavoriteRatingMax)
+	if len(filters.FavoriteRatings) > 0 {
+		q = q.Where("jav.favorite_rating IN ?", filters.FavoriteRatings)
 	}
 	switch filters.MovieType {
 	case "censored":
