@@ -3731,9 +3731,19 @@ func TestMergeJavStudiosMovesWorksSeriesFavoritesAndAliases(t *testing.T) {
 	}
 	createVideoLocationsForVideos(t, db, videos...)
 
+	preset := models.JavFilterPreset{Name: "Merged", Filters: models.JavPresetFilters{StudioID: &source.ID}}
+	if err := db.Create(&preset).Error; err != nil {
+		t.Fatal(err)
+	}
 	updated, err := deps.store.MergeJavStudios(ctx, canonical.ID, []int64{source.ID}, nil)
 	if err != nil {
 		t.Fatalf("MergeJavStudios: %v", err)
+	}
+	if err := db.First(&preset, preset.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if preset.Filters.StudioID == nil || *preset.Filters.StudioID != canonical.ID {
+		t.Fatalf("merged preset: %+v", preset.Filters)
 	}
 	if updated.ID != canonical.ID || updated.WorkCount != 2 {
 		t.Fatalf("unexpected merged studio: %#v", updated)
@@ -3830,9 +3840,19 @@ func TestMergeJavIdolsMovesRelationshipsAndAliases(t *testing.T) {
 	}
 	createVideoLocationsForVideos(t, db, videos...)
 
+	preset := models.JavFilterPreset{Name: "Merged", Filters: models.JavPresetFilters{IdolIDs: []int64{source.ID, canonical.ID}}}
+	if err := db.Create(&preset).Error; err != nil {
+		t.Fatal(err)
+	}
 	updated, err := deps.store.MergeJavIdols(ctx, canonical.ID, []int64{source.ID}, nil)
 	if err != nil {
 		t.Fatalf("MergeJavIdols: %v", err)
+	}
+	if err := db.First(&preset, preset.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(preset.Filters.IdolIDs) != 1 || preset.Filters.IdolIDs[0] != canonical.ID {
+		t.Fatalf("merged preset: %+v", preset.Filters)
 	}
 	if updated.ID != canonical.ID {
 		t.Fatalf("merged idol id = %d, want %d", updated.ID, canonical.ID)

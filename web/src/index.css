@@ -624,6 +624,15 @@ body.has-page-scroll .sticky-pagination {
   gap: 4px;
 }
 
+.filter-topbar__filter-cluster--works {
+  max-width: min(100%, 52rem);
+  flex: 1 1 20rem;
+}
+
+.filter-topbar__filter-cluster--works .filter-clear-button {
+  flex-shrink: 0;
+}
+
 .filter-topbar__conditions {
   display: flex;
   min-width: 0;

@@ -51,6 +51,7 @@ func TestMigratedSchemaMatchesGormModels(t *testing.T) {
 		&models.JavIdolAlias{},
 		&models.JavFavoriteGroup{},
 		&models.JavFavoriteMap{},
+		&models.JavFilterPreset{},
 		&models.JavTagMap{},
 		&models.JavIdolMap{},
 		&models.DownloaderSettings{},

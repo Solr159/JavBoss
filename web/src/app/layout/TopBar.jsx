@@ -380,6 +380,7 @@ export default function TopBar({
   onRandomClick,
   onOpenFavoriteGroups,
   onOpenFilterEditor,
+  filterPresets,
   onOpenVideoTags,
   onApplyJavTags,
   onOpenFavoriteManager,
@@ -502,7 +503,7 @@ export default function TopBar({
           JavBoss
         </button>
         <div
-          className={`filter-topbar__controls ${isJavMode && javTab === 'studio' ? 'flex-wrap' : ''}`}
+          className={`filter-topbar__controls ${isJavMode && (javTab === 'studio' || javTab === 'list') ? 'flex-wrap' : ''}`}
         >
           {!isJavMode ? (
             <div className="relative -ml-1 mr-4 shrink-0 border-r border-slate-200 pr-4 dark:border-ui-border">
@@ -651,7 +652,9 @@ export default function TopBar({
           ) : null}
 
           {showFilterCluster ? (
-            <div className="filter-topbar__filter-cluster">
+            <div
+              className={`filter-topbar__filter-cluster ${filterPresets ? 'filter-topbar__filter-cluster--works' : ''}`}
+            >
               {filterItems.length > 0 ? (
                 <div
                   className="filter-topbar__conditions"
@@ -669,6 +672,7 @@ export default function TopBar({
                 </div>
               ) : null}
 
+              {filterPresets}
               {onOpenFilterEditor ? (
                 <button
                   type="button"

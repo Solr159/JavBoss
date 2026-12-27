@@ -3947,6 +3947,9 @@ func (store *Store) MergeJavIdols(ctx context.Context, canonicalID int64, source
 		if err := moveJavIdolFavoriteMapsTx(tx, canonicalID, cleanSourceIDs); err != nil {
 			return err
 		}
+		if err := moveJavPresetReferencesTx(tx, JavFavoriteEntityIdol, canonicalID, cleanSourceIDs); err != nil {
+			return err
+		}
 		if err := inheritJavIdolCoverTx(tx, canonical, sources); err != nil {
 			return err
 		}
@@ -4016,6 +4019,9 @@ func mergeJavStudiosTx(tx *gorm.DB, canonical models.JavStudio, sources []models
 		Where("studio_id IN ?", cleanSourceIDs).
 		Update("studio_id", canonicalID).Error; err != nil {
 		return fmt.Errorf("move jav studio series: %w", err)
+	}
+	if err := moveJavPresetReferencesTx(tx, JavFavoriteEntityStudio, canonicalID, cleanSourceIDs); err != nil {
+		return err
 	}
 	if err := moveJavStudioFavoriteMapsTx(tx, canonicalID, cleanSourceIDs); err != nil {
 		return err

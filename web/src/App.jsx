@@ -35,6 +35,7 @@ import VideoRoute from '@/routes/VideoRoute'
 import JavDetailRoute from '@/features/jav/components/JavDetailRoute'
 import JavStudioDetailModal from '@/features/jav/components/JavStudioDetailModal'
 import DownloadView from '@/features/downloads/components/DownloadView'
+import JavFilterPresetMenu from '@/features/jav/components/JavFilterPresetMenu'
 import JavQueryEditorModal from '@/features/jav/components/JavQueryEditorModal'
 import { configFlag } from '@/utils/config'
 import VideoScreenshotsModal from '@/features/video/components/VideoScreenshotsModal'
@@ -243,6 +244,7 @@ export default function App() {
     submitSearch,
     submitJavSearch,
     handleApplyJavQuery,
+    handleApplyJavPreset,
   } = useLibraryFilters({
     saveScrollBeforeUrlStateChange,
     setSearchInput,
@@ -642,6 +644,16 @@ export default function App() {
           useStore.getState().updateQuery({ studioMovieType: value, studioPage: 1 })
         }}
         filterItems={activeFilterItems}
+        filterPresets={
+          isJavMode && javTab === 'list' ? (
+            <JavFilterPresetMenu
+              key={currentRoute}
+              filterItems={activeFilterItems}
+              buildUrl={buildResetJavUrl}
+              onApply={handleApplyJavPreset}
+            />
+          ) : null
+        }
         hasActiveControlFilter={
           isJavMode &&
           ((javTab === 'list' && javFavoriteRatingEnabled) ||
