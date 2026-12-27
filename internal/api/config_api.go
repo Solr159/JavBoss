@@ -553,7 +553,6 @@ func updateConfig(c *gin.Context) {
 			return
 		}
 		entries["player_hotkeys"] = string(raw)
-		entries[mpv.PlayerHotkeysV2Key] = "true"
 	}
 	if req.WebHotkeys != nil {
 		if len(req.WebHotkeys) != len(validWebHotkeyActions) {
@@ -682,7 +681,6 @@ func updateConfig(c *gin.Context) {
 }
 
 func applyRuntimeConfigFields(cfg map[string]string, remoteAddr string) {
-	mpv.PrepareBrowserHotkeys(cfg)
 	cfg["app_version"] = common.Version
 	translation.PublicConfig(cfg)
 	cfg["jav_title_translation_default_prompt"] = translation.DefaultPrompt

@@ -38,9 +38,6 @@ func (c *Client) handleConfig(w http.ResponseWriter, r *http.Request) {
 		respondJSONError(w, http.StatusBadRequest, err.Error(), err.Error())
 		return
 	}
-	if _, saved := localEntries["player_hotkeys"]; saved {
-		localEntries[mpv.PlayerHotkeysV2Key] = "true"
-	}
 	var remoteConfig map[string]string
 	if len(remoteEntries) > 0 {
 		remoteBody, err := json.Marshal(remoteEntries)
@@ -110,7 +107,6 @@ func (c *Client) writeMergedConfig(w http.ResponseWriter, remoteConfig map[strin
 		respondJSONError(w, http.StatusInternalServerError, "读取本机播放器设置失败", "Could not load local player settings")
 		return
 	}
-	mpv.PrepareBrowserHotkeys(local)
 	for key, value := range local {
 		config[key] = value
 	}

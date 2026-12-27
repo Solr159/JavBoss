@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"javboss/internal/mpv/hotkeymigration"
 )
 
 const localSettingsFilename = "client-settings.json"
@@ -27,7 +29,8 @@ var localPlayerConfigKeys = map[string]struct{}{
 }
 
 type localSettings struct {
-	Player map[string]string `json:"player"`
+	Version int               `json:"version"`
+	Player  map[string]string `json:"player"`
 }
 
 type settingsStore struct {
@@ -46,6 +49,7 @@ func loadSettingsStore(baseDir string) (*settingsStore, error) {
 	data, err := os.ReadFile(store.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			store.data.Version = 1
 			return store, nil
 		}
 		return nil, fmt.Errorf("read client settings: %w", err)
@@ -58,6 +62,16 @@ func loadSettingsStore(baseDir string) (*settingsStore, error) {
 	}
 	if store.data.Player["default_player"] == "" {
 		store.data.Player["default_player"] = "mpv"
+	}
+	if store.data.Version < 1 {
+		player := store.data.Player
+		if raw, ok := player["player_hotkeys"]; ok {
+			player["player_hotkeys"] = hotkeymigration.AddPanelBindings(raw)
+		}
+		store.data.Version = 1
+		if err := store.save(); err != nil {
+			return nil, fmt.Errorf("migrate client settings: %w", err)
+		}
 	}
 	return store, nil
 }
@@ -81,6 +95,10 @@ func (s *settingsStore) updatePlayer(entries map[string]string) error {
 	for key, value := range entries {
 		s.data.Player[key] = value
 	}
+	return s.save()
+}
+
+func (s *settingsStore) save() error {
 	data, err := json.MarshalIndent(s.data, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode client settings: %w", err)

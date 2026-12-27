@@ -460,9 +460,6 @@ func TestUpdateConfigPersistsPlayerPanelHotkeys(t *testing.T) {
 		t.Fatalf("list config: %v", err)
 	}
 	want := `[{"key":"j","action":"toggle-playlist","amount":0},{"key":"k","action":"toggle-screenshots","amount":0},{"key":"n","action":"previous-screenshot","amount":0},{"key":"m","action":"next-screenshot","amount":0}]`
-	if got["player_hotkeys_v2"] != "true" {
-		t.Fatal("missing player hotkey format marker")
-	}
 	if got["player_hotkeys"] != want {
 		t.Fatalf("player_hotkeys = %q, want %q", got["player_hotkeys"], want)
 	}

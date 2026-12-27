@@ -474,3 +474,50 @@ func newTestClient(t *testing.T, remoteURL string, play func(string, mpv.PlayOpt
 	t.Cleanup(client.Close)
 	return client
 }
+
+func TestClientMigratesPanelHotkeysOnce(t *testing.T) {
+	const seek = `[{"key":"j","action":"seek","amount":10}]`
+	dir := t.TempDir()
+	player := map[string]string{"player_hotkeys": seek, "player_volume": "64"}
+	data, err := json.Marshal(map[string]any{"player": player})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "data"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "data", localSettingsFilename)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := loadSettingsStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := store.playerConfig()
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted localSettings
+	if err := json.Unmarshal(saved, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Version != 1 || persisted.Player["player_hotkeys"] != cfg["player_hotkeys"] {
+		t.Fatalf("migration not persisted: %s", saved)
+	}
+	if !strings.Contains(cfg["player_hotkeys"], "toggle-playlist") || cfg["player_volume"] != "64" {
+		t.Fatalf("unexpected migrated settings: %v", cfg)
+	}
+	if err := store.updatePlayer(map[string]string{"player_hotkeys": seek}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := loadSettingsStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = reopened.playerConfig()
+	if cfg["player_hotkeys"] != seek {
+		t.Fatalf("restored deleted bindings: %v", cfg)
+	}
+}
