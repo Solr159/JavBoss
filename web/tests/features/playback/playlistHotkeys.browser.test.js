@@ -169,10 +169,16 @@ test(
     await waitFor(player + '.currentTime()===20')
     // A real click leaves focus on the screenshot when the next hotkey fires.
     const firstShot = grid + ".querySelector('.player-shot')"
+    await hoverShot(0)
+    await waitFor(`${markers}[0].hasAttribute('data-hovered')`)
     await evaluate(`${firstShot}.focus(); ${firstShot}.click()`)
     await waitFor(player + '.currentTime()===9')
     await waitFor(`${firstShot}.matches('[aria-current]')`)
     await waitFor(`${markers}[0] === ${currentMarker}`)
+    assert.equal(
+      await evaluate(`getComputedStyle(${currentMarker}).backgroundColor`),
+      'rgb(26, 128, 255)'
+    )
     await press('x')
     await waitFor(player + '.currentTime()===14')
     assert.ok(await evaluate(`${firstShot}.matches('[aria-current]')`))

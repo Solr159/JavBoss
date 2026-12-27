@@ -237,12 +237,11 @@
   z-index: 2;
   width: 3px;
   height: 14px;
-  background: #1a80ff;
 }
 
-.player-shell .player-shot-marker[data-hovered] {
+.player-shell .player-shot-marker[data-current] {
   z-index: 3;
-  background: white;
+  background: #1a80ff;
 }
 
 /* Raise only the playhead so the played track stays behind the markers. */

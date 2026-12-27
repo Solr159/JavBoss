@@ -179,7 +179,7 @@ local user_opts = {
     seek_handle_size = 0.8,                -- size ratio of the seek handle (range: 0 ~ 1)
     seek_handle_border_size = 0.42,        -- border thickness as a fraction of the handle radius
     seek_handle_border_hover_size = 0.31,  -- border thickness when handle is hovered (set equal to seek_handle_border_size to disable)
-    seekbar_height = "medium",             -- seekbar height preset: "small", "medium", "large", "xlarge"
+    seekbar_height = "medium",             -- seekbar height preset: "small", "slim", "medium", "large", "xlarge"
     seekrange = true,                      -- show seek range overlay
     seekrangealpha = 150,                  -- transparency of the seek range
     livemarkers = true,                    -- update chapter markers on the seekbar when duration changes
@@ -541,6 +541,7 @@ local function set_osc_styles()
 
     local seekbar_presets = {
         small  = { radius = 1, height = 2 },
+        slim   = { radius = 1.5, height = 3 },
         medium = { radius = 2, height = 4 },
         large  = { radius = 3, height = 6 },
         xlarge = { radius = 4, height = 8 }
@@ -1209,7 +1210,8 @@ local function prepare_elements()
         end
 
         -- Calculate the hitbox
-        local hitbox_h = elem_geo.h + ((element.name == "volumebar" or element.name == "zoom_control") and 14 or 0)
+        local is_volume_or_zoom = element.name == "volumebar" or element.name == "zoom_control"
+        local hitbox_h = elem_geo.h + (is_volume_or_zoom and 14 or 0)
         local bX1, bY1, bX2, bY2 = get_hitbox_coords(elem_geo.x, elem_geo.y, elem_geo.an, hitbox_w, hitbox_h)
         element.hitbox = {x1 = bX1, y1 = bY1, x2 = bX2, y2 = bY2}
 
@@ -1236,7 +1238,9 @@ local function prepare_elements()
             --draw static slider parts
             local slider_lo = element.layout.slider
             -- calculate positions of min and max points
-            element.slider.min.ele_pos = user_opts.seek_handle_size > 0 and (user_opts.seek_handle_size * elem_geo.h / 2) or slider_lo.border
+            local handle_size = is_volume_or_zoom and 0.8 or user_opts.seek_handle_size
+            slider_lo.handle_radius = handle_size * elem_geo.h / 2
+            element.slider.min.ele_pos = handle_size > 0 and slider_lo.handle_radius or slider_lo.border
             element.slider.max.ele_pos = elem_geo.w - element.slider.min.ele_pos
             element.slider.min.glob_pos = element.hitbox.x1 + element.slider.min.ele_pos
             element.slider.max.glob_pos = element.hitbox.x1 + element.slider.max.ele_pos
@@ -1290,7 +1294,7 @@ local function get_seekbar_handle_pos(element)
     if not pos then return 0, 0, false end
 
     local elem_geo = element.layout.geometry
-    local handle_radius = user_opts.seek_handle_size * elem_geo.h / 2
+    local handle_radius = element.layout.slider.handle_radius
     local handle_x = get_slider_ele_pos_for(element, pos)
     local center_y = elem_geo.h / 2
 
@@ -1357,8 +1361,9 @@ local function draw_screenshot_markers(element, elem_ass)
     end
     local current = times[state.current_screenshot]
     local hovered = times[state.hovered_screenshot]
-    if current ~= hovered then highlight(current, "#1A80FF") end
-    highlight(hovered, "#FFFFFF")
+    -- Match the sidebar even when the pointer stays on the clicked thumbnail.
+    if hovered ~= current then highlight(hovered, "#FFFFFF") end
+    highlight(current, "#1A80FF")
 end
 
 -- Draws a handle on the seekbar using precomputed position and radius
@@ -1682,8 +1687,8 @@ local function render_elements(master_ass, osc_vis, wc_vis)
                 local handle_x, handle_radius, is_active = get_seekbar_handle_pos(element) -- get handle position/radius
                 draw_seekbar_progress(element, elem_ass)
                 draw_seekbar_ranges(element, elem_ass, handle_x, handle_radius)
-                draw_seekbar_handle(element, elem_ass, handle_x, handle_radius, anim_override, is_active) -- draw handle on top of progress
                 if element.name == "seekbar" then draw_screenshot_markers(element, elem_ass) end
+                draw_seekbar_handle(element, elem_ass, handle_x, handle_radius, anim_override, is_active)
 
                 elem_ass:draw_stop()
 
