@@ -82,7 +82,7 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 	}
 	for _, binding := range []string{
 		"a no-osd seek -1 exact", "A no-osd seek -1 exact",
-		"e screenshot", "E screenshot",
+		"e script-message-to playlist_sidebar take-screenshot", "E script-message-to playlist_sidebar take-screenshot",
 		"q no-osd add volume -5", "Q no-osd add volume -5",
 		"w no-osd add volume 5", "W no-osd add volume 5",
 		"1 script-binding playlist_sidebar/toggle-playlist",
@@ -384,7 +384,7 @@ func TestConfiguredF9IsNotOverridden(t *testing.T) {
 		t.Fatal(err)
 	}
 	content, err := buildInputConfContent()
-	if err != nil || strings.Count(content, "F9 ") != 1 || !strings.Contains(content, "F9 screenshot\n") {
+	if err != nil || strings.Count(content, "F9 ") != 1 || !strings.Contains(content, "F9 script-message-to playlist_sidebar take-screenshot\n") {
 		t.Fatalf("configured F9 was lost or overridden: %q, %v", content, err)
 	}
 	hint, err := buildStartupHotkeyHint()

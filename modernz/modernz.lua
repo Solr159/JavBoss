@@ -286,7 +286,7 @@ local user_opts = {
     ontop_mbtn_left_command = "osd-msg cycle ontop",
 
     -- screenshot button mouse actions
-    screenshot_mbtn_left_command = "osd-msg screenshot video",
+    screenshot_mbtn_left_command = "script-message-to playlist_sidebar take-screenshot video",
 
     -- screenshot panel button mouse actions
     screenshot_panel_mbtn_left_command = "script-binding playlist_sidebar/toggle-screenshots",

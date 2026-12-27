@@ -179,7 +179,7 @@ func buildInputConfContent() (string, error) {
 		case "volume":
 			command = "no-osd add volume " + formatAmount(item.Amount)
 		case "screenshot":
-			command = "screenshot"
+			command = "script-message-to playlist_sidebar take-screenshot"
 		default:
 			if !IsPanelHotkey(item.Action) {
 				continue
