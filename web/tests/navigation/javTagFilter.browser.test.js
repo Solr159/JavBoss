@@ -137,8 +137,7 @@ test(
       actor_counts: '1',
       movie_type: 'censored',
       favorite_group_id: '4',
-      favorite_rating_min: '2',
-      favorite_rating_max: '4',
+      favorite_ratings: '2,2.5,3,3.5,4',
     })) {
       assert.equal(params.get(key), value, key)
     }

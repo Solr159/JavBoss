@@ -53,7 +53,7 @@ test(
           const state = window.testStore.getState();
           return [state.javIdolIds, state.javTags, state.javStudioId, state.javSeriesId,
             state.javPrefix, state.javSearchTerm, state.javFavoriteGroupId, state.javActorCounts,
-            state.javSoloOnly, state.javMovieType, state.javFavoriteRatingEnabled, state.javRandomMode];
+            state.javSoloOnly, state.javMovieType, state.javFavoriteRatings, state.javRandomMode];
         })()`),
         [
           key === 'jav-idol-9' ? [9] : [],
@@ -66,7 +66,7 @@ test(
           [],
           false,
           '',
-          false,
+          [],
           false,
         ]
       )
@@ -75,7 +75,7 @@ test(
     await evaluate(`{
       window.testStore.setState({ javIdolIds: [99], javTags: [99], javStudioId: 99,
         javSeriesId: 99, javPrefix: 'OLD', javSearchTerm: 'Old search', javFavoriteGroupId: 99,
-        javActorCounts: [2], javMovieType: 'censored', javFavoriteRatingEnabled: true,
+        javActorCounts: [2], javMovieType: 'censored', javFavoriteRatings: [3, 5],
         javRandomMode: true, javRandomSeed: 42 });
       for (const key of ['jav-idol-99', 'jav-tag-99', 'jav-studio', 'jav-series', 'jav-prefix',
         'jav-search', 'jav-actor-counts', 'jav-movie-type', 'jav-favorite-rating', 'jav-random']) {

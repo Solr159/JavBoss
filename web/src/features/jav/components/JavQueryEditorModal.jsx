@@ -43,12 +43,6 @@ const cleanJavPrefix = (value) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
 
-const cleanFavoriteRating = (value, fallback) => {
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return fallback
-  return Math.min(5, Math.max(0.5, Math.round(parsed * 2) / 2))
-}
-
 const unknownStudioOption = () => ({ id: 0, name: zh('未知片商', 'Unknown studio') })
 
 function selectedSeriesOption(id, name) {
@@ -241,9 +235,7 @@ function JavQueryEditor({
   preferChineseName = false,
   showSimplifiedTags = false,
   favoriteGroupId = null,
-  favoriteRatingEnabled = false,
-  favoriteRatingMin = 0.5,
-  favoriteRatingMax = 5,
+  favoriteRatings = [],
 }) {
   const optionsRevision = useStore((state) => state.optionsRevision)
   const pins = useStore((state) => state.pinnedFilters['jav-list'])
@@ -283,14 +275,7 @@ function JavQueryEditor({
   const [selectedActorCounts, setSelectedActorCounts] = useState(() =>
     normalizeJavActorCounts(actorCounts?.length ? actorCounts : soloOnly ? [1] : [])
   )
-  const [selectedFavoriteRatingEnabled, setSelectedFavoriteRatingEnabled] = useState(
-    Boolean(favoriteRatingEnabled)
-  )
-  const [selectedFavoriteRatingRange, setSelectedFavoriteRatingRange] = useState(() => {
-    const min = cleanFavoriteRating(favoriteRatingMin, 0.5)
-    const max = cleanFavoriteRating(favoriteRatingMax, 5)
-    return min <= max ? [min, max] : [0.5, 5]
-  })
+  const [selectedFavoriteRatings, setSelectedFavoriteRatings] = useState(favoriteRatings)
   const [seriesSearch, setSeriesSearch] = useState('')
   const [filterOptions, setFilterOptions] = useState(EMPTY_FILTER_OPTIONS)
   const [filterOptionsLoading, setFilterOptionsLoading] = useState(false)
@@ -311,9 +296,7 @@ function JavQueryEditor({
         actorCounts: selectedActorCounts,
         movieType: selectedMovieType,
         favoriteGroupId,
-        favoriteRatingEnabled: selectedFavoriteRatingEnabled,
-        favoriteRatingMin: selectedFavoriteRatingRange[0],
-        favoriteRatingMax: selectedFavoriteRatingRange[1],
+        favoriteRatings: selectedFavoriteRatings,
         prefixSearch,
         idolSearch,
         tagSearch,
@@ -368,8 +351,7 @@ function JavQueryEditor({
     prefixSearch,
     selectedIdolIds,
     selectedPrefix?.prefix,
-    selectedFavoriteRatingEnabled,
-    selectedFavoriteRatingRange,
+    selectedFavoriteRatings,
     selectedSeries?.id,
     selectedActorCounts,
     selectedMovieType,
@@ -600,11 +582,7 @@ function JavQueryEditor({
           : []
     )
     setSelectedMovieType(pinnedValues.javMovieType || '')
-    setSelectedFavoriteRatingEnabled(Boolean(pinnedValues.javFavoriteRatingEnabled))
-    setSelectedFavoriteRatingRange([
-      pinnedValues.javFavoriteRatingMin ?? 0.5,
-      pinnedValues.javFavoriteRatingMax ?? 5,
-    ])
+    setSelectedFavoriteRatings(pinnedValues.javFavoriteRatings ?? [])
     setSeriesSearch('')
   }
 
@@ -618,9 +596,7 @@ function JavQueryEditor({
       series: selectedSeries,
       actorCounts: selectedActorCounts,
       movieType: selectedMovieType,
-      favoriteRatingEnabled: selectedFavoriteRatingEnabled,
-      favoriteRatingMin: selectedFavoriteRatingRange[0],
-      favoriteRatingMax: selectedFavoriteRatingRange[1],
+      favoriteRatings: selectedFavoriteRatings,
     })
   }
 
@@ -769,11 +745,8 @@ function JavQueryEditor({
             <FavoriteRatingFilter
               disabled={Boolean(pins?.['jav-favorite-rating'])}
               compact
-              enabled={selectedFavoriteRatingEnabled}
-              min={selectedFavoriteRatingRange[0]}
-              max={selectedFavoriteRatingRange[1]}
-              onEnabledChange={setSelectedFavoriteRatingEnabled}
-              onRangeChange={setSelectedFavoriteRatingRange}
+              ratings={selectedFavoriteRatings}
+              onChange={setSelectedFavoriteRatings}
             />
           </section>
         </div>

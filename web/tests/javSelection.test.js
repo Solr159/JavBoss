@@ -16,9 +16,7 @@ test('bulk selection retains every JAV filter and the resolved sort', () => {
         javSoloOnly: false,
         javActorCounts: [1, 3],
         javMovieType: 'unknown',
-        javFavoriteRatingEnabled: true,
-        javFavoriteRatingMin: 2.5,
-        javFavoriteRatingMax: 4,
+        javFavoriteRatings: [2.5, 4],
         javFavoriteGroupId: 5,
       },
       'release_date_asc'
@@ -33,9 +31,7 @@ test('bulk selection retains every JAV filter and the resolved sort', () => {
       soloOnly: false,
       actorCounts: [1, 3],
       movieType: 'unknown',
-      favoriteRatingEnabled: true,
-      favoriteRatingMin: 2.5,
-      favoriteRatingMax: 4,
+      favoriteRatings: [2.5, 4],
       favoriteGroupId: 5,
       sort: 'release_date_asc',
     }

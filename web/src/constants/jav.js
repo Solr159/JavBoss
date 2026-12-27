@@ -1,6 +1,8 @@
 // Query-only value. Zero means confirmed no series, null clears the filter.
 export const UNKNOWN_SERIES_ID = -1
 
+export const JAV_FAVORITE_RATINGS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+
 export const JAV_PROVIDER_UNKNOWN = 0
 export const JAV_PROVIDER_JAVBUS = 1
 export const JAV_PROVIDER_JAVDATABASE = 2
@@ -311,7 +313,7 @@ export function activeJavSortFilters(state) {
       : state?.javSoloOnly
   )
     active.push('solo')
-  if (state?.javFavoriteRatingEnabled) active.push('favorite_rating')
+  if (state?.javFavoriteRatings?.length) active.push('favorite_rating')
   if (Number(state?.javFavoriteGroupId) > 0) active.push('favorite_group')
   return active
 }

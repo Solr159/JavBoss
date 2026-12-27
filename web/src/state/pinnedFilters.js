@@ -21,11 +21,7 @@ const fieldsByKey = {
   'jav-movie-type': ['javMovieType'],
   'jav-actor-counts': ['javActorCounts', 'javSoloOnly'],
   'jav-solo': ['javSoloOnly', 'javActorCounts'],
-  'jav-favorite-rating': [
-    'javFavoriteRatingEnabled',
-    'javFavoriteRatingMin',
-    'javFavoriteRatingMax',
-  ],
+  'jav-favorite-rating': ['javFavoriteRatings'],
   'jav-random': ['javRandomMode', 'javRandomSeed'],
 }
 

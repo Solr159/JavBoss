@@ -96,9 +96,7 @@ export function createFavoriteSlice({ set, get }) {
       )
       await reconcile(type, true)
     },
-    javFavoriteRatingEnabled: false,
-    javFavoriteRatingMin: 0.5,
-    javFavoriteRatingMax: 5,
+    javFavoriteRatings: [],
     javFavoriteGroupId: null,
     idolFavoriteGroupId: null,
     favoriteGroupsByType: {

@@ -358,9 +358,7 @@ export default function TopBar({
   favoriteGroupsError = null,
   favoriteGroupsLoading = false,
   favoriteManagerOpen = false,
-  favoriteRatingEnabled = false,
-  favoriteRatingMin = 0.5,
-  favoriteRatingMax = 5,
+  favoriteRatings = [],
   idolProfileFilters = {},
   studioMovieType = '',
   onStudioMovieTypeChange,
@@ -373,13 +371,13 @@ export default function TopBar({
   javTab,
   onClearFilters,
   onFavoriteGroupSelect,
-  onFavoriteRatingEnabledChange,
-  onFavoriteRatingRangeChange,
+  onFavoriteRatingsChange,
   onIdolProfileFilterChange,
   onHome,
   onRandomClick,
   onOpenFavoriteGroups,
   onOpenFilterEditor,
+  filterPresets,
   onOpenVideoTags,
   onApplyJavTags,
   onOpenFavoriteManager,
@@ -502,7 +500,7 @@ export default function TopBar({
           JavBoss
         </button>
         <div
-          className={`filter-topbar__controls ${isJavMode && javTab === 'studio' ? 'flex-wrap' : ''}`}
+          className={`filter-topbar__controls ${isJavMode && (javTab === 'studio' || javTab === 'list') ? 'flex-wrap' : ''}`}
         >
           {!isJavMode ? (
             <div className="relative -ml-1 mr-4 shrink-0 border-r border-slate-200 pr-4 dark:border-ui-border">
@@ -600,11 +598,8 @@ export default function TopBar({
               disabled={filterItems.some(
                 (item) => item.key === 'jav-favorite-rating' && item.pinned
               )}
-              enabled={favoriteRatingEnabled}
-              min={favoriteRatingMin}
-              max={favoriteRatingMax}
-              onEnabledChange={onFavoriteRatingEnabledChange}
-              onRangeChange={onFavoriteRatingRangeChange}
+              ratings={favoriteRatings}
+              onChange={onFavoriteRatingsChange}
             />
           ) : null}
 
@@ -651,7 +646,10 @@ export default function TopBar({
           ) : null}
 
           {showFilterCluster ? (
-            <div className="filter-topbar__filter-cluster">
+            <div
+              className={`filter-topbar__filter-cluster ${filterPresets ? 'filter-topbar__filter-cluster--works' : ''}`}
+            >
+              {filterPresets}
               {filterItems.length > 0 ? (
                 <div
                   className="filter-topbar__conditions"

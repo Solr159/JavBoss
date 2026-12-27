@@ -464,84 +464,6 @@ body.has-page-scroll .sticky-pagination {
   outline: none;
 }
 
-.favorite-rating-filter {
-  display: grid;
-  width: 9rem;
-  height: 34px;
-  flex-shrink: 0;
-  grid-template-columns: 23px 6px minmax(48px, 1fr) 6px 2.75rem;
-  align-items: center;
-  border: 1px solid var(--theme-border, #dbe3ec);
-  border-radius: 9px;
-  background: var(--theme-surface, #fff);
-  padding: 0 2px 0 6px;
-  color: var(--theme-faint, #64748b);
-  font-size: 10.5px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.favorite-rating-filter--compact {
-  width: 14rem;
-  height: 32px;
-  min-width: 0;
-  flex-shrink: 1;
-  border-radius: 6px;
-  font-size: 11px;
-}
-
-.favorite-rating-filter--compact .favorite-rating-filter__toggle {
-  width: 23px;
-  height: 23px;
-  font-size: 17px;
-}
-
-.favorite-rating-filter--active {
-  border-color: var(--theme-blue-border, #bfdbfe);
-  background: var(--theme-blue-surface, #f8fbff);
-  color: var(--theme-blue-text, #1d4ed8);
-}
-
-.favorite-rating-filter__toggle {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  width: 23px;
-  height: 23px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  color: var(--theme-faint, #94a3b8);
-  font-size: 17px;
-}
-
-.favorite-rating-filter__toggle:hover {
-  background: var(--theme-hover, #f1f5f9);
-  color: var(--theme-faint, #64748b);
-}
-
-.favorite-rating-filter--active .favorite-rating-filter__toggle {
-  color: #f59e0b;
-}
-
-.favorite-rating-filter--active .favorite-rating-filter__toggle:hover {
-  background: var(--theme-blue-surface, #eff6ff);
-}
-
-.favorite-rating-filter__value {
-  display: inline-flex;
-  width: 2.75rem;
-  height: 23px;
-  flex-shrink: 0;
-  grid-column: 5;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
 .idol-profile-filters {
   display: flex;
   min-width: 0;
@@ -622,6 +544,15 @@ body.has-page-scroll .sticky-pagination {
   flex: 0 1 auto;
   align-items: center;
   gap: 4px;
+}
+
+.filter-topbar__filter-cluster--works {
+  max-width: min(100%, 52rem);
+  flex: 1 1 20rem;
+}
+
+.filter-topbar__filter-cluster--works .filter-clear-button {
+  flex-shrink: 0;
 }
 
 .filter-topbar__conditions {

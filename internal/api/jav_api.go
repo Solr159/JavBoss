@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -29,32 +28,30 @@ import (
 )
 
 type javFilterQuery struct {
-	IdolIDs           []int64
-	TagIDs            []int64
-	Search            string
-	Prefix            string
-	StudioID          int64
-	SeriesID          int64
-	NoSeries          bool
-	SoloOnly          bool
-	ActorCounts       []int64
-	MovieType         string
-	FavoriteGroupID   int64
-	FavoriteRatingMin *float64
-	FavoriteRatingMax *float64
+	IdolIDs         []int64
+	TagIDs          []int64
+	Search          string
+	Prefix          string
+	StudioID        int64
+	SeriesID        int64
+	NoSeries        bool
+	SoloOnly        bool
+	ActorCounts     []int64
+	MovieType       string
+	FavoriteGroupID int64
+	FavoriteRatings []float64
 }
 
 func (q javFilterQuery) filters() dbpkg.JavSearchFilters {
 	return dbpkg.JavSearchFilters{
-		StudioID:          q.StudioID,
-		SeriesID:          q.SeriesID,
-		NoSeries:          q.NoSeries,
-		SoloOnly:          q.SoloOnly,
-		ActorCounts:       q.ActorCounts,
-		MovieType:         q.MovieType,
-		FavoriteGroupID:   q.FavoriteGroupID,
-		FavoriteRatingMin: q.FavoriteRatingMin,
-		FavoriteRatingMax: q.FavoriteRatingMax,
+		StudioID:        q.StudioID,
+		SeriesID:        q.SeriesID,
+		NoSeries:        q.NoSeries,
+		SoloOnly:        q.SoloOnly,
+		ActorCounts:     q.ActorCounts,
+		MovieType:       q.MovieType,
+		FavoriteGroupID: q.FavoriteGroupID,
+		FavoriteRatings: q.FavoriteRatings,
 	}
 }
 
@@ -104,21 +101,29 @@ func parseJavFilterQuery(c *gin.Context) (javFilterQuery, bool) {
 		query.SeriesID = parsed
 		query.NoSeries = parsed == 0
 	}
-	favoriteRatingMinParam := strings.TrimSpace(c.Query("favorite_rating_min"))
-	favoriteRatingMaxParam := strings.TrimSpace(c.Query("favorite_rating_max"))
-	if favoriteRatingMinParam != "" || favoriteRatingMaxParam != "" {
-		if favoriteRatingMinParam == "" || favoriteRatingMaxParam == "" {
+	// favorite_ratings is a comma-separated list of exact half-point ratings (0.5–5).
+	// Older links supply an inclusive range instead.
+	if raw, present := c.GetQuery("favorite_ratings"); present {
+		for _, part := range strings.Split(raw, ",") {
+			rating, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+			if err != nil || !dbpkg.ValidJavFavoriteRating(rating) {
+				respondLocalizedError(c, http.StatusBadRequest, "喜爱度无效", "Invalid favorite rating")
+				return query, false
+			}
+			query.FavoriteRatings = append(query.FavoriteRatings, rating)
+		}
+		slices.Sort(query.FavoriteRatings)
+		query.FavoriteRatings = slices.Compact(query.FavoriteRatings)
+	} else if c.Query("favorite_rating_min") != "" || c.Query("favorite_rating_max") != "" {
+		minRating, minErr := strconv.ParseFloat(strings.TrimSpace(c.Query("favorite_rating_min")), 64)
+		maxRating, maxErr := strconv.ParseFloat(strings.TrimSpace(c.Query("favorite_rating_max")), 64)
+		if minErr != nil || maxErr != nil || !dbpkg.ValidJavFavoriteRating(minRating) || !dbpkg.ValidJavFavoriteRating(maxRating) || minRating > maxRating {
 			respondLocalizedError(c, http.StatusBadRequest, "喜爱度范围无效", "Invalid favorite rating range")
 			return query, false
 		}
-		parsedMin, minErr := strconv.ParseFloat(favoriteRatingMinParam, 64)
-		parsedMax, maxErr := strconv.ParseFloat(favoriteRatingMaxParam, 64)
-		if minErr != nil || maxErr != nil || math.IsNaN(parsedMin) || math.IsNaN(parsedMax) || math.IsInf(parsedMin, 0) || math.IsInf(parsedMax, 0) || parsedMin < 0.5 || parsedMax > 5 || parsedMin > parsedMax || math.Abs(parsedMin*2-math.Round(parsedMin*2)) > 1e-9 || math.Abs(parsedMax*2-math.Round(parsedMax*2)) > 1e-9 {
-			respondLocalizedError(c, http.StatusBadRequest, "喜爱度范围无效", "Invalid favorite rating range")
-			return query, false
+		for rating := minRating; rating <= maxRating; rating += 0.5 {
+			query.FavoriteRatings = append(query.FavoriteRatings, rating)
 		}
-		query.FavoriteRatingMin = &parsedMin
-		query.FavoriteRatingMax = &parsedMax
 	}
 	if favoriteGroupParam := strings.TrimSpace(c.Query("favorite_group_id")); favoriteGroupParam != "" {
 		parsed, err := strconv.ParseInt(favoriteGroupParam, 10, 64)
@@ -490,7 +495,7 @@ func javSampleImagesToModel(info *scrape.JavInfo) models.JavSampleImages {
 
 // listJavTagFilterOptions accepts the same filters as GET /jav (search,
 // idol_ids, tag_ids, prefix, studio_id, series_id, solo, actor_counts, movie_type,
-// favorite_group_id, favorite_rating_min/max). With sort=random it requires seed
+// favorite_group_id, favorite_ratings). With sort=random it requires seed
 // and counts only the first limit works in that deterministic sample. Otherwise
 // it ignores pagination and sort. Zero-count tags and AND tag semantics are retained.
 func listJavTagFilterOptions(c *gin.Context) {

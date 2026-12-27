@@ -21,9 +21,7 @@ test('tag counts send the same filters as the JAV list without pagination or sor
     actorCounts: [0, 2],
     movieType: 'unknown',
     favoriteGroupId: 6,
-    favoriteRatingEnabled: true,
-    favoriteRatingMin: 2,
-    favoriteRatingMax: 4,
+    favoriteRatings: [2, 4],
     limit: 1,
     offset: 100,
     sort: 'release',
@@ -39,6 +37,7 @@ test('tag counts send the same filters as the JAV list without pagination or sor
     requests[0].url.searchParams.delete(key)
   }
   assert.deepEqual([...requests[1].url.searchParams], [...requests[0].url.searchParams])
+  assert.equal(requests[1].url.searchParams.get('favorite_ratings'), '2,4')
   assert.equal(requests[1].url.searchParams.get('actor_counts'), '0,2')
   assert.equal(requests[1].url.searchParams.has('solo'), false)
 })

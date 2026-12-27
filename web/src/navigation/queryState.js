@@ -28,9 +28,7 @@ const javFields = {
   javSoloOnly: 'soloOnly',
   javActorCounts: 'actorCounts',
   javMovieType: 'movieType',
-  javFavoriteRatingEnabled: 'favoriteRatingEnabled',
-  javFavoriteRatingMin: 'favoriteRatingMin',
-  javFavoriteRatingMax: 'favoriteRatingMax',
+  javFavoriteRatings: 'favoriteRatings',
   javFavoriteGroupId: 'favoriteGroupId',
   javTempSort: 'tempSort',
   javRandomSeed: 'seed',
@@ -63,8 +61,12 @@ const copyFields = (target, source, fields) => {
 }
 // Use the same empty list for native links and in-app selections. Navigation reapplies pins.
 export const defaultJavListQuery = parseUrlState('?view=jav&tab=list').jav
-export const defaultJavListFields = { javSearchTerm: defaultJavListQuery.search }
-copyFields(defaultJavListFields, defaultJavListQuery, javFields)
+export function javListFields(query) {
+  const fields = { javSearchTerm: query.search }
+  copyFields(fields, query, javFields)
+  return fields
+}
+export const defaultJavListFields = javListFields(defaultJavListQuery)
 
 export function projectQuery(navigation) {
   const { pages, view, javTab, pins } = navigation
