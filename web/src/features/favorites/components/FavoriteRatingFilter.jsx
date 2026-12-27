@@ -49,7 +49,7 @@ function RatingOptions({ ratings, onChange }) {
           {zh('清空', 'Clear')}
         </Button>
       </div>
-      <div className="flex items-center px-2.5">
+      <div className="flex items-center px-2.5 pt-3.5">
         <Slider
           value={range}
           min={0.5}
@@ -57,6 +57,16 @@ function RatingOptions({ ratings, onChange }) {
           step={0.5}
           shiftStep={0.5}
           track={continuous ? 'normal' : false}
+          valueLabelDisplay="on"
+          valueLabelFormat={(value, index) => {
+            if (range[0] === range[1] && index === 1) return ''
+            if (range[1] - range[0] !== 0.5) return value
+            return (
+              <span className={`inline-block ${index === 0 ? '-translate-x-1' : 'translate-x-1'}`}>
+                {value}
+              </span>
+            )
+          }}
           getAriaLabel={(index) =>
             index === 0
               ? zh('最低喜爱度', 'Minimum favorite rating')
@@ -75,6 +85,16 @@ function RatingOptions({ ratings, onChange }) {
           sx={{
             height: 3,
             py: 1.5,
+            '& .MuiSlider-valueLabel': {
+              top: -6,
+              p: 0,
+              bgcolor: 'transparent',
+              color: 'var(--theme-blue-text, #2563eb)',
+              fontSize: 9,
+              fontVariantNumeric: 'tabular-nums',
+              lineHeight: 1.2,
+              pointerEvents: 'none',
+            },
             '& .MuiSlider-thumb': {
               width: 10,
               height: 10,
