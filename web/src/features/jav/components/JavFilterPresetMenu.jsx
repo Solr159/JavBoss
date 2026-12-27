@@ -73,8 +73,8 @@ function PresetPanel({ filterItems, buildUrl, onApply }) {
         <p className="p-5 text-center text-xs text-slate-500 dark:text-ui-secondary">
           {list
             ? zh(
-                '暂无常用筛选，设置条件后可在这里保存。',
-                'Set filters and save them here for quick access.'
+                '点击 保存当前 将当前筛选条件保存为常用筛选。',
+                'Click “Save current” to save the current filters as a quick filter.'
               )
             : zh('加载中…', 'Loading…')}
         </p>
