@@ -4023,7 +4023,12 @@ mp.observe_property("user-data/javboss/current-screenshot", "number", function(_
 end)
 mp.observe_property("user-data/javboss/hovered-screenshot", "number", function(_, index)
     state.hovered_screenshot = index and index > 0 and index or nil
-    if state.hovered_screenshot then show_osc() end
+    if state.hovered_screenshot then
+        if state.anitype == "out" then
+            kill_animation("anitype", "anistart", "animation")
+        end
+        show_osc()
+    end
     request_tick()
 end)
 mp.observe_property("user-data/javboss/subtitle-editable", "bool", request_init_resize)

@@ -55,6 +55,7 @@ export default function usePlaybackScreenshots(videoId, player) {
             return previous
           return { videoId, items }
         })
+        setHoveredName((name) => (name && items.some((item) => item.name === name) ? name : null))
       } catch {
         if (!cancelled)
           setResult((previous) =>

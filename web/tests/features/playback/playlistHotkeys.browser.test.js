@@ -136,6 +136,19 @@ test(
     await waitFor(`${markerWidth(0)} === 1 && ${markerWidth(2)} > 1`)
     await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
     await waitFor(`${markerWidth(2)} === 1`)
+    // Removing a hovered button can unmount it without firing mouseleave.
+    await hoverShot(2)
+    await waitFor(`${markerWidth(2)} === 3`)
+    await evaluate(
+      "window.removedShot = window.shots.splice(2, 1)[0]; window.dispatchEvent(new Event('focus'))"
+    )
+    await waitFor(`${markers}.length === 2`)
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+    await evaluate(
+      "window.shots.push(window.removedShot); window.dispatchEvent(new Event('focus'))"
+    )
+    await waitFor(`${markers}.length === 3`)
+    assert.equal(await evaluate(markerWidth(2)), 1, 'restoring a screenshot must not restore hover')
     assert.ok(
       await evaluate(`(()=>{
       const shots = ${grid}.querySelectorAll('.player-shot')
