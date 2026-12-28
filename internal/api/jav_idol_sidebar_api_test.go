@@ -45,6 +45,15 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 		VideoID: video.ID, DirectoryID: dir.ID, JavID: &work.ID,
 		RelativePath: "sidebar.mp4", Filename: "sidebar.mp4",
 	})
+	groupIdol := models.JavIdol{Name: "Group only", ChineseName: "多人作品"}
+	groupWork := models.Jav{Code: "GROUP-001"}
+	groupVideo := models.Video{Fingerprint: "group-only"}
+	create(&groupIdol)
+	create(&groupWork)
+	create(&groupVideo)
+	create(&models.JavIdolMap{JavID: groupWork.ID, JavIdolID: idol.ID})
+	create(&models.JavIdolMap{JavID: groupWork.ID, JavIdolID: groupIdol.ID})
+	create(&models.VideoLocation{VideoID: groupVideo.ID, DirectoryID: dir.ID, JavID: &groupWork.ID, RelativePath: "group.mp4", Filename: "group.mp4"})
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/jav/idols/sidebar", listJavIdolSidebar)
@@ -52,7 +61,7 @@ func TestJavIdolSidebarCompactResponse(t *testing.T) {
 		query string
 		count int
 	}{
-		{"", 1}, {"?search=Sidebar", 1}, {"?search=Unlinked", 0},
+		{"", 1}, {"?solo=0", 2}, {"?solo=1&search=Group", 0}, {"?search=Sidebar", 1}, {"?search=Unlinked", 0},
 		{"?favorite_group_id=123&search=Sidebar", 0},
 	} {
 		t.Run(tc.query, func(t *testing.T) {

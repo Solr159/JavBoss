@@ -548,7 +548,7 @@ func TestListJavCodesForDirectoryOnlyReturnsVisibleDistinctCodes(t *testing.T) {
 	}
 }
 
-func TestListJavIdolsOnlyIncludesIdolsWithVisibleSoloWorks(t *testing.T) {
+func TestListJavIdolsIncludesGroupAndNoWorks(t *testing.T) {
 	deps := newTestDependencies()
 	db := openTestDB(deps, t)
 	ctx := context.Background()
@@ -627,16 +627,17 @@ func TestListJavIdolsOnlyIncludesIdolsWithVisibleSoloWorks(t *testing.T) {
 		t.Fatalf("mark unavailable video location deleted: %v", err)
 	}
 
+	noWork := models.JavIdol{Name: "No Work Idol"}
+	if err := db.Create(&noWork).Error; err != nil {
+		t.Fatal(err)
+	}
 	items, total, err := deps.store.ListJavIdols(ctx, "", "", 20, 0, nil, 0)
 	if err != nil {
-		t.Fatalf("ListJavIdols: %v", err)
+		t.Fatal(err)
 	}
-
-	if total != 1 {
-		t.Fatalf("unexpected total: got %d want 1", total)
-	}
-	if len(items) != 1 {
-		t.Fatalf("unexpected item count: got %d want 1", len(items))
+	assertJavIdolSummaries(t, items, total, []string{soloIdol.Name, groupOnlyIdol.Name, noWork.Name})
+	if items[1].WorkCount != 1 || items[2].WorkCount != 0 || items[1].CoverCode != "" || items[2].CoverCode != "" {
+		t.Fatalf("unexpected summaries: %+v", items)
 	}
 	if items[0].ID != soloIdol.ID {
 		t.Fatalf("unexpected idol id: got %d want %d", items[0].ID, soloIdol.ID)
@@ -646,6 +647,19 @@ func TestListJavIdolsOnlyIncludesIdolsWithVisibleSoloWorks(t *testing.T) {
 	}
 	if items[0].CoverCode != soloJav.Code {
 		t.Fatalf("unexpected cover code: got %q want %q", items[0].CoverCode, soloJav.Code)
+	}
+	solo, total, err := deps.store.ListJavIdols(ctx, "", "", 20, 0, nil, 0, JavIdolFilters{SoloOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertJavIdolSummaries(t, solo, total, []string{soloIdol.Name})
+	profiles, err := deps.store.ListIdolsMissingProfile(ctx)
+	if err != nil || len(profiles) != 2 || profiles[0].ID != soloIdol.ID || profiles[0].CoverCode != soloJav.Code || profiles[1].ID != groupOnlyIdol.ID || profiles[1].CoverCode != "" {
+		t.Fatalf("profile queue: %+v err=%v", profiles, err)
+	}
+	page, total, err := deps.store.ListJavIdols(ctx, "Idol", "work", 1, 2, nil, 0)
+	if err != nil || total != 3 || len(page) != 1 || page[0].ID != noWork.ID {
+		t.Fatalf("last page: %+v total=%d err=%v", page, total, err)
 	}
 }
 
@@ -999,9 +1013,18 @@ func TestListJavFavoriteGroupsCountsOnlyVisibleItems(t *testing.T) {
 	}
 
 	assertFavoriteGroupCount(JavFavoriteEntityJav, 1)
-	idolItems := assertFavoriteGroupCount(JavFavoriteEntityIdol, 1)
-	if idolItems[0].RomanName != "Visible Roman" || idolItems[0].ChineseName != "可见女优" {
-		t.Fatalf("ListJavFavoriteGroupItems(%s) names = roman %q chinese %q", JavFavoriteEntityIdol, idolItems[0].RomanName, idolItems[0].ChineseName)
+	idolItems := assertFavoriteGroupCount(JavFavoriteEntityIdol, 2)
+	for _, item := range idolItems {
+		if item.ID == visibleIdol.ID && (item.RomanName != "Visible Roman" || item.ChineseName != "可见女优" || item.WorkCount != 1) {
+			t.Fatalf("idol with work: %+v", item)
+		}
+		if item.ID == emptyIdol.ID && (item.WorkCount != 0 || item.SampleCode != "") {
+			t.Fatalf("idol without visible works: %+v", item)
+		}
+	}
+	filtered, total, err := deps.store.ListJavIdols(ctx, "", "", 20, 0, nil, groups[1].ID)
+	if err != nil || total != 2 || len(filtered) != 2 {
+		t.Fatalf("favorite filter: %+v total=%d err=%v", filtered, total, err)
 	}
 	assertFavoriteGroupCount(JavFavoriteEntityStudio, 1)
 	assertFavoriteGroupCount(JavFavoriteEntitySeries, 1)

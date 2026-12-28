@@ -2110,14 +2110,15 @@ type JavIdolIntRange struct {
 	Max *int
 }
 
-// JavIdolFilters contains optional profile ranges for the idol list.
+// JavIdolFilters restricts the idol list by visible solo works and profile ranges.
 type JavIdolFilters struct {
-	Height JavIdolIntRange
-	Age    JavIdolIntRange
-	Cup    JavIdolIntRange
-	Bust   JavIdolIntRange
-	Waist  JavIdolIntRange
-	Hips   JavIdolIntRange
+	SoloOnly bool
+	Height   JavIdolIntRange
+	Age      JavIdolIntRange
+	Cup      JavIdolIntRange
+	Bust     JavIdolIntRange
+	Waist    JavIdolIntRange
+	Hips     JavIdolIntRange
 }
 
 // JavIdolCoverOption represents one visible JAV work that can be used as an idol card cover.
@@ -2183,6 +2184,15 @@ func (store *Store) buildVisibleIdolWorkCountQuery(ctx context.Context, director
 		Group("jim.jav_idol_id")
 }
 
+func (store *Store) withIdolSummary(ctx context.Context, base *gorm.DB, directoryIDs []int64) *gorm.DB {
+	return base.
+		Select("ji.id, ji.name, ji.roman_name, ji.chinese_name, ji.height_cm, ji.birth_date, ji.bust, ji.waist, ji.hips, ji.cup, COALESCE(idol_work_counts.work_count, 0) AS work_count, ji.cover_jav_id, COALESCE(NULLIF(cover_jav.code, ''), solo_idols.cover_code) AS cover_code, COALESCE(ji.cover_crop_left, 0.53) AS cover_crop_left, COALESCE(favorite_counts.favorite_count, 0) AS favorite_count").
+		Joins("LEFT JOIN (?) idol_work_counts ON idol_work_counts.jav_idol_id = ji.id", store.buildVisibleIdolWorkCountQuery(ctx, directoryIDs)).
+		Joins("LEFT JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", store.buildVisibleSoloIdolCoverQuery(ctx, directoryIDs)).
+		Joins("LEFT JOIN jav cover_jav ON cover_jav.id = ji.cover_jav_id").
+		Joins("LEFT JOIN (?) favorite_counts ON favorite_counts.jav_idol_id = ji.id", store.buildIdolFavoriteCountQuery(ctx))
+}
+
 // GetJavIdolSummary returns an existing idol for previews and edit responses,
 // regardless of whether the idol has visible solo works.
 func (store *Store) GetJavIdolSummary(ctx context.Context, idolID int64, directoryIDs []int64) (*JavIdolSummary, error) {
@@ -2191,13 +2201,7 @@ func (store *Store) GetJavIdolSummary(ctx context.Context, idolID int64, directo
 	}
 
 	var item JavIdolSummary
-	tx := store.conn.WithContext(ctx).
-		Table("jav_idol ji").
-		Select("ji.id, ji.name, ji.roman_name, ji.chinese_name, ji.height_cm, ji.birth_date, ji.bust, ji.waist, ji.hips, ji.cup, COALESCE(idol_work_counts.work_count, 0) AS work_count, ji.cover_jav_id, COALESCE(NULLIF(cover_jav.code, ''), solo_idols.cover_code) AS cover_code, COALESCE(ji.cover_crop_left, 0.53) AS cover_crop_left, COALESCE(favorite_counts.favorite_count, 0) AS favorite_count").
-		Joins("LEFT JOIN (?) idol_work_counts ON idol_work_counts.jav_idol_id = ji.id", store.buildVisibleIdolWorkCountQuery(ctx, directoryIDs)).
-		Joins("LEFT JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", store.buildVisibleSoloIdolCoverQuery(ctx, directoryIDs)).
-		Joins("LEFT JOIN jav cover_jav ON cover_jav.id = ji.cover_jav_id").
-		Joins("LEFT JOIN (?) favorite_counts ON favorite_counts.jav_idol_id = ji.id", store.buildIdolFavoriteCountQuery(ctx)).
+	tx := store.withIdolSummary(ctx, store.conn.WithContext(ctx).Table("jav_idol ji"), directoryIDs).
 		Where("ji.id = ?", idolID).
 		Limit(1).
 		Scan(&item)
@@ -2284,15 +2288,16 @@ func (store *Store) ListJavIdols(ctx context.Context, search, sort string, limit
 		filters = filterOptions[0]
 	}
 	filterDate := time.Now().UTC()
-	soloIdols := store.buildVisibleSoloIdolCoverQuery(ctx, directoryIDs)
+	base := store.conn.WithContext(ctx).Table("jav_idol ji")
+	base = applyJavIdolFavoriteGroup(base, favoriteGroupID)
+	base = applyJavIdolSearch(base, search)
+	base = applyJavIdolFilters(base, filters, filterDate)
 
-	countBase := store.conn.WithContext(ctx).
-		Table("jav_idol ji").
-		Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", soloIdols)
-	countBase = applyJavIdolFavoriteGroup(countBase, favoriteGroupID)
-	countBase = applyJavIdolSearch(countBase, search)
-	countBase = applyJavIdolFilters(countBase, filters, filterDate)
-
+	// Keep work counts and cover details out of the pagination count.
+	countBase := base.Session(&gorm.Session{})
+	if filters.SoloOnly {
+		countBase = countBase.Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", store.buildVisibleSoloIdolCoverQuery(ctx, directoryIDs))
+	}
 	var total int64
 	if err := countBase.Count(&total).Error; err != nil {
 		return nil, 0, fmt.Errorf("count jav idols: %w", err)
@@ -2342,23 +2347,11 @@ func (store *Store) ListJavIdols(ctx context.Context, search, sort string, limit
 	if useFavoriteOrder {
 		order = "jifm_filter.sort_order ASC, ji.name ASC, ji.id ASC"
 	}
-	base := store.conn.WithContext(ctx).
-		Table("jav_idol ji").
-		Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", soloIdols).
-		Joins("LEFT JOIN (?) favorite_counts ON favorite_counts.jav_idol_id = ji.id", store.buildIdolFavoriteCountQuery(ctx)).
-		Joins("JOIN jav_idol_map jim ON jim.jav_idol_id = ji.id").
-		Joins("JOIN jav j ON j.id = jim.jav_id").
-		Joins("JOIN video_location vl ON vl.jav_id = j.id").
-		Joins("JOIN directory d ON d.id = vl.directory_id").
-		Where(activeDirectoryWhereSQL("d"))
-	base = applyJavIdolFavoriteGroup(base, favoriteGroupID)
-	base = applyDirectoryFilter(base, "vl", directoryIDs)
-	base = applyJavIdolSearch(base, search)
-	base = applyJavIdolFilters(base, filters, filterDate)
+	base = store.withIdolSummary(ctx, base, directoryIDs)
+	if filters.SoloOnly {
+		base = base.Where("solo_idols.jav_idol_id IS NOT NULL")
+	}
 	if err := base.
-		Joins("LEFT JOIN jav cover_jav ON cover_jav.id = ji.cover_jav_id").
-		Select("ji.id, ji.name, ji.roman_name, ji.chinese_name, ji.height_cm, ji.birth_date, ji.bust, ji.waist, ji.hips, ji.cup, COUNT(DISTINCT j.id) AS work_count, ji.cover_jav_id, COALESCE(NULLIF(cover_jav.code, ''), solo_idols.cover_code) AS cover_code, COALESCE(ji.cover_crop_left, 0.53) AS cover_crop_left, COALESCE(favorite_counts.favorite_count, 0) AS favorite_count").
-		Group("ji.id, ji.name, ji.roman_name, ji.chinese_name, ji.height_cm, ji.birth_date, ji.bust, ji.waist, ji.hips, ji.cup, ji.cover_jav_id, cover_jav.code, ji.cover_crop_left, solo_idols.cover_code, favorite_counts.favorite_count").
 		Order(order).
 		Limit(limit).
 		Offset(offset).
@@ -2742,13 +2735,15 @@ func (store *Store) FindIdolSoloCode(ctx context.Context, idolID int64) (string,
 	return strings.TrimSpace(codes[0]), nil
 }
 
-// ListIdolsMissingProfile returns idols with incomplete profiles and their lookup aliases.
+// ListIdolsMissingProfile queues visible solo performers first, shuffling within each group.
+// CoverCode here comes only from a visible solo work, never a manually selected cover.
 func (store *Store) ListIdolsMissingProfile(ctx context.Context) ([]JavIdolSummary, error) {
 	var idols []JavIdolSummary
 	soloIdols := store.buildVisibleSoloIdolCoverQuery(ctx, nil)
 	if err := store.conn.WithContext(ctx).
-		Model(&models.JavIdol{}).Select("jav_idol.id, jav_idol.name").
-		Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = jav_idol.id", soloIdols).
+		Model(&models.JavIdol{}).Select("jav_idol.id, jav_idol.name, solo_idols.cover_code").
+		Joins("JOIN (?) visible ON visible.jav_idol_id = jav_idol.id", store.buildVisibleIdolWorkCountQuery(ctx, nil)).
+		Joins("LEFT JOIN (?) solo_idols ON solo_idols.jav_idol_id = jav_idol.id", soloIdols).
 		Where(`
 (
   roman_name IS NULL OR roman_name = '' OR
@@ -2760,7 +2755,7 @@ func (store *Store) ListIdolsMissingProfile(ctx context.Context) ([]JavIdolSumma
   hips IS NULL OR
   cup IS NULL
 )`).
-		Order("id").
+		Order("solo_idols.cover_code IS NULL, RANDOM()").
 		Find(&idols).Error; err != nil {
 		return nil, fmt.Errorf("list idols missing profile: %w", err)
 	}

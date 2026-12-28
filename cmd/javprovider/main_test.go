@@ -144,8 +144,8 @@ func TestSupportedProviders(t *testing.T) {
 		method string
 		want   []string
 	}{
-		{"LookupActressByCode", []string{"javdatabase"}},
-		{"LookupActressByJapaneseName", []string{"javmodel", "minnanoav", "avwiki"}},
+		{"LookupActressByCode", []string{"javdatabase", "avbase"}},
+		{"LookupActressByJapaneseName", []string{"javmodel", "minnanoav", "avwiki", "avbase"}},
 		{"LookupJavByCode", []string{"javbus", "javdatabase", "javdb", "javdb-api", "avmoo", "avsox", "javmenu", "theporndb", "jphoo", "airav", "avbase", "freejavbt", "r18dev"}},
 	} {
 		t.Run(tc.method, func(t *testing.T) {

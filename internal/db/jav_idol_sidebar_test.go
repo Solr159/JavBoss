@@ -24,6 +24,7 @@ func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 		{Name: "B one"},
 		{Name: "C disabled"},
 		{Name: "D deleted"},
+		{Name: "Group only"},
 	}
 	create(&idols)
 	create(&models.JavIdolAlias{JavIdolID: idols[1].ID, Alias: "Former Name"})
@@ -34,17 +35,25 @@ func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 	if err := database.Model(&dirs[1]).Update("enabled", false).Error; err != nil {
 		t.Fatal(err)
 	}
-	works := []models.Jav{{Code: "SIDE-001"}, {Code: "SIDE-002"}, {Code: "SIDE-003"}, {Code: "SIDE-004"}}
-	create(&works)
-	for i := range 205 {
-		idol := models.JavIdol{Name: fmt.Sprintf("Extra %03d", i)}
+	works := []models.Jav{{Code: "SIDE-001"}, {Code: "SIDE-002"}, {Code: "SIDE-003"}, {Code: "SIDE-004"}, {Code: "SIDE-005"}}
+	casts := [][2]int{{0, 1}, {0, 5}, {1, 1}, {2, 3}, {3, 4}, {4, 2}}
+	locations := [][2]int{{0, 0}, {0, 0}, {1, 0}, {2, 1}, {3, 2}, {4, 0}}
+	// Keep enough eligible idols to catch unintended pagination.
+	for index := range 205 {
+		idol := models.JavIdol{Name: fmt.Sprintf("Extra %03d", index)}
 		create(&idol)
-		create(&models.JavIdolMap{JavID: works[0].ID, JavIdolID: idol.ID})
+		idols = append(idols, idol)
+		casts = append(casts, [2]int{len(works), len(idols) - 1})
+		locations = append(locations, [2]int{len(works), 0})
+		works = append(works, models.Jav{Code: fmt.Sprintf("EXTRA-%03d", index)})
 	}
-	for _, pair := range [][2]int{{0, 1}, {0, 2}, {1, 1}, {2, 3}, {3, 4}} {
+	for index := range works {
+		create(&works[index])
+	}
+	for _, pair := range casts {
 		create(&models.JavIdolMap{JavID: works[pair[0]].ID, JavIdolID: idols[pair[1]].ID})
 	}
-	for i, pair := range [][2]int{{0, 0}, {0, 0}, {1, 0}, {2, 1}, {3, 2}} {
+	for i, pair := range locations {
 		video := models.Video{Fingerprint: fmt.Sprintf("sidebar-%d", i)}
 		create(&video)
 		create(&models.VideoLocation{
@@ -61,6 +70,7 @@ func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 	create(&[]models.JavFavoriteMap{
 		{JavFavoriteGroupID: groups[0].ID, EntityType: JavFavoriteEntityIdol, EntityID: idols[0].ID},
 		{JavFavoriteGroupID: groups[0].ID, EntityType: JavFavoriteEntityIdol, EntityID: idols[1].ID},
+		{JavFavoriteGroupID: groups[0].ID, EntityType: JavFavoriteEntityIdol, EntityID: idols[5].ID},
 		{JavFavoriteGroupID: groups[1].ID, EntityType: JavFavoriteEntityJav, EntityID: works[0].ID},
 	})
 
@@ -82,13 +92,13 @@ func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 		groupID int64
 		count   int
 	}{
-		{"", 0, 207}, {"A zero", 0, 0}, {"C disabled", 0, 0}, {"D deleted", 0, 0}, {"中文名", 0, 1}, {"かな", 0, 1}, {"Roman Name", 0, 1}, {"Former Name", 0, 1}, {"not found", 0, 0},
-		{"", groups[0].ID, 1}, {"A zero", groups[0].ID, 0}, {"Former Name", groups[0].ID, 1}, {"B one", groups[0].ID, 0},
+		{"", 0, 207}, {"Group only", 0, 0}, {"A zero", 0, 0}, {"C disabled", 0, 0}, {"D deleted", 0, 0}, {"中文名", 0, 1}, {"かな", 0, 1}, {"Roman Name", 0, 1}, {"Former Name", 0, 1}, {"not found", 0, 0},
+		{"", groups[0].ID, 1}, {"Group only", groups[0].ID, 0}, {"A zero", groups[0].ID, 0}, {"Former Name", groups[0].ID, 1}, {"B one", groups[0].ID, 0},
 		{"", groups[1].ID, 0},
 	} {
 		t.Run(fmt.Sprintf("group=%d/search=%s", tc.groupID, tc.search), func(t *testing.T) {
 			queries = 0
-			items, err := deps.store.ListJavIdolSidebar(t.Context(), tc.search, tc.groupID)
+			items, err := deps.store.ListJavIdolSidebar(t.Context(), tc.search, tc.groupID, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -121,6 +131,11 @@ func TestListJavIdolSidebarReturnsVisibleRowsWithOneQuery(t *testing.T) {
 			}
 		})
 	}
+	items, err := deps.store.ListJavIdolSidebar(t.Context(), "", groups[0].ID, false)
+	if err != nil || len(items) != 2 || items[1].ID != idols[5].ID || items[1].WorkCount != 1 {
+		t.Fatalf("favorite group with solo filter off: %+v err=%v", items, err)
+	}
+
 }
 
 func TestIdolSidebarSearchTerms(t *testing.T) {

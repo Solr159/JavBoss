@@ -8,6 +8,13 @@ import (
 	"javboss/internal/models"
 )
 
+// HasActiveMovieWork 只检查正在查询或补全的影片，不包括单纯的目录遍历。
+func HasActiveMovieWork() bool {
+	coordinator.Lock()
+	defer coordinator.Unlock()
+	return len(coordinator.running) != 0
+}
+
 type movieWork func(context.Context, *models.JavScrapeMovieTask, *flight) error
 
 // flight 表示一次可被多个文件等待的查询或补全。mu 保护进度快照和监听器，

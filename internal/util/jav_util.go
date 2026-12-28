@@ -10,7 +10,7 @@ import (
 )
 
 // Accept patterns like "ipx-633", "ipx633", "ipx633_ch", "ipx-714c" (letter suffix ignored).
-var CodeRe = regexp.MustCompile(`(?i)([a-z]{2,6})[-_ ]?(\d{2,5})([a-z]{0,2})`)
+var CodeRe = regexp.MustCompile(`(?i)(3dsvr|[a-z]{2,6})[-_ ]?(\d{2,5})([a-z]{0,2})`)
 
 var (
 	fc2PPVCodeRe                = regexp.MustCompile(`(?i)(^|[^a-z0-9])fc2[-_ ]*ppv[-_ ]*([0-9]+)`)

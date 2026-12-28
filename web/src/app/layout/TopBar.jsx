@@ -359,6 +359,8 @@ export default function TopBar({
   favoriteGroupsLoading = false,
   favoriteManagerOpen = false,
   favoriteRatings = [],
+  idolSoloOnly = true,
+  onIdolSoloOnlyChange,
   idolProfileFilters = {},
   studioMovieType = '',
   onStudioMovieTypeChange,
@@ -500,7 +502,7 @@ export default function TopBar({
           JavBoss
         </button>
         <div
-          className={`filter-topbar__controls ${isJavMode && (javTab === 'studio' || javTab === 'list') ? 'flex-wrap' : ''}`}
+          className={`filter-topbar__controls ${isJavMode && (javTab === 'studio' || javTab === 'list') ? 'flex-wrap' : isJavMode && javTab === 'idol' ? 'max-md:flex-wrap' : ''}`}
         >
           {!isJavMode ? (
             <div className="relative -ml-1 mr-4 shrink-0 border-r border-slate-200 pr-4 dark:border-ui-border">
@@ -688,6 +690,18 @@ export default function TopBar({
           ) : null}
 
           <div className="filter-topbar__actions">
+            {isJavMode && javTab === 'idol' ? (
+              <label className="mr-4 inline-flex h-[34px] shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap text-xs font-medium text-gray-700 dark:text-ui-secondary">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 cursor-pointer accent-ui-primary"
+                  name="idolSoloOnly"
+                  checked={idolSoloOnly}
+                  onChange={(event) => onIdolSoloOnlyChange(event.target.checked)}
+                />
+                {zh('仅显示有单体作品的女优', 'Only idols with solo works')}
+              </label>
+            ) : null}
             {hasSelection ? (
               <div
                 ref={selectionRef}

@@ -89,6 +89,7 @@ export default function App() {
     javFavoriteGroupId,
     javItems,
     loadJavTags,
+    idolSoloOnly,
     idolProfileFilters,
     studioMovieType,
     favoriteGroupsByType,
@@ -134,6 +135,7 @@ export default function App() {
       javFavoriteGroupId: s.javFavoriteGroupId,
       javItems: s.javItems,
       loadJavTags: s.loadJavTags,
+      idolSoloOnly: s.idolSoloOnly,
       idolProfileFilters: s.idolProfileFilters,
       studioMovieType: s.studioMovieType,
       favoriteGroupsByType: s.favoriteGroupsByType,
@@ -629,6 +631,11 @@ export default function App() {
         favoriteGroupsError={activeFavoriteGroupsError}
         favoriteManagerOpen={idolFavoriteManageOpen}
         favoriteRatings={javFavoriteRatings}
+        idolSoloOnly={idolSoloOnly}
+        onIdolSoloOnlyChange={(checked) => {
+          saveScrollBeforeUrlStateChange()
+          useStore.getState().setIdolSoloOnly(checked)
+        }}
         idolProfileFilters={idolProfileFilters}
         studioMovieType={studioMovieType}
         onStudioMovieTypeChange={(value) => {

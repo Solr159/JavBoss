@@ -83,7 +83,8 @@ func createJavIdol(c *gin.Context) {
 }
 
 func parseJavIdolFilters(c *gin.Context) (dbpkg.JavIdolFilters, bool) {
-	filters := dbpkg.JavIdolFilters{}
+	// GET /jav/idols?solo=1 requires at least one visible solo work.
+	filters := dbpkg.JavIdolFilters{SoloOnly: queryBool(c, "solo", false)}
 	ranges := []struct {
 		key     string
 		labelCN string
@@ -131,7 +132,8 @@ func parseJavIdolIntRange(c *gin.Context, key, labelCN, labelEN string, minimum,
 	return result, true
 }
 
-// listJavIdolSidebar returns idols with visible works, sorted by work count descending.
+// listJavIdolSidebar sorts by total visible work count descending.
+// By default a visible solo work is required. Use solo=0 to include group-only performers.
 // Each row may include extra names, pinyin and initials in search_terms for local filtering.
 // Optional search matches names and aliases. Optional favorite_group_id limits
 // the results to members of that idol favorite group. There is no pagination.
@@ -140,7 +142,7 @@ func listJavIdolSidebar(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := dbpkg.Default().ListJavIdolSidebar(c.Request.Context(), c.Query("search"), favoriteGroupID)
+	items, err := dbpkg.Default().ListJavIdolSidebar(c.Request.Context(), c.Query("search"), favoriteGroupID, queryBool(c, "solo", true))
 	if err != nil {
 		logging.Error("list jav idol sidebar: %v", err)
 		respondLocalizedError(c, http.StatusInternalServerError, "加载女优列表失败", "Failed to load idols")

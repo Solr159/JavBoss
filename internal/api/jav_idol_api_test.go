@@ -140,11 +140,14 @@ func TestParseJavIdolFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(recorder)
-	context.Request = httptest.NewRequest(http.MethodGet, "/jav/idols?idol_height_min=155&idol_height_max=170&idol_age_min=25&idol_age_max=35&idol_cup_min=3&idol_cup_max=7&idol_bust_min=80&idol_bust_max=95&idol_waist_min=50&idol_waist_max=65&idol_hips_min=80&idol_hips_max=100", nil)
+	context.Request = httptest.NewRequest(http.MethodGet, "/jav/idols?solo=1&idol_height_min=155&idol_height_max=170&idol_age_min=25&idol_age_max=35&idol_cup_min=3&idol_cup_max=7&idol_bust_min=80&idol_bust_max=95&idol_waist_min=50&idol_waist_max=65&idol_hips_min=80&idol_hips_max=100", nil)
 
 	filters, ok := parseJavIdolFilters(context)
 	if !ok {
 		t.Fatalf("parseJavIdolFilters rejected valid ranges: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	if !filters.SoloOnly {
+		t.Fatal("expected solo filter alongside profile ranges")
 	}
 	assertRange := func(name string, min, max *int, wantMin, wantMax int) {
 		t.Helper()

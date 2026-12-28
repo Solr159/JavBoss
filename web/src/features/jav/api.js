@@ -568,6 +568,7 @@ export async function fetchJavIdols({
   search = '',
   sort = '',
   favoriteGroupId = null,
+  soloOnly = false,
   profileFilters = {},
   signal,
 } = {}) {
@@ -577,6 +578,7 @@ export async function fetchJavIdols({
   if (search) params.set('search', search)
   if (sort) params.set('sort', sort)
   if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
+  if (soloOnly) params.set('solo', '1')
   for (const key of ['height', 'age', 'cup', 'bust', 'waist', 'hips']) {
     const value = profileFilters?.[key]
     if (!value?.enabled) continue
@@ -602,10 +604,16 @@ export async function createJavIdol(name) {
   return res.json()
 }
 
-export async function fetchJavIdolSidebar({ search = '', favoriteGroupId, signal } = {}) {
+export async function fetchJavIdolSidebar({
+  search = '',
+  favoriteGroupId,
+  soloOnly = true,
+  signal,
+} = {}) {
   const params = new URLSearchParams()
   if (search) params.set('search', search)
   if (favoriteGroupId) params.set('favorite_group_id', String(favoriteGroupId))
+  if (!soloOnly) params.set('solo', '0')
   const query = params.size ? `?${params.toString()}` : ''
   const res = await apiFetch(`/jav/idols/sidebar${query}`, { signal })
   if (!res.ok) throw await apiError(res)

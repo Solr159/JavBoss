@@ -10,9 +10,9 @@ import (
 )
 
 func TestLookupActressProfilesConcurrently(t *testing.T) {
-	started := make(chan struct{}, 3)
+	started := make(chan struct{}, 4)
 	release := make(chan struct{})
-	lookups := make([]idolActressLookup, 3)
+	lookups := make([]idolActressLookup, 4)
 	for index := range lookups {
 		index := index
 		lookups[index] = func() (*scrape.ActressInfo, error) {
@@ -63,7 +63,12 @@ func TestMergeActressInfosUsesProviderPriority(t *testing.T) {
 		Cup:         5,
 	}
 
-	info := mergeActressInfosByPriority(avWikiInfo, javDatabaseInfo, javModelInfo)
+	avBaseInfo := &scrape.ActressInfo{HeightCM: 162, Bust: 86}
+	info := mergeActressInfosByPriority(avBaseInfo, avWikiInfo, javDatabaseInfo, javModelInfo)
+	if info.HeightCM != 162 || info.Bust != 86 || info.Waist != 60 || info.ChineseName != "数据库中文名" || info.Cup != 5 {
+		t.Fatalf("AVBase priority or fallback failed: %#v", info)
+	}
+	info = mergeActressInfosByPriority(nil, avWikiInfo, javDatabaseInfo, javModelInfo)
 	if info == nil {
 		t.Fatal("mergeActressInfosByPriority returned nil")
 	}
@@ -96,5 +101,21 @@ func TestIdolLookupNames(t *testing.T) {
 		if got := idolLookupNames(tc.name, tc.aliases); !slices.Equal(got, tc.want) {
 			t.Errorf("%q: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestIdolProfileProvidersDuringMovieWork(t *testing.T) {
+	want := []scrape.Provider{scrape.ProviderAVWiki, scrape.ProviderJavDatabase, scrape.ProviderJavModel}
+	if got := idolProfileProviders(true, true); !slices.Equal(got, want) {
+		t.Fatalf("while scraping: %v", got)
+	}
+	if got := idolProfileProviders(true, false); !slices.Equal(got, append([]scrape.Provider{scrape.ProviderAVBase}, want...)) {
+		t.Fatalf("after scraping: %v", got)
+	}
+	if got := idolProfileProviders(false, true); len(got) != 0 {
+		t.Fatalf("group only while scraping: %v", got)
+	}
+	if got := idolProfileProviders(false, false); !slices.Equal(got, []scrape.Provider{scrape.ProviderAVBase, scrape.ProviderAVWiki, scrape.ProviderJavModel}) {
+		t.Fatalf("group only when idle: %v", got)
 	}
 }

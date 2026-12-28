@@ -444,3 +444,30 @@ test(
     assert.ok(await evaluate(`document.querySelectorAll('.jav-idol-sidebar-item').length < 60`))
   }
 )
+
+test(
+  'sidebar settings toggle solo works independently of the idol page and survive reload',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor, reloadPage } = await openBrowser(t, {
+      cacheDir: 'node_modules/.vite-idol-sidebar-preference-test',
+    })
+    const settings = `document.querySelector('.jav-idol-sidebar button[aria-label="Idol sidebar settings"], .jav-idol-sidebar button[aria-label="女优侧边栏设置"]')`
+    const option = `document.querySelector('[role="menuitemcheckbox"]')`
+    const lastQuery = 'window.sidebarRequests?.at(-1)'
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/javIdolSidebarRendering.html` })
+    await waitFor(`${settings} && window.sidebarRequests?.length`)
+    await evaluate(`${settings}.click()`)
+    await waitFor(`${option}?.getAttribute('aria-checked') === 'true'`)
+    await evaluate(`${option}.click()`)
+    await waitFor(`!${option} && ${lastQuery}?.includes('solo=0')`)
+    await reloadPage()
+    await waitFor(`${settings} && ${lastQuery}?.includes('solo=0')`)
+    assert.equal(await evaluate('window.testStore.getState().idolSoloOnly'), true)
+    await evaluate(`${settings}.click()`)
+    await waitFor(`${option}?.getAttribute('aria-checked') === 'false'`)
+    await evaluate(`${option}.click()`)
+    await waitFor(`!${option} && !${lastQuery}.includes('solo=0')`)
+    assert.deepEqual(await evaluate('window.testStore.getState().javIdolIds'), [1])
+  }
+)
