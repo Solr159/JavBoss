@@ -221,6 +221,36 @@
   background: rgb(255 255 255 / 14%);
 }
 
+.player-shell .player-shot-marker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 1px;
+  height: 9px;
+  border-radius: 2px;
+  background: white;
+  box-shadow: 0 0 2px rgb(0 0 0 / 80%);
+  pointer-events: none;
+}
+
+.player-shell .player-shot-marker:is([data-current], [data-hovered]) {
+  z-index: 2;
+  width: 3px;
+  height: 14px;
+}
+
+.player-shell .player-shot-marker[data-current] {
+  z-index: 3;
+  background: #1a80ff;
+}
+
+/* Raise only the playhead so the played track stays behind the markers. */
+.player-shell .vjs-play-progress::before,
+.player-shell .vjs-play-progress .vjs-svg-icon {
+  z-index: 4;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 85%));
+}
+
 .player-shell .vjs-mouse-display {
   /* Keep hover and click coordinates relative to the same seek-bar elements. */
   pointer-events: none;

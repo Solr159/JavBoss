@@ -9,7 +9,9 @@ import usePlaybackScreenshots, {
   currentScreenshot,
   previousScreenshot,
 } from '@/features/playback/hooks/usePlaybackScreenshots'
-import PlaybackScreenshots from '@/features/playback/components/PlaybackScreenshots'
+import PlaybackScreenshots, {
+  ScreenshotMarkers,
+} from '@/features/playback/components/PlaybackScreenshots'
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -724,6 +726,9 @@ export default function PlayerModal({
             }}
             className={`player-shell relative min-w-0 flex-1 bg-black ${startupPending ? 'player-starting' : ''}`}
           >
+            {playerEl && !playbackError && shots.items.length > 0 && (
+              <ScreenshotMarkers shots={shots} />
+            )}
             {controlBar &&
               createPortal(
                 <>

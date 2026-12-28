@@ -54,6 +54,7 @@ local function harness(scale, width, height, position, display_width, platform)
             state.geometry = value
         end,
         set_property_number = function(name, value) state.properties[name] = value end,
+        set_property_native = function(name, value) state.properties[name] = value end,
         create_osd_overlay = function() return overlay end,
         get_osd_size = function() return state.width, state.height end,
         get_mouse_pos = function() return state.mouse_x, state.mouse_y end,
@@ -271,6 +272,7 @@ local function run_tests()
 
     do
         local panel = harness(1, 410, 340)
+        panel.events["start-file"]()
         panel:change("playlist", {{id = 1}})
         panel.messages["javboss-shots"]("1", "v1",
             '[{"time":1,"label":"a"},{"time":3.167,"label":"b"},{"time":5,"label":"c"}]')
@@ -278,6 +280,10 @@ local function run_tests()
         panel.keys["toggle-screenshots"]()
         panel:flush()
         assert(not panel.enabled[right_area])
+        local times = "user-data/javboss/screenshot-times"
+        local current = "user-data/javboss/current-screenshot"
+        assert(table.concat(panel.properties[times], ",") == "1,3.167,5")
+        assert(panel.properties[current] == 0)
         local function jump(time, key, target)
             panel:change("time-pos", time)
             panel.notice = nil
@@ -293,12 +299,18 @@ local function run_tests()
         jump(1, "previous")
         jump(3.167, "previous", 1)
         jump(3.166667, "next", 5)
+        assert(panel.properties[current] == 2)
         jump(3.167333, "previous", 1)
         jump(2, "previous")
+        assert(panel.properties[current] == 1)
         jump(4, "previous", 1)
         jump(6, "previous", 3.167)
         jump(4, "next", 5)
         jump(5, "next")
+        panel.messages["javboss-shots"]("1", "v2", '[{"time":1,"label":"a"}]')
+        assert(#panel.properties[times] == 1 and panel.properties[current] == 1)
+        panel.events["start-file"]()
+        assert(#panel.properties[times] == 0 and panel.properties[current] == 0)
     end
 
     for _, scale in ipairs({1, 1.5, 2}) do
@@ -400,6 +412,27 @@ local function run_tests()
             assert(cmd[4] == first and cmd[5] == last and cmd[6] == columns, real_utils.format_json(cmd))
         end
         check_range(1, 10, 2)
+        local hover = "user-data/javboss/hovered-screenshot"
+        grid:mouse(750, 80)
+        grid.bindings.mouse_move[2]()
+        grid:flush()
+        assert(grid.properties[hover] == 1)
+        grid.bindings.wheel_down[2]()
+        grid:flush()
+        assert(grid.properties[hover] == 3, "scroll did not update the hovered marker")
+        grid.bindings.mouse_leave[2]()
+        grid:flush()
+        assert(grid.properties[hover] == 0)
+        grid.bindings.wheel_up[2]()
+        grid:flush()
+        grid.bindings.mouse_move[2]()
+        grid:flush()
+        assert(grid.properties[hover] == 1)
+        grid.keys["toggle-screenshots"]()
+        grid:flush()
+        assert(grid.properties[hover] == 0, "closed sidebar kept a highlighted marker")
+        grid.keys["toggle-screenshots"]()
+        grid:flush()
         resize(320, 239)
         check_range(1, 4, 1)
         resize(239, 240)
