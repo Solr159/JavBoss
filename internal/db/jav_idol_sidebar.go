@@ -18,8 +18,8 @@ type JavIdolSidebarItem struct {
 	SearchTerms []string `json:"search_terms,omitempty" gorm:"-"`
 }
 
-// ListJavIdolSidebar returns all matching idols with visible works in one query.
-func (store *Store) ListJavIdolSidebar(ctx context.Context, search string, favoriteGroupID int64) ([]JavIdolSidebarItem, error) {
+// ListJavIdolSidebar counts all visible works even when a visible solo work is required.
+func (store *Store) ListJavIdolSidebar(ctx context.Context, search string, favoriteGroupID int64, soloOnly bool) ([]JavIdolSidebarItem, error) {
 	var rows []struct {
 		JavIdolSidebarItem
 		RomanName string
@@ -27,6 +27,9 @@ func (store *Store) ListJavIdolSidebar(ctx context.Context, search string, favor
 	}
 	query := applyJavIdolSearch(store.conn.WithContext(ctx).Table("jav_idol ji"), search)
 	query = applyJavIdolFavoriteGroup(query, favoriteGroupID)
+	if soloOnly {
+		query = query.Joins("JOIN (?) solo_idols ON solo_idols.jav_idol_id = ji.id", store.buildVisibleSoloIdolCoverQuery(ctx, nil))
+	}
 	if err := query.
 		Select(`ji.id, ji.name, ji.chinese_name, ji.roman_name,
 			idol_work_counts.work_count,

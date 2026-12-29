@@ -5,9 +5,20 @@ import {
   normalizeIdolProfileFilters,
 } from '@/constants/jav'
 
+const IDOL_SOLO_ONLY_KEY = 'javboss.jav.idolSoloOnly'
+
+function readIdolSoloOnly() {
+  try {
+    return localStorage.getItem(IDOL_SOLO_ONLY_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
 export function createCatalogSlice({ set, lists }) {
   return {
     idolPage: 1,
+    idolSoloOnly: readIdolSoloOnly(),
     idolPageSize: JAV_PAGE_SIZE,
     idolSort: 'work',
     idolTempSort: '',
@@ -50,6 +61,14 @@ export function createCatalogSlice({ set, lists }) {
     setIdolTempSort: (sort) => {
       const normalized = normalizeIdolSort(sort, '')
       set({ idolTempSort: normalized })
+    },
+    setIdolSoloOnly: (checked) => {
+      try {
+        localStorage.setItem(IDOL_SOLO_ONLY_KEY, String(checked))
+      } catch {
+        // Keep the preference in memory if browser storage is unavailable.
+      }
+      set({ idolSoloOnly: checked, idolPage: 1 })
     },
     setIdolProfileFilters: (value) => {
       set({ idolProfileFilters: normalizeIdolProfileFilters(value), idolPage: 1 })

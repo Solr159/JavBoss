@@ -6,8 +6,11 @@ import {
   InputAdornment,
   Menu,
   MenuItem,
+  SvgIcon,
   TextField,
 } from '@mui/material'
+import CheckBoxOutlinedIcon from '@mui/icons-material/CheckBoxOutlined'
+import CheckBoxOutlineBlankRoundedIcon from '@mui/icons-material/CheckBoxOutlineBlankRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
@@ -115,6 +118,7 @@ function indexIdol({ search_terms: terms = [], ...item }) {
 
 const IdolList = memo(function IdolList({
   search,
+  soloOnly,
   favoriteGroup,
   visible,
   buildJavUrl,
@@ -145,7 +149,7 @@ const IdolList = memo(function IdolList({
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    fetchJavIdolSidebar({ favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
+    fetchJavIdolSidebar({ soloOnly, favoriteGroupId: favoriteGroup?.id, signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted) {
           setAllItems((data.items || []).filter((item) => item.work_count > 0).map(indexIdol))
@@ -158,7 +162,7 @@ const IdolList = memo(function IdolList({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [favoriteGroup, retry, revision])
+  }, [favoriteGroup, retry, revision, soloOnly])
 
   // Contain absolutely positioned screen-reader text within the list's own scroll area.
   return (
@@ -343,8 +347,66 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
   )
 }
 
+function IdolSidebarSettings({ soloOnly, onToggle }) {
+  const [anchorEl, setAnchorEl] = useState(null)
+  const label = zh('女优侧边栏设置', 'Idol sidebar settings')
+  const CheckIcon = soloOnly ? CheckBoxOutlinedIcon : CheckBoxOutlineBlankRoundedIcon
+  return (
+    <>
+      <IconButton
+        size="small"
+        sx={{ p: '5px', '@media (641px <= width <= 900px)': { p: '3px' } }}
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchorEl)}
+        onKeyDown={handleButtonKeyDown}
+        onClick={(event) => setAnchorEl(event.currentTarget)}
+      >
+        <SvgIcon sx={{ fontSize: 15 }}>
+          <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <path d="M12 2C13.9 2 13.8 3.7 15.2 4.3S17.7 3.6 19.1 4.9 19.1 7.4 19.7 8.8 22 10.1 22 12 20.3 13.8 19.7 15.2 20.4 17.7 19.1 19.1 16.6 19.1 15.2 19.7 13.9 22 12 22 10.2 20.3 8.8 19.7 6.3 20.4 4.9 19.1 4.9 16.6 4.3 15.2 2 13.9 2 12 3.7 10.2 4.3 8.8 3.6 6.3 4.9 4.9 7.4 4.9 8.8 4.3 10.1 2 12 2Z" />
+            <circle cx="12" cy="12" r="3.5" />
+          </g>
+        </SvgIcon>
+      </IconButton>
+      <Menu
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={() => setAnchorEl(null)}
+        disableScrollLock
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          list: { dense: true, 'aria-label': label, sx: { p: 0.75 } },
+          paper: { sx: { mt: 0.5, borderRadius: 3, border: 1, borderColor: 'divider' } },
+        }}
+      >
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={soloOnly}
+          sx={{ minHeight: 36, px: 1.25, gap: 1, borderRadius: 2, fontSize: 13 }}
+          onClick={() => {
+            onToggle()
+            setAnchorEl(null)
+          }}
+        >
+          <CheckIcon color={soloOnly ? 'primary' : 'action'} sx={{ fontSize: 18 }} />
+          {zh('仅显示有单体作品的女优', 'Only idols with solo works')}
+        </MenuItem>
+      </Menu>
+    </>
+  )
+}
+
 export default function JavIdolSidebar({ buildJavUrl }) {
-  const [collapsed, toggleCollapsed] = useIdolSidebarPreference()
+  const [collapsed, toggleCollapsed] = useIdolSidebarPreference(
+    'javboss.jav.idolSidebarCollapsed',
+    false
+  )
+  const [soloOnly, toggleSoloOnly] = useIdolSidebarPreference(
+    'javboss.jav.idolSidebarSoloOnly',
+    true
+  )
   const panelId = useId()
   const toggleLabel = collapsed
     ? zh('展开女优侧边栏', 'Expand idol sidebar')
@@ -375,6 +437,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
               {zh('女优', 'Idols')}
             </h2>
             <IdolFavoriteMenu groups={groups} favoriteGroup={favoriteGroup} onSelect={setGroupId} />
+            <IdolSidebarSettings soloOnly={soloOnly} onToggle={toggleSoloOnly} />
           </div>
         )}
         <IconButton
@@ -446,7 +509,8 @@ export default function JavIdolSidebar({ buildJavUrl }) {
           />
         </div>
         <IdolList
-          key={favoriteGroup?.id ?? 'all'}
+          key={`${favoriteGroup?.id ?? 'all'}:${soloOnly}`}
+          soloOnly={soloOnly}
           search={normalizeIdolSearch(search)}
           favoriteGroup={favoriteGroup}
           visible={!collapsed}

@@ -40,6 +40,7 @@ export function idolQuery(state) {
     search: state.navigation?.pages['jav-idol'].search ?? state.javSearchTerm ?? '',
     sort: state.idolTempSort || (state.idolFavoriteGroupId ? '' : state.idolSort),
     favoriteGroupId: state.idolFavoriteGroupId,
+    soloOnly: state.idolSoloOnly,
     profileFilters: normalizeIdolProfileFilters(state.idolProfileFilters),
   }
 }

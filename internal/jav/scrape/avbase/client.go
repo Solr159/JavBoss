@@ -43,11 +43,16 @@ type product struct {
 	ItemInfo      struct{ Volume json.RawMessage }
 }
 
+type actor struct {
+	Name, Note string
+	Talent     struct{ ID int }
+}
+
 type work struct {
 	reference
 	Title    string
 	MinDate  string `json:"min_date"`
-	Casts    []struct{ Actor struct{ Name, Note string } }
+	Casts    []struct{ Actor actor }
 	Genres   []named
 	Products []product
 }
@@ -111,6 +116,18 @@ func selectWork(results []result, code string) (reference, bool) {
 }
 
 func (c *Client) LookupJavByCode(ctx context.Context, code string, releaseUnix ...int64) (*metadata.JavInfo, error) {
+	item, err := c.lookupWork(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	info := item.movieInfo()
+	if !metadata.MatchesProviderReleaseDate(info.ReleaseUnix, releaseUnix...) {
+		return nil, metadata.ErrNotFound
+	}
+	return info, nil
+}
+
+func (c *Client) lookupWork(ctx context.Context, code string) (*work, error) {
 	code = util.NormalizeJavCode(code)
 	if key(code) == "" {
 		return nil, metadata.ErrNotFound
@@ -148,11 +165,7 @@ func (c *Client) LookupJavByCode(ctx context.Context, code string, releaseUnix .
 		if page.Work.reference != hit || strings.TrimSpace(page.Work.Title) == "" {
 			return nil, metadata.ErrNotFound
 		}
-		info := page.Work.movieInfo()
-		if !metadata.MatchesProviderReleaseDate(info.ReleaseUnix, releaseUnix...) {
-			return nil, metadata.ErrNotFound
-		}
-		return info, nil
+		return &page.Work, nil
 	}
 	return nil, metadata.ErrNotFound
 }

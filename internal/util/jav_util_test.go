@@ -14,6 +14,22 @@ func TestExtractCodeFromName(t *testing.T) {
 		expected []string
 	}{
 		{
+			input:    "3DSVR-2012-CD3.mp4",
+			expected: []string{"3DSVR-2012"},
+		},
+		{
+			input:    "3dsvr2012.mp4",
+			expected: []string{"3DSVR-2012"},
+		},
+		{
+			input:    "3DSVR_2012.mp4",
+			expected: []string{"3DSVR-2012"},
+		},
+		{
+			input:    "DSVR-2012.mp4",
+			expected: []string{"DSVR-2012"},
+		},
+		{
 			input:    "1024核工厂-ABP-356.HD.mp4",
 			expected: []string{"ABP-356"},
 		},

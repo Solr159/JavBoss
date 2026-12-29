@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
 
-const STORAGE_KEY = 'javboss.jav.idolSidebarCollapsed'
-
-function readCollapsed() {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
+function parsePreference(value, fallback) {
+  return value === 'true' || (value !== 'false' && fallback)
 }
 
-export default function useIdolSidebarPreference() {
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+export default function useIdolSidebarPreference(key, fallback) {
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      return parsePreference(localStorage.getItem(key), fallback)
+    } catch {
+      return fallback
+    }
+  })
 
   useEffect(() => {
     let storage
@@ -22,23 +22,23 @@ export default function useIdolSidebarPreference() {
     }
     // Native storage events synchronize other tabs without affecting query state.
     const onStorage = (event) => {
-      if (event.storageArea === storage && (event.key === STORAGE_KEY || event.key === null)) {
-        setCollapsed(event.newValue === 'true')
+      if (event.storageArea === storage && (event.key === key || event.key === null)) {
+        setEnabled(parsePreference(event.newValue, fallback))
       }
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  }, [key, fallback])
 
-  const toggleCollapsed = () => {
-    const next = !collapsed
-    setCollapsed(next)
+  const toggle = () => {
+    const next = !enabled
+    setEnabled(next)
     try {
-      localStorage.setItem(STORAGE_KEY, String(next))
+      localStorage.setItem(key, String(next))
     } catch {
       // Keep the control usable when browser storage is blocked or full.
     }
   }
 
-  return [collapsed, toggleCollapsed]
+  return [enabled, toggle]
 }

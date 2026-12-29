@@ -633,6 +633,9 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 			if err != nil {
 				test.Fatal(err)
 			}
+			if !HasActiveMovieWork() {
+				test.Fatal("expected queued movie work to be active")
+			}
 			first.cancel()
 			if err := firstMetadata(); !errors.Is(err, context.Canceled) {
 				test.Fatalf("first batch cancellation = %v", err)
@@ -654,6 +657,9 @@ func TestQueuedMovieAcrossBatches(test *testing.T) {
 				want = "failed"
 			}
 			err = secondMetadata()
+			if HasActiveMovieWork() {
+				test.Fatal("movie work still active after both subscribers finished")
+			}
 			if (err == nil) != (want == "success") || errors.Is(err, context.Canceled) != (want == "canceled") {
 				test.Fatalf("second batch error = %v, want %s", err, want)
 			}
