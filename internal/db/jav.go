@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -2400,33 +2401,35 @@ func (store *Store) attachJavIdolAliases(ctx context.Context, items []JavIdolSum
 	indexByID := make(map[int64]int, len(items))
 	for i, item := range items {
 		if item.ID > 0 {
-			ids = append(ids, item.ID)
+			if _, seen := indexByID[item.ID]; !seen {
+				ids = append(ids, item.ID)
+			}
 			indexByID[item.ID] = i
 		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	var rows []struct {
-		JavIdolID int64  `gorm:"column:jav_idol_id"`
-		Alias     string `gorm:"column:alias"`
-	}
-	if err := store.conn.WithContext(ctx).
-		Model(&models.JavIdolAlias{}).
-		Select("jav_idol_id, alias").
-		Where("jav_idol_id IN ?", ids).
-		Order("alias ASC").
-		Scan(&rows).Error; err != nil {
-		return fmt.Errorf("load jav idol aliases: %w", err)
-	}
-	for _, row := range rows {
-		index, ok := indexByID[row.JavIdolID]
-		if !ok {
-			continue
+	// Each ID uses one SQLite bind parameter, and profile queues can span the whole library.
+	for chunk := range slices.Chunk(ids, 500) {
+		var rows []struct {
+			JavIdolID int64  `gorm:"column:jav_idol_id"`
+			Alias     string `gorm:"column:alias"`
 		}
-		alias := strings.TrimSpace(row.Alias)
-		if alias != "" {
-			items[index].Aliases = append(items[index].Aliases, alias)
+		if err := store.conn.WithContext(ctx).
+			Model(&models.JavIdolAlias{}).
+			Select("jav_idol_id, alias").
+			Where("jav_idol_id IN ?", chunk).
+			Order("alias ASC").
+			Scan(&rows).Error; err != nil {
+			return fmt.Errorf("load jav idol aliases: %w", err)
+		}
+		for _, row := range rows {
+			index, ok := indexByID[row.JavIdolID]
+			if !ok {
+				continue
+			}
+			alias := strings.TrimSpace(row.Alias)
+			if alias != "" {
+				items[index].Aliases = append(items[index].Aliases, alias)
+			}
 		}
 	}
 	return nil

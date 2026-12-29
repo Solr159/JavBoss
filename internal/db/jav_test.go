@@ -548,6 +548,35 @@ func TestListJavCodesForDirectoryOnlyReturnsVisibleDistinctCodes(t *testing.T) {
 	}
 }
 
+func TestAttachJavIdolAliasesBeyondSQLiteVariableLimit(t *testing.T) {
+	deps := newTestDependencies()
+	database := openTestDB(deps, t)
+	// Exceed SQLite's 32,766 bind parameters without inserting thousands of rows.
+	items := make([]JavIdolSummary, 32767)
+	for index := range items {
+		items[index].ID = int64(len(items) - index)
+	}
+	first, last := &items[0], &items[len(items)-1]
+	if err := database.Create(&[]models.JavIdol{
+		{ID: first.ID, Name: "First"}, {ID: last.ID, Name: "Last"},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Create(&[]models.JavIdolAlias{
+		{JavIdolID: first.ID, Alias: "Zulu"},
+		{JavIdolID: last.ID, Alias: "Bravo"},
+		{JavIdolID: first.ID, Alias: "Alpha"},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := deps.store.attachJavIdolAliases(t.Context(), items); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(first.Aliases, []string{"Alpha", "Zulu"}) || !reflect.DeepEqual(last.Aliases, []string{"Bravo"}) {
+		t.Fatalf("unexpected aliases: first=%v last=%v", first.Aliases, last.Aliases)
+	}
+}
+
 func TestListJavIdolsIncludesGroupAndNoWorks(t *testing.T) {
 	deps := newTestDependencies()
 	db := openTestDB(deps, t)
