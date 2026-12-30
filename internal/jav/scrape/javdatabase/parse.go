@@ -71,7 +71,7 @@ func findActressLinkFromIdolSection(root *html.Node) (string, error) {
 		return true
 	})
 	if len(links) > 1 {
-		return "", fmt.Errorf("javdatabase: multiple actresses found: %d", len(links))
+		return "", fmt.Errorf("javdatabase: multiple actresses found (%d): %w", len(links), metadata.ErrNotFound)
 	}
 	if found && len(links) == 0 {
 		return "", errNoActressLink

@@ -3,8 +3,13 @@ package scrape
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"javboss/internal/jav/scrape/javdatabase"
 )
 
 func TestLookupJavByCodeUsesCache(t *testing.T) {
@@ -455,5 +460,28 @@ func TestRefreshMovieBypassesCachedLookupsAndUpdatesCache(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestJavDatabaseMultipleActressesCachedAsNotFound(t *testing.T) {
+	calls := 0
+	httpClient := &http.Client{Transport: testRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(`<p class="mb-1"><b>Idols:</b><a href="/idols/first/">A</a><a href="/idols/second/">B</a></p>`)),
+			Request:    req,
+		}, nil
+	})}
+	client := NewMetadataClient(map[Provider]any{ProviderJavDatabase: javdatabase.New(httpClient)}, newMemoryLookupCache())
+	for range 2 {
+		_, err := client.LookupActressByCode(t.Context(), "ABC-001", ProviderJavDatabase)
+		if !errors.Is(err, ErrNotFound) {
+			t.Fatalf("ambiguous actress lookup: %v", err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("HTTP requests = %d, want 1", calls)
 	}
 }

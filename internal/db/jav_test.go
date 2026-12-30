@@ -588,7 +588,10 @@ func TestListJavIdolsIncludesGroupAndNoWorks(t *testing.T) {
 		t.Fatalf("create directory: %v", err)
 	}
 
-	soloIdol := models.JavIdol{Name: "Solo Idol"}
+	soloIdol := models.JavIdol{
+		Name: "Solo Idol", RomanName: "Solo", BirthDate: &now,
+		HeightCM: new(int), Bust: new(int), Waist: new(int), Hips: new(int), Cup: new(int),
+	}
 	groupOnlyIdol := models.JavIdol{Name: "Group Only Idol"}
 	if err := db.Create(&soloIdol).Error; err != nil {
 		t.Fatalf("create solo idol: %v", err)
@@ -685,6 +688,11 @@ func TestListJavIdolsIncludesGroupAndNoWorks(t *testing.T) {
 	profiles, err := deps.store.ListIdolsMissingProfile(ctx)
 	if err != nil || len(profiles) != 2 || profiles[0].ID != soloIdol.ID || profiles[0].CoverCode != soloJav.Code || profiles[1].ID != groupOnlyIdol.ID || profiles[1].CoverCode != "" {
 		t.Fatalf("profile queue: %+v err=%v", profiles, err)
+	}
+	profile := profiles[0]
+	if profile.ChineseName != "" || profile.RomanName != soloIdol.RomanName || profile.BirthDate == nil ||
+		profile.HeightCM == nil || profile.Bust == nil || profile.Waist == nil || profile.Hips == nil || profile.Cup == nil {
+		t.Fatalf("expected only Chinese name missing in profile queue: %+v", profile)
 	}
 	page, total, err := deps.store.ListJavIdols(ctx, "Idol", "work", 1, 2, nil, 0)
 	if err != nil || total != 3 || len(page) != 1 || page[0].ID != noWork.ID {

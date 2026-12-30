@@ -2753,7 +2753,8 @@ func (store *Store) ListIdolsMissingProfile(ctx context.Context) ([]JavIdolSumma
 	var idols []JavIdolSummary
 	soloIdols := store.buildVisibleSoloIdolCoverQuery(ctx, nil)
 	if err := store.conn.WithContext(ctx).
-		Model(&models.JavIdol{}).Select("jav_idol.id, jav_idol.name, solo_idols.cover_code").
+		Model(&models.JavIdol{}).Select(`jav_idol.id, jav_idol.name, solo_idols.cover_code,
+            roman_name, chinese_name, height_cm, birth_date, bust, waist, hips, cup`).
 		Joins("JOIN (?) visible ON visible.jav_idol_id = jav_idol.id", store.buildVisibleIdolWorkCountQuery(ctx, nil)).
 		Joins("LEFT JOIN (?) solo_idols ON solo_idols.jav_idol_id = jav_idol.id", soloIdols).
 		Where(`
