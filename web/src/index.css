@@ -657,6 +657,10 @@ body.has-page-scroll .sticky-pagination {
   color: var(--theme-red-text, #dc2626);
 }
 
+.filter-edit-button:hover {
+  color: var(--theme-blue-text, #2563eb);
+}
+
 .filter-menu {
   position: absolute;
   top: calc(100% + 8px);
