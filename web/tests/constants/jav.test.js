@@ -9,6 +9,14 @@ import {
   reverseSortValue,
 } from '../../src/constants/jav.js'
 
+test('JAV video count sorts most first and supports reversing the order', () => {
+  const option = findSortOption(JAV_SORT_OPTIONS, 'video_count')
+  assert.equal(option.defaultValue, option.descValue)
+  assert.equal(resolveJavSort({ javSort: option.defaultValue }).sort, 'video_count')
+  assert.equal(reverseSortValue(JAV_SORT_OPTIONS, 'video_count'), 'video_count_asc')
+  assert.equal(reverseSortValue(JAV_SORT_OPTIONS, 'video_count_asc'), 'video_count')
+})
+
 test('JAV watch time sorting replaces play count and supports both directions', () => {
   assert.equal(
     JAV_SORT_OPTIONS.some((option) => option.base === 'play_count'),

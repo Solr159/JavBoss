@@ -58,6 +58,7 @@ var javSortRuleFilterOrder = map[string]int{
 
 var validJavSortValues = map[string]struct{}{
 	"recent": {}, "recent_asc": {}, "code": {}, "code_desc": {},
+	"video_count": {}, "video_count_asc": {},
 	"duration": {}, "duration_asc": {}, "release": {}, "release_asc": {},
 	"watched": {}, "watched_asc": {}, "favorite_rating": {}, "favorite_rating_asc": {},
 }
@@ -742,6 +743,8 @@ func normalizedPlayerHotkeyAmount(action string, amount float64) float64 {
 
 func normalizeJavSortValue(value string) string {
 	switch s := strings.ToLower(strings.TrimSpace(value)); s {
+	case "video_count_desc":
+		return "video_count"
 	case "watched_desc", "play_count", "play_count_desc":
 		return "watched"
 	case "play_count_asc":

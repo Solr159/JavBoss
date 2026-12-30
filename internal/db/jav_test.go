@@ -3322,6 +3322,50 @@ func TestUpdateJavIdolCoverSelection(t *testing.T) {
 	}
 }
 
+func TestSearchJavSortByVideoCount(t *testing.T) {
+	deps := newTestDependencies()
+	database := openTestDB(deps, t)
+	create := func(row any) {
+		t.Helper()
+		if err := database.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs := []models.Directory{{Path: "/first"}, {Path: "/second"}, {Path: "/disabled", IsDelete: true}}
+	movies := []models.Jav{{Code: "ABC-001"}, {Code: "ABC-002"}, {Code: "ABC-003"}}
+	create(&dirs)
+	create(&movies)
+	// The first movie has two locations for the same video. Both appear on its card.
+	for index, locations := range [][]int{{0, 0}, {0, 1, 1}, {0, 2, 2, 2}} {
+		video := models.Video{Fingerprint: movies[index].Code}
+		create(&video)
+		for number, dir := range locations {
+			name := fmt.Sprintf("%s-%d.mp4", movies[index].Code, number)
+			create(&models.VideoLocation{VideoID: video.ID, JavID: &movies[index].ID, DirectoryID: dirs[dir].ID, Filename: name, RelativePath: name})
+		}
+	}
+	for _, tc := range []struct {
+		sort        string
+		directories []int64
+		offset      int
+		wantCode    string
+		wantCount   int
+	}{
+		{"video_count", nil, 0, "ABC-002", 3},
+		{"video_count", nil, 1, "ABC-001", 2},
+		{"video_count_asc", nil, 0, "ABC-003", 1},
+		{"video_count", []int64{dirs[0].ID}, 0, "ABC-001", 2},
+	} {
+		items, total, err := deps.store.SearchJav(t.Context(), nil, nil, "", tc.sort, 1, tc.offset, nil, tc.directories)
+		if err != nil || total != 3 || len(items) != 1 {
+			t.Fatalf("%+v: len=%d total=%d err=%v", tc, len(items), total, err)
+		}
+		if items[0].Code != tc.wantCode || len(items[0].Videos) != tc.wantCount {
+			t.Errorf("%+v: got %s with %d videos", tc, items[0].Code, len(items[0].Videos))
+		}
+	}
+}
+
 func TestSearchJavSortByDurationDesc(t *testing.T) {
 	deps := newTestDependencies()
 	db := openTestDB(deps, t)

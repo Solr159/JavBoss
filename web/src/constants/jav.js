@@ -29,6 +29,15 @@ export const JAV_SORT_OPTIONS = [
     desc: ['Z-A', 'Z-A'],
   },
   {
+    base: 'video_count',
+    defaultValue: 'video_count',
+    ascValue: 'video_count_asc',
+    descValue: 'video_count',
+    label: ['关联视频', 'Video count'],
+    asc: ['少→多', 'low→high'],
+    desc: ['多→少', 'high→low'],
+  },
+  {
     base: 'duration',
     defaultValue: 'duration',
     ascValue: 'duration_asc',
@@ -238,6 +247,7 @@ export function normalizeJavSort(sort, fallback = 'recent') {
   return normalizeFromOptions(sort, fallback, javSortMap, {
     recent_desc: 'recent',
     code_asc: 'code',
+    video_count_desc: 'video_count',
     duration_desc: 'duration',
     release_desc: 'release',
     watched_desc: 'watched',
