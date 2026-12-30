@@ -588,7 +588,10 @@ func TestListJavIdolsIncludesGroupAndNoWorks(t *testing.T) {
 		t.Fatalf("create directory: %v", err)
 	}
 
-	soloIdol := models.JavIdol{Name: "Solo Idol"}
+	soloIdol := models.JavIdol{
+		Name: "Solo Idol", RomanName: "Solo", BirthDate: &now,
+		HeightCM: new(int), Bust: new(int), Waist: new(int), Hips: new(int), Cup: new(int),
+	}
 	groupOnlyIdol := models.JavIdol{Name: "Group Only Idol"}
 	if err := db.Create(&soloIdol).Error; err != nil {
 		t.Fatalf("create solo idol: %v", err)
@@ -685,6 +688,11 @@ func TestListJavIdolsIncludesGroupAndNoWorks(t *testing.T) {
 	profiles, err := deps.store.ListIdolsMissingProfile(ctx)
 	if err != nil || len(profiles) != 2 || profiles[0].ID != soloIdol.ID || profiles[0].CoverCode != soloJav.Code || profiles[1].ID != groupOnlyIdol.ID || profiles[1].CoverCode != "" {
 		t.Fatalf("profile queue: %+v err=%v", profiles, err)
+	}
+	profile := profiles[0]
+	if profile.ChineseName != "" || profile.RomanName != soloIdol.RomanName || profile.BirthDate == nil ||
+		profile.HeightCM == nil || profile.Bust == nil || profile.Waist == nil || profile.Hips == nil || profile.Cup == nil {
+		t.Fatalf("expected only Chinese name missing in profile queue: %+v", profile)
 	}
 	page, total, err := deps.store.ListJavIdols(ctx, "Idol", "work", 1, 2, nil, 0)
 	if err != nil || total != 3 || len(page) != 1 || page[0].ID != noWork.ID {
@@ -3319,6 +3327,50 @@ func TestUpdateJavIdolCoverSelection(t *testing.T) {
 	}
 	if item.CoverCropLeft != 0.53 {
 		t.Fatalf("crop left after reset = %v, want 0.53", item.CoverCropLeft)
+	}
+}
+
+func TestSearchJavSortByVideoCount(t *testing.T) {
+	deps := newTestDependencies()
+	database := openTestDB(deps, t)
+	create := func(row any) {
+		t.Helper()
+		if err := database.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs := []models.Directory{{Path: "/first"}, {Path: "/second"}, {Path: "/disabled", IsDelete: true}}
+	movies := []models.Jav{{Code: "ABC-001"}, {Code: "ABC-002"}, {Code: "ABC-003"}}
+	create(&dirs)
+	create(&movies)
+	// The first movie has two locations for the same video. Both appear on its card.
+	for index, locations := range [][]int{{0, 0}, {0, 1, 1}, {0, 2, 2, 2}} {
+		video := models.Video{Fingerprint: movies[index].Code}
+		create(&video)
+		for number, dir := range locations {
+			name := fmt.Sprintf("%s-%d.mp4", movies[index].Code, number)
+			create(&models.VideoLocation{VideoID: video.ID, JavID: &movies[index].ID, DirectoryID: dirs[dir].ID, Filename: name, RelativePath: name})
+		}
+	}
+	for _, tc := range []struct {
+		sort        string
+		directories []int64
+		offset      int
+		wantCode    string
+		wantCount   int
+	}{
+		{"video_count", nil, 0, "ABC-002", 3},
+		{"video_count", nil, 1, "ABC-001", 2},
+		{"video_count_asc", nil, 0, "ABC-003", 1},
+		{"video_count", []int64{dirs[0].ID}, 0, "ABC-001", 2},
+	} {
+		items, total, err := deps.store.SearchJav(t.Context(), nil, nil, "", tc.sort, 1, tc.offset, nil, tc.directories)
+		if err != nil || total != 3 || len(items) != 1 {
+			t.Fatalf("%+v: len=%d total=%d err=%v", tc, len(items), total, err)
+		}
+		if items[0].Code != tc.wantCode || len(items[0].Videos) != tc.wantCount {
+			t.Errorf("%+v: got %s with %d videos", tc, items[0].Code, len(items[0].Videos))
+		}
 	}
 }
 

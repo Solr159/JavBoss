@@ -256,7 +256,7 @@ func TestUpdateConfigPersistsJavSortRules(t *testing.T) {
 	deps.bindDatabase(t)
 	router := gin.New()
 	router.PATCH("/config", updateConfig)
-	body := []byte(`{"jav_sort_rules":{"version":1,"rules":[{"id":"idol","enabled":true,"mode":"all","active":["idol"],"sort":"release"},{"id":"search-or-tag","enabled":true,"mode":"any","active":["search","tag"],"sort":"code"}]}}`)
+	body := []byte(`{"jav_sort":"video_count","jav_sort_rules":{"version":1,"rules":[{"id":"idol","enabled":true,"mode":"all","active":["idol"],"sort":"release"},{"id":"search-or-tag","enabled":true,"mode":"any","active":["search","tag"],"sort":"video_count_asc"}]}}`)
 	req := httptest.NewRequest(http.MethodPatch, "/config", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
@@ -269,7 +269,10 @@ func TestUpdateConfigPersistsJavSortRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list config: %v", err)
 	}
-	want := `{"version":1,"rules":[{"id":"idol","enabled":true,"mode":"all","active":["idol"],"sort":"release"},{"id":"search-or-tag","enabled":true,"mode":"any","active":["search","tag"],"sort":"code"}]}`
+	want := `{"version":1,"rules":[{"id":"idol","enabled":true,"mode":"all","active":["idol"],"sort":"release"},{"id":"search-or-tag","enabled":true,"mode":"any","active":["search","tag"],"sort":"video_count_asc"}]}`
+	if got["jav_sort"] != "video_count" {
+		t.Fatalf("jav_sort = %q, want video_count", got["jav_sort"])
+	}
 	if got["jav_sort_rules"] != want {
 		t.Fatalf("jav_sort_rules = %q, want %q", got["jav_sort_rules"], want)
 	}

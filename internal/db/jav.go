@@ -250,6 +250,13 @@ func (store *Store) SearchJavWithPrefixFilters(ctx context.Context, idolIDs []in
 		order = "jav.code ASC, jav.id ASC"
 	case "code_desc":
 		order = "jav.code DESC, jav.id DESC"
+	case "video_count", "video_count_desc", "video_count_asc":
+		order = "(?) DESC, jav.created_at DESC, jav.id DESC"
+		if sort == "video_count_asc" {
+			order = "(?) ASC, jav.created_at ASC, jav.id ASC"
+		}
+		orderExpr = clause.Expr{SQL: order, Vars: []any{store.visibleJavLocations(ctx, directoryIDs).Select("COUNT(*)")}}
+		useExpr = true
 	case "duration", "duration_desc":
 		order = "jav.duration_min DESC, jav.created_at DESC, jav.id DESC"
 	case "duration_asc":
@@ -1196,18 +1203,20 @@ func (store *Store) JavMatchesFilter(ctx context.Context, id int64, idolIDs, tag
 	return len(ids) > 0, nil
 }
 
-func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs []int64, search, prefix string, directoryIDs []int64, filters JavSearchFilters) *gorm.DB {
-	q := store.conn.WithContext(ctx).Model(&models.Jav{})
-	visibleTagProviders := visibleJavTagProviders()
-	// Only include JAV entries that have at least one active file location.
-	validLocation := store.conn.WithContext(ctx).
+// Count file locations in the same directory scope as the videos on each card.
+func (store *Store) visibleJavLocations(ctx context.Context, directoryIDs []int64) *gorm.DB {
+	locations := store.conn.WithContext(ctx).
 		Table("video_location vl").
-		Select("1").
 		Joins("JOIN directory d ON d.id = vl.directory_id").
 		Where("vl.jav_id = jav.id").
 		Where(activeDirectoryWhereSQL("d"))
-	validLocation = applyDirectoryFilter(validLocation, "vl", directoryIDs)
-	q = q.Where("EXISTS (?)", validLocation)
+	return applyDirectoryFilter(locations, "vl", directoryIDs)
+}
+
+func (store *Store) buildJavFilter(ctx context.Context, idolIDs []int64, tagIDs []int64, search, prefix string, directoryIDs []int64, filters JavSearchFilters) *gorm.DB {
+	q := store.conn.WithContext(ctx).Model(&models.Jav{})
+	visibleTagProviders := visibleJavTagProviders()
+	q = q.Where("EXISTS (?)", store.visibleJavLocations(ctx, directoryIDs).Select("1"))
 	if search != "" {
 		like := fmt.Sprintf("%%%s%%", search)
 		q = q.Where("code LIKE ? OR title LIKE ? OR zh_title LIKE ?", like, like, like)
@@ -2744,7 +2753,8 @@ func (store *Store) ListIdolsMissingProfile(ctx context.Context) ([]JavIdolSumma
 	var idols []JavIdolSummary
 	soloIdols := store.buildVisibleSoloIdolCoverQuery(ctx, nil)
 	if err := store.conn.WithContext(ctx).
-		Model(&models.JavIdol{}).Select("jav_idol.id, jav_idol.name, solo_idols.cover_code").
+		Model(&models.JavIdol{}).Select(`jav_idol.id, jav_idol.name, solo_idols.cover_code,
+            roman_name, chinese_name, height_cm, birth_date, bust, waist, hips, cup`).
 		Joins("JOIN (?) visible ON visible.jav_idol_id = jav_idol.id", store.buildVisibleIdolWorkCountQuery(ctx, nil)).
 		Joins("LEFT JOIN (?) solo_idols ON solo_idols.jav_idol_id = jav_idol.id", soloIdols).
 		Where(`

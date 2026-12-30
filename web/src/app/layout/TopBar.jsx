@@ -672,7 +672,7 @@ export default function TopBar({
               {onOpenFilterEditor ? (
                 <button
                   type="button"
-                  className="filter-clear-button"
+                  className="filter-clear-button filter-edit-button"
                   onClick={onOpenFilterEditor}
                   title={zh('编辑筛选条件', 'Edit filters')}
                   aria-label={zh('编辑筛选条件', 'Edit filters')}

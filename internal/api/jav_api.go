@@ -152,6 +152,7 @@ func parseJavRandomSeed(c *gin.Context, required bool) (*int64, bool) {
 
 // searchJav accepts sort=watched (longest first) or watched_asc (shortest first)
 // for cumulative watch time; legacy play_count sort values are aliases.
+// Use sort=video_count for most visible videos first or video_count_asc for fewest first.
 func searchJav(c *gin.Context) {
 	limit := queryInt(c, "limit", 100)
 	offset := queryInt(c, "offset", 0)
