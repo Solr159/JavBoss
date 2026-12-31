@@ -241,6 +241,7 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
         size="small"
         sx={{
           minWidth: 0,
+          minHeight: 0,
           height: 26,
           px: 0.5,
           gap: 0.5,
@@ -283,6 +284,7 @@ function IdolFavoriteMenu({ groups, favoriteGroup, onSelect }) {
               '& .MuiMenuItem-root': {
                 minHeight: 36,
                 px: 1.25,
+                py: 0.5,
                 gap: 1,
                 borderRadius: 2,
                 fontSize: 13,
@@ -442,7 +444,7 @@ export default function JavIdolSidebar({ buildJavUrl }) {
         )}
         <IconButton
           size="small"
-          sx={{ '@media (641px <= width <= 900px)': { p: 0.25 } }}
+          sx={{ fontSize: 20, '@media (641px <= width <= 900px)': { p: 0.25 } }}
           title={toggleLabel}
           aria-label={toggleLabel}
           aria-expanded={!collapsed}
@@ -451,9 +453,9 @@ export default function JavIdolSidebar({ buildJavUrl }) {
           onKeyDown={handleButtonKeyDown}
         >
           {collapsed ? (
-            <ChevronRightRoundedIcon fontSize="small" />
+            <ChevronRightRoundedIcon fontSize="inherit" />
           ) : (
-            <ChevronLeftRoundedIcon fontSize="small" />
+            <ChevronLeftRoundedIcon fontSize="inherit" />
           )}
         </IconButton>
       </div>

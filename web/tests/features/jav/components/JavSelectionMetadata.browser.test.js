@@ -49,7 +49,24 @@ test(
       await waitFor(`${field(index)} && !${field(index)}.disabled`)
       await evaluate(`${field(index)}.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`)
     }
+    const checkSize = async (selector, fontSize, minHeight, maxHeight) => {
+      await waitFor(selector)
+      const size = await evaluate(`(() => {
+        const element = ${selector}
+        return { font: getComputedStyle(element).fontSize, height: element.offsetHeight }
+      })()`)
+      assert.equal(size.font, fontSize)
+      assert.ok(
+        size.height >= minHeight && size.height <= maxHeight,
+        `${selector}: ${size.height}px`
+      )
+    }
+    await checkSize(submit, '12px', 28, 32)
+    for (const index of [0, 1, 2]) {
+      await checkSize(`${field(index)}.parentElement`, '13px', 34, 36)
+    }
     await open(1)
+    await checkSize(option('No series'), '13px', 30, 32)
     await click(option('No series'))
     await click(submit)
     await waitFor(`document.querySelector('[aria-label="Bulk edit"] [role=alert]')`)
@@ -61,6 +78,7 @@ test(
     await open(0)
     await click(option('Studio A'))
     await open(2)
+    await checkSize(option('Censored'), '13px', 30, 32)
     await click(option('Censored'))
     await click(submit)
     await waitFor(`!${submit} && window.testStore.getState().javItems.length===0`)

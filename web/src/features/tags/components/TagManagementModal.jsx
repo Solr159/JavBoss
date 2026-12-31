@@ -13,7 +13,6 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 
 import AppModal from '@/shared/ui/AppModal'
-import { compactFieldSx, compactMenuSlots } from '@/shared/ui/compactFields'
 import SortableList from '@/shared/ui/SortableList'
 import TagBar from '@/features/tags/components/TagBar'
 import { withDefaultTagCategory, groupTagsByCategory } from '@/features/tags/tagCategories'
@@ -1069,7 +1068,6 @@ export default function TagManagementModal({
             <TextField
               size="small"
               fullWidth
-              sx={compactFieldSx}
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
               placeholder={zh('请输入标签名', 'Enter tag name')}
@@ -1078,14 +1076,12 @@ export default function TagManagementModal({
               select
               size="small"
               fullWidth
-              sx={compactFieldSx}
               label={zh('分类', 'Category')}
               value={newTagCategoryValue}
               onChange={(event) => setNewTagCategoryValue(event.target.value)}
               SelectProps={{
                 MenuProps: {
                   sx: { zIndex: 1500 },
-                  slotProps: compactMenuSlots,
                 },
               }}
             >

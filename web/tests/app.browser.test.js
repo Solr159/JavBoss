@@ -123,6 +123,9 @@ test(
     await waitFor(gallery)
     await evaluate(`${gallery}.click()`)
     await waitFor(play)
+    assert.equal(await evaluate(`getComputedStyle(${play}.querySelector('svg')).width`), '24px')
+    const remove = `document.querySelector('button[aria-label="Delete screenshot"]')`
+    assert.equal(await evaluate(`getComputedStyle(${remove}.querySelector('svg')).width`), '18px')
     await evaluate(`${play}.click()`)
     await waitFor(`document.querySelector('.player-shell')`)
     await waitFor(shot)

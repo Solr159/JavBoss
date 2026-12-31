@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Autocomplete, Button, MenuItem, TextField } from '@mui/material'
 import AppModal from '@/shared/ui/AppModal'
-import { compactFieldSx, compactMenuSlots } from '@/shared/ui/compactFields'
 import { useStore } from '@/store'
 import { fetchJavSeriesOptions, fetchJavStudioOptions } from '@/features/jav/api'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
@@ -41,28 +40,6 @@ function MetadataPicker({ series = false, value, onChange, disabled }) {
     : [{ id: 'unknown', name: zh('未知片商', 'Unknown studio') }]
   return (
     <Autocomplete
-      size="small"
-      sx={{
-        '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': {
-          py: 0.25,
-          pl: 0.75,
-        },
-        '& .MuiAutocomplete-popupIndicator svg': { fontSize: 20 },
-      }}
-      slotProps={{
-        paper: { sx: { borderRadius: 2, fontSize: 13 } },
-        listbox: {
-          sx: {
-            py: 0.5,
-            '& .MuiAutocomplete-option': {
-              minHeight: 32,
-              px: 1.5,
-              py: 0.75,
-              overflowWrap: 'anywhere',
-            },
-          },
-        },
-      }}
       clearText={zh('不修改', 'No change')}
       openText={zh('展开', 'Open')}
       closeText={zh('收起', 'Close')}
@@ -101,7 +78,6 @@ function MetadataPicker({ series = false, value, onChange, disabled }) {
       renderInput={(params) => (
         <TextField
           {...params}
-          sx={compactFieldSx}
           label={series ? zh('系列', 'Series') : zh('片商', 'Studio')}
           slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true } }}
           placeholder={items || failed ? zh('不修改', 'No change') : zh('加载中…', 'Loading…')}
@@ -165,8 +141,6 @@ export default function JavSelectionMetadataModal({
         <MetadataPicker series value={series} onChange={setSeries} disabled={saving} />
         <TextField
           select
-          sx={compactFieldSx}
-          slotProps={{ select: { MenuProps: { slotProps: compactMenuSlots } } }}
           size="small"
           label={zh('影片类型', 'Movie type')}
           disabled={saving}
