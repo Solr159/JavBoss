@@ -107,6 +107,11 @@ test(
         const { pathname } = new URL(input, location.origin)
         if (pathname === '/videos') return Response.json({items:[{id:1,filename:'Clip.mp4',location_id:11,path:'Clip.mp4',directory:{path:'/videos'}}],total:1})
         if (pathname === '/videos/1/screenshots') return Response.json({items})
+        if (pathname === '/videos/1/cover') {
+          const name = init.method === 'PUT' ? JSON.parse(init.body).screenshot_name : ''
+          items = items.map(item => ({...item, is_cover:item.name === name}))
+          return Response.json({id:1,cover_screenshot_name:name})
+        }
         if (init.method === 'DELETE' && pathname.includes('/screenshots/')) {
           items = []
           return Response.json({})
@@ -123,6 +128,16 @@ test(
     await waitFor(gallery)
     await evaluate(`${gallery}.click()`)
     await waitFor(play)
+    assert.equal(await evaluate(`${play}.offsetWidth`), 32)
+    const restore = `document.querySelector('button[aria-label="Restore default cover"]')`
+    const setCover = `document.querySelector('button[aria-label="Set as cover"]')`
+    await evaluate(`${restore}.click()`)
+    await waitFor(`${setCover} && !${setCover}.disabled`)
+    assert.equal(await evaluate(`${setCover}.offsetWidth`), 32)
+    await evaluate(`${setCover}.click()`)
+    await waitFor(restore)
+    const remove = `document.querySelector('button[aria-label="Delete screenshot"]')`
+    assert.equal(await evaluate(`${remove}.offsetWidth`), 24)
     await evaluate(`${play}.click()`)
     await waitFor(`document.querySelector('.player-shell')`)
     await waitFor(shot)

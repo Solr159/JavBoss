@@ -361,7 +361,7 @@ test(
       )
     }
     await evaluate(
-      `Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => b.textContent === 'Find by multiple tags').click()`
+      `Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => b.textContent === 'Multi-select').click()`
     )
     await waitFor(`document.querySelector('.skeuo-tag input')`)
     for (const [type, accent, background, border] of [

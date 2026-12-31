@@ -50,6 +50,14 @@ Paths in this section are relative to `web/`.
 - When custom behavior is necessary, explain the gap it fills and preserve built-in accessibility and interactions.
 - Keep drafts local to the editing session. Preserve user input across unrelated data refreshes. Close or reset the editor when its target or relevant navigation context changes. Prefer React component identity and lifecycle for local state.
 
+### UI Design and Visual Density
+
+- Use a compact desktop layout.
+- Use 16px semibold dialog titles, 13px body and form text, 12px button and secondary text, and 16–18px icons.
+- Target 34–36px inputs, 30–32px options and 28–32px buttons for single-line content. Use 8–12px gaps and 16–20px dialog padding.
+- Reuse MUI theme defaults and shared controls. Preserve explicit component sizes and match native controls to the theme.
+- Check dropdowns and narrow layouts in the browser. Allow text to wrap and preserve keyboard focus and touch targets.
+
 ### Server Data and State Ownership
 
 - Normalize only entity fields that require consistency across views. Keep collection membership, ordering, pagination, aggregates, and scope-dependent associations with the queries that own them.

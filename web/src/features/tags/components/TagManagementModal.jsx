@@ -7,6 +7,7 @@ import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
 import AutoFixHighOutlinedIcon from '@mui/icons-material/AutoFixHighOutlined'
 import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
@@ -83,6 +84,7 @@ export default function TagManagementModal({
   onAssignCategory,
   onRenameTag,
   onDeleteTag,
+  onDeleteTags,
   isTagEditable = allTagsEditable,
   tagClassName = () => '',
   tagLegend = [],
@@ -105,9 +107,12 @@ export default function TagManagementModal({
   const [renameTagName, setRenameTagName] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [renameError, setRenameError] = useState('')
-  const [editMode, setEditMode] = useState(false)
+  const [mode, setMode] = useState('browse')
+  const editMode = mode === 'edit'
+  const multiSelect = mode === 'select'
   const [hoverTagId, setHoverTagId] = useState(null)
-  const [multiSelect, setMultiSelect] = useState(false)
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
+  const [batchDeleting, setBatchDeleting] = useState(false)
   const [selectedTagIds, setSelectedTagIds] = useState([])
   const [batchError, setBatchError] = useState('')
   const [deletingId, setDeletingId] = useState(null)
@@ -158,9 +163,10 @@ export default function TagManagementModal({
       setRenameTagName('')
       setRenaming(false)
       setRenameError('')
-      setEditMode(false)
+      setMode('browse')
       setHoverTagId(null)
-      setMultiSelect(false)
+      setBatchDeleteOpen(false)
+      setBatchDeleting(false)
       setSelectedTagIds([])
       setBatchError('')
       setDeletingId(null)
@@ -201,16 +207,13 @@ export default function TagManagementModal({
     setRenaming(false)
   }
 
-  const handleToggleEditMode = () => {
-    const nextEditMode = !editMode
-    setEditMode(nextEditMode)
-    setActionMessage(nextEditMode ? editModeMessage : '')
+  const changeMode = (nextMode) => {
+    setMode(nextMode)
+    setActionMessage(nextMode === 'edit' ? editModeMessage : '')
     setBatchError('')
     setHoverTagId(null)
-    setMultiSelect(false)
     setSelectedTagIds([])
     setBatchCategoryValue('')
-    setBatchCategoryOpen(false)
   }
 
   const displayTags = useMemo(() => {
@@ -270,6 +273,24 @@ export default function TagManagementModal({
     }
   }
 
+  const handleBatchDelete = async () => {
+    const count = selectedIds.length
+    if (batchDeleting || !count) return
+    setBatchDeleteOpen(false)
+    setBatchDeleting(true)
+    setBatchError('')
+    setActionMessage('')
+    try {
+      await onDeleteTags(selectedIds)
+      setSelectedTagIds([])
+      setActionMessage(zh(`已删除 ${count} 个标签`, `Deleted ${count} tags`))
+    } catch (err) {
+      setBatchError(getErrorMessage(err))
+    } finally {
+      setBatchDeleting(false)
+    }
+  }
+
   const handleAssignCategory = async () => {
     if (assigningCategory || selectedIds.length === 0 || !batchCategoryValue) return
     setAssigningCategory(true)
@@ -315,12 +336,14 @@ export default function TagManagementModal({
       return (
         <TagBar
           tags={group}
-          onToggle={handleTagClick}
-          multiSelect={multiSelect}
+          multiSelect
+          isTagDisabled={() => batchDeleting}
           selectedIds={selectedTagIds}
           variant="neumorphic"
           tagClassName={tagClassName}
           onSelect={(id) => {
+            setBatchError('')
+            setActionMessage('')
             setSelectedTagIds((prev) => {
               const next = new Set(prev)
               if (next.has(id)) {
@@ -336,7 +359,7 @@ export default function TagManagementModal({
     }
 
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {group.map((t) => {
           const count = Number.isFinite(t.count) ? t.count : null
           const canRename = isTagEditable(t)
@@ -375,7 +398,7 @@ export default function TagManagementModal({
               >
                 <button
                   type="button"
-                  className="skeuo-tag-main flex min-w-0 items-center gap-2 text-left"
+                  className="skeuo-tag-main flex min-w-0 items-center gap-1 text-left"
                   onClick={() => {
                     if (editMode) {
                       if (canRename) handleStartRename(t)
@@ -433,17 +456,19 @@ export default function TagManagementModal({
   if (!open) return null
   return (
     <AppModal
+      closeDisabled={batchDeleting}
       ariaLabel={zh('标签管理', 'Tag Management')}
       contentClassName="mx-4 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white dark:bg-ui-surface shadow-2xl ring-1 ring-slate-200/70 dark:ring-ui-border/70"
       onClose={onClose}
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-200/70 bg-slate-50/80 px-6 py-4 dark:border-ui-border/70 dark:bg-ui-canvas/80">
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-200/70 bg-slate-50/80 px-4 py-3 dark:border-ui-border/70 dark:bg-ui-canvas/80 sm:px-6 sm:py-4">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-ui-text">
           {zh('标签管理', 'Tag Management')}
         </h2>
         <IconButton
           type="button"
           size="small"
+          disabled={batchDeleting}
           onClick={onClose}
           aria-label={zh('关闭标签管理', 'Close tag management')}
           title={zh('关闭', 'Close')}
@@ -451,7 +476,7 @@ export default function TagManagementModal({
           <CloseOutlinedIcon fontSize="small" />
         </IconButton>
       </div>
-      <div className="tag-management-modal-list min-h-0 flex-1 overflow-y-auto px-6 py-5">
+      <div className="tag-management-modal-list min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
         {tagLegend.length > 0 && (
           <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-ui-faint">
             {tagLegend.map((item) => (
@@ -483,7 +508,7 @@ export default function TagManagementModal({
           </div>
         )}
       </div>
-      <div className="shrink-0 border-t border-slate-200/70 bg-slate-50/80 px-6 py-4 dark:border-ui-border/70 dark:bg-ui-canvas/80">
+      <div className="shrink-0 border-t border-slate-200/70 bg-slate-50/80 px-4 py-3 dark:border-ui-border/70 dark:bg-ui-canvas/80 sm:px-6 sm:py-4">
         {(actionMessage || batchError) && (
           <div className="mb-3 space-y-1">
             {actionMessage && (
@@ -528,13 +553,13 @@ export default function TagManagementModal({
               variant={editMode ? 'text' : 'contained'}
               disableElevation
               startIcon={editMode ? <ArrowBackOutlinedIcon /> : <EditOutlinedIcon />}
-              onClick={handleToggleEditMode}
+              onClick={() => changeMode(editMode ? 'browse' : 'edit')}
               sx={editMode ? exitButtonSx : editButtonSx}
             >
               {editMode ? zh('退出编辑', 'Exit edit') : zh('编辑', 'Edit')}
             </Button>
           )}
-          {editMode && !multiSelect && (
+          {mode === 'browse' && (
             <Button
               size="small"
               variant="contained"
@@ -552,62 +577,109 @@ export default function TagManagementModal({
               {zh('新增标签', 'New tag')}
             </Button>
           )}
-          <Button
-            size="small"
-            variant={multiSelect ? 'text' : 'outlined'}
-            startIcon={multiSelect ? <ArrowBackOutlinedIcon /> : <ChecklistOutlinedIcon />}
-            onClick={() => {
-              setMultiSelect((prev) => !prev)
-              setSelectedTagIds([])
-              setBatchCategoryValue('')
-              setBatchError('')
-              setHoverTagId(null)
-            }}
-            sx={multiSelect ? exitButtonSx : compactButtonSx}
-          >
-            {multiSelect
-              ? zh('退出多选', 'Exit multi-select')
-              : editMode
-                ? zh('多选调整分类', 'Move multiple tags')
-                : zh('多选查找', 'Find by multiple tags')}
-          </Button>
-          {multiSelect &&
-            (editMode ? (
-              <Button
-                size="small"
-                variant="contained"
-                disableElevation
-                startIcon={<DriveFileMoveOutlinedIcon />}
-                onClick={() => {
-                  setBatchCategoryValue('')
-                  setBatchNewCategoryName('')
-                  setBatchError('')
-                  setBatchCategoryOpen(true)
-                }}
-                disabled={selectedIds.length === 0}
-                sx={compactButtonSx}
+          {!editMode && (
+            <Button
+              size="small"
+              variant={multiSelect ? 'text' : 'outlined'}
+              startIcon={multiSelect ? <ArrowBackOutlinedIcon /> : <ChecklistOutlinedIcon />}
+              disabled={batchDeleting}
+              onClick={() => changeMode(multiSelect ? 'browse' : 'select')}
+              sx={multiSelect ? exitButtonSx : compactButtonSx}
+            >
+              {multiSelect ? zh('退出多选', 'Exit multi-select') : zh('多选', 'Multi-select')}
+            </Button>
+          )}
+          {multiSelect && (
+            <>
+              <span
+                role="status"
+                className="text-xs tabular-nums text-slate-600 dark:text-ui-secondary"
               >
-                {zh('调整分类', 'Move tags')}
-              </Button>
-            ) : (
-              <Button
-                size="small"
-                variant="contained"
-                disableElevation
-                startIcon={<SearchOutlinedIcon />}
-                onClick={() => {
-                  if (selectedIds.length === 0) return
-                  onApplyTagFilter(selectedIds)
-                  onClose()
-                }}
-                disabled={selectedIds.length === 0}
-                sx={compactButtonSx}
-              >
-                {zh('查找视频', 'Find videos')}
-              </Button>
-            ))}
+                {zh(`已选 ${selectedIds.length} 个标签`, `${selectedIds.length} selected`)}
+              </span>
+              <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+                <Button
+                  size="small"
+                  variant="contained"
+                  disableElevation
+                  startIcon={<SearchOutlinedIcon />}
+                  onClick={() => {
+                    onApplyTagFilter(selectedIds)
+                    onClose()
+                  }}
+                  disabled={batchDeleting || !selectedIds.length}
+                  sx={compactButtonSx}
+                >
+                  {zh('查找视频', 'Find videos')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<DriveFileMoveOutlinedIcon />}
+                  onClick={() => {
+                    setBatchCategoryValue('')
+                    setBatchNewCategoryName('')
+                    setBatchError('')
+                    setBatchCategoryOpen(true)
+                  }}
+                  disabled={batchDeleting || !selectedIds.length}
+                  sx={footerButtonSx}
+                >
+                  {zh('调整分类', 'Move tags')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="error"
+                  startIcon={<DeleteOutlineIcon />}
+                  onClick={() => setBatchDeleteOpen(true)}
+                  disabled={batchDeleting || !selectedIds.length}
+                  sx={compactButtonSx}
+                >
+                  {batchDeleting ? zh('删除中…', 'Deleting...') : zh('批量删除', 'Delete selected')}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </div>
+      {batchDeleteOpen && (
+        <AppModal
+          ariaLabel={zh('批量删除标签', 'Delete selected tags')}
+          className="px-4"
+          contentClassName="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-ui-surface"
+          onClose={() => setBatchDeleteOpen(false)}
+          zIndex={1400}
+        >
+          <p className="text-base font-semibold text-slate-900 dark:text-ui-text">
+            {zh(
+              `确定删除选中的 ${selectedIds.length} 个标签吗？`,
+              `Delete the ${selectedIds.length} selected tags?`
+            )}
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setBatchDeleteOpen(false)}
+              sx={footerButtonSx}
+            >
+              {zh('取消', 'Cancel')}
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              color="error"
+              disableElevation
+              disabled={!selectedIds.length}
+              onClick={handleBatchDelete}
+              sx={compactButtonSx}
+            >
+              {zh('确认删除', 'Confirm deletion')}
+            </Button>
+          </div>
+        </AppModal>
+      )}
       {batchCategoryOpen && (
         <AppModal
           ariaLabel={zh('调整标签分类', 'Move tags to category')}

@@ -126,9 +126,19 @@ export async function fetchVideoScreenshots(id) {
   return Array.isArray(data?.items) ? data.items : []
 }
 
-export async function fetchVideoScreenshotsByIds(videoIds) {
+export async function fetchVideoScreenshotsByIds(videoIds = []) {
+  const limit = 100
+  const items = []
+  for (let start = 0; start < videoIds.length; start += limit) {
+    const batch = await fetchScreenshotBatch(videoIds.slice(start, start + limit))
+    for (const item of batch) items.push(item)
+  }
+  return items
+}
+
+async function fetchScreenshotBatch(videoIds) {
   const params = new URLSearchParams()
-  params.set('video_id_list', (videoIds || []).join(','))
+  params.set('video_id_list', videoIds.join(','))
   const res = await apiFetch(`/videos/screenshots?${params.toString()}`, { cache: 'no-store' })
   if (!res.ok) {
     throw await apiError(res)

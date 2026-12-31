@@ -97,3 +97,45 @@ func TestRenameAndDeleteJavTags(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchDeleteJavTags(t *testing.T) {
+	deps := newTestDependencies()
+	database := openTestDB(deps, t)
+	tags := []models.JavTag{{Name: "Custom", IsUser: true}, {Name: "Scraped"}, {Name: "Keep"}}
+	item := models.Jav{Code: "BATCH-001"}
+	if err := database.Create(&tags).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Create(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	relations := []models.JavTagMap{
+		{JavID: item.ID, JavTagID: tags[0].ID, Provider: int(metadata.ProviderUser)},
+		{JavID: item.ID, JavTagID: tags[1].ID, Provider: int(metadata.ProviderJavBus)},
+		{JavID: item.ID, JavTagID: tags[1].ID, Provider: int(metadata.ProviderManualScrape)},
+		{JavID: item.ID, JavTagID: tags[2].ID, Provider: int(metadata.ProviderJavBus)},
+	}
+	if err := database.Create(&relations).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := deps.store.DeleteJavTags(t.Context(), []int64{tags[2].ID, tags[2].ID + 1}); err == nil {
+		t.Fatal("expected missing tag error")
+	}
+	if err := deps.store.DeleteJavTags(t.Context(), []int64{tags[0].ID, tags[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	var remaining []models.JavTag
+	if err := database.Find(&remaining).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 1 || remaining[0].ID != tags[2].ID {
+		t.Fatalf("remaining tags: %+v", remaining)
+	}
+	var links []models.JavTagMap
+	if err := database.Find(&links).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 1 || links[0].JavTagID != tags[2].ID {
+		t.Fatalf("remaining relations: %+v", links)
+	}
+}

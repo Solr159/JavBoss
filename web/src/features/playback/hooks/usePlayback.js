@@ -46,10 +46,8 @@ export default function usePlayback({ showCenterToast, showToast }) {
     [playerPlaylist.length]
   )
 
-  const [screenshotSeed, setScreenshotsVideo] = useState(null)
-  const screenshotsVideo = useMediaItem('video', screenshotSeed)
-
-  const [screenshotsAllowSetCover, setScreenshotsAllowSetCover] = useState(true)
+  const [screenshots, setScreenshots] = useState(null)
+  const screenshotsVideo = useMediaItem('video', screenshots?.video ?? null)
 
   const javVideoChoices = javVideoPickerItem?.videos || []
 
@@ -420,31 +418,13 @@ export default function usePlayback({ showCenterToast, showToast }) {
     [ensureRevealAvailable, handleRevealVideoFile, isVideoOpenable]
   )
 
-  const openVideoScreenshots = useCallback((video) => {
-    setScreenshotsAllowSetCover(true)
-    setScreenshotsVideo(video)
+  const openVideoScreenshots = useCallback((video, anchor) => {
+    setScreenshots({ video, anchor, allowSetCover: true })
   }, [])
 
-  const openJavScreenshots = useCallback((video) => {
-    setScreenshotsAllowSetCover(false)
-    setScreenshotsVideo(video)
+  const openJavScreenshots = useCallback((video, anchor) => {
+    setScreenshots({ video, anchor, allowSetCover: false })
   }, [])
-
-  const handleJavOpenScreenshots = useCallback(
-    (video, item) => {
-      const videos = item?.videos || (video ? [video] : [])
-      if (videos.length > 1) {
-        setJavVideoPickerAction('screenshots')
-        setJavVideoPickerItem(item)
-        setJavVideoPickerOpen(true)
-        return
-      }
-      const target = video && isVideoOpenable(video) ? video : videos.find(isVideoOpenable)
-      if (!target) return
-      openJavScreenshots(target)
-    },
-    [isVideoOpenable, openJavScreenshots]
-  )
 
   const handleSelectJavVideo = useCallback(
     async (video) => {
@@ -457,13 +437,6 @@ export default function usePlayback({ showCenterToast, showToast }) {
       if (javVideoPickerAction === 'open') {
         handleOpenAlternatePlayer(video)
         closeJavVideoPicker()
-        return
-      }
-      if (javVideoPickerAction === 'screenshots') {
-        if (isVideoOpenable(video)) {
-          openJavScreenshots(video)
-          closeJavVideoPicker()
-        }
         return
       }
       try {
@@ -487,9 +460,7 @@ export default function usePlayback({ showCenterToast, showToast }) {
       handleOpenAlternatePlayer,
       handleOpenPlayer,
       handleRevealVideoFile,
-      isVideoOpenable,
       javVideoPickerAction,
-      openJavScreenshots,
       showCenterToast,
     ]
   )
@@ -536,22 +507,18 @@ export default function usePlayback({ showCenterToast, showToast }) {
         : alternatePlayer === 'system'
           ? zh('选择使用系统播放器播放的文件', 'Choose a file to play with system player')
           : zh('选择使用网页播放器播放的文件', 'Choose a file to play in the web player')
-      : javVideoPickerAction === 'screenshots'
-        ? zh('选择查看截图的文件', 'Choose a file to view screenshots')
-        : javVideoPickerAction === 'reveal'
-          ? zh('选择定位文件', 'Choose a file to reveal')
-          : defaultPlayer === 'system'
-            ? zh('选择使用系统播放器播放的文件', 'Choose a file to play with system player')
-            : defaultPlayer === 'browser'
-              ? zh('选择使用网页播放器播放的文件', 'Choose a file to play in the web player')
-              : zh('选择使用MPV播放器播放的文件', 'Choose a file to play with MPV player')
+      : javVideoPickerAction === 'reveal'
+        ? zh('选择定位文件', 'Choose a file to reveal')
+        : defaultPlayer === 'system'
+          ? zh('选择使用系统播放器播放的文件', 'Choose a file to play with system player')
+          : defaultPlayer === 'browser'
+            ? zh('选择使用网页播放器播放的文件', 'Choose a file to play in the web player')
+            : zh('选择使用MPV播放器播放的文件', 'Choose a file to play with MPV player')
 
   const javVideoPickerEmptyText =
     javVideoPickerAction === 'play'
       ? zh('暂无可播放文件', 'No playable files')
-      : javVideoPickerAction === 'screenshots'
-        ? zh('暂无可查看截图的文件', 'No files with screenshots available')
-        : zh('暂无可用文件', 'No available files')
+      : zh('暂无可用文件', 'No available files')
   return {
     javVideoPickerOpen,
     javVideoPickerItem,
@@ -566,8 +533,9 @@ export default function usePlayback({ showCenterToast, showToast }) {
     closePlayer,
     playerStartTime,
     screenshotsVideo,
-    setScreenshotsVideo,
-    screenshotsAllowSetCover,
+    closeScreenshots: () => setScreenshots(null),
+    screenshotsAnchor: screenshots?.anchor,
+    screenshotsAllowSetCover: screenshots?.allowSetCover,
     javVideoChoices,
     locationPickerItem,
     browserPlaybackOnly,
@@ -591,7 +559,6 @@ export default function usePlayback({ showCenterToast, showToast }) {
     handleJavRevealFile,
     openVideoScreenshots,
     openJavScreenshots,
-    handleJavOpenScreenshots,
     handleSelectJavVideo,
     handleSelectVideoLocation,
     javVideoPickerTitle,

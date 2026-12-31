@@ -4,7 +4,6 @@ import { preferChineseSeries, getSeriesDisplayName } from '@/features/jav/titleT
 import { restoreDetailScroll } from '@/utils/restoreDetailScroll'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import FavoriteBorderRoundedIcon from '@mui/icons-material/FavoriteBorderRounded'
 import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded'
 import { MovieEdit } from '@mui/icons-material'
@@ -13,64 +12,20 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import RemoveCircleOutlineRoundedIcon from '@mui/icons-material/RemoveCircleOutlineRounded'
 import StarBorderRoundedIcon from '@mui/icons-material/StarBorderRounded'
 import StarRoundedIcon from '@mui/icons-material/StarRounded'
-import { IconButton, Popper, Rating } from '@mui/material'
+import { Popper, Rating } from '@mui/material'
 
-import { fetchVideoScreenshotsByIds } from '@/features/video/api'
+import { JavScreenshotGrid } from '@/features/jav/components/JavScreenshotsModal'
 import { resolveJavSampleImages } from '@/features/jav/api'
 import AppModal from '@/shared/ui/AppModal'
 import { IdolCard, getIdolCardLayoutProps } from '@/features/jav/components/JavIdolGrid'
 import { SeriesCard } from '@/features/jav/components/JavSeriesView'
 import { StudioCard } from '@/features/jav/components/JavStudioView'
 import VideoGrid from '@/features/video/components/VideoGrid'
-import {
-  ScreenshotEmptyHint,
-  ScreenshotPreviewModal,
-} from '@/features/video/components/VideoScreenshotsModal'
+import { ScreenshotPreviewModal } from '@/features/video/components/VideoScreenshotsModal'
 import { isUserJavTag } from '@/constants/jav'
-import { getVideoDisplayName } from '@/utils/display'
 import { getIdolDisplayName } from '@/utils/javIdol'
 import { zh } from '@/utils/i18n'
 import { getErrorMessage } from '@/utils/errors'
-
-function formatScreenshotTime(name) {
-  const stem = String(name || '')
-    .replace(/\.[^.]+$/, '')
-    .replace(/^mpv_/, '')
-  const match = stem.match(/^(\d{2})-(\d{2})-(\d{2})(\.\d+)?$/)
-  if (!match) return stem || name
-  return `${match[1]}:${match[2]}:${match[3]}`
-}
-
-function screenshotStartTime(name) {
-  const stem = String(name || '')
-    .replace(/\.[^.]+$/, '')
-    .replace(/^mpv_/, '')
-  const match = stem.match(/^(\d{2})-(\d{2})-(\d{2})(\.\d+)?$/)
-  if (!match) return null
-  return (
-    Number.parseInt(match[1], 10) * 3600 +
-    Number.parseInt(match[2], 10) * 60 +
-    Number.parseInt(match[3], 10) +
-    Number.parseFloat(match[4] || '0')
-  )
-}
-
-function screenshotActionKey(video, screenshot) {
-  return `${video?.id || 'video'}:${screenshot?.name || ''}`
-}
-
-function screenshotItemsMatch(current, next) {
-  if (current.length !== next.length) return false
-  return current.every((item, index) => {
-    const candidate = next[index]
-    return (
-      Number(item?.video?.id) === Number(candidate?.video?.id) &&
-      item?.name === candidate?.name &&
-      item?.url === candidate?.url &&
-      Boolean(item?.is_cover) === Boolean(candidate?.is_cover)
-    )
-  })
-}
 
 function normalizeSampleImages(images) {
   if (!Array.isArray(images)) return []
@@ -295,225 +250,6 @@ function JavSampleImageGrid({ images, itemId }) {
   )
 }
 /* eslint-enable jsx-a11y/no-noninteractive-element-to-interactive-role */
-
-function JavScreenshotGrid({ videos, onPlayAtTime }) {
-  const playerHotkeys = useStore((state) => state.config?.player_hotkeys)
-  const [items, setItems] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [failedCount, setFailedCount] = useState(0)
-  const [error, setError] = useState('')
-  const [deletingKey, setDeletingKey] = useState('')
-  const [previewItem, setPreviewItem] = useState(null)
-  const videoIdentity = (videos || [])
-    .map((video) => `${video?.id || ''}:${video?.updated_at || ''}`)
-    .join('|')
-
-  useEffect(() => {
-    let cancelled = false
-    let refreshInFlight = false
-    let initialLoad = true
-    const videoById = new Map()
-    for (const video of videos || []) {
-      const videoId = Number(video?.id)
-      if (videoId > 0 && !videoById.has(videoId)) videoById.set(videoId, video)
-    }
-    setItems([])
-    setFailedCount(0)
-    setError('')
-    setDeletingKey('')
-    if (videoById.size === 0) {
-      setLoading(false)
-      return undefined
-    }
-
-    setLoading(true)
-    const refreshScreenshots = async () => {
-      if (refreshInFlight) return
-      refreshInFlight = true
-      try {
-        const screenshots = await fetchVideoScreenshotsByIds(Array.from(videoById.keys()))
-        if (cancelled) return
-        setItems((current) => {
-          const nextItems = screenshots.flatMap((screenshot) => {
-            const video = videoById.get(Number(screenshot?.video_id))
-            return video ? [{ ...screenshot, video }] : []
-          })
-          return screenshotItemsMatch(current, nextItems) ? current : nextItems
-        })
-        setFailedCount(0)
-      } catch {
-        if (!cancelled) setFailedCount(1)
-      } finally {
-        refreshInFlight = false
-        if (!cancelled && initialLoad) {
-          initialLoad = false
-          setLoading(false)
-        }
-      }
-    }
-
-    void refreshScreenshots()
-    const refreshTimer = window.setInterval(() => {
-      void refreshScreenshots()
-    }, 1000)
-
-    return () => {
-      cancelled = true
-      window.clearInterval(refreshTimer)
-    }
-  }, [videoIdentity, videos])
-
-  const handleDeleteScreenshot = async (video, screenshot) => {
-    if (!video?.id || !screenshot?.name || deletingKey) return
-    const actionKey = screenshotActionKey(video, screenshot)
-    setDeletingKey(actionKey)
-    setError('')
-    try {
-      await useStore.getState().deleteVideoScreenshot(video.id, screenshot)
-      setItems((current) =>
-        current.filter(
-          (candidate) =>
-            !(
-              Number(candidate?.video?.id) === Number(video.id) &&
-              candidate?.name === screenshot.name
-            )
-        )
-      )
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setDeletingKey('')
-    }
-  }
-
-  if (loading || items.length === 0) {
-    return (
-      <div className="flex min-h-14 items-center justify-center rounded-lg border border-dashed border-gray-200 px-4 py-3 text-center text-xs leading-5 text-gray-500 dark:border-ui-border dark:text-ui-faint">
-        {loading ? (
-          zh('正在加载视频截图…', 'Loading video screenshots...')
-        ) : failedCount > 0 ? (
-          getErrorMessage()
-        ) : (
-          <ScreenshotEmptyHint playerHotkeys={playerHotkeys} />
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <>
-      {failedCount > 0 ? (
-        <div className="mb-2 rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
-          {zh(
-            '截图实时刷新失败，正在保留现有结果并继续重试。',
-            'Live screenshot refresh failed. Existing results are preserved while retrying.'
-          )}
-        </div>
-      ) : null}
-      {error ? (
-        <div className="mb-2 rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </div>
-      ) : null}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {items.map((screenshot) => {
-          const video = screenshot.video
-          const videoName = getVideoDisplayName(video)
-          const startTime = screenshotStartTime(screenshot.name)
-          const actionKey = screenshotActionKey(video, screenshot)
-          return (
-            <div
-              key={`${video?.id || 'video'}-${screenshot?.name || screenshot?.url}`}
-              className="group overflow-hidden rounded-md border border-gray-200 bg-white text-left dark:border-ui-border dark:bg-ui-surface"
-            >
-              <div
-                className="relative aspect-video cursor-pointer overflow-hidden bg-gray-100 dark:bg-ui-muted"
-                role="button"
-                tabIndex={0}
-                onClick={() => setPreviewItem(screenshot)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    setPreviewItem(screenshot)
-                  }
-                }}
-                aria-label={zh(
-                  `放大查看 ${videoName} 的截图`,
-                  `Enlarge screenshot for ${videoName}`
-                )}
-              >
-                <img
-                  src={screenshot.url}
-                  alt={screenshot.name}
-                  className="h-full w-full object-contain"
-                  loading="lazy"
-                />
-                {screenshot.is_cover ? (
-                  <span className="absolute left-1.5 top-1.5 rounded bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                    {zh('当前封面', 'Current cover')}
-                  </span>
-                ) : null}
-                <Tooltip title={zh('删除截图', 'Delete screenshot')}>
-                  <IconButton
-                    size="small"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void handleDeleteScreenshot(video, screenshot)
-                    }}
-                    disabled={Boolean(deletingKey)}
-                    aria-label={zh('删除截图', 'Delete screenshot')}
-                    className="!absolute !right-1.5 !top-1.5 !z-10 !bg-white/90 !text-red-600 !opacity-0 hover:!bg-white disabled:!opacity-50 group-hover:!opacity-100 dark:bg-ui-surface dark:bg-ui-surface/90 dark:text-red-300"
-                  >
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <div className="absolute inset-0 flex items-center justify-center bg-transparent opacity-0 transition-opacity group-hover:opacity-100">
-                  <Tooltip title={zh('从此处播放', 'Play from here')}>
-                    <span>
-                      <IconButton
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onPlayAtTime?.(video, startTime)
-                        }}
-                        disabled={startTime == null}
-                        aria-label={zh('从此处播放', 'Play from here')}
-                        className="!h-10 !w-10 !bg-white/90 !text-gray-900 hover:!bg-white disabled:!opacity-50 dark:bg-ui-surface dark:bg-ui-surface/90 dark:text-ui-text"
-                      >
-                        <PlayArrowIcon fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                </div>
-              </div>
-              <div className="px-2 py-1.5">
-                <div
-                  className="truncate text-[11px] font-medium text-gray-800 dark:text-ui-text"
-                  title={videoName}
-                >
-                  {videoName}
-                </div>
-                <div className="text-[10px] text-gray-500 dark:text-ui-faint">
-                  {formatScreenshotTime(screenshot.name)}
-                </div>
-              </div>
-              {deletingKey === actionKey ? (
-                <div className="h-0.5 animate-pulse bg-blue-500" />
-              ) : null}
-            </div>
-          )
-        })}
-      </div>
-      {previewItem ? (
-        <ScreenshotPreviewModal
-          item={previewItem}
-          items={items}
-          onClose={() => setPreviewItem(null)}
-          onSelect={setPreviewItem}
-        />
-      ) : null}
-    </>
-  )
-}
 
 export default function JavDetailModal({
   item,

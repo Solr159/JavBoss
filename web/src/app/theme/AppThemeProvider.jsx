@@ -52,7 +52,103 @@ export default function AppThemeProvider({ children }) {
               }
             : {}),
         },
+        typography: {
+          body1: { fontSize: 13 },
+          body2: { fontSize: 13 },
+        },
         components: {
+          MuiDialog: { styleOverrides: { paper: { borderRadius: 16 } } },
+          MuiDialogTitle: {
+            styleOverrides: { root: { fontSize: 16, fontWeight: 600, padding: '16px 20px' } },
+          },
+          MuiDialogContent: { styleOverrides: { root: { padding: '16px 20px' } } },
+          MuiDialogActions: { styleOverrides: { root: { padding: '12px 20px 16px' } } },
+          MuiTextField: { defaultProps: { size: 'small' } },
+          MuiFormControl: { defaultProps: { size: 'small' } },
+          MuiInputLabel: { styleOverrides: { sizeSmall: { fontSize: 14 } } },
+          MuiOutlinedInput: {
+            styleOverrides: {
+              root: { borderRadius: 8 },
+              // The outline measures the floating label in em units.
+              notchedOutline: { fontSize: 14 },
+              input: ({ ownerState }) =>
+                ownerState.size === 'small' && !ownerState.multiline
+                  ? { paddingBlock: 8, paddingLeft: ownerState.startAdornment ? 0 : 12 }
+                  : {},
+            },
+          },
+          MuiSelect: { styleOverrides: { icon: { fontSize: 20 } } },
+          MuiAutocomplete: {
+            defaultProps: { size: 'small' },
+            styleOverrides: {
+              root: {
+                '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': {
+                  paddingBlock: 2,
+                  paddingLeft: 6,
+                },
+              },
+              popupIndicator: { '& svg': { fontSize: 20 } },
+              paper: { borderRadius: 8, fontSize: 13 },
+              listbox: {
+                paddingBlock: 4,
+                '& .MuiAutocomplete-option': {
+                  minHeight: 32,
+                  padding: '6px 12px',
+                  overflowWrap: 'anywhere',
+                },
+              },
+            },
+          },
+          MuiMenu: {
+            styleOverrides: { paper: { borderRadius: 8 }, list: { paddingBlock: 4 } },
+          },
+          MuiMenuItem: {
+            defaultProps: { dense: true },
+            styleOverrides: {
+              root: {
+                fontSize: 13,
+                minHeight: 32,
+                padding: '6px 12px',
+                ...(mode === 'dark' && {
+                  '&.Mui-selected': {
+                    backgroundColor: 'var(--theme-blue-surface)',
+                    color: 'var(--theme-blue-text)',
+                    '&:hover, &.Mui-focusVisible': { backgroundColor: 'var(--theme-blue-hover)' },
+                  },
+                }),
+              },
+            },
+          },
+          MuiButton: {
+            defaultProps: { size: 'small' },
+            styleOverrides: {
+              sizeSmall: { fontSize: 12, minHeight: 28, lineHeight: 1.5, borderRadius: 6 },
+              root: ({ ownerState }) =>
+                mode === 'dark' &&
+                ownerState.color === 'primary' &&
+                ownerState.variant !== 'contained'
+                  ? {
+                      color: 'var(--theme-blue-text)',
+                      ...(ownerState.variant === 'outlined'
+                        ? { borderColor: 'var(--theme-blue-border)' }
+                        : {}),
+                      '&:hover': { backgroundColor: 'var(--theme-blue-surface)' },
+                    }
+                  : {},
+            },
+          },
+          MuiIconButton: {
+            defaultProps: { size: 'small' },
+            styleOverrides: {
+              sizeSmall: { '--small-icon-size': '18px' },
+            },
+          },
+          MuiSvgIcon: {
+            // Keep the default on the icon so its own sx can override it.
+            styleOverrides: {
+              fontSizeSmall: { fontSize: 'var(--small-icon-size, 1.25rem)' },
+            },
+          },
           ...(mode === 'dark'
             ? {
                 MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
@@ -62,33 +158,6 @@ export default function AppThemeProvider({ children }) {
                       backgroundColor: 'var(--theme-blue-surface)',
                       color: 'var(--theme-blue-text)',
                       '& .MuiAlert-icon': { color: 'inherit', opacity: 1 },
-                    },
-                  },
-                },
-                MuiButton: {
-                  styleOverrides: {
-                    root: ({ ownerState }) =>
-                      ownerState.color === 'primary' && ownerState.variant !== 'contained'
-                        ? {
-                            color: 'var(--theme-blue-text)',
-                            ...(ownerState.variant === 'outlined'
-                              ? { borderColor: 'var(--theme-blue-border)' }
-                              : {}),
-                            '&:hover': { backgroundColor: 'var(--theme-blue-surface)' },
-                          }
-                        : {},
-                  },
-                },
-                MuiMenuItem: {
-                  styleOverrides: {
-                    root: {
-                      '&.Mui-selected': {
-                        backgroundColor: 'var(--theme-blue-surface)',
-                        color: 'var(--theme-blue-text)',
-                        '&:hover, &.Mui-focusVisible': {
-                          backgroundColor: 'var(--theme-blue-hover)',
-                        },
-                      },
                     },
                   },
                 },

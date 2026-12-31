@@ -1,7 +1,9 @@
+import ScreenshotButton from '@/features/video/components/ScreenshotButton'
 import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
 import { memo, useState } from 'react'
 import Tooltip from '@/shared/ui/Tooltip'
 import CropRoundedIcon from '@mui/icons-material/CropRounded'
+import JavScreenshotsModal from '@/features/jav/components/JavScreenshotsModal'
 import JavCoverCropModal from '@/features/jav/components/JavCoverCropModal'
 import useJavItemActions from '@/features/jav/hooks/useJavItemActions'
 import { JavCoverImage, IdolTagList, JavTagList } from '@/features/jav/components/JavCardTags'
@@ -31,6 +33,8 @@ import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 
 function JavCard(props) {
   const { portrait = false, highSaturationTags = true } = props
+  const [screenshots, setScreenshots] = useState(null)
+  const canViewScreenshots = props.item?.videos?.some((video) => video?.id > 0)
   const [coverCropEditorOpen, setCoverCropEditorOpen] = useState(false)
   const coverButtonSizeClassName = portrait ? 'h-7 w-7' : 'h-8 w-8'
   const coverSmallButtonSizeClassName = portrait ? 'h-6 w-6' : 'h-7 w-7'
@@ -66,9 +70,8 @@ function JavCard(props) {
     handleOpenCustomTags,
     favoriteCount,
     handleOpenJavFavorites,
-    canOpen,
     handleOpenCoverPreview,
-    handleOpenScreenshots,
+    onManageVideoPlayAtTime,
     titleText,
     titleClampStyle,
     codeText,
@@ -416,7 +419,7 @@ function JavCard(props) {
               <StarBorderRoundedIcon sx={{ fontSize: portrait ? 16 : 18 }} />
             )}
           </button>
-          {cover || canOpen ? (
+          {cover || canViewScreenshots ? (
             <div
               className={`jav-card-cover-action card-hover-focus-visible absolute bottom-2 right-2 z-10 flex items-center opacity-0 transition-opacity group-hover:opacity-100 ${portrait ? 'gap-1' : 'gap-2'}`}
             >
@@ -445,21 +448,20 @@ function JavCard(props) {
                   />
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={handleOpenScreenshots}
-                disabled={!canOpen}
-                title={zh('查看截图', 'View screenshots')}
-                aria-label={zh('查看截图', 'View screenshots')}
+              <ScreenshotButton
+                onOpen={(anchor) => setScreenshots({ anchor })}
+                disabled={!canViewScreenshots}
                 className={`card-modal-trigger flex ${coverButtonSizeClassName} items-center justify-center rounded-full text-white shadow-lg shadow-black/60 ${
-                  canOpen ? 'bg-black/70 hover:bg-black/85' : 'cursor-not-allowed bg-black/30'
+                  canViewScreenshots
+                    ? 'bg-black/70 hover:bg-black/85'
+                    : 'cursor-not-allowed bg-black/30'
                 }`}
               >
                 <PhotoLibraryOutlinedIcon
                   className={`text-white ${portrait ? 'h-4 w-4' : 'h-5 w-5'}`}
                   fontSize="inherit"
                 />
-              </button>
+              </ScreenshotButton>
             </div>
           ) : null}
         </div>
@@ -699,6 +701,15 @@ function JavCard(props) {
         </div>
       </div>
       <JavItemEditors {...model} />
+      {screenshots && (
+        <JavScreenshotsModal
+          anchor={screenshots.anchor}
+          videos={item.videos}
+          title={titleText}
+          onClose={() => setScreenshots(null)}
+          onPlayAtTime={onManageVideoPlayAtTime}
+        />
+      )}
       {coverCropEditorOpen ? (
         <JavCoverCropModal item={item} src={cover} onClose={() => setCoverCropEditorOpen(false)} />
       ) : null}

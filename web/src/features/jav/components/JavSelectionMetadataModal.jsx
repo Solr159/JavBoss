@@ -40,7 +40,6 @@ function MetadataPicker({ series = false, value, onChange, disabled }) {
     : [{ id: 'unknown', name: zh('未知片商', 'Unknown studio') }]
   return (
     <Autocomplete
-      size="small"
       clearText={zh('不修改', 'No change')}
       openText={zh('展开', 'Open')}
       closeText={zh('收起', 'Close')}
@@ -131,13 +130,13 @@ export default function JavSelectionMetadataModal({
       contentClassName="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-xl dark:bg-ui-surface"
     >
       <h2 className="text-base font-semibold">{zh('批量编辑', 'Bulk edit')}</h2>
-      <p className="mt-1 text-sm text-gray-500 dark:text-ui-faint">
+      <p className="mt-1 text-[13px] text-gray-500 dark:text-ui-faint">
         {zh(
           `已选择 ${selectedCount} 部 JAV，仅覆盖指定的字段。`,
           `Only the fields you choose will change for the ${selectedCount} selected items.`
         )}
       </p>
-      <div className="my-6 grid gap-5">
+      <div className="my-5 grid gap-4">
         <MetadataPicker value={studio} onChange={setStudio} disabled={saving} />
         <MetadataPicker series value={series} onChange={setSeries} disabled={saving} />
         <TextField

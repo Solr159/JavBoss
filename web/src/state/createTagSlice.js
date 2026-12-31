@@ -4,6 +4,7 @@ import {
   fetchTags,
   createTag,
   deleteTag,
+  deleteTagsBatch,
   renameTag,
   addTagsToVideos,
   removeTagsFromVideos,
@@ -11,6 +12,7 @@ import {
 } from '@/features/tags/api'
 import {
   fetchJavTags,
+  deleteJavTagsBatch,
   deleteJavTag as deleteJavTagRequest,
   createJavTag,
   renameJavTag,
@@ -54,16 +56,44 @@ export function createTagSlice({ get, set }) {
   }
   const videoTags = tagResource(false)
   const javTags = tagResource(true)
-  function removeTag(entities, type, id) {
+  function removeTags(entities, type, ids) {
     const field = type === 'jav' ? 'javTag' : 'tag'
     const tags = { ...entities[field] }
-    delete tags[id]
+    for (const id of ids) delete tags[id]
     const batch = entityBatch({ ...entities, [field]: tags })
     for (const item of Object.values(entities[type])) {
-      if (item.tags?.some((tag) => tag.id === id))
-        batch.ingest(type, { id: item.id, tags: item.tags.filter((tag) => tag.id !== id) })
+      if (item.tags?.some((tag) => ids.has(tag.id)))
+        batch.ingest(type, { id: item.id, tags: item.tags.filter((tag) => !ids.has(tag.id)) })
     }
     return batch.entities
+  }
+
+  function commitDeletedTags(kind, tagIds) {
+    const jav = kind === 'jav'
+    const ids = new Set(tagIds)
+    const options = jav ? 'javTagOptions' : 'tags'
+    const filters = jav ? 'javTags' : 'videoTagIds'
+    const resource = jav ? javTags : videoTags
+    resource.invalidate()
+    // Update filters, pins and relations together so navigation sees only the final query.
+    set(
+      (state) => {
+        const names = new Map(state[options].map((tag) => [tag.id, tag.name]))
+        const mutations = tagIds.map((id) =>
+          jav ? { kind, id, to: null } : { kind, id, from: names.get(id), to: null }
+        )
+        return {
+          ...(jav && { optionsRevision: state.optionsRevision + 1 }),
+          [options]: state[options].filter((tag) => !ids.has(tag.id)),
+          [filters]: state[filters].filter((id) => !ids.has(id)),
+          entities: removeTags(state.entities, kind, ids),
+          pinnedFilters: reconcileTagPins(state.pinnedFilters, mutations),
+          tagFilterMutations: [...state.tagFilterMutations, ...mutations],
+        }
+      },
+      false,
+      { history: 'replace' }
+    )
   }
   return {
     tagCategories: [],
@@ -129,25 +159,12 @@ export function createTagSlice({ get, set }) {
       return tag
     },
     deleteTag: async (id) => {
-      const oldName = get().tags.find((tag) => tag.id === id)?.name
       await deleteTag(id)
-      // Filter IDs, pins and relations change in one commit. A changed query
-      // key already triggers its own list load through the navigation adapter.
-      videoTags.invalidate()
-      set(
-        (state) => {
-          const mutation = { kind: 'video', id, from: oldName, to: null }
-          return {
-            tags: state.tags.filter((tag) => tag.id !== id),
-            entities: removeTag(state.entities, 'video', id),
-            videoTagIds: state.videoTagIds.filter((tagId) => tagId !== id),
-            pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
-            tagFilterMutations: [...state.tagFilterMutations, mutation],
-          }
-        },
-        false,
-        { history: 'replace' }
-      )
+      commitDeletedTags('video', [id])
+    },
+    deleteTagsBatch: async (ids) => {
+      await deleteTagsBatch(ids)
+      commitDeletedTags('video', ids)
     },
     renameTag: async (id, name) => {
       const oldName = get().tags.find((tag) => tag.id === id)?.name
@@ -170,22 +187,11 @@ export function createTagSlice({ get, set }) {
     },
     deleteJavTag: async (id) => {
       await deleteJavTagRequest(id)
-      javTags.invalidate()
-      set(
-        (state) => {
-          const mutation = { kind: 'jav', id, to: null }
-          return {
-            optionsRevision: state.optionsRevision + 1,
-            javTagOptions: state.javTagOptions.filter((tag) => tag.id !== id),
-            entities: removeTag(state.entities, 'jav', id),
-            javTags: state.javTags.filter((tagId) => tagId !== id),
-            pinnedFilters: reconcileTagPins(state.pinnedFilters, [mutation]),
-            tagFilterMutations: [...state.tagFilterMutations, mutation],
-          }
-        },
-        false,
-        { history: 'replace' }
-      )
+      commitDeletedTags('jav', [id])
+    },
+    deleteJavTagsBatch: async (ids) => {
+      await deleteJavTagsBatch(ids)
+      commitDeletedTags('jav', ids)
     },
     addTagToSelection: async (tagId) => {
       const ids = selectedVideoContentIds(get())

@@ -852,3 +852,88 @@ test(
     await waitFor(`location.href === ${JSON.stringify(href)}`)
   }
 )
+
+test(
+  'cover screenshots combine files and keep same-named screenshots separate',
+  { skip: browserUnavailable, timeout: 60000 },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=jav` })
+    await waitFor(`document.querySelector('.jav-card')`)
+    await evaluate(`{
+      const originalFetch = window.fetch
+      const videos = [11, 22].map(id => ({
+        id, location_id: id, filename: id + '.mp4', path: id + '.mp4', directory_path: '/videos'
+      }))
+      let items = videos.map(video => ({
+        video_id: video.id, name: 'mpv_00-00-05.jpg', url: 'data:,shot' + video.id
+      }))
+      window.fetch = async (input, init = {}) => {
+        const url = new URL(input, location.origin)
+        if (url.pathname === '/videos/screenshots') {
+          window.galleryIds = url.searchParams.get('video_id_list')
+          return Response.json({items})
+        }
+        if (init.method === 'DELETE' && url.pathname.includes('/screenshots/')) {
+          window.removed = url.pathname
+          items = items.filter(item => item.video_id !== 11)
+          return Response.json({})
+        }
+        if (url.pathname.endsWith('/streams')) {
+          window.played = url.pathname
+          return Response.json({location_id:22, sources:[]})
+        }
+        return originalFetch(input, init)
+      }
+      window.testStore.setState(state => ({
+        javItems: state.javItems.map(item => ({...item, videos})),
+        config: {...state.config, default_player:'browser'}
+      }))
+    }`)
+    const trigger = `document.querySelector('.jav-card button[aria-label="View screenshots"]')`
+    await waitFor(`${trigger} && !${trigger}.disabled`)
+    await evaluate(`${trigger}.click()`)
+    const gallery = `document.querySelector('[role="dialog"][aria-label="Video Screenshots"]')`
+    const photos = `${gallery}?.querySelectorAll('img')`
+    await waitFor(`${photos}?.length === 2`)
+    assert.equal(await evaluate('window.galleryIds'), '11,22')
+    assert.equal(await evaluate(`${gallery}.offsetWidth`), 1152)
+    assert.ok(await evaluate(`${photos}[0].width > 0 && ${photos}[0].width < 185`))
+    assert.equal(
+      await evaluate(`${gallery}.querySelector('button[aria-label="Play from here"]').offsetWidth`),
+      32
+    )
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await waitFor(`${gallery}.getBoundingClientRect().width <= 390`)
+    assert.equal(
+      await evaluate(
+        `${photos}[0].getBoundingClientRect().top === ${photos}[1].getBoundingClientRect().top`
+      ),
+      true
+    )
+    await evaluate(`${photos}[0].click()`)
+    const preview = `document.querySelector('[aria-label="Screenshot preview"]')`
+    await waitFor(`${preview}?.textContent.includes('1/2')`)
+    await evaluate(`${preview}.querySelector('[aria-label="Next image"]').click()`)
+    await waitFor(`${preview}.querySelector('img').src.endsWith('shot22')`)
+    await evaluate(`${preview}.querySelector('[aria-label="Close screenshot preview"]').click()`)
+    await evaluate(`${gallery}.querySelector('[aria-label="Delete screenshot"]').click()`)
+    await waitFor(`${photos}.length === 1`)
+    assert.equal(await evaluate('window.removed'), '/videos/11/screenshots/mpv_00-00-05.jpg')
+    assert.ok(await evaluate(`${gallery}.textContent.includes('22.mp4')`))
+    await evaluate(`${gallery}.querySelector('button[aria-label="Play from here"]').click()`)
+    await waitFor('window.played')
+    assert.equal(await evaluate('window.played'), '/videos/22/streams')
+  }
+)

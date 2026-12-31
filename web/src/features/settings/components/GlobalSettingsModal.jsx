@@ -507,17 +507,13 @@ export default function GlobalSettingsModal({
               </p>
             ) : defaultPlayerInput === 'system' ? (
               <p className="mt-1 text-sm text-zinc-500 dark:text-ui-faint">
-                {zh(
-                  '使用系统关联的默认程序播放视频，',
-                  'Open videos with the system’s default app. '
-                )}
+                {zh('使用系统默认程序播放视频，', 'Open videos with the system’s default app. ')}
                 <strong className="font-semibold text-amber-700 dark:text-amber-300">
-                  {zh('此方式无法统计观看时长。', 'Watch time cannot be tracked. ')}
+                  {zh(
+                    '此方式无法使用 JavBoss 内置的观看时长统计、字幕下载、视频截图等功能。',
+                    'Built-in JavBoss features such as watch time tracking, subtitle downloads, and video screenshots are unavailable with this option.'
+                  )}
                 </strong>
-                {zh(
-                  '批量播放需将 M3U8 文件关联到支持播放列表的播放器。',
-                  'For bulk playback, associate M3U8 files with a player that supports playlists.'
-                )}
               </p>
             ) : defaultPlayerInput === 'browser' ? (
               <p className="mt-1 text-sm text-zinc-500 dark:text-ui-faint">

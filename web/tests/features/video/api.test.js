@@ -61,3 +61,20 @@ test('directory API accepts older responses and empty directory lists', async (t
   payload = { directory_paths: {}, items: [] }
   assert.deepEqual(await fetchVideoDirectories(), [])
 })
+
+test('screenshot requests respect the 100-video limit and preserve video order', async (t) => {
+  const [{ fetchVideoScreenshotsByIds }] = await loadModules(t, ['features/video/api.js'])
+  const ids = Array.from({ length: 101 }, (_, index) => index + 1)
+  const sizes = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const batch = new URL(url, 'http://localhost').searchParams.get('video_id_list').split(',')
+    sizes.push(batch.length)
+    return Response.json({ items: batch.map((id) => ({ video_id: Number(id) })) })
+  })
+  const shots = await fetchVideoScreenshotsByIds(ids)
+  assert.deepEqual(sizes, [100, 1])
+  assert.deepEqual(
+    shots.map((shot) => shot.video_id),
+    ids
+  )
+})

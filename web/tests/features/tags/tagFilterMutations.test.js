@@ -132,3 +132,44 @@ test('legacy name pins migrate once without confusing numeric names and IDs', as
   assert.deepEqual(migrateTagPins(migrated, []), migrated)
   assert.equal(hasLegacyTagPins(pins), true)
 })
+
+test('batch deletion removes only confirmed JAV tags from filters, pins and cached items', async (t) => {
+  const [{ createAppState }] = await loadModules(t, ['store.js'])
+  const store = createStore(createAppState)
+  const tags = [21, 22, 23].map((id) => ({ id, name: String(id) }))
+  store.setState({
+    viewMode: 'jav',
+    javTab: 'list',
+    javTags: [21, 22, 23],
+    javTagOptions: tags,
+    javItems: [{ id: 1, tags }],
+    videoTagIds: [21],
+  })
+  store.getState().acceptMediaResponse('jav', store.getState().javItems)
+  for (const tag of tags) store.getState().toggleFilterPin(`jav-tag-${tag.id}`)
+  let fail = true
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(new URL(url, 'http://localhost').pathname, '/jav/tags/batch_delete')
+    assert.deepEqual(JSON.parse(init.body), { tag_ids: [21, 22] })
+    return fail
+      ? Response.json({ error_en: 'Mutation failed' }, { status: 500 })
+      : Response.json({})
+  })
+  const before = store.getState()
+  await assert.rejects(before.deleteJavTagsBatch([21, 22]))
+  assert.equal(store.getState(), before)
+  fail = false
+  await before.deleteJavTagsBatch([21, 22])
+  const state = store.getState()
+  assert.deepEqual(state.javTags, [23])
+  assert.deepEqual(state.videoTagIds, [21])
+  assert.deepEqual(
+    state.javTagOptions.map((tag) => tag.id),
+    [23]
+  )
+  assert.deepEqual(
+    state.javItems[0].tags.map((tag) => tag.id),
+    [23]
+  )
+  assert.deepEqual(Object.keys(state.pinnedFilters['jav-list']), ['jav-tag-23'])
+})

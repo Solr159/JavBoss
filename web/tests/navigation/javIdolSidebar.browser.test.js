@@ -218,6 +218,10 @@ test(
       false
     )
     const toggle = `${sidebar}.querySelector('button[aria-expanded]:not([aria-haspopup])')`
+    const settings = `${sidebar}.querySelector('button[aria-label="Idol sidebar settings"]')`
+    const iconWidth = (button) => evaluate(`getComputedStyle(${button}.querySelector('svg')).width`)
+    assert.equal(await iconWidth(settings), '15px')
+    assert.equal(await iconWidth(toggle), '20px')
     const requestsBeforeToggle = await evaluate('window.sidebarRequests.length')
     const widthBeforeToggle = await evaluate(
       `document.querySelector('.jav-list-content').getBoundingClientRect().width`
@@ -285,6 +289,8 @@ test(
         `[...${groupMenu}.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === '${name}').click()`
       )
       await waitFor(`!${groupMenu}`)
+      assert.equal(await iconWidth(favorites), '17px')
+      assert.equal(await evaluate(`${favorites}.offsetHeight`), 26)
       assert.equal(await evaluate(`${favorites}.innerText`), name === 'All idols' ? '' : name)
     }
     const currentUrl = await evaluate('location.href')
@@ -297,6 +303,7 @@ test(
     await waitFor(`${item(3)} && ${list}.querySelectorAll('li').length === 1`)
     const requestsBeforeSearch = await evaluate('window.sidebarRequests.length')
     const clear = `${sidebar}.querySelector('button[aria-label="Clear search"]')`
+    assert.equal(await iconWidth(clear), '16px')
     const background = `getComputedStyle(${clear}).backgroundColor`
     const restingColor = await evaluate(background)
     const point = await evaluate(`(() => {
