@@ -124,6 +124,34 @@ func TestDarwinWindowGeometryIsOnlyAppliedInitially(t *testing.T) {
 					assertWindowCoordinate(t, current.Window[coordinate], adjusted.Window[coordinate])
 				}
 			}
+
+			// Start away from the center so a centered fallback cannot pass.
+			command("set_property", "geometry", "1200x700+400+150")
+			time.Sleep(300 * time.Millisecond)
+			before := readDarwinWindowBounds(t, probe, cmd.Process.Pid)
+			command("load-script", filepath.Join(sourceDir, "playlist_sidebar.lua"))
+			// With two files the playlist opens automatically.
+			scale := readMPVTestProperty(t, endpoint, "display-hidpi-scale").(float64)
+			for index, left := range []float64{240, 0, 240} {
+				if index > 0 {
+					command("script-binding", "playlist_sidebar/toggle-playlist")
+				}
+				waitMPVTestProperty(t, endpoint, "geometry", strconv.Itoa(1200+int(left*scale))+"x700")
+				current := readDarwinWindowBounds(t, probe, cmd.Process.Pid)
+				margin := readMPVTestProperty(t, endpoint, "video-margin-ratio-left").(float64)
+				assertWindowCoordinate(t, current.Window[0]+margin*current.Window[2], before.Window[0])
+				assertWindowCoordinate(t, current.Window[1], before.Window[1])
+				assertWindowCoordinate(t, current.Window[2]-left, before.Window[2])
+				assertWindowCoordinate(t, current.Window[3], before.Window[3])
+			}
+			expanded := readDarwinWindowBounds(t, probe, cmd.Process.Pid)
+			command("playlist-play-index", 0)
+			waitMPVTestProperty(t, endpoint, "video-out-params/w", float64(192))
+			time.Sleep(200 * time.Millisecond)
+			after := readDarwinWindowBounds(t, probe, cmd.Process.Pid)
+			for coordinate := range after.Window {
+				assertWindowCoordinate(t, after.Window[coordinate], expanded.Window[coordinate])
+			}
 		})
 	}
 }
