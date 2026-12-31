@@ -25,20 +25,27 @@ function HoverGallery({ anchor, onClose, children }) {
   })
 
   useEffect(() => {
+    // Capture Escape inside the host dialog before MUI closes it. The full-size
+    // preview is portaled outside this dialog and handles its own Escape.
+    const hostDialog = anchor.closest('[role="dialog"]')
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') close()
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
+      if (event.currentTarget === hostDialog) event.stopPropagation()
+      close()
     }
     // Removing the full-size preview under the pointer doesn't fire mouseleave.
     // The trigger and the gallery (including its portals) cancel this on mouseover.
     document.addEventListener('mouseover', scheduleClose, true)
     anchor.addEventListener('mouseover', keepOpen)
     anchor.addEventListener('mouseleave', scheduleClose)
+    hostDialog?.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('keydown', onKeyDown)
     return () => {
       keepOpen()
       document.removeEventListener('mouseover', scheduleClose, true)
       anchor.removeEventListener('mouseover', keepOpen)
       anchor.removeEventListener('mouseleave', scheduleClose)
+      hostDialog?.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [anchor, close, scheduleClose])

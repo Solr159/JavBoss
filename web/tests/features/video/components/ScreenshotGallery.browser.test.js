@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { browserUnavailable, openBrowser } from '../../../helpers/browser.js'
 
-for (const view of ['video', 'jav']) {
+for (const scenario of ['video', 'jav', 'jav detail']) {
+  const nested = scenario === 'jav detail'
+  const view = nested ? 'jav' : scenario
   test(
-    `${view} cover screenshots open next to the button and stay open while browsing`,
+    `${scenario} cover screenshots open next to the button and stay open while browsing`,
     { skip: browserUnavailable, timeout: 60000 },
     async (t) => {
       const { origin, command, evaluate, waitFor } = await openBrowser(t)
@@ -34,8 +36,17 @@ for (const view of ['video', 'jav']) {
         if ('${view}' === 'video') window.testStore.getState().loadVideos({force:true})
         else window.testStore.setState(state=>({javItems:state.javItems.map(item=>({...item,videos:[video]}))}))
       }`)
-      const trigger = `document.querySelector('button[aria-label="View screenshots"]')`
+      const detail = `document.querySelector('[aria-labelledby="jav-detail-title-1"]')`
+      if (nested) await evaluate("document.querySelector('.jav-card button').click()")
+      const trigger = `${nested ? detail : 'document'}?.querySelector('button[aria-label="View screenshots"]')`
       const gallery = `document.querySelector('[role="dialog"][aria-label="Video Screenshots"]')`
+      const escape = () =>
+        command('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'Escape',
+          code: 'Escape',
+          windowsVirtualKeyCode: 27,
+        })
       const hover = async (target) => {
         const point = await evaluate(`(() => {
           const rect = ${target}.getBoundingClientRect()
@@ -44,6 +55,7 @@ for (const view of ['video', 'jav']) {
         await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
       }
       await waitFor(`${trigger} && !${trigger}.disabled`)
+      if (nested) await evaluate(`${trigger}.scrollIntoView({block:'center'})`)
       await hover(trigger)
       await waitFor(`${gallery}?.querySelector('img')`)
       assert.ok(
@@ -63,24 +75,27 @@ for (const view of ['video', 'jav']) {
       await hover(`${preview}.querySelector('button')`)
       await evaluate('new Promise(resolve => setTimeout(resolve, 300))')
       assert.ok(await evaluate(`Boolean(${preview})`))
-      await command('Input.dispatchKeyEvent', {
-        type: 'keyDown',
-        key: 'Escape',
-        code: 'Escape',
-        windowsVirtualKeyCode: 27,
-      })
+      await escape()
       await waitFor(`!${preview} && ${gallery}`)
-      await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+      if (nested) {
+        await hover(`${gallery}.querySelector('h2')`)
+        await waitFor(`${detail}?.contains(document.activeElement)`)
+      } else {
+        await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+        await waitFor(`!${gallery}`)
+        await hover(trigger)
+        await waitFor(gallery)
+      }
+      await escape()
       await waitFor(`!${gallery}`)
-      await hover(trigger)
-      await waitFor(gallery)
-      await command('Input.dispatchKeyEvent', {
-        type: 'keyDown',
-        key: 'Escape',
-        code: 'Escape',
-        windowsVirtualKeyCode: 27,
-      })
-      await waitFor(`!${gallery}`)
+      if (nested) {
+        assert.ok(
+          await evaluate(`Boolean(${trigger}?.isConnected)`),
+          'Escape must leave the detail dialog open'
+        )
+        await escape()
+        await waitFor(`!${detail}`)
+      }
       assert.deepEqual(await evaluate('window.appErrors'), [])
     }
   )
