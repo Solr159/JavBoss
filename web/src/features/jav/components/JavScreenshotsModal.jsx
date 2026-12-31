@@ -160,9 +160,9 @@ export function JavScreenshotGrid({ videos, onPlayAtTime }) {
   )
 }
 
-export default function JavScreenshotsModal({ videos, title, onClose, onPlayAtTime }) {
+export default function JavScreenshotsModal({ anchor, videos, title, onClose, onPlayAtTime }) {
   return (
-    <ScreenshotDialog title={title} onClose={onClose}>
+    <ScreenshotDialog anchor={anchor} title={title} onClose={onClose}>
       <JavScreenshotGrid videos={videos} onPlayAtTime={onPlayAtTime} />
     </ScreenshotDialog>
   )

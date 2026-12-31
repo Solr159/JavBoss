@@ -35,6 +35,7 @@ export function ScreenshotEmptyHint({ playerHotkeys }) {
 }
 
 export default function VideoScreenshotsModal({
+  anchor,
   video,
   playerHotkeys,
   onClose,
@@ -141,6 +142,7 @@ export default function VideoScreenshotsModal({
 
   return (
     <ScreenshotDialog
+      anchor={anchor}
       title={title}
       onClose={onClose}
       actions={

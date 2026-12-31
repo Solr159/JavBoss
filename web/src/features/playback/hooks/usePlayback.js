@@ -46,10 +46,8 @@ export default function usePlayback({ showCenterToast, showToast }) {
     [playerPlaylist.length]
   )
 
-  const [screenshotSeed, setScreenshotsVideo] = useState(null)
-  const screenshotsVideo = useMediaItem('video', screenshotSeed)
-
-  const [screenshotsAllowSetCover, setScreenshotsAllowSetCover] = useState(true)
+  const [screenshots, setScreenshots] = useState(null)
+  const screenshotsVideo = useMediaItem('video', screenshots?.video ?? null)
 
   const javVideoChoices = javVideoPickerItem?.videos || []
 
@@ -420,14 +418,12 @@ export default function usePlayback({ showCenterToast, showToast }) {
     [ensureRevealAvailable, handleRevealVideoFile, isVideoOpenable]
   )
 
-  const openVideoScreenshots = useCallback((video) => {
-    setScreenshotsAllowSetCover(true)
-    setScreenshotsVideo(video)
+  const openVideoScreenshots = useCallback((video, anchor) => {
+    setScreenshots({ video, anchor, allowSetCover: true })
   }, [])
 
-  const openJavScreenshots = useCallback((video) => {
-    setScreenshotsAllowSetCover(false)
-    setScreenshotsVideo(video)
+  const openJavScreenshots = useCallback((video, anchor) => {
+    setScreenshots({ video, anchor, allowSetCover: false })
   }, [])
 
   const handleSelectJavVideo = useCallback(
@@ -537,8 +533,9 @@ export default function usePlayback({ showCenterToast, showToast }) {
     closePlayer,
     playerStartTime,
     screenshotsVideo,
-    setScreenshotsVideo,
-    screenshotsAllowSetCover,
+    closeScreenshots: () => setScreenshots(null),
+    screenshotsAnchor: screenshots?.anchor,
+    screenshotsAllowSetCover: screenshots?.allowSetCover,
     javVideoChoices,
     locationPickerItem,
     browserPlaybackOnly,

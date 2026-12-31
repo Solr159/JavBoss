@@ -1,4 +1,6 @@
-import { IconButton } from '@mui/material'
+import { useEffect, useRef } from 'react'
+import { IconButton, Popper } from '@mui/material'
+import { useEventCallback } from '@mui/material/utils'
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import CloseIcon from '@mui/icons-material/Close'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
@@ -10,14 +12,62 @@ import { screenshotTime } from '@/features/video/screenshotTime'
 import { getVideoDisplayName } from '@/utils/display'
 import { zh } from '@/utils/i18n'
 
-export function ScreenshotDialog({ title, onClose, actions, children }) {
+function HoverGallery({ anchor, onClose, children }) {
+  const timer = useRef()
+  const close = useEventCallback(onClose)
+  const keepOpen = () => {
+    window.clearTimeout(timer.current)
+    timer.current = null
+  }
+  // Allow crossing the small gap between the trigger and the portaled gallery.
+  const scheduleClose = useEventCallback(() => {
+    if (!timer.current) timer.current = window.setTimeout(close, 150)
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') close()
+    }
+    // Removing the full-size preview under the pointer doesn't fire mouseleave.
+    // The trigger and the gallery (including its portals) cancel this on mouseover.
+    document.addEventListener('mouseover', scheduleClose, true)
+    anchor.addEventListener('mouseover', keepOpen)
+    anchor.addEventListener('mouseleave', scheduleClose)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      keepOpen()
+      document.removeEventListener('mouseover', scheduleClose, true)
+      anchor.removeEventListener('mouseover', keepOpen)
+      anchor.removeEventListener('mouseleave', scheduleClose)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [anchor, close, scheduleClose])
+
   return (
-    <AppModal
-      ariaLabel={zh('视频截图', 'Video Screenshots')}
-      className="px-3 py-5 sm:px-4"
-      contentClassName="flex max-h-full w-full max-w-6xl flex-col rounded-xl bg-white shadow-xl dark:bg-ui-surface"
-      onClose={onClose}
+    <Popper
+      open
+      anchorEl={anchor}
+      placement={anchor.getBoundingClientRect().top > window.innerHeight / 2 ? 'top' : 'bottom'}
+      className="z-[1400]"
+      modifiers={[
+        { name: 'offset', options: { offset: [0, 6] } },
+        { name: 'preventOverflow', options: { padding: 10 } },
+      ]}
+      onMouseOver={keepOpen}
+      onMouseLeave={scheduleClose}
+      role="dialog"
+      aria-label={zh('视频截图', 'Video Screenshots')}
     >
+      <div className="flex max-h-[calc(50dvh-2rem)] w-[min(60rem,calc(100vw-1.5rem))] flex-col rounded-xl bg-white shadow-2xl ring-1 ring-black/10 dark:bg-ui-surface dark:ring-ui-border">
+        {children}
+      </div>
+    </Popper>
+  )
+}
+
+export function ScreenshotDialog({ anchor, title, onClose, actions, children }) {
+  const content = (
+    <>
       <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5 dark:border-ui-border">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-ui-text">
@@ -35,6 +85,23 @@ export function ScreenshotDialog({ title, onClose, actions, children }) {
         </div>
       </div>
       <div className="min-h-0 overflow-y-auto p-3 sm:p-4">{children}</div>
+    </>
+  )
+  if (anchor) {
+    return (
+      <HoverGallery anchor={anchor} onClose={onClose}>
+        {content}
+      </HoverGallery>
+    )
+  }
+  return (
+    <AppModal
+      ariaLabel={zh('视频截图', 'Video Screenshots')}
+      className="px-3 py-5 sm:px-4"
+      contentClassName="flex max-h-full w-full max-w-6xl flex-col rounded-xl bg-white shadow-xl dark:bg-ui-surface"
+      onClose={onClose}
+    >
+      {content}
     </AppModal>
   )
 }

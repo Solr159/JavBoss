@@ -301,7 +301,8 @@ export default function App() {
     closePlayer,
     playerStartTime,
     screenshotsVideo,
-    setScreenshotsVideo,
+    closeScreenshots,
+    screenshotsAnchor,
     screenshotsAllowSetCover,
     javVideoChoices,
     locationPickerItem,
@@ -851,9 +852,10 @@ export default function App() {
       <VideoScreenshotsModal
         refreshKey={galleryRevision}
         video={screenshotsVideo}
+        anchor={screenshotsAnchor}
         playerHotkeys={config?.player_hotkeys}
         allowSetCover={screenshotsAllowSetCover}
-        onClose={() => setScreenshotsVideo(null)}
+        onClose={closeScreenshots}
         onPlayAtTime={playVideoFromTime}
       />
 

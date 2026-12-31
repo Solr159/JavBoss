@@ -1,3 +1,4 @@
+import ScreenshotButton from '@/features/video/components/ScreenshotButton'
 import UncensoredBadge from '@/features/jav/components/UncensoredBadge'
 import { memo, useState } from 'react'
 import Tooltip from '@/shared/ui/Tooltip'
@@ -32,7 +33,7 @@ import WatchTimeIcons from '@/features/playback/components/WatchTimeIcons'
 
 function JavCard(props) {
   const { portrait = false, highSaturationTags = true } = props
-  const [screenshotsOpen, setScreenshotsOpen] = useState(false)
+  const [screenshots, setScreenshots] = useState(null)
   const canViewScreenshots = props.item?.videos?.some((video) => video?.id > 0)
   const [coverCropEditorOpen, setCoverCropEditorOpen] = useState(false)
   const coverButtonSizeClassName = portrait ? 'h-7 w-7' : 'h-8 w-8'
@@ -447,15 +448,9 @@ function JavCard(props) {
                   />
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setScreenshotsOpen(true)
-                }}
+              <ScreenshotButton
+                onOpen={(anchor) => setScreenshots({ anchor })}
                 disabled={!canViewScreenshots}
-                title={zh('查看截图', 'View screenshots')}
-                aria-label={zh('查看截图', 'View screenshots')}
                 className={`card-modal-trigger flex ${coverButtonSizeClassName} items-center justify-center rounded-full text-white shadow-lg shadow-black/60 ${
                   canViewScreenshots
                     ? 'bg-black/70 hover:bg-black/85'
@@ -466,7 +461,7 @@ function JavCard(props) {
                   className={`text-white ${portrait ? 'h-4 w-4' : 'h-5 w-5'}`}
                   fontSize="inherit"
                 />
-              </button>
+              </ScreenshotButton>
             </div>
           ) : null}
         </div>
@@ -706,11 +701,12 @@ function JavCard(props) {
         </div>
       </div>
       <JavItemEditors {...model} />
-      {screenshotsOpen && (
+      {screenshots && (
         <JavScreenshotsModal
+          anchor={screenshots.anchor}
           videos={item.videos}
           title={titleText}
-          onClose={() => setScreenshotsOpen(false)}
+          onClose={() => setScreenshots(null)}
           onPlayAtTime={onManageVideoPlayAtTime}
         />
       )}
