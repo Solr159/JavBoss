@@ -18,6 +18,7 @@ const localSettingsFilename = "client-settings.json"
 var localPlayerConfigKeys = map[string]struct{}{
 	"default_player":             {},
 	"player_hotkeys":             {},
+	"player_hide_title_bar":      {},
 	"player_ontop":               {},
 	"player_resume_playback":     {},
 	"player_reuse_window":        {},
@@ -154,7 +155,7 @@ func normalizeLocalPlayerSetting(key string, raw json.RawMessage) (string, error
 			return "", errors.New("player volume must be between 0 and 130")
 		}
 		return strconv.Itoa(value), nil
-	case "player_ontop", "player_resume_playback", "player_reuse_window", "player_show_hotkey_hint_v2":
+	case "player_hide_title_bar", "player_ontop", "player_resume_playback", "player_reuse_window", "player_show_hotkey_hint_v2":
 		var value bool
 		if err := json.Unmarshal(raw, &value); err != nil {
 			return "", errors.New("player boolean setting is invalid")

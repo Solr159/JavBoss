@@ -17,6 +17,7 @@ const playerWindowSizeConfigKey = "player_window_size"
 const playerWindowWidthConfigKey = "player_window_width"
 const playerWindowHeightConfigKey = "player_window_height"
 const playerVolumeConfigKey = "player_volume"
+const playerHideTitleBarConfigKey = "player_hide_title_bar"
 const playerOntopConfigKey = "player_ontop"
 const playerReuseWindowConfigKey = "player_reuse_window"
 const playerResumePlaybackConfigKey = "player_resume_playback"
@@ -444,10 +445,12 @@ func writeConfig() (string, error) {
 }
 
 func buildConfigContent() (string, error) {
-	windowWidth, windowHeight, volume, ontop, err := loadConfiguredPlayerBaseSettings()
+	cfg, err := loadPlayerConfig()
 	if err != nil {
-		return "", err
+		logging.Error("list player base config failed, using defaults: %v", err)
+		cfg = nil
 	}
+	windowWidth, windowHeight, volume, ontop := playerBaseSettings(cfg)
 	resumePlayback := loadConfiguredPlayerResumePlayback()
 
 	lines := []string{
@@ -463,7 +466,9 @@ func buildConfigContent() (string, error) {
 		"watch-later-options-remove=sub-pos,osd-margin-y",
 	}
 	if runtime.GOOS == "darwin" {
-		lines = append(lines, "border=no")
+		if cfg[playerHideTitleBarConfigKey] == "true" {
+			lines = append(lines, "border=no")
+		}
 		if loadConfiguredPlayerReuseWindow() {
 			// JavBoss activates the player on playback. Do not let mpv reclaim
 			// focus when stop reconfigures its idle window after Escape.
@@ -483,13 +488,7 @@ func centeredWindowGeometry(width, height int) string {
 	return fmt.Sprintf("%d%%x%d%%+50%%+50%%", width, height)
 }
 
-func loadConfiguredPlayerBaseSettings() (int, int, int, bool, error) {
-	cfg, err := loadPlayerConfig()
-	if err != nil {
-		logging.Error("list player base config failed, using defaults: %v", err)
-		return defaultWindowWidth, defaultWindowHeight, defaultVolume, defaultOntop, nil
-	}
-
+func playerBaseSettings(cfg map[string]string) (int, int, int, bool) {
 	windowWidth := defaultWindowWidth
 	windowHeight := defaultWindowHeight
 	if raw := strings.TrimSpace(cfg[playerWindowSizeConfigKey]); raw != "" {
@@ -526,7 +525,7 @@ func loadConfiguredPlayerBaseSettings() (int, int, int, bool, error) {
 		}
 	}
 
-	return windowWidth, windowHeight, volume, ontop, nil
+	return windowWidth, windowHeight, volume, ontop
 }
 
 func loadConfiguredPlayerReuseWindow() bool {

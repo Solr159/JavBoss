@@ -34,6 +34,8 @@ func TestDarwinEscapeHidesAndReusesPlayer(t *testing.T) {
 	}
 	play()
 	endpoint := session.ipcPath
+	waitMPVTestProperty(t, endpoint, "border", true)
+	waitMPVTestProperty(t, endpoint, "title-bar", true)
 	pid := session.cmd.Process.Pid
 	for _, fullscreen := range []bool{false, true} {
 		if fullscreen {

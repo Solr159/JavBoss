@@ -427,7 +427,7 @@ func TestDisplayConfigPersists(t *testing.T) {
 	}
 }
 
-func TestUpdateConfigPersistsPlayerPanelHotkeys(t *testing.T) {
+func TestUpdateConfigPersistsPlayerPanelHotkeysAndTitleBar(t *testing.T) {
 	deps := newTestDependencies()
 	gin.SetMode(gin.TestMode)
 	database, err := dbpkg.Open(filepath.Join(t.TempDir(), "config.db"))
@@ -444,7 +444,7 @@ func TestUpdateConfigPersistsPlayerPanelHotkeys(t *testing.T) {
 	deps.bindDatabase(t)
 	router := gin.New()
 	router.PATCH("/config", updateConfig)
-	body := []byte(`{"player_hotkeys":[
+	body := []byte(`{"player_hide_title_bar":true,"player_hotkeys":[
 		{"key":"j","action":"toggle-playlist","amount":5},
 		{"key":"k","action":"toggle-screenshots"},
 		{"key":"n","action":"previous-screenshot"},
@@ -461,6 +461,9 @@ func TestUpdateConfigPersistsPlayerPanelHotkeys(t *testing.T) {
 	got, err := dbpkg.Default().ListConfig(context.Background())
 	if err != nil {
 		t.Fatalf("list config: %v", err)
+	}
+	if got["player_hide_title_bar"] != "true" {
+		t.Fatalf("player_hide_title_bar = %q, want true", got["player_hide_title_bar"])
 	}
 	want := `[{"key":"j","action":"toggle-playlist","amount":0},{"key":"k","action":"toggle-screenshots","amount":0},{"key":"n","action":"previous-screenshot","amount":0},{"key":"m","action":"next-screenshot","amount":0}]`
 	if got["player_hotkeys"] != want {

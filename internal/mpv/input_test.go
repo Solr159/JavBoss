@@ -262,6 +262,26 @@ func TestHotkeyHintAvailableWhenInitiallyHidden(t *testing.T) {
 	}
 }
 
+func TestPlayerTitleBar(t *testing.T) {
+	previous := playerConfigProvider
+	t.Cleanup(func() { SetPlayerConfigProvider(previous) })
+	for _, value := range []string{"", "false", "true"} {
+		cfg := map[string]string{}
+		if value != "" {
+			cfg[playerHideTitleBarConfigKey] = value
+		}
+		SetPlayerConfigProvider(func() (map[string]string, error) { return cfg, nil })
+		content, err := buildConfigContent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		hide := runtime.GOOS == "darwin" && value == "true"
+		if strings.Contains(content, "border=no\n") != hide || strings.Contains(content, "border=yes") || strings.Contains(content, "title-bar=") {
+			t.Fatalf("unexpected title bar settings for %q: %s", value, content)
+		}
+	}
+}
+
 func TestBuildConfigContentRespectsConfiguredOntop(t *testing.T) {
 	store := openConfigTestDB(t)
 	if err := store.UpsertConfig(context.Background(), map[string]string{

@@ -78,6 +78,7 @@ const SETTINGS_SECTIONS = [
 const PLAYER_BASIC_DEFAULTS = {
   windowWidth: 80,
   windowHeight: 80,
+  hideTitleBar: false,
   ontop: false,
   reuseWindow: true,
   resumePlayback: true,
@@ -162,6 +163,8 @@ export default function GlobalSettingsModal({
   onSaveInitialViewMode,
   playerWindowWidth,
   playerWindowHeight,
+  playerOS,
+  playerHideTitleBar,
   playerOntop,
   playerReuseWindow,
   playerResumePlayback,
@@ -205,6 +208,7 @@ export default function GlobalSettingsModal({
   const [savingPlayerBasic, setSavingPlayerBasic] = useState(false)
   const [playerWindowWidthInput, setPlayerWindowWidthInput] = useState('')
   const [playerWindowHeightInput, setPlayerWindowHeightInput] = useState('')
+  const [playerHideTitleBarInput, setPlayerHideTitleBarInput] = useState(false)
   const [playerOntopInput, setPlayerOntopInput] = useState(false)
   const [playerReuseWindowInput, setPlayerReuseWindowInput] = useState(true)
   const [playerResumePlaybackInput, setPlayerResumePlaybackInput] = useState(true)
@@ -241,6 +245,7 @@ export default function GlobalSettingsModal({
   const resetPlayerBasicInputs = () => {
     setPlayerWindowWidthInput(String(PLAYER_BASIC_DEFAULTS.windowWidth))
     setPlayerWindowHeightInput(String(PLAYER_BASIC_DEFAULTS.windowHeight))
+    setPlayerHideTitleBarInput(PLAYER_BASIC_DEFAULTS.hideTitleBar)
     setPlayerOntopInput(PLAYER_BASIC_DEFAULTS.ontop)
     setPlayerReuseWindowInput(PLAYER_BASIC_DEFAULTS.reuseWindow)
     setPlayerResumePlaybackInput(PLAYER_BASIC_DEFAULTS.resumePlayback)
@@ -282,6 +287,7 @@ export default function GlobalSettingsModal({
       setInitialViewModeError('')
       setPlayerWindowWidthInput(String(playerWindowWidth ?? PLAYER_BASIC_DEFAULTS.windowWidth))
       setPlayerWindowHeightInput(String(playerWindowHeight ?? PLAYER_BASIC_DEFAULTS.windowHeight))
+      setPlayerHideTitleBarInput(playerHideTitleBar ?? PLAYER_BASIC_DEFAULTS.hideTitleBar)
       setPlayerOntopInput(playerOntop ?? PLAYER_BASIC_DEFAULTS.ontop)
       setPlayerReuseWindowInput(playerReuseWindow ?? PLAYER_BASIC_DEFAULTS.reuseWindow)
       setPlayerResumePlaybackInput(playerResumePlayback ?? PLAYER_BASIC_DEFAULTS.resumePlayback)
@@ -310,6 +316,7 @@ export default function GlobalSettingsModal({
     initialViewMode,
     playerWindowWidth,
     playerWindowHeight,
+    playerHideTitleBar,
     playerOntop,
     playerReuseWindow,
     playerResumePlayback,
@@ -970,6 +977,28 @@ export default function GlobalSettingsModal({
                   <label className="flex items-center gap-3 text-sm font-semibold text-zinc-800 dark:text-ui-text">
                     <input
                       type="checkbox"
+                      checked={playerShowHotkeyHintInput}
+                      onChange={(e) => {
+                        setPlayerShowHotkeyHintInput(e.target.checked)
+                        setPlayerBasicError('')
+                        setPlayerBasicSuccess('')
+                      }}
+                      className="h-4 w-4 rounded"
+                    />
+                    <span>{zh('启动时显示快捷键配置', 'Show Shortcuts on Startup')}</span>
+                  </label>
+                  <p className="text-xs text-zinc-500 dark:text-ui-faint">
+                    {zh(
+                      '关闭后您仍可在播放时按下 Tab 显示/隐藏 此信息。',
+                      'When disabled, you can still press Tab during playback to show or hide this guide.'
+                    )}
+                  </p>
+                </section>
+
+                <section className="space-y-3 border-t border-zinc-200 pt-5 dark:border-ui-border">
+                  <label className="flex items-center gap-3 text-sm font-semibold text-zinc-800 dark:text-ui-text">
+                    <input
+                      type="checkbox"
                       checked={playerOntopInput}
                       onChange={(e) => {
                         setPlayerOntopInput(e.target.checked)
@@ -980,13 +1009,25 @@ export default function GlobalSettingsModal({
                     />
                     <span>{zh('播放器强行置顶', 'Keep Player On Top')}</span>
                   </label>
-                  <p className="text-xs text-zinc-500 dark:text-ui-faint">
-                    {zh(
-                      '开启后，mpv 播放器窗口会保持置顶。',
-                      'When enabled, the mpv player window stays on top.'
-                    )}
-                  </p>
                 </section>
+
+                {playerOS === 'darwin' && (
+                  <section className="space-y-3 border-t border-zinc-200 pt-5 dark:border-ui-border">
+                    <label className="flex items-center gap-3 text-sm font-semibold text-zinc-800 dark:text-ui-text">
+                      <input
+                        type="checkbox"
+                        checked={playerHideTitleBarInput}
+                        onChange={(e) => {
+                          setPlayerHideTitleBarInput(e.target.checked)
+                          setPlayerBasicError('')
+                          setPlayerBasicSuccess('')
+                        }}
+                        className="h-4 w-4 rounded"
+                      />
+                      <span>{zh('隐藏播放器标题栏', 'Hide Player Title Bar')}</span>
+                    </label>
+                  </section>
+                )}
 
                 <section className="space-y-3 border-t border-zinc-200 pt-5 dark:border-ui-border">
                   <label className="flex items-center gap-3 text-sm font-semibold text-zinc-800 dark:text-ui-text">
@@ -1033,28 +1074,6 @@ export default function GlobalSettingsModal({
                     {zh(
                       'mpv 会记住每个视频的播放位置，下次播放同一文件时自动恢复。',
                       'mpv remembers each video position and resumes the same file automatically.'
-                    )}
-                  </p>
-                </section>
-
-                <section className="space-y-3 border-t border-zinc-200 pt-5 dark:border-ui-border">
-                  <label className="flex items-center gap-3 text-sm font-semibold text-zinc-800 dark:text-ui-text">
-                    <input
-                      type="checkbox"
-                      checked={playerShowHotkeyHintInput}
-                      onChange={(e) => {
-                        setPlayerShowHotkeyHintInput(e.target.checked)
-                        setPlayerBasicError('')
-                        setPlayerBasicSuccess('')
-                      }}
-                      className="h-4 w-4 rounded"
-                    />
-                    <span>{zh('启动时显示快捷键配置', 'Show Shortcuts on Startup')}</span>
-                  </label>
-                  <p className="text-xs text-zinc-500 dark:text-ui-faint">
-                    {zh(
-                      '关闭后您仍可在播放时按下 Tab 显示/隐藏 此信息。',
-                      'When disabled, you can still press Tab during playback to show or hide this guide.'
                     )}
                   </p>
                 </section>
@@ -1112,6 +1131,9 @@ export default function GlobalSettingsModal({
                       await onSavePlayerBasicSettings?.({
                         player_window_width: width,
                         player_window_height: height,
+                        ...(playerOS === 'darwin'
+                          ? { player_hide_title_bar: playerHideTitleBarInput }
+                          : {}),
                         player_ontop: playerOntopInput,
                         player_reuse_window: playerReuseWindowInput,
                         player_resume_playback: playerResumePlaybackInput,
