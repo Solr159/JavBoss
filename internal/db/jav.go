@@ -1068,44 +1068,26 @@ func (store *Store) DeleteJavTag(ctx context.Context, id int64) error {
 	if err := store.conn.WithContext(ctx).First(&tag, id).Error; err != nil {
 		return fmt.Errorf("find jav tag: %w", err)
 	}
-	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("jav_tag_id = ?", id).Delete(&models.JavTagMap{}).Error; err != nil {
-			return fmt.Errorf("delete jav tag relations: %w", err)
-		}
-		if err := deleteJavTagIfUnusedTx(tx, id); err != nil {
-			return err
-		}
-		return nil
-	})
+	return store.DeleteJavTags(ctx, []int64{id})
 }
 
-// DeleteJavTags removes multiple user-created JAV tags and detaches them.
+// DeleteJavTags removes the selected tags and their relations across all providers.
 func (store *Store) DeleteJavTags(ctx context.Context, ids []int64) error {
 	cleanIDs := uniqueInt64s(ids)
 	if len(cleanIDs) == 0 {
 		return nil
 	}
 
-	var count int64
-	if err := store.conn.WithContext(ctx).
-		Table("jav_tag jt").
-		Where("jt.id IN ?", cleanIDs).
-		Where("COALESCE(jt.is_user, 0) = ?", true).
-		Count(&count).Error; err != nil {
-		return fmt.Errorf("find jav tags: %w", err)
-	}
-	if count != int64(len(cleanIDs)) {
-		return errors.New("tag is not user-defined")
-	}
-
 	return store.conn.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("jav_tag_id IN ? AND provider = ?", cleanIDs, int(metadata.ProviderUser)).Delete(&models.JavTagMap{}).Error; err != nil {
+		if err := tx.Where("jav_tag_id IN ?", cleanIDs).Delete(&models.JavTagMap{}).Error; err != nil {
 			return fmt.Errorf("delete jav tag relations: %w", err)
 		}
-		for _, id := range cleanIDs {
-			if err := deleteJavTagIfUnusedTx(tx, id); err != nil {
-				return err
-			}
+		result := tx.Where("id IN ?", cleanIDs).Delete(&models.JavTag{})
+		if result.Error != nil {
+			return fmt.Errorf("delete jav tags: %w", result.Error)
+		}
+		if result.RowsAffected != int64(len(cleanIDs)) {
+			return errors.New("jav tag not found")
 		}
 		return nil
 	})

@@ -140,3 +140,109 @@ test(
     assert.deepEqual(await evaluate('window.appErrors'), [])
   }
 )
+
+test(
+  'multi-select shares one selection across search, move and confirmed deletion',
+  {
+    skip: browserUnavailable,
+    timeout: 60000,
+  },
+  async (t) => {
+    const { origin, command, evaluate, waitFor } = await openBrowser(t)
+    await command('Page.navigate', { url: `${origin}/tests/fixtures/app.html?view=video` })
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    const open = 'document.querySelector(\'header button[aria-label="Tags"]\')'
+    await waitFor(open)
+    await evaluate(`{
+      const originalFetch = window.fetch;
+      let tags = [1,2,3,4].map(id => ({id, name:'Tag '+id, count:5-id}));
+      window.tagRequests = [];
+      window.fetch = (input, init) => {
+        const path = new URL(input, location.origin).pathname;
+        if (path === '/tags') return Promise.resolve(Response.json(tags));
+        if (path === '/tags/batch_delete' || path === '/tags/category') {
+          const body = JSON.parse(init.body);
+          window.tagRequests.push([path, body]);
+          if (path === '/tags/batch_delete') tags = tags.filter(tag => !body.tag_ids.includes(tag.id));
+          return Promise.resolve(Response.json({}));
+        }
+        return originalFetch(input, init);
+      };
+      window.dialogButton = label => [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === label);
+      ${open}.click()
+    }`)
+    const click = async (label) => {
+      const button = `dialogButton('${label}')`
+      await waitFor(`${button} && !${button}.disabled`)
+      await evaluate(`${button}.click()`)
+    }
+    await click('New tag')
+    await waitFor(`document.querySelector('[role="dialog"][aria-label="New tag"]')`)
+    await click('Cancel')
+    await click('Edit')
+    assert.equal(await evaluate(`Boolean(dialogButton('New tag'))`), false)
+    assert.equal(
+      await evaluate(`Boolean(dialogButton('Multi-select') || dialogButton('Move multiple tags'))`),
+      false
+    )
+    await click('Exit edit')
+    await waitFor(`dialogButton('New tag')`)
+    await click('Multi-select')
+    assert.equal(await evaluate(`Boolean(dialogButton('New tag'))`), false)
+    const boxes = `document.querySelectorAll('.tag-management-modal-list input[type=checkbox]')`
+    await waitFor(`${boxes}.length === 4`)
+    assert.equal(
+      await evaluate(
+        `['Move tags','Delete selected','Find videos'].every(label => dialogButton(label).disabled)`
+      ),
+      true
+    )
+    const selectPair = async () => {
+      await evaluate(`${boxes}[0].click()`)
+      await evaluate(`${boxes}[1].click()`)
+      await waitFor(`document.querySelector('[role="dialog"]').textContent.includes('2 selected')`)
+    }
+    await selectPair()
+    assert.equal(
+      await evaluate(`['Find videos', 'Move tags', 'Delete selected'].every(label => {
+        const rect = dialogButton(label).getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      })`),
+      true
+    )
+    await click('Delete selected')
+    const confirmation = `document.querySelector('[role="dialog"][aria-label="Delete selected tags"]')`
+    await waitFor(confirmation)
+    assert.equal(
+      await evaluate(`${confirmation}.querySelector('p').textContent`),
+      'Delete the 2 selected tags?'
+    )
+    await click('Cancel')
+    await waitFor(`!${confirmation}`)
+    assert.deepEqual(await evaluate('window.tagRequests'), [])
+    await click('Move tags')
+    await waitFor(`document.querySelector('input[name="batch-tag-category"]')`)
+    await evaluate(`document.querySelector('input[name="batch-tag-category"]').click()`)
+    await click('Confirm')
+    await waitFor(`dialogButton('Move tags').disabled && !dialogButton('Confirm')`)
+    await selectPair()
+    await click('Delete selected')
+    await click('Confirm deletion')
+    await waitFor(`!${confirmation}`)
+    await waitFor(`${boxes}.length === 2 && dialogButton('Delete selected')?.disabled`)
+    assert.deepEqual(await evaluate('window.tagRequests'), [
+      ['/tags/category', { tag_ids: [1, 2], category_id: null }],
+      ['/tags/batch_delete', { tag_ids: [1, 2] }],
+    ])
+    await selectPair()
+    await click('Find videos')
+    await waitFor(`!dialogButton('Find videos')`)
+    assert.deepEqual(await evaluate('window.testStore.getState().videoTagIds'), [3, 4])
+    assert.deepEqual(await evaluate('window.appErrors'), [])
+  }
+)

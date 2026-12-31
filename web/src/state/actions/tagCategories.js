@@ -57,6 +57,10 @@ export function createTagCategories({ set, get }, type) {
       await (jav ? get().renameJavTag : get().renameTag)(id, name)
       await refresh()
     },
+    onDeleteTags: async (ids) => {
+      await (jav ? get().deleteJavTagsBatch : get().deleteTagsBatch)(ids)
+      await refresh()
+    },
     onDeleteTag: async (tag) => {
       const id = typeof tag === 'object' ? tag?.id : tag
       if (!id) return
