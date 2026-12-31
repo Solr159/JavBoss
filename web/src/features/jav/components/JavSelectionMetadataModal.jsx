@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Autocomplete, Button, MenuItem, TextField } from '@mui/material'
 import AppModal from '@/shared/ui/AppModal'
+import { compactFieldSx, compactMenuSlots } from '@/shared/ui/compactFields'
 import { useStore } from '@/store'
 import { fetchJavSeriesOptions, fetchJavStudioOptions } from '@/features/jav/api'
 import { getSeriesDisplayName, preferChineseSeries } from '@/features/jav/titleTranslation'
@@ -41,6 +42,27 @@ function MetadataPicker({ series = false, value, onChange, disabled }) {
   return (
     <Autocomplete
       size="small"
+      sx={{
+        '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': {
+          py: 0.25,
+          pl: 0.75,
+        },
+        '& .MuiAutocomplete-popupIndicator svg': { fontSize: 20 },
+      }}
+      slotProps={{
+        paper: { sx: { borderRadius: 2, fontSize: 13 } },
+        listbox: {
+          sx: {
+            py: 0.5,
+            '& .MuiAutocomplete-option': {
+              minHeight: 32,
+              px: 1.5,
+              py: 0.75,
+              overflowWrap: 'anywhere',
+            },
+          },
+        },
+      }}
       clearText={zh('不修改', 'No change')}
       openText={zh('展开', 'Open')}
       closeText={zh('收起', 'Close')}
@@ -79,6 +101,7 @@ function MetadataPicker({ series = false, value, onChange, disabled }) {
       renderInput={(params) => (
         <TextField
           {...params}
+          sx={compactFieldSx}
           label={series ? zh('系列', 'Series') : zh('片商', 'Studio')}
           slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true } }}
           placeholder={items || failed ? zh('不修改', 'No change') : zh('加载中…', 'Loading…')}
@@ -131,17 +154,19 @@ export default function JavSelectionMetadataModal({
       contentClassName="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-xl dark:bg-ui-surface"
     >
       <h2 className="text-base font-semibold">{zh('批量编辑', 'Bulk edit')}</h2>
-      <p className="mt-1 text-sm text-gray-500 dark:text-ui-faint">
+      <p className="mt-1 text-[13px] text-gray-500 dark:text-ui-faint">
         {zh(
           `已选择 ${selectedCount} 部 JAV，仅覆盖指定的字段。`,
           `Only the fields you choose will change for the ${selectedCount} selected items.`
         )}
       </p>
-      <div className="my-6 grid gap-5">
+      <div className="my-5 grid gap-4">
         <MetadataPicker value={studio} onChange={setStudio} disabled={saving} />
         <MetadataPicker series value={series} onChange={setSeries} disabled={saving} />
         <TextField
           select
+          sx={compactFieldSx}
+          slotProps={{ select: { MenuProps: { slotProps: compactMenuSlots } } }}
           size="small"
           label={zh('影片类型', 'Movie type')}
           disabled={saving}
