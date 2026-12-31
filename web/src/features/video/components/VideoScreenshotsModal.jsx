@@ -1,14 +1,9 @@
-import { screenshotTime } from '@/features/video/screenshotTime'
+import { ScreenshotDialog, ScreenshotGrid } from '@/features/video/components/ScreenshotGallery'
 import Tooltip from '@/shared/ui/Tooltip'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import VideoThumbnail from '@/features/video/components/VideoThumbnail'
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
-import CloseIcon from '@mui/icons-material/Close'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
-import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import RestoreIcon from '@mui/icons-material/Restore'
 import { IconButton } from '@mui/material'
 import { fetchVideoScreenshots } from '@/features/video/api'
@@ -51,7 +46,7 @@ export default function VideoScreenshotsModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [previewItem, setPreviewItem] = useState(null)
-  const [deletingName, setDeletingName] = useState('')
+  const [deletingItem, setDeletingItem] = useState(null)
   const [settingCoverName, setSettingCoverName] = useState('')
   const open = Boolean(video?.id)
   const title = useMemo(() => getVideoDisplayName(video), [video])
@@ -72,7 +67,7 @@ export default function VideoScreenshotsModal({
     setError('')
     setItems([])
     setPreviewItem(null)
-    setDeletingName('')
+    setDeletingItem(null)
     setSettingCoverName('')
     fetchVideoScreenshots(video.id)
       .then((nextItems) => {
@@ -94,8 +89,8 @@ export default function VideoScreenshotsModal({
   if (!open) return null
 
   const handleDeleteScreenshot = async (item) => {
-    if (!video?.id || !item?.name || deletingName) return
-    setDeletingName(item.name)
+    if (!video?.id || !item?.name || deletingItem) return
+    setDeletingItem(item)
     setError('')
     try {
       await useStore.getState().deleteVideoScreenshot(video.id, item)
@@ -105,7 +100,7 @@ export default function VideoScreenshotsModal({
       console.error(zh('删除截图失败', 'Failed to delete screenshot'), err)
       setError(getErrorMessage(err))
     } finally {
-      setDeletingName('')
+      setDeletingItem(null)
     }
   }
 
@@ -145,185 +140,71 @@ export default function VideoScreenshotsModal({
   }
 
   return (
-    <AppModal
-      ariaLabel={zh('视频截图', 'Video Screenshots')}
-      className="px-4 py-6"
-      contentClassName="flex max-h-full w-full max-w-5xl flex-col rounded-lg bg-white dark:bg-ui-surface shadow-xl"
+    <ScreenshotDialog
+      title={title}
       onClose={onClose}
-    >
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold text-gray-900 dark:text-ui-text">
-            {zh('视频截图', 'Video Screenshots')}
-          </h2>
-          <div className="truncate text-xs text-gray-500 dark:text-ui-faint" title={title}>
-            {title}
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          {allowSetCover && currentCoverName ? (
-            <Tooltip
-              arrow
-              placement="left"
-              title={zh('恢复默认封面', 'Restore default cover')}
-              slotProps={{
-                popper: {
-                  sx: {
-                    pointerEvents: 'none',
-                    zIndex: (theme) => theme.zIndex.modal + 1000,
-                  },
-                  modifiers: [
-                    {
-                      name: 'offset',
-                      options: {
-                        offset: [0, 4],
-                      },
-                    },
-                  ],
+      actions={
+        allowSetCover && currentCoverName ? (
+          <Tooltip
+            arrow
+            placement="left"
+            title={zh('恢复默认封面', 'Restore default cover')}
+            slotProps={{
+              popper: {
+                sx: {
+                  pointerEvents: 'none',
+                  zIndex: (theme) => theme.zIndex.modal + 1000,
                 },
-              }}
-            >
-              <span className="group relative inline-flex">
-                <IconButton
-                  size="small"
-                  onClick={handleResetCover}
-                  disabled={Boolean(settingCoverName)}
-                  aria-label={zh('恢复默认封面', 'Restore default cover')}
-                >
-                  <RestoreIcon fontSize="inherit" />
-                </IconButton>
-                <DefaultCoverPreview src={defaultCoverPreviewSrc} />
-              </span>
-            </Tooltip>
-          ) : null}
-          <IconButton
-            size="small"
-            onClick={onClose}
-            aria-label={zh('关闭截图弹窗', 'Close screenshots modal')}
+                modifiers: [
+                  {
+                    name: 'offset',
+                    options: {
+                      offset: [0, 4],
+                    },
+                  },
+                ],
+              },
+            }}
           >
-            <CloseIcon fontSize="inherit" />
-          </IconButton>
+            <span className="group relative inline-flex">
+              <IconButton
+                size="small"
+                onClick={handleResetCover}
+                disabled={Boolean(settingCoverName)}
+                aria-label={zh('恢复默认封面', 'Restore default cover')}
+              >
+                <RestoreIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+              <DefaultCoverPreview src={defaultCoverPreviewSrc} />
+            </span>
+          </Tooltip>
+        ) : null
+      }
+    >
+      {loading ? (
+        <div className="flex min-h-14 items-center justify-center rounded border border-dashed border-gray-200 text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
+          {zh('加载中...', 'Loading...')}
         </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {loading ? (
-          <div className="flex min-h-48 items-center justify-center rounded border border-dashed border-gray-200 text-sm text-gray-500 dark:border-ui-border dark:text-ui-faint">
-            {zh('加载中...', 'Loading...')}
-          </div>
-        ) : error ? (
-          <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-            {error}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="flex min-h-48 items-center justify-center rounded border border-dashed border-gray-200 px-4 text-center text-sm text-gray-500 dark:border-ui-border dark:text-ui-faint">
-            <ScreenshotEmptyHint playerHotkeys={playerHotkeys} />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((item) => {
-              const { label: displayName, second: startTime } = screenshotTime(item.name)
-              return (
-                <div
-                  key={item.name}
-                  className="group overflow-hidden rounded border border-gray-200 bg-white dark:border-ui-border dark:bg-ui-surface"
-                >
-                  <div
-                    className="relative aspect-video cursor-pointer bg-gray-100 dark:bg-ui-muted"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setPreviewItem(item)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault()
-                        setPreviewItem(item)
-                      }
-                    }}
-                  >
-                    <img
-                      src={item.url}
-                      alt={item.name}
-                      loading="lazy"
-                      className="h-full w-full object-contain"
-                    />
-                    {item.is_cover ? (
-                      <div className="absolute left-2 top-2 z-10 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded bg-emerald-600/90 px-2 py-1 text-xs font-medium text-white">
-                        <CheckCircleOutlineIcon className="h-4 w-4" fontSize="inherit" />
-                        <span className="truncate">{zh('当前封面', 'Current cover')}</span>
-                      </div>
-                    ) : null}
-                    <Tooltip title={zh('删除截图', 'Delete screenshot')}>
-                      <IconButton
-                        size="small"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          handleDeleteScreenshot(item)
-                        }}
-                        disabled={deletingName === item.name}
-                        aria-label={zh('删除截图', 'Delete screenshot')}
-                        className="!absolute !right-2 !top-2 !z-10 !bg-white/90 !text-red-600 !opacity-0 hover:!bg-white disabled:!opacity-50 group-hover:!opacity-100 dark:bg-ui-surface dark:bg-ui-surface/90 dark:text-red-300"
-                      >
-                        <DeleteOutlineIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    <div className="absolute inset-0 flex items-center justify-center gap-5 bg-transparent opacity-0 transition-opacity group-hover:opacity-100">
-                      <Tooltip title={zh('从此处播放', 'Play from here')}>
-                        <span>
-                          <IconButton
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              onPlayAtTime?.(video, startTime)
-                            }}
-                            disabled={startTime == null}
-                            aria-label={zh('从此处播放', 'Play from here')}
-                            className="!h-12 !w-12 !bg-white/90 !text-gray-900 hover:!bg-white disabled:!opacity-50 dark:bg-ui-surface dark:bg-ui-surface/90 dark:text-ui-text"
-                          >
-                            <PlayArrowIcon fontSize="medium" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                      {allowSetCover ? (
-                        <Tooltip
-                          title={
-                            item.is_cover
-                              ? zh('当前封面', 'Current cover')
-                              : zh('设为封面', 'Set as cover')
-                          }
-                        >
-                          <span>
-                            <IconButton
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                handleSetCover(item)
-                              }}
-                              disabled={Boolean(settingCoverName) || item.is_cover}
-                              aria-label={
-                                item.is_cover
-                                  ? zh('当前封面', 'Current cover')
-                                  : zh('设为封面', 'Set as cover')
-                              }
-                              className="!h-12 !w-12 !bg-white/90 !text-gray-900 hover:!bg-white disabled:!opacity-50 dark:bg-ui-surface dark:bg-ui-surface/90 dark:text-ui-text"
-                            >
-                              {item.is_cover ? (
-                                <CheckCircleOutlineIcon fontSize="medium" />
-                              ) : (
-                                <ImageOutlinedIcon fontSize="medium" />
-                              )}
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="truncate px-2 py-1 text-xs text-gray-600 dark:text-ui-secondary">
-                    {displayName}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
+      ) : error ? (
+        <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
+          {error}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="flex min-h-14 items-center justify-center rounded border border-dashed border-gray-200 px-4 text-center text-xs text-gray-500 dark:border-ui-border dark:text-ui-faint">
+          <ScreenshotEmptyHint playerHotkeys={playerHotkeys} />
+        </div>
+      ) : (
+        <ScreenshotGrid
+          video={video}
+          items={items}
+          onPreview={setPreviewItem}
+          onPlayAtTime={onPlayAtTime}
+          onDelete={handleDeleteScreenshot}
+          deletingItem={deletingItem}
+          onSetCover={allowSetCover ? handleSetCover : undefined}
+          settingCoverName={settingCoverName}
+        />
+      )}
       {previewItem ? (
         <ScreenshotPreviewModal
           item={previewItem}
@@ -332,7 +213,7 @@ export default function VideoScreenshotsModal({
           onSelect={setPreviewItem}
         />
       ) : null}
-    </AppModal>
+    </ScreenshotDialog>
   )
 }
 
@@ -344,7 +225,7 @@ function DefaultCoverPreview({ src }) {
   }, [src])
 
   return (
-    <span className="pointer-events-none invisible absolute left-1/2 top-full z-[2000] mt-2 w-72 -translate-x-1/2 overflow-hidden rounded border border-gray-200 bg-white text-gray-900 opacity-0 shadow-lg transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 dark:border-ui-border dark:bg-ui-surface dark:text-ui-text">
+    <span className="pointer-events-none invisible absolute -right-8 top-full z-[2000] mt-2 w-72 max-w-[80vw] overflow-hidden rounded border border-gray-200 bg-white text-gray-900 opacity-0 shadow-lg transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 dark:border-ui-border dark:bg-ui-surface dark:text-ui-text">
       <div className="border-b border-gray-100 px-3 py-2 text-xs font-medium dark:border-ui-border">
         {zh('默认封面预览', 'Default cover preview')}
       </div>

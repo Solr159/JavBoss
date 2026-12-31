@@ -325,7 +325,6 @@ export default function App() {
     handleJavRevealFile,
     openVideoScreenshots,
     openJavScreenshots,
-    handleJavOpenScreenshots,
     handleSelectJavVideo,
     handleSelectVideoLocation,
     javVideoPickerTitle,
@@ -517,7 +516,7 @@ export default function App() {
     onPlay: handleJavPlay,
     onOpenFile: handleJavOpenFile,
     openFileLabel: alternatePlayerLabel,
-    onOpenScreenshots: handleJavOpenScreenshots,
+    onManageVideoPlayAtTime: playVideoFromTime,
     onManageVideoPlay: handleOpenPlayer,
     onManageVideoOpenFile: handleOpenAlternatePlayer,
     onManageVideoRevealFile: handleRevealVideoFile,
@@ -774,7 +773,6 @@ export default function App() {
             key={javDetailId}
             {...javCardActions}
             onRevealFile={handleJavRevealFile}
-            onManageVideoPlayAtTime={playVideoFromTime}
             itemId={javDetailId}
             initialItem={javDetailItem}
             onLoaded={cacheJavDetail}

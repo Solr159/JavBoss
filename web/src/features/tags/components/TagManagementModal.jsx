@@ -359,7 +359,7 @@ export default function TagManagementModal({
     }
 
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {group.map((t) => {
           const count = Number.isFinite(t.count) ? t.count : null
           const canRename = isTagEditable(t)
@@ -398,7 +398,7 @@ export default function TagManagementModal({
               >
                 <button
                   type="button"
-                  className="skeuo-tag-main flex min-w-0 items-center gap-2 text-left"
+                  className="skeuo-tag-main flex min-w-0 items-center gap-1 text-left"
                   onClick={() => {
                     if (editMode) {
                       if (canRename) handleStartRename(t)
