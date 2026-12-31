@@ -25,8 +25,6 @@ const playbackScreenshotTemplate = "mpv_%wH-%wM-%wS.%wT"
 const (
 	ipcCommandTimeout = 5 * time.Second
 	ipcReadyTimeout   = 5 * time.Second
-
-	darwinAfterLoadWindowRestoreDelay = 150 * time.Millisecond
 )
 
 type PlayOptions struct {
@@ -90,8 +88,6 @@ func PlayVideo(path string, options PlayOptions) error {
 	if playbackScreenshotDir(options) != "" || options.NewWatchReporter != nil || options.ResolveSubtitle != nil || options.SaveSubtitleOffset != nil || options.SaveSubtitleSelection != nil {
 		return PlayPlaylist([]PlaylistItem{{Path: path, Title: options.Title, Options: options}})
 	}
-	cancelFocusRestoreAttempts()
-	rememberFocusRestoreOwner(0)
 	if !loadConfiguredPlayerReuseWindow() {
 		return playVideoInNewProcess(path, options)
 	}
@@ -109,8 +105,6 @@ func PlayPlaylist(items []PlaylistItem) error {
 		}
 	}
 
-	cancelFocusRestoreAttempts()
-	rememberFocusRestoreOwner(0)
 	if !loadConfiguredPlayerReuseWindow() {
 		return playPlaylistInNewProcess(items)
 	}
@@ -326,9 +320,6 @@ func (s *playerSession) playVideoLocked(path string, options PlayOptions) error 
 	if err := runIPCCommand(s.ipcPath, loadCommand); err != nil {
 		return err
 	}
-	if !shouldRestoreWindowBeforeLoad() {
-		time.Sleep(darwinAfterLoadWindowRestoreDelay)
-	}
 	for _, command := range buildAfterLoadCommands() {
 		if err := runIPCCommand(s.ipcPath, command); err != nil {
 			if isOptionalPlaybackCommand(command) {
@@ -418,9 +409,6 @@ func (s *playerSession) playPlaylistLocked(items []PlaylistItem) error {
 	}
 	if err := runIPCCommand(s.ipcPath, []any{"playlist-play-index", 0}); err != nil {
 		return err
-	}
-	if !shouldRestoreWindowBeforeLoad() {
-		time.Sleep(darwinAfterLoadWindowRestoreDelay)
 	}
 	for _, command := range buildAfterLoadCommands() {
 		if err := runIPCCommand(s.ipcPath, command); err != nil {

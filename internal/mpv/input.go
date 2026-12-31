@@ -200,18 +200,17 @@ func buildInputConfContent() (string, error) {
 }
 
 func buildEscapeHotkeyBinding() string {
-	if loadConfiguredPlayerReuseWindow() {
-		restoreFocusCommand := buildFocusRestoreCommand()
-		restoreFocusSuffix := ""
-		if restoreFocusCommand != "" {
-			restoreFocusSuffix = "; " + restoreFocusCommand
-		}
-		if loadConfiguredPlayerResumePlayback() {
-			return "ESC write-watch-later-config; stop; set window-minimized yes" + restoreFocusSuffix
-		}
-		return "ESC stop; set window-minimized yes" + restoreFocusSuffix
+	if !loadConfiguredPlayerReuseWindow() {
+		return "ESC quit"
 	}
-	return "ESC quit"
+	action := "set window-minimized yes"
+	if runtime.GOOS == "darwin" {
+		action = "script-message-to window_geometry hide-player"
+	}
+	if loadConfiguredPlayerResumePlayback() {
+		return "ESC write-watch-later-config; stop; " + action
+	}
+	return "ESC stop; " + action
 }
 
 func buildStartupHotkeyHint() (string, error) {
@@ -256,6 +255,9 @@ func buildStartupHotkeyHint() (string, error) {
 
 func buildEscapeHotkeyHint() string {
 	if loadConfiguredPlayerReuseWindow() {
+		if runtime.GOOS == "darwin" {
+			return "ESC：停止播放并隐藏"
+		}
 		return "ESC：停止播放并最小化"
 	}
 	return "ESC：退出播放器"
@@ -462,6 +464,11 @@ func buildConfigContent() (string, error) {
 	}
 	if runtime.GOOS == "darwin" {
 		lines = append(lines, "border=no")
+		if loadConfiguredPlayerReuseWindow() {
+			// JavBoss activates the player on playback. Do not let mpv reclaim
+			// focus when stop reconfigures its idle window after Escape.
+			lines = append(lines, "focus-on=never")
+		}
 	}
 	lines = append(lines,
 		"auto-window-resize=no",

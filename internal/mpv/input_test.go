@@ -98,12 +98,16 @@ func TestBuildInputConfContentIncludesDefaultScreenshotKey(t *testing.T) {
 	if !strings.Contains(content, "SPACE cycle pause\n") {
 		t.Fatalf("expected SPACE cycle pause in mpv input config, got %q", content)
 	}
-	if !strings.Contains(content, "ESC write-watch-later-config; stop; set window-minimized yes") {
+	if !strings.Contains(content, "ESC write-watch-later-config; stop; "+expectedEscapeAction()+"\n") {
 		t.Fatalf("expected ESC to write watch-later before stop in mpv input config, got %q", content)
 	}
-	if runtime.GOOS == "darwin" && !strings.Contains(content, `; run /bin/sh "`) {
-		t.Fatalf("expected ESC to restore focus on macOS, got %q", content)
+}
+
+func expectedEscapeAction() string {
+	if runtime.GOOS == "darwin" {
+		return "script-message-to window_geometry hide-player"
 	}
+	return "set window-minimized yes"
 }
 
 func TestBuildInputConfContentQuitsWhenReuseWindowDisabled(t *testing.T) {
@@ -140,7 +144,7 @@ func TestBuildInputConfContentWritesWatchLaterWhenResumeEnabled(t *testing.T) {
 		t.Fatalf("buildInputConfContent returned error: %v", err)
 	}
 
-	if !strings.Contains(content, "ESC write-watch-later-config; stop; set window-minimized yes") {
+	if !strings.Contains(content, "ESC write-watch-later-config; stop; "+expectedEscapeAction()+"\n") {
 		t.Fatalf("expected ESC to write watch-later before stop, got %q", content)
 	}
 }
@@ -158,7 +162,7 @@ func TestBuildInputConfContentSkipsWatchLaterWhenResumeDisabled(t *testing.T) {
 		t.Fatalf("buildInputConfContent returned error: %v", err)
 	}
 
-	if !strings.Contains(content, "ESC stop; set window-minimized yes") {
+	if !strings.Contains(content, "ESC stop; "+expectedEscapeAction()+"\n") {
 		t.Fatalf("expected ESC stop/minimize without watch-later, got %q", content)
 	}
 	if strings.Contains(content, "write-watch-later-config") {
@@ -184,12 +188,16 @@ func TestBuildStartupHotkeyHintIncludesDefaultHotkeys(t *testing.T) {
 	if strings.Contains(content, "F9") {
 		t.Fatal("default hint still advertises F9", content)
 	}
+	escapeHint := "ESC：停止播放并最小化"
+	if runtime.GOOS == "darwin" {
+		escapeHint = "ESC：停止播放并隐藏"
+	}
 	expected := []string{
 		"A：进度 -1 秒",
 		"X：进度 +5 秒",
 		"Q：音量 -5%",
 		"W：音量 +5%",
-		"空格：暂停/继续\nESC：停止播放并最小化\n1：展开/收起播放列表\n2：展开/收起视频截图\n\n" +
+		"空格：暂停/继续\n" + escapeHint + "\n1：展开/收起播放列表\n2：展开/收起视频截图\n\n" +
 			"E：截图\n3：跳转到上一张截图\n4：跳转到下一张截图\n右键点击截图：删除截图\n\n",
 		"TAB：显示/隐藏 此快捷键提示",
 		"您可在「设置 → 播放器 → MPV播放器」里关闭此信息的自动显示",

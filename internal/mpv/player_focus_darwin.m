@@ -2,16 +2,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <stdbool.h>
-#import <stdlib.h>
-#import <string.h>
-
-static NSRunningApplication *javbossFrontmostApplication(void) {
-	NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
-	if (app == nil || app.terminated) {
-		return nil;
-	}
-	return app;
-}
+#import <sys/types.h>
 
 bool javbossProcessHasWindow(pid_t pid) {
 	CFArrayRef windows = CGWindowListCopyWindowInfo(
@@ -52,19 +43,8 @@ bool javbossProcessHasWindow(pid_t pid) {
 
 bool javbossActivateProcess(pid_t pid) {
 	@autoreleasepool {
-		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-		bool activated = false;
-		if (app != nil) {
-			[app unhide];
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-			activated = [app activateWithOptions:NSApplicationActivateIgnoringOtherApps | NSApplicationActivateAllWindows];
-#pragma clang diagnostic pop
-			if (app.active) {
-				return true;
-			}
-		}
-
+		// Bringing the window forward also unhides mpv. A separate AppKit
+		// unhide request can block activation for about a second.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		ProcessSerialNumber psn;
@@ -76,32 +56,11 @@ bool javbossActivateProcess(pid_t pid) {
 				return true;
 			}
 		}
+
+		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+		[app unhide];
+		bool activated = [app activateWithOptions:NSApplicationActivateIgnoringOtherApps | NSApplicationActivateAllWindows];
 #pragma clang diagnostic pop
-
-		return activated;
-	}
-}
-
-pid_t javbossFrontmostProcessID(void) {
-	@autoreleasepool {
-		NSRunningApplication *app = javbossFrontmostApplication();
-		if (app == nil) {
-			return 0;
-		}
-		return app.processIdentifier;
-	}
-}
-
-char* javbossFrontmostBundleID(void) {
-	@autoreleasepool {
-		NSRunningApplication *app = javbossFrontmostApplication();
-		if (app == nil || app.bundleIdentifier == nil) {
-			return NULL;
-		}
-		const char *bundleID = [app.bundleIdentifier UTF8String];
-		if (bundleID == NULL) {
-			return NULL;
-		}
-		return strdup(bundleID);
+		return activated || app.active;
 	}
 }
