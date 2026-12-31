@@ -132,6 +132,8 @@ export default function GlobalSettings({ onToast, open, onClose, initialSection 
         Number.parseInt(config?.player_window_size, 10) ||
         80
       }
+      playerOS={config?.runtime_player_os ?? config?.runtime_os}
+      playerHideTitleBar={configFlag(config?.player_hide_title_bar)}
       playerOntop={
         config?.player_ontop == null
           ? false

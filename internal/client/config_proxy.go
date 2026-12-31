@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"runtime"
 
 	"javboss/internal/mpv"
 )
@@ -107,6 +108,9 @@ func (c *Client) writeMergedConfig(w http.ResponseWriter, remoteConfig map[strin
 		respondJSONError(w, http.StatusInternalServerError, "读取本机播放器设置失败", "Could not load local player settings")
 		return
 	}
+	// The local player may run on a different OS from the server.
+	config["runtime_player_os"] = runtime.GOOS
+	delete(config, "player_hide_title_bar")
 	for key, value := range local {
 		config[key] = value
 	}

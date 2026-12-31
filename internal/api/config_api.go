@@ -135,6 +135,7 @@ func updateConfig(c *gin.Context) {
 		PlayerWindowWidth         *int                       `json:"player_window_width"`
 		PlayerWindowHeight        *int                       `json:"player_window_height"`
 		PlayerVolume              *int                       `json:"player_volume"`
+		PlayerHideTitleBar        *bool                      `json:"player_hide_title_bar"`
 		PlayerOntop               *bool                      `json:"player_ontop"`
 		PlayerReuseWindow         *bool                      `json:"player_reuse_window"`
 		PlayerResumePlayback      *bool                      `json:"player_resume_playback"`
@@ -490,6 +491,9 @@ func updateConfig(c *gin.Context) {
 		}
 		entries["player_volume"] = strconv.Itoa(volume)
 	}
+	if req.PlayerHideTitleBar != nil {
+		entries["player_hide_title_bar"] = strconv.FormatBool(*req.PlayerHideTitleBar)
+	}
 	if req.PlayerOntop != nil {
 		entries["player_ontop"] = strconv.FormatBool(*req.PlayerOntop)
 	}
@@ -654,6 +658,7 @@ func updateConfig(c *gin.Context) {
 		req.PlayerWindowWidth != nil ||
 		req.PlayerWindowHeight != nil ||
 		req.PlayerVolume != nil ||
+		req.PlayerHideTitleBar != nil ||
 		req.PlayerOntop != nil ||
 		req.PlayerReuseWindow != nil ||
 		req.PlayerResumePlayback != nil {
