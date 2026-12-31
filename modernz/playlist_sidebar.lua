@@ -445,6 +445,44 @@ local function measure_frame(width, height)
     frame_y = y - math.floor((screen_h - height) / 2)
 end
 
+-- Core Graphics reports global points from the top left. mpv geometry uses
+-- backing pixels relative to the visible frame of the window's screen.
+local function darwin_position(scale)
+    local script = [[
+        ObjC.import("AppKit")
+        ObjC.import("CoreGraphics")
+        function run(args) {
+            const windows = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0))
+            const screens = $.NSScreen.screens
+            const top = screens.firstObject.frame.size.height
+            let best = 0, position = ""
+            for (let i = 0; i < windows.count; i++) {
+                const win = windows.objectAtIndex(i)
+                if (win.objectForKey("kCGWindowOwnerPID").intValue !== Number(args[0]) ||
+                    win.objectForKey("kCGWindowLayer").intValue !== 0) continue
+                const box = ObjC.deepUnwrap(win.objectForKey("kCGWindowBounds"))
+                for (let index = 0; index < screens.count; index++) {
+                    const frame = screens.objectAtIndex(index).visibleFrame
+                    const x = box.X - frame.origin.x
+                    const y = box.Y - (top - frame.origin.y - frame.size.height)
+                    const width = Math.min(x + box.Width, frame.size.width) - Math.max(x, 0)
+                    const height = Math.min(y + box.Height, frame.size.height) - Math.max(y, 0)
+                    if (width > 0 && height > 0 && width * height > best) {
+                        best = width * height
+                        position = x + " " + y
+                    }
+                }
+            }
+            return position
+        }
+    ]]
+    local result = mp.command_native({name = "subprocess", capture_stdout = true, playback_only = false,
+        args = {"/usr/bin/osascript", "-l", "JavaScript", "-e", script, mp.get_property("pid")}})
+    if not result or result.status ~= 0 then return end
+    local x, y = result.stdout:match("([%d.-]+) ([%d.-]+)")
+    if x and y then return math.floor(x * scale + 0.5), math.floor(y * scale + 0.5) end
+end
+
 local function resize_windows(id, dx, dw)
     local ffi = require "ffi"
     ffi.cdef[[
@@ -461,7 +499,7 @@ local function resize_windows(id, dx, dw)
 end
 
 local panel_pixels, left_pixels, video_x = 0, 0, nil
-local function fit_window(pixels, left, width, height)
+local function fit_window(pixels, left, width, height, dpi_scale)
     local platform = mp.get_property("platform")
     if pixels == panel_pixels and left == left_pixels then
         if platform == "linux" and frame_x == nil and not mp.get_property_native("fullscreen")
@@ -493,19 +531,22 @@ local function fit_window(pixels, left, width, height)
     local size = string.format("%dx%d", width + pixels - previous, height)
     local dx = left_pixels - left
     panel_pixels, left_pixels = pixels, left
-    -- A right-only toggle must preserve the current window position, including
-    -- any move made by the window manager since the last geometry change.
-    if dx == 0 then
+    local current_x, current_y
+    if platform == "darwin" then
+        current_x, current_y = darwin_position(dpi_scale)
+    end
+    if dx == 0 and not current_x then
         mp.set_property("geometry", size)
         return
     end
 
-    -- TODO(macOS): Read the current window frame before toggling the playlist
-    -- so the video stays in place after the user moves the window.
     -- TODO(native Wayland): Investigate whether the compositor can keep the
     -- right edge fixed when the playlist changes the window width.
     local x, y = video_x - left, "50%"
-    if platform == "linux" then
+    if current_x then
+        x, y = current_x + dx, current_y
+        video_x = x + left
+    elseif platform == "linux" then
         if frame_x then
             local current_x, current_y = x11_position()
             if current_x and current_y then
@@ -630,7 +671,7 @@ local function render()
     local previous_visible_rows = visible_rows
     local requested_width, requested_left = layout_sections(count, width, height)
     fit_window(math.floor(requested_width * dpi_scale + 0.5),
-        math.floor(requested_left * dpi_scale + 0.5), pixel_width, pixel_height)
+        math.floor(requested_left * dpi_scale + 0.5), pixel_width, pixel_height, dpi_scale)
     if not list_open and not shots_open then
         hide_sidebar()
         return
